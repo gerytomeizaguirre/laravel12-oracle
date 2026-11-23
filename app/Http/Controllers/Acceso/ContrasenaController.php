@@ -51,7 +51,13 @@ class ContrasenaController extends Controller
                 'rol' => array_column(Rol::cases(), 'value'),
             ],
             function (User $usuario, string $password) use ($auditoria) {
-                $usuario->forceFill(['password' => $password, 'remember_token' => Str::random(60)])->save();
+                // Restablecer también completa una invitación pendiente; su enlace deja de servir.
+                $usuario->forceFill([
+                    'password' => $password,
+                    'remember_token' => Str::random(60),
+                    'contrasena_pendiente' => false,
+                ])->save();
+                Password::broker('invitaciones')->deleteToken($usuario);
                 $auditoria->registrar('contrasena.restablecida', $usuario);
                 event(new PasswordReset($usuario));
             },

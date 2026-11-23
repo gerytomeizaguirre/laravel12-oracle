@@ -99,6 +99,14 @@ return [
             'expire' => 60,
             'throttle' => 60,
         ],
+
+        // Establecimiento inicial de contraseña para cuentas creadas por un administrador.
+        'invitaciones' => [
+            'provider' => 'users',
+            'table' => 'invitaciones_usuario',
+            'expire' => 2880,
+            'throttle' => 60,
+        ],
     ],
 
     /*

@@ -1,5 +1,13 @@
 import './bootstrap';
 
+document.querySelectorAll('form[data-confirmar]').forEach((form) => {
+    form.addEventListener('submit', (event) => {
+        if (!window.confirm(form.dataset.confirmar)) {
+            event.preventDefault();
+        }
+    });
+});
+
 document.querySelectorAll('[data-password-toggle]').forEach((button) => {
     const originalLabel = button.getAttribute('aria-label');
     button.addEventListener('click', () => {

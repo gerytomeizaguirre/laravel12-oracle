@@ -1,4 +1,10 @@
-@props(['title'])
+@props(['title', 'seccion' => 'Mi cuenta'])
+@php
+    $enlaces = [
+        ['grupo' => 'Administración', 'ruta' => 'usuarios.index', 'activa' => 'usuarios.*', 'texto' => 'Usuarios', 'visible' => auth()->user()->can('viewAny', \App\Models\User::class)],
+        ['grupo' => 'Cuenta', 'ruta' => 'perfil.edit', 'activa' => 'perfil.*', 'texto' => 'Mi perfil', 'visible' => auth()->user()->can('perfil.ver')],
+    ];
+@endphp
 <!DOCTYPE html>
 <html lang="es">
 <head>
@@ -12,11 +18,16 @@
     <a href="#contenido" class="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:bg-white focus:p-3">Ir al contenido</a>
     <aside class="flex flex-col bg-slate-900 p-5 text-white lg:fixed lg:inset-y-0 lg:w-64 lg:p-6">
         <x-marca />
-        <nav aria-label="Navegación de cuenta" class="mt-6 flex items-center gap-3 lg:mt-12 lg:block">
-            <p class="mb-3 hidden text-xs font-semibold uppercase tracking-widest text-slate-400 lg:block">Cuenta</p>
-            @can('perfil.ver')
-                <a href="{{ route('perfil.edit') }}" aria-current="page" class="flex-1 rounded-lg bg-blue-600 px-4 py-3 text-sm font-semibold lg:block">Mi perfil</a>
-            @endcan
+        <nav aria-label="Navegación principal" class="mt-6 flex flex-wrap items-center gap-2 lg:mt-10 lg:block">
+            @foreach(collect($enlaces)->where('visible')->groupBy('grupo') as $grupo => $items)
+                <p class="mb-2 hidden text-xs font-semibold uppercase tracking-widest text-slate-400 lg:mt-6 lg:block">{{ $grupo }}</p>
+                @foreach($items as $item)
+                    @php($actual = request()->routeIs($item['activa']))
+                    <a href="{{ route($item['ruta']) }}" @if($actual) aria-current="page" @endif
+                        @class(['rounded-lg px-4 py-3 text-sm lg:mb-1 lg:block focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white',
+                            'bg-blue-600 font-semibold' => $actual, 'text-slate-200 hover:bg-slate-800' => ! $actual])>{{ $item['texto'] }}</a>
+                @endforeach
+            @endforeach
             <form method="POST" action="{{ route('logout') }}" class="lg:mt-3">
                 @csrf
                 <button class="rounded-lg px-4 py-3 text-sm text-slate-200 hover:bg-slate-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white" type="submit">Cerrar sesión</button>
@@ -26,7 +37,7 @@
     </aside>
     <div class="lg:pl-64">
         <header class="flex min-h-20 flex-wrap items-center justify-between gap-3 border-b border-slate-100 bg-white px-6 py-4 lg:px-10">
-            <p class="text-sm text-slate-500">SIGO <span class="mx-2" aria-hidden="true">/</span> <span class="text-slate-900">Mi cuenta</span></p>
+            <p class="text-sm text-slate-500">SIGO <span class="mx-2" aria-hidden="true">/</span> <span class="text-slate-900">{{ $seccion }}</span></p>
             <p class="max-w-full break-words text-sm font-medium">{{ auth()->user()->name }}</p>
         </header>
         <main id="contenido" class="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-10">{{ $slot }}</main>

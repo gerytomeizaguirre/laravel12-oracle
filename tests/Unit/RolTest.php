@@ -22,6 +22,16 @@ class RolTest extends TestCase
         }
     }
 
+    public function test_lista_de_permisos_y_descripciones_coincide_con_permite(): void
+    {
+        $this->assertSame(array_keys(Rol::PERMISOS), array_keys(Rol::Administrador->permisos()));
+        $this->assertArrayNotHasKey('usuarios.administrar', Rol::Auditor->permisos());
+        foreach (Rol::cases() as $rol) {
+            $this->assertNotSame('', $rol->descripcion());
+        }
+        $this->assertSame(['administrador', 'supervisor', 'operador', 'auditor'], Rol::valores());
+    }
+
     public function test_permisos_desconocidos_se_deniegan(): void
     {
         foreach (Rol::cases() as $rol) {

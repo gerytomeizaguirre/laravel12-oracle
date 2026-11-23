@@ -44,4 +44,25 @@ class UserFactory extends Factory
             'email_verified_at' => null,
         ]);
     }
+
+    public function rol(string $rol): static
+    {
+        return $this->state(fn (array $attributes) => ['rol' => $rol]);
+    }
+
+    public function administrador(): static
+    {
+        return $this->rol('administrador');
+    }
+
+    public function inactivo(): static
+    {
+        return $this->state(fn (array $attributes) => ['activo' => false]);
+    }
+
+    /** Cuenta creada por un administrador que aún no estableció su contraseña. */
+    public function pendiente(): static
+    {
+        return $this->state(fn (array $attributes) => ['contrasena_pendiente' => true, 'email_verified_at' => null]);
+    }
 }
