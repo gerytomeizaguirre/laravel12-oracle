@@ -13,9 +13,10 @@ class ActualizarUsuario
     public function __construct(
         private RegistrarAuditoria $auditoria,
         private ProtegerUltimoAdministrador $ultimoAdministrador,
+        private AjustarResponsabilidadesDeArea $responsabilidades,
     ) {}
 
-    /** @param  array{name: string, email: string, telefono: ?string, cargo: ?string, rol: string, activo: bool}  $datos */
+    /** @param  array{name: string, email: string, telefono: ?string, cargo: ?string, rol: string, activo: bool, area_id: ?int}  $datos */
     public function ejecutar(User $actor, User $usuario, array $datos): User
     {
         return DB::transaction(function () use ($actor, $usuario, $datos) {
@@ -28,8 +29,9 @@ class ActualizarUsuario
 
             $campo = $datos['rol'] !== $usuario->rol ? 'rol' : 'activo';
             $this->ultimoAdministrador->verificar($usuario, $datos['rol'], $datos['activo'], $campo);
+            $this->responsabilidades->aplicar($actor, $usuario, $datos['rol'], $datos['activo'], $datos['area_id'], $campo);
 
-            $antes = ['rol' => $usuario->rol, 'activo' => $usuario->activo, 'email' => $usuario->email];
+            $antes = ['rol' => $usuario->rol, 'activo' => $usuario->activo, 'email' => $usuario->email, 'area_id' => $usuario->area_id];
             $usuario->forceFill([
                 'name' => $datos['name'],
                 'email' => $datos['email'],
@@ -37,6 +39,7 @@ class ActualizarUsuario
                 'cargo' => $datos['cargo'] ?? null,
                 'rol' => $datos['rol'],
                 'activo' => $datos['activo'],
+                'area_id' => $datos['area_id'],
             ]);
             $campos = array_keys($usuario->getDirty());
 
@@ -57,7 +60,7 @@ class ActualizarUsuario
             $usuario->save();
 
             $valores = [];
-            foreach (['rol', 'activo'] as $clave) {
+            foreach (['rol', 'activo', 'area_id'] as $clave) {
                 if (in_array($clave, $campos, true)) {
                     $valores[$clave] = ['antes' => $antes[$clave], 'despues' => $usuario->{$clave}];
                 }

@@ -28,7 +28,7 @@
     </dl>
 
     <form method="GET" action="{{ route('usuarios.index') }}" role="search" aria-label="Filtrar usuarios"
-        class="mb-6 grid gap-4 rounded-2xl border border-slate-100 bg-white p-5 shadow-sm md:grid-cols-2 xl:grid-cols-[minmax(0,2fr)_repeat(3,minmax(0,1fr))_auto]">
+        class="mb-6 grid gap-4 rounded-2xl border border-slate-100 bg-white p-5 shadow-sm md:grid-cols-2 xl:grid-cols-[minmax(0,2fr)_repeat(4,minmax(0,1fr))_auto]">
         <div>
             <label for="q" class="mb-2 block text-sm font-medium">Buscar</label>
             <input id="q" name="q" type="search" value="{{ $filtros['q'] }}" maxlength="100" placeholder="Nombre o correo electrónico" class="campo"
@@ -41,6 +41,15 @@
                 <option value="">Todos</option>
                 @foreach($roles as $opcion)
                     <option value="{{ $opcion->value }}" @selected($filtros['rol'] === $opcion->value)>{{ $opcion->etiqueta() }}</option>
+                @endforeach
+            </select>
+        </div>
+        <div>
+            <label for="area" class="mb-2 block text-sm font-medium">Área</label>
+            <select id="area" name="area" class="campo">
+                <option value="">Todas</option>
+                @foreach($areas as $opcion)
+                    <option value="{{ $opcion->id }}" @selected($filtros['area'] === $opcion->id)>{{ $opcion->etiqueta() }}</option>
                 @endforeach
             </select>
         </div>
@@ -75,12 +84,13 @@
             </div>
         @else
             <div class="overflow-x-auto">
-                <table class="w-full min-w-[56rem] text-left text-sm">
+                <table class="w-full min-w-[64rem] text-left text-sm">
                     <thead class="bg-blue-50/60 text-xs uppercase tracking-wider text-slate-600">
                         <tr>
                             <th scope="col" class="px-5 py-4 font-semibold">Usuario</th>
                             <th scope="col" class="px-5 py-4 font-semibold">Correo electrónico</th>
                             <th scope="col" class="px-5 py-4 font-semibold">Rol</th>
+                            <th scope="col" class="px-5 py-4 font-semibold">Área</th>
                             <th scope="col" class="px-5 py-4 font-semibold">Estado</th>
                             <th scope="col" class="px-5 py-4 font-semibold">Registro</th>
                             <th scope="col" class="px-5 py-4 text-right font-semibold">Acciones</th>
@@ -100,6 +110,13 @@
                                 </td>
                                 <td class="break-all px-5 py-4 text-slate-700">{{ $fila->email }}</td>
                                 <td class="px-5 py-4"><x-usuarios.rol :usuario="$fila" /></td>
+                                <td class="px-5 py-4 text-slate-700">
+                                    @if($fila->area)
+                                        <span title="{{ $fila->area->codigo }}">{{ $fila->area->nombre }}</span>
+                                    @else
+                                        <span class="text-slate-400">Sin área</span>
+                                    @endif
+                                </td>
                                 <td class="px-5 py-4"><x-usuarios.estado :usuario="$fila" /></td>
                                 <td class="whitespace-nowrap px-5 py-4 text-slate-600">{{ $fila->created_at?->timezone('America/Tegucigalpa')->format('d/m/Y') }}</td>
                                 <td class="px-5 py-4">

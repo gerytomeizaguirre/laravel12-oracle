@@ -2,31 +2,58 @@
 
 namespace App\Actions\Seguridad;
 
+use App\Models\Area;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
 
 class RegistrarAuditoria
 {
-    private const CAMPOS = ['name', 'email', 'telefono', 'cargo', 'rol', 'activo'];
+    /** Nombres de campos admitidos por entidad. Nunca se guardan sus valores, salvo VALORES. */
+    private const CAMPOS = [
+        'usuario' => ['name', 'email', 'telefono', 'cargo', 'rol', 'activo', 'area_id'],
+        'area' => ['codigo', 'nombre', 'descripcion', 'responsable_id', 'activo', 'supervisores'],
+    ];
 
-    private const VALORES = ['rol', 'activo'];
+    /** Valores no sensibles que pueden registrarse con antes/después: estados, roles e identificadores. */
+    private const VALORES = [
+        'usuario' => ['rol', 'activo', 'area_id'],
+        'area' => ['codigo', 'activo', 'responsable_id', 'supervisores'],
+    ];
 
     /**
+     * Evento sobre una cuenta de usuario.
+     *
      * @param  User|null  $usuario  cuenta afectada
      * @param  list<string>  $campos  nombres de campos modificados; nunca sus valores
-     * @param  array<string, array{antes: mixed, despues: mixed}>  $valores  solo rol y estado
+     * @param  array<string, array{antes: mixed, despues: mixed}>  $valores  solo rol, estado y área
      * @param  User|null  $actor  quien ejecuta la acción; por defecto, la misma cuenta afectada
      */
     public function registrar(string $accion, ?User $usuario = null, array $campos = [], ?User $actor = null, array $valores = []): void
     {
+        $this->insertar($accion, 'usuario', $usuario?->id, $usuario?->id, ($actor ?? $usuario)?->id, $campos, $valores);
+    }
+
+    /**
+     * Evento sobre un área. $usuario identifica a la cuenta afectada cuando la hay
+     * (por ejemplo, un supervisor retirado), para que aparezca también en su historial.
+     */
+    public function registrarArea(string $accion, Area $area, ?User $actor, array $campos = [], array $valores = [], ?User $usuario = null): void
+    {
+        $this->insertar($accion, 'area', $area->id, $usuario?->id, $actor?->id, $campos, $valores);
+    }
+
+    private function insertar(string $accion, string $tipo, ?int $entidadId, ?int $usuarioId, ?int $actorId, array $campos, array $valores): void
+    {
         // Nunca registrar credenciales, tokens, cookies ni datos personales.
-        $valores = array_intersect_key($valores, array_flip(self::VALORES));
+        $valores = array_intersect_key($valores, array_flip(self::VALORES[$tipo]));
 
         DB::table('eventos_auditoria')->insert([
-            'user_id' => $usuario?->id,
-            'actor_id' => ($actor ?? $usuario)?->id,
+            'user_id' => $usuarioId,
+            'actor_id' => $actorId,
+            'entidad_tipo' => $entidadId === null ? null : $tipo,
+            'entidad_id' => $entidadId,
             'accion' => $accion,
-            'campos' => json_encode(array_values(array_intersect($campos, self::CAMPOS)), JSON_THROW_ON_ERROR),
+            'campos' => json_encode(array_values(array_intersect($campos, self::CAMPOS[$tipo])), JSON_THROW_ON_ERROR),
             'valores' => $valores === [] ? null : json_encode($valores, JSON_THROW_ON_ERROR),
             'created_at' => now(),
         ]);

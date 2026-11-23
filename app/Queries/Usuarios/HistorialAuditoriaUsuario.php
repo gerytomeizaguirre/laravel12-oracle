@@ -24,11 +24,12 @@ class HistorialAuditoriaUsuario
         'usuario.rol_cambiado' => 'Rol modificado',
         'usuario.activado' => 'Cuenta activada',
         'usuario.desactivado' => 'Cuenta desactivada',
+        'area.supervisor_retirado' => 'Retirado de la supervisión de un área',
     ];
 
     private const CAMPOS = [
         'name' => 'nombre', 'email' => 'correo', 'telefono' => 'teléfono',
-        'cargo' => 'cargo', 'rol' => 'rol', 'activo' => 'estado',
+        'cargo' => 'cargo', 'rol' => 'rol', 'activo' => 'estado', 'area_id' => 'área principal',
     ];
 
     /** @return Collection<int, object{accion: string, etiqueta: string, detalle: ?string, actor: ?string, fecha: Carbon}> */

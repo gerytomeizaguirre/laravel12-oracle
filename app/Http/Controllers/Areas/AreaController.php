@@ -1,0 +1,123 @@
+<?php
+
+namespace App\Http\Controllers\Areas;
+
+use App\Actions\Areas\ActualizarArea;
+use App\Actions\Areas\CambiarEstadoArea;
+use App\Actions\Areas\CrearArea;
+use App\Enums\Rol;
+use App\Http\Controllers\Controller;
+use App\Http\Requests\Areas\ActualizarAreaSolicitud;
+use App\Http\Requests\Areas\GuardarAreaSolicitud;
+use App\Http\Requests\Areas\ListarAreasSolicitud;
+use App\Models\Area;
+use App\Models\User;
+use App\Queries\Areas\HistorialAuditoriaArea;
+use App\Queries\Areas\ListadoAreas;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Gate;
+use Illuminate\View\View;
+
+class AreaController extends Controller
+{
+    public const INTEGRANTES_POR_PAGINA = 10;
+
+    public function index(ListarAreasSolicitud $request, ListadoAreas $listado): View
+    {
+        $filtros = $request->filtros();
+
+        return view('areas.index', [
+            'areas' => $listado->paginar($request->user(), $filtros),
+            'contadores' => $listado->contadores($request->user()),
+            'filtros' => $filtros,
+        ]);
+    }
+
+    public function create(): View
+    {
+        Gate::authorize('create', Area::class);
+
+        return view('areas.crear', [
+            'area' => (new Area)->forceFill(['activo' => true]),
+            'supervisores' => $this->supervisoresDisponibles(),
+            'seleccionados' => [],
+        ]);
+    }
+
+    public function store(GuardarAreaSolicitud $request, CrearArea $crear): RedirectResponse
+    {
+        $area = $crear->ejecutar($request->user(), $request->datos());
+
+        return redirect()->route('areas.show', $area)->with('status', "Área {$area->codigo} registrada correctamente.");
+    }
+
+    public function show(Request $request, Area $area, HistorialAuditoriaArea $historial): View
+    {
+        Gate::authorize('view', $area);
+        $actor = $request->user();
+        $area->load(['responsable:id,name,cargo', 'creadoPor:id,name'])
+            ->loadCount(['integrantes as integrantes_activos_count' => fn ($q) => $q->where('activo', true)]);
+
+        $verIntegrantes = $actor->can('verIntegrantes', $area);
+        $verContacto = $actor->can('verContacto', $area);
+
+        return view('areas.show', [
+            'area' => $area,
+            'supervisores' => $verIntegrantes || $actor->can('update', $area)
+                ? $area->supervisores()->orderBy('name')->get(['users.id', 'name', 'cargo', 'activo'])
+                : collect(),
+            // Integrantes mínimos: el correo solo se consulta cuando la cuenta puede verlo.
+            'integrantes' => $verIntegrantes
+                ? $area->integrantes()
+                    ->select(array_merge(['id', 'name', 'cargo', 'rol', 'activo'], $verContacto ? ['email'] : []))
+                    ->orderByDesc('activo')->orderBy('name')
+                    ->paginate(self::INTEGRANTES_POR_PAGINA, ['*'], 'integrantes')->withQueryString()
+                : null,
+            'verContacto' => $verContacto,
+            'historial' => $actor->can('verHistorial', $area) ? $historial->recientes($area) : null,
+        ]);
+    }
+
+    public function edit(Area $area): View
+    {
+        Gate::authorize('update', $area);
+
+        return view('areas.editar', [
+            'area' => $area,
+            'supervisores' => $this->supervisoresDisponibles(),
+            'seleccionados' => $area->supervisores()->pluck('users.id')->map(fn ($id) => (int) $id)->all(),
+        ]);
+    }
+
+    public function update(ActualizarAreaSolicitud $request, Area $area, ActualizarArea $actualizar): RedirectResponse
+    {
+        $actualizar->ejecutar($request->user(), $area, $request->datosComunes());
+
+        return redirect()->route('areas.show', $area)->with('status', 'Área actualizada correctamente.');
+    }
+
+    public function activar(Request $request, Area $area, CambiarEstadoArea $cambiar): RedirectResponse
+    {
+        Gate::authorize('cambiarEstado', $area);
+        $cambiar->ejecutar($request->user(), $area, true);
+
+        return back()->with('status', "El área {$area->codigo} fue activada.");
+    }
+
+    public function desactivar(Request $request, Area $area, CambiarEstadoArea $cambiar): RedirectResponse
+    {
+        Gate::authorize('cambiarEstado', $area);
+        $cambiar->ejecutar($request->user(), $area, false);
+
+        return back()->with('status', "El área {$area->codigo} fue desactivada. Su historia se conserva.");
+    }
+
+    /** Solo supervisores activos pueden ser responsables o supervisar áreas. */
+    private function supervisoresDisponibles(): Collection
+    {
+        return User::query()->where('rol', Rol::Supervisor->value)->where('activo', true)
+            ->orderBy('name')->get(['id', 'name', 'cargo']);
+    }
+}

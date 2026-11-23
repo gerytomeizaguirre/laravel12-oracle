@@ -6,6 +6,7 @@ use App\Enums\Rol;
 use App\Models\User;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\Rules\Exists;
 use Illuminate\Validation\Rules\Unique;
 
 class GuardarUsuarioSolicitud extends FormRequest
@@ -36,10 +37,11 @@ class GuardarUsuarioSolicitud extends FormRequest
             'cargo' => ['nullable', 'string', 'max:120'],
             'rol' => ['required', 'string', Rule::enum(Rol::class)],
             'activo' => ['required', 'boolean'],
-            // Nunca se aceptan contraseñas, áreas ni datos de control desde el formulario.
+            // Área principal: obligatoria para Operador; debe estar activa, salvo que sea la actual.
+            'area_id' => ['nullable', 'required_if:rol,'.Rol::Operador->value, 'integer', $this->reglaArea()],
+            // Nunca se aceptan contraseñas ni datos de control desde el formulario.
             'password' => ['prohibited'],
             'password_confirmation' => ['prohibited'],
-            'area_id' => ['prohibited'],
             'creado_por_id' => ['prohibited'],
             'contrasena_pendiente' => ['prohibited'],
         ];
@@ -50,10 +52,33 @@ class GuardarUsuarioSolicitud extends FormRequest
         return Rule::unique('users', 'email');
     }
 
-    /** @return array{name: string, email: string, telefono: ?string, cargo: ?string, rol: string, activo: bool} */
+    protected function areaActual(): ?int
+    {
+        return null;
+    }
+
+    protected function reglaArea(): Exists
+    {
+        $actual = $this->areaActual();
+
+        return Rule::exists('areas', 'id')->where(fn ($consulta) => $consulta->where(
+            fn ($q) => $q->where('activo', true)->when($actual !== null, fn ($q) => $q->orWhere('id', $actual))
+        ));
+    }
+
+    public function messages(): array
+    {
+        return [
+            'area_id.required_if' => 'Selecciona el área principal: es obligatoria para el rol Operador.',
+            'area_id.exists' => 'Selecciona un área activa.',
+        ];
+    }
+
+    /** @return array{name: string, email: string, telefono: ?string, cargo: ?string, rol: string, activo: bool, area_id: ?int} */
     public function datos(): array
     {
         return [
+            'area_id' => $this->validated('area_id') === null ? null : (int) $this->validated('area_id'),
             'name' => $this->validated('name'),
             'email' => $this->validated('email'),
             'telefono' => $this->validated('telefono') ?: null,

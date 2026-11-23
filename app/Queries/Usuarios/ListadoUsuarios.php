@@ -10,12 +10,16 @@ class ListadoUsuarios
 {
     public const POR_PAGINA = 15;
 
-    /** @param  array{q: ?string, rol: ?string, estado: ?string, orden: string}  $filtros */
+    /** @param  array{q: ?string, rol: ?string, estado: ?string, area: ?int, orden: string}  $filtros */
     public function paginar(array $filtros): LengthAwarePaginator
     {
         $consulta = User::query()->select([
-            'id', 'name', 'email', 'cargo', 'rol', 'activo', 'contrasena_pendiente', 'created_at',
-        ]);
+            'id', 'name', 'email', 'cargo', 'rol', 'activo', 'contrasena_pendiente', 'area_id', 'created_at',
+        ])->with('area:id,codigo,nombre,activo');
+
+        if ($filtros['area'] !== null) {
+            $consulta->where('area_id', $filtros['area']);
+        }
 
         if ($filtros['q'] !== null) {
             // Búsqueda parametrizada; los comodines escritos por el usuario se tratan como texto.

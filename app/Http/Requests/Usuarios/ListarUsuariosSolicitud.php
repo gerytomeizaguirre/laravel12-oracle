@@ -33,15 +33,17 @@ class ListarUsuariosSolicitud extends FormRequest
             'q' => ['nullable', 'string', 'max:100'],
             'rol' => ['nullable', 'string', Rule::enum(Rol::class)],
             'estado' => ['nullable', 'string', Rule::in(self::ESTADOS)],
+            'area' => ['nullable', 'integer', Rule::exists('areas', 'id')],
             'orden' => ['nullable', 'string', Rule::in(self::ORDENES)],
             'page' => ['nullable', 'integer', 'min:1'],
         ];
     }
 
-    /** @return array{q: ?string, rol: ?string, estado: ?string, orden: string} */
+    /** @return array{q: ?string, rol: ?string, estado: ?string, area: ?int, orden: string} */
     public function filtros(): array
     {
         return [
+            'area' => $this->validated('area') === null ? null : (int) $this->validated('area'),
             'q' => $this->validated('q') ?: null,
             'rol' => $this->validated('rol'),
             'estado' => $this->validated('estado'),

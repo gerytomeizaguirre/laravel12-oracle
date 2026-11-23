@@ -50,6 +50,9 @@
                 <h2 id="contacto-titulo" class="text-lg font-semibold">Información de contacto y cuenta</h2>
                 <dl class="mt-5 space-y-3 text-sm">
                     @foreach([
+                        'Área principal' => $usuario->area
+                            ? $usuario->area->etiqueta().($usuario->area->activo ? '' : ' (inactiva)')
+                            : 'Sin área principal',
                         'Teléfono' => $usuario->telefono ?: 'Sin especificar',
                         'Cargo' => $usuario->cargo ?: 'Sin especificar',
                         'Creado por' => $usuario->creadoPor?->name ?? 'Sin dato (cuenta no creada desde esta sección)',
@@ -67,6 +70,24 @@
                     <p class="mt-4 text-xs leading-5 text-slate-500">Activa la cuenta para poder enviar la invitación.</p>
                 @endif
             </section>
+
+            @if($usuario->rol === App\Enums\Rol::Supervisor->value || $usuario->areasSupervisadas->isNotEmpty())
+                <section class="panel" aria-labelledby="supervision-titulo">
+                    <h2 id="supervision-titulo" class="text-lg font-semibold">Áreas a cargo</h2>
+                    @if($usuario->areasSupervisadas->isEmpty())
+                        <p class="mt-2 text-sm text-slate-500">No supervisa ninguna área. Se asignan desde la ficha de cada área.</p>
+                    @else
+                        <ul class="mt-4 space-y-2 text-sm">
+                            @foreach($usuario->areasSupervisadas->sortBy('codigo') as $supervisada)
+                                <li class="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-slate-50 p-3">
+                                    <a href="{{ route('areas.show', $supervisada) }}" class="enlace">{{ $supervisada->etiqueta() }}</a>
+                                    <x-areas.estado :area="$supervisada" />
+                                </li>
+                            @endforeach
+                        </ul>
+                    @endif
+                </section>
+            @endif
 
             <section class="panel" aria-labelledby="permisos-titulo">
                 <h2 id="permisos-titulo" class="text-lg font-semibold">Permisos del rol</h2>

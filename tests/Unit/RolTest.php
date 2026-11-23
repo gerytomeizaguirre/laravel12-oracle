@@ -32,6 +32,14 @@ class RolTest extends TestCase
         $this->assertSame(['administrador', 'supervisor', 'operador', 'auditor'], Rol::valores());
     }
 
+    public function test_todos_consultan_areas_y_solo_administrador_las_administra(): void
+    {
+        foreach (Rol::cases() as $rol) {
+            $this->assertTrue($rol->permite('areas.consultar'));
+            $this->assertSame($rol === Rol::Administrador, $rol->permite('areas.administrar'));
+        }
+    }
+
     public function test_permisos_desconocidos_se_deniegan(): void
     {
         foreach (Rol::cases() as $rol) {

@@ -163,7 +163,7 @@ class InvitacionUsuarioTest extends TestCase
         $token = $this->invitar($usuario);
 
         $this->actingAs($admin)->put(route('usuarios.update', $usuario), [
-            'name' => $usuario->name, 'email' => 'nuevo@example.test', 'rol' => 'operador', 'activo' => '1',
+            'name' => $usuario->name, 'email' => 'nuevo@example.test', 'rol' => 'auditor', 'activo' => '1',
         ])->assertSessionHasNoErrors();
         $this->assertDatabaseCount('invitaciones_usuario', 0);
 

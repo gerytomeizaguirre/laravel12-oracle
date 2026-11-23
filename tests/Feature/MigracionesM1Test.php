@@ -19,7 +19,8 @@ class MigracionesM1Test extends TestCase
             'name' => 'Existente', 'email' => 'existente@example.test', 'password' => 'hash', 'rol' => 'administrador', 'activo' => true,
         ]);
 
-        $this->artisan('migrate')->assertSuccessful();
+        $this->artisan('migrate', ['--path' => 'database/migrations/2026_11_24_000001_ampliar_m1_administracion_usuarios.php'])->assertSuccessful();
+        $this->artisan('migrate', ['--path' => 'database/migrations/2026_11_24_000002_crear_invitaciones_usuario.php'])->assertSuccessful();
         $this->assertTrue(Schema::hasColumns('users', ['contrasena_pendiente', 'invitacion_enviada_at', 'creado_por_id']));
         $this->assertTrue(Schema::hasColumns('eventos_auditoria', ['actor_id', 'valores']));
         $this->assertTrue(Schema::hasTable('invitaciones_usuario'));

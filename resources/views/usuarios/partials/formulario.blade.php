@@ -25,7 +25,7 @@
         <div class="mb-6 flex items-start gap-3">
             <span class="rounded-md bg-blue-100 px-2 py-1 text-xs font-bold text-blue-800" aria-hidden="true">02</span>
             <div>
-                <h2 id="seccion-acceso" class="text-lg font-semibold">Rol y estado de la cuenta</h2>
+                <h2 id="seccion-acceso" class="text-lg font-semibold">Rol, área y estado de la cuenta</h2>
                 <p class="mt-1 text-sm text-slate-500">El rol define los permisos en SIGO. El cargo laboral no otorga permisos.</p>
             </div>
         </div>
@@ -48,6 +48,24 @@
                 <p class="mt-2 text-xs leading-5 text-slate-500">Si dejas de ser administrador perderás el acceso a esta sección. SIGO siempre conserva al menos un administrador activo.</p>
             @endif
         </fieldset>
+
+        <div class="mt-6">
+            <label for="area_id" class="mb-2 block text-sm font-medium">Área principal</label>
+            <select id="area_id" name="area_id" class="campo sm:max-w-md" aria-describedby="area_id-ayuda @error('area_id') area_id-error @enderror"
+                @error('area_id') aria-invalid="true" @enderror>
+                <option value="">Sin área principal</option>
+                @foreach($areas as $opcion)
+                    <option value="{{ $opcion->id }}" @selected((string) old('area_id', $usuario->area_id) === (string) $opcion->id)>
+                        {{ $opcion->etiqueta() }}{{ $opcion->activo ? '' : ' (inactiva)' }}
+                    </option>
+                @endforeach
+            </select>
+            <p id="area_id-ayuda" class="mt-2 text-xs leading-5 text-slate-500">Obligatoria para Operador; opcional para los demás roles. Las áreas a cargo de un supervisor se asignan desde la ficha del área.</p>
+            @error('area_id')<p id="area_id-error" class="mt-2 text-sm text-red-700">{{ $message }}</p>@enderror
+            @if($areas->isEmpty())
+                <p class="mt-2 text-sm text-amber-800">No hay áreas activas. @can('create', App\Models\Area::class)<a href="{{ route('areas.create') }}" class="enlace">Registra un área</a> antes de crear operadores.@endcan</p>
+            @endif
+        </div>
 
         <fieldset class="mt-6 rounded-xl bg-slate-50 p-4" @error('activo') aria-describedby="activo-error" @enderror>
             <legend class="sr-only">Estado de la cuenta</legend>

@@ -3,8 +3,10 @@
 use App\Http\Controllers\Acceso\ContrasenaController;
 use App\Http\Controllers\Acceso\InvitacionController;
 use App\Http\Controllers\Acceso\SesionController;
+use App\Http\Controllers\Areas\AreaController;
 use App\Http\Controllers\Perfil\PerfilController;
 use App\Http\Controllers\Usuarios\UsuarioController;
+use App\Models\Area;
 use App\Models\User;
 use Illuminate\Support\Facades\Route;
 
@@ -44,6 +46,20 @@ Route::middleware('cuenta.privada')->group(function () {
                 Route::patch('/{usuario}/desactivar', 'desactivar')->whereNumber('usuario')->name('desactivar');
                 Route::post('/{usuario}/enviar-acceso', 'enviarAcceso')->whereNumber('usuario')
                     ->middleware('throttle:contrasenas')->name('enviar-acceso');
+            });
+
+        // Áreas: los cuatro roles consultan según su alcance; solo Administrador administra.
+        // AreaPolicy y Area::scopeVisiblePara aplican el alcance en cada acción y consulta.
+        Route::middleware('can:viewAny,'.Area::class)->prefix('areas')->name('areas.')
+            ->controller(AreaController::class)->group(function () {
+                Route::get('/', 'index')->name('index');
+                Route::get('/crear', 'create')->name('create');
+                Route::post('/', 'store')->name('store');
+                Route::get('/{area}', 'show')->whereNumber('area')->name('show');
+                Route::get('/{area}/editar', 'edit')->whereNumber('area')->name('edit');
+                Route::put('/{area}', 'update')->whereNumber('area')->name('update');
+                Route::patch('/{area}/activar', 'activar')->whereNumber('area')->name('activar');
+                Route::patch('/{area}/desactivar', 'desactivar')->whereNumber('area')->name('desactivar');
             });
     });
 });

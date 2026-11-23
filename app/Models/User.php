@@ -8,6 +8,7 @@ use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 
@@ -60,6 +61,47 @@ class User extends Authenticatable
     public function creadoPor(): BelongsTo
     {
         return $this->belongsTo(User::class, 'creado_por_id');
+    }
+
+    /** @return BelongsTo<Area, $this> */
+    public function area(): BelongsTo
+    {
+        return $this->belongsTo(Area::class, 'area_id');
+    }
+
+    /** @return BelongsToMany<Area, $this> */
+    public function areasSupervisadas(): BelongsToMany
+    {
+        return $this->belongsToMany(Area::class, 'area_supervisor')->withTimestamps();
+    }
+
+    /**
+     * Áreas que la cuenta puede consultar: null significa todas (Administrador y Auditor).
+     * Supervisor: las que tiene a cargo y su área principal. Operador: su área principal.
+     *
+     * @return list<int>|null
+     */
+    public function idsAreasVisibles(): ?array
+    {
+        if (! $this->tienePermiso('areas.consultar')) {
+            return [];
+        }
+
+        return match ($this->rolDefinido()) {
+            Rol::Administrador, Rol::Auditor => null,
+            Rol::Supervisor => array_values(array_unique(array_filter([
+                ...$this->areasSupervisadas()->pluck('areas.id')->map(fn ($id) => (int) $id)->all(),
+                $this->area_id === null ? null : (int) $this->area_id,
+            ]))),
+            Rol::Operador => $this->area_id === null ? [] : [(int) $this->area_id],
+            default => [],
+        };
+    }
+
+    public function supervisaArea(Area $area): bool
+    {
+        return $this->rol === Rol::Supervisor->value
+            && $this->areasSupervisadas()->whereKey($area->getKey())->exists();
     }
 
     public function iniciales(): string

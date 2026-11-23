@@ -15,6 +15,8 @@ enum Rol: string
         'perfil.actualizar' => 'Actualizar sus datos de contacto',
         'perfil.contrasena' => 'Cambiar su contraseña',
         'usuarios.administrar' => 'Administrar usuarios, roles y estado de cuentas',
+        'areas.consultar' => 'Consultar las áreas de su alcance',
+        'areas.administrar' => 'Administrar áreas, responsables y supervisores',
     ];
 
     public function etiqueta(): string
@@ -35,8 +37,9 @@ enum Rol: string
     public function permite(string $permiso): bool
     {
         return match ($permiso) {
-            'perfil.ver', 'perfil.actualizar', 'perfil.contrasena' => true,
-            'usuarios.administrar' => $this === self::Administrador,
+            // El alcance concreto de cada rol sobre las áreas se aplica en Area::scopeVisiblePara.
+            'perfil.ver', 'perfil.actualizar', 'perfil.contrasena', 'areas.consultar' => true,
+            'usuarios.administrar', 'areas.administrar' => $this === self::Administrador,
             default => false,
         };
     }
