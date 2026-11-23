@@ -1,8 +1,17 @@
 *.log
 .DS_Store
+# Entornos y secretos; solo la plantilla raiz es versionable.
 .env
-.env.backup
-.env.production
+.env.*
+!/.env.example
+auth.json
+*.key
+*.pem
+*.p12
+*.pfx
+/.aws/
+/.ssh/
+/.oci/
 .phpactor.json
 .phpunit.result.cache
 /.fleet
@@ -22,3 +31,29 @@
 Homestead.json
 Homestead.yaml
 Thumbs.db
+
+# Bases locales y archivos auxiliares SQLite (WAL, SHM y journal).
+*.sqlite
+*.sqlite-*
+*.sqlite3
+*.sqlite3-*
+*.db
+*.db-*
+
+# Temporales y resultados de herramientas.
+*.tmp
+*.temp
+*.swp
+*.swo
+*~
+/tmp/
+/temp/
+/coverage/
+/test-results/
+/playwright-report/
+/.phpunit-watcher.yml
+
+# Referencias visuales locales: incorporacion solo mediante decision explicita.
+/stitch_sigo_operations_management_ui/
+
+# composer.lock y package-lock.json deben permanecer versionables.
