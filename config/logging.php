@@ -52,6 +52,13 @@ return [
 
     'channels' => [
 
+        'sigo_correo_local' => [
+            'driver' => 'single',
+            'path' => storage_path('logs/correo-local.log'),
+            'level' => 'debug',
+            'permission' => 0600,
+        ],
+
         'stack' => [
             'driver' => 'stack',
             'channels' => explode(',', (string) env('LOG_STACK', 'single')),

@@ -1,0 +1,35 @@
+@props(['title'])
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="csrf-token" content="{{ csrf_token() }}">
+    <title>{{ $title }} · SIGO</title>
+    @vite(['resources/css/app.css', 'resources/js/app.js'])
+</head>
+<body class="min-h-screen bg-slate-50 text-slate-900 antialiased">
+    <a href="#contenido" class="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:bg-white focus:p-3">Ir al contenido</a>
+    <aside class="flex flex-col bg-slate-900 p-5 text-white lg:fixed lg:inset-y-0 lg:w-64 lg:p-6">
+        <x-marca />
+        <nav aria-label="Navegación de cuenta" class="mt-6 flex items-center gap-3 lg:mt-12 lg:block">
+            <p class="mb-3 hidden text-xs font-semibold uppercase tracking-widest text-slate-400 lg:block">Cuenta</p>
+            @can('perfil.ver')
+                <a href="{{ route('perfil.edit') }}" aria-current="page" class="flex-1 rounded-lg bg-blue-600 px-4 py-3 text-sm font-semibold lg:block">Mi perfil</a>
+            @endcan
+            <form method="POST" action="{{ route('logout') }}" class="lg:mt-3">
+                @csrf
+                <button class="rounded-lg px-4 py-3 text-sm text-slate-200 hover:bg-slate-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white" type="submit">Cerrar sesión</button>
+            </form>
+        </nav>
+        <p class="mt-auto hidden pt-8 text-xs leading-5 text-slate-400 lg:block">Sistema Integral de<br>Gestión Operativa</p>
+    </aside>
+    <div class="lg:pl-64">
+        <header class="flex min-h-20 flex-wrap items-center justify-between gap-3 border-b border-slate-100 bg-white px-6 py-4 lg:px-10">
+            <p class="text-sm text-slate-500">SIGO <span class="mx-2" aria-hidden="true">/</span> <span class="text-slate-900">Mi cuenta</span></p>
+            <p class="max-w-full break-words text-sm font-medium">{{ auth()->user()->name }}</p>
+        </header>
+        <main id="contenido" class="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-10">{{ $slot }}</main>
+    </div>
+</body>
+</html>

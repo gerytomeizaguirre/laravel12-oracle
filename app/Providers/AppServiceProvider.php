@@ -2,7 +2,13 @@
 
 namespace App\Providers;
 
+use App\Models\User;
+use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
+use Illuminate\Validation\Rules\Password;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -19,6 +25,20 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
-        //
+        Password::defaults(fn () => Password::min(12)->mixedCase()->numbers()->symbols());
+
+        foreach (['perfil.ver', 'perfil.actualizar', 'perfil.contrasena', 'usuarios.administrar'] as $permiso) {
+            Gate::define($permiso, fn (User $usuario) => $usuario->tienePermiso($permiso));
+        }
+
+        $respuesta = fn (Request $request, array $headers) => response()->view('errors.429', [], 429, $headers);
+        RateLimiter::for('acceso', fn (Request $request) => Limit::perMinute(30)
+            ->by('login-ip:'.$request->ip())->response($respuesta));
+        RateLimiter::for('recuperacion', fn (Request $request) => [
+            Limit::perMinute(10)->by('recuperacion-ip:'.$request->ip())->response($respuesta),
+            Limit::perMinute(3)->by('recuperacion-cuenta:'.hash('sha256', mb_strtolower(trim(is_string($request->email) ? $request->email : ''))))->response($respuesta),
+        ]);
+        RateLimiter::for('contrasenas', fn (Request $request) => Limit::perMinute(10)
+            ->by('contrasenas:'.($request->user()?->id ?? $request->ip()))->response($respuesta));
     }
 }
