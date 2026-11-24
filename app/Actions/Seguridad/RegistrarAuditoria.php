@@ -3,6 +3,7 @@
 namespace App\Actions\Seguridad;
 
 use App\Models\Area;
+use App\Models\Operacion;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
 
@@ -12,12 +13,17 @@ class RegistrarAuditoria
     private const CAMPOS = [
         'usuario' => ['name', 'email', 'telefono', 'cargo', 'rol', 'activo', 'area_id'],
         'area' => ['codigo', 'nombre', 'descripcion', 'responsable_id', 'activo', 'supervisores'],
+        'operacion' => ['codigo', 'nombre', 'objetivo', 'descripcion', 'area_id', 'supervisor_id', 'prioridad', 'fecha_inicio', 'fecha_limite', 'estado'],
     ];
 
-    /** Valores no sensibles que pueden registrarse con antes/después: estados, roles e identificadores. */
+    /**
+     * Valores no sensibles que pueden registrarse con antes/después: estados, roles, fechas e identificadores.
+     * Textos libres (nombre, objetivo, descripción, motivos) nunca se copian a la bitácora.
+     */
     private const VALORES = [
         'usuario' => ['rol', 'activo', 'area_id'],
         'area' => ['codigo', 'activo', 'responsable_id', 'supervisores'],
+        'operacion' => ['codigo', 'area_id', 'supervisor_id', 'prioridad', 'fecha_inicio', 'fecha_limite', 'estado'],
     ];
 
     /**
@@ -40,6 +46,12 @@ class RegistrarAuditoria
     public function registrarArea(string $accion, Area $area, ?User $actor, array $campos = [], array $valores = [], ?User $usuario = null): void
     {
         $this->insertar($accion, 'area', $area->id, $usuario?->id, $actor?->id, $campos, $valores);
+    }
+
+    /** Evento sobre una operación (alta, modificación, cambio de responsable o de estado). */
+    public function registrarOperacion(string $accion, Operacion $operacion, ?User $actor, array $campos = [], array $valores = []): void
+    {
+        $this->insertar($accion, 'operacion', $operacion->id, null, $actor?->id, $campos, $valores);
     }
 
     private function insertar(string $accion, string $tipo, ?int $entidadId, ?int $usuarioId, ?int $actorId, array $campos, array $valores): void

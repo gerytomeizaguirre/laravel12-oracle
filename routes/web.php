@@ -4,9 +4,11 @@ use App\Http\Controllers\Acceso\ContrasenaController;
 use App\Http\Controllers\Acceso\InvitacionController;
 use App\Http\Controllers\Acceso\SesionController;
 use App\Http\Controllers\Areas\AreaController;
+use App\Http\Controllers\Operaciones\OperacionController;
 use App\Http\Controllers\Perfil\PerfilController;
 use App\Http\Controllers\Usuarios\UsuarioController;
 use App\Models\Area;
+use App\Models\Operacion;
 use App\Models\User;
 use Illuminate\Support\Facades\Route;
 
@@ -60,6 +62,19 @@ Route::middleware('cuenta.privada')->group(function () {
                 Route::put('/{area}', 'update')->whereNumber('area')->name('update');
                 Route::patch('/{area}/activar', 'activar')->whereNumber('area')->name('activar');
                 Route::patch('/{area}/desactivar', 'desactivar')->whereNumber('area')->name('desactivar');
+            });
+
+        // Operaciones: los cuatro roles consultan según su alcance; Administrador y Supervisor gestionan.
+        // OperacionPolicy y Operacion::scopeVisiblePara aplican el alcance en cada acción y consulta.
+        Route::middleware('can:viewAny,'.Operacion::class)->prefix('operaciones')->name('operaciones.')
+            ->controller(OperacionController::class)->group(function () {
+                Route::get('/', 'index')->name('index');
+                Route::get('/crear', 'create')->name('create');
+                Route::post('/', 'store')->name('store');
+                Route::get('/{operacion}', 'show')->whereNumber('operacion')->name('show');
+                Route::get('/{operacion}/editar', 'edit')->whereNumber('operacion')->name('edit');
+                Route::put('/{operacion}', 'update')->whereNumber('operacion')->name('update');
+                Route::patch('/{operacion}/estado', 'cambiarEstado')->whereNumber('operacion')->name('estado');
             });
     });
 });

@@ -40,6 +40,14 @@ class AjustarResponsabilidadesDeArea
             ]);
         }
 
+        // No dejar operaciones activas sin supervisor: deben reasignarse antes.
+        $operaciones = $usuario->operacionesSupervisadas()->noTerminales()->lockForUpdate()->orderBy('codigo')->pluck('codigo');
+        if ($operaciones->isNotEmpty()) {
+            throw ValidationException::withMessages([
+                $campo => 'Supervisa las operaciones activas '.$operaciones->implode(', ').'. Asígnales otro supervisor antes de cambiar su rol o estado.',
+            ]);
+        }
+
         // Solo supervisores activos supervisan áreas: se retiran sus asignaciones, con auditoría.
         foreach ($usuario->areasSupervisadas()->lockForUpdate()->get() as $area) {
             $antes = $area->supervisores()->orderBy('users.id')->pluck('users.id')->map(fn ($id) => (int) $id)->all();

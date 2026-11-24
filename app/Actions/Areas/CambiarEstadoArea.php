@@ -22,12 +22,18 @@ class CambiarEstadoArea
             }
 
             if (! $activo) {
-                // Única relación dependiente en esta fase: integrantes activos con esta área principal.
-                // Cuando existan operaciones (M3) se añadirá aquí su comprobación.
+                // Relaciones dependientes: integrantes activos y operaciones no terminales del área.
                 $integrantes = $area->integrantes()->where('activo', true)->lockForUpdate()->count();
                 if ($integrantes > 0) {
                     throw ValidationException::withMessages([
                         'estado' => "No se puede desactivar el área: tiene {$integrantes} integrante(s) activo(s). Reasígnalos a otra área o desactiva sus cuentas primero.",
+                    ]);
+                }
+
+                $operaciones = $area->operaciones()->noTerminales()->lockForUpdate()->count();
+                if ($operaciones > 0) {
+                    throw ValidationException::withMessages([
+                        'estado' => "No se puede desactivar el área: tiene {$operaciones} operación(es) sin finalizar ni cancelar. Ciérralas o cancélalas primero.",
                     ]);
                 }
             }

@@ -49,6 +49,12 @@ class Area extends Model
         return $this->hasMany(User::class, 'area_id');
     }
 
+    /** @return HasMany<Operacion, $this> */
+    public function operaciones(): HasMany
+    {
+        return $this->hasMany(Operacion::class, 'area_id');
+    }
+
     /** Limita la consulta al alcance organizacional del usuario; sin permiso, ningún resultado. */
     public function scopeVisiblePara(Builder $consulta, User $usuario): void
     {

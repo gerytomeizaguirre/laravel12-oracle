@@ -17,6 +17,8 @@ enum Rol: string
         'usuarios.administrar' => 'Administrar usuarios, roles y estado de cuentas',
         'areas.consultar' => 'Consultar las áreas de su alcance',
         'areas.administrar' => 'Administrar áreas, responsables y supervisores',
+        'operaciones.consultar' => 'Consultar las operaciones de su alcance',
+        'operaciones.gestionar' => 'Crear, planificar y cerrar operaciones (Supervisor: en sus áreas a cargo)',
     ];
 
     public function etiqueta(): string
@@ -37,9 +39,10 @@ enum Rol: string
     public function permite(string $permiso): bool
     {
         return match ($permiso) {
-            // El alcance concreto de cada rol sobre las áreas se aplica en Area::scopeVisiblePara.
-            'perfil.ver', 'perfil.actualizar', 'perfil.contrasena', 'areas.consultar' => true,
+            // El alcance concreto de cada rol se aplica en Area::scopeVisiblePara y Operacion::scopeVisiblePara.
+            'perfil.ver', 'perfil.actualizar', 'perfil.contrasena', 'areas.consultar', 'operaciones.consultar' => true,
             'usuarios.administrar', 'areas.administrar' => $this === self::Administrador,
+            'operaciones.gestionar' => $this === self::Administrador || $this === self::Supervisor,
             default => false,
         };
     }

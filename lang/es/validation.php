@@ -20,6 +20,8 @@ return [
     'integer' => 'El campo :attribute debe ser un número entero.',
     'min' => ['string' => 'El campo :attribute debe tener al menos :min caracteres.', 'numeric' => 'El campo :attribute debe ser al menos :min.'],
     'prohibited' => 'No está permitido modificar :attribute desde este formulario.',
+    'date_format' => 'El campo :attribute debe ser una fecha válida (AAAA-MM-DD).',
+    'after_or_equal' => 'El campo :attribute debe ser una fecha igual o posterior a :date.',
     'password' => [
         'letters' => 'La contraseña debe contener letras.',
         'mixed' => 'La contraseña debe contener mayúsculas y minúsculas.',
@@ -38,5 +40,8 @@ return [
         'codigo' => 'código', 'nombre' => 'nombre', 'descripcion' => 'descripción',
         'responsable_id' => 'responsable', 'supervisores' => 'supervisores', 'responsable' => 'responsable',
         'presupuesto' => 'presupuesto', 'centro_costos' => 'centro de costos', 'contrasena_pendiente' => 'estado de la invitación',
+        'objetivo' => 'objetivo', 'supervisor_id' => 'supervisor', 'supervisor' => 'supervisor', 'prioridad' => 'prioridad',
+        'fecha_inicio' => 'fecha de inicio', 'fecha_limite' => 'fecha límite', 'fecha_cierre' => 'fecha de cierre',
+        'motivo' => 'motivo', 'motivo_reprogramacion' => 'motivo de la reprogramación', 'accion' => 'acción', 'desde' => 'desde', 'hasta' => 'hasta', 'atrasadas' => 'atrasadas',
     ],
 ];

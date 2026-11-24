@@ -1,0 +1,43 @@
+<?php
+
+namespace App\Actions\Operaciones;
+
+use App\Enums\Rol;
+use App\Models\Area;
+use App\Models\User;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
+
+/**
+ * Revalida dentro de la transacción las relaciones organizacionales de una operación:
+ * área activa, que el actor la gestione y que el supervisor sea una cuenta activa con rol
+ * Supervisor asignada a esa área. Bloquea las filas para impedir cambios concurrentes.
+ */
+class VerificarResponsablesOperacion
+{
+    public function verificar(User $actor, int $areaId, int $supervisorId): void
+    {
+        $area = Area::query()->whereKey($areaId)->lockForUpdate()->first();
+        if ($area === null || ! $area->activo) {
+            throw ValidationException::withMessages(['area_id' => 'Selecciona un área activa.']);
+        }
+
+        if ($actor->rolDefinido() !== Rol::Administrador && ! $this->supervisa($actor->id, $areaId)) {
+            throw ValidationException::withMessages(['area_id' => 'Solo puedes gestionar operaciones de tus áreas a cargo.']);
+        }
+
+        $supervisorValido = User::query()->whereKey($supervisorId)
+            ->where('rol', Rol::Supervisor->value)->where('activo', true)
+            ->lockForUpdate()->exists();
+        if (! $supervisorValido || ! $this->supervisa($supervisorId, $areaId)) {
+            throw ValidationException::withMessages([
+                'supervisor_id' => 'El supervisor debe ser una cuenta activa con rol de supervisor asignada al área seleccionada.',
+            ]);
+        }
+    }
+
+    private function supervisa(int $usuarioId, int $areaId): bool
+    {
+        return DB::table('area_supervisor')->where('area_id', $areaId)->where('user_id', $usuarioId)->lockForUpdate()->exists();
+    }
+}

@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 
@@ -98,10 +99,26 @@ class User extends Authenticatable
         };
     }
 
-    public function supervisaArea(Area $area): bool
+    public function supervisaArea(Area|int $area): bool
     {
         return $this->rol === Rol::Supervisor->value
-            && $this->areasSupervisadas()->whereKey($area->getKey())->exists();
+            && $this->areasSupervisadas()->whereKey($area instanceof Area ? $area->getKey() : $area)->exists();
+    }
+
+    /** @return list<int> áreas a cargo (relación explícita de supervisión); vacío si no es supervisor. */
+    public function idsAreasSupervisadas(): array
+    {
+        if ($this->rol !== Rol::Supervisor->value) {
+            return [];
+        }
+
+        return $this->areasSupervisadas()->pluck('areas.id')->map(fn ($id) => (int) $id)->all();
+    }
+
+    /** @return HasMany<Operacion, $this> */
+    public function operacionesSupervisadas(): HasMany
+    {
+        return $this->hasMany(Operacion::class, 'supervisor_id');
     }
 
     public function iniciales(): string

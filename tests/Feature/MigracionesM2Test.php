@@ -17,10 +17,18 @@ class MigracionesM2Test extends TestCase
 
     private function migrarHastaM1(): void
     {
+        // Solo las migraciones anteriores a M2, en orden; las posteriores (M3…) no intervienen.
         foreach (glob(database_path('migrations/*.php')) as $archivo) {
-            if (! in_array('database/migrations/'.basename($archivo), self::M2, true)) {
+            if (strcmp(basename($archivo), '2026_11_25') < 0) {
                 $this->artisan('migrate', ['--path' => 'database/migrations/'.basename($archivo)])->assertSuccessful();
             }
+        }
+    }
+
+    private function migrarM2(): void
+    {
+        foreach (self::M2 as $ruta) {
+            $this->artisan('migrate', ['--path' => $ruta])->assertSuccessful();
         }
     }
 
@@ -34,7 +42,7 @@ class MigracionesM2Test extends TestCase
         ]);
         DB::table('eventos_auditoria')->insert(['accion' => 'acceso.iniciado', 'campos' => '[]', 'created_at' => now()]);
 
-        $this->artisan('migrate')->assertSuccessful();
+        $this->migrarM2();
 
         $this->assertTrue(Schema::hasTable('areas'));
         $this->assertTrue(Schema::hasTable('area_supervisor'));

@@ -40,6 +40,14 @@ class RolTest extends TestCase
         }
     }
 
+    public function test_todos_consultan_operaciones_y_gestionan_administrador_y_supervisor(): void
+    {
+        foreach (Rol::cases() as $rol) {
+            $this->assertTrue($rol->permite('operaciones.consultar'));
+            $this->assertSame(in_array($rol, [Rol::Administrador, Rol::Supervisor], true), $rol->permite('operaciones.gestionar'));
+        }
+    }
+
     public function test_permisos_desconocidos_se_deniegan(): void
     {
         foreach (Rol::cases() as $rol) {

@@ -1,0 +1,136 @@
+<?php
+
+namespace App\Models;
+
+use App\Casts\FechaCalendario;
+use App\Enums\EstadoOperacion;
+use App\Enums\Prioridad;
+use App\Enums\Rol;
+use Carbon\CarbonImmutable;
+use Database\Factories\OperacionFactory;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+
+class Operacion extends Model
+{
+    /** @use HasFactory<OperacionFactory> */
+    use HasFactory;
+
+    /** Zona de presentación propuesta; las fechas de calendario se comparan con el día local. */
+    public const ZONA = 'America/Tegucigalpa';
+
+    protected $table = 'operaciones';
+
+    /** Sin asignación masiva: las acciones usan forceFill con datos validados explícitos. */
+    protected $fillable = [];
+
+    protected function casts(): array
+    {
+        return [
+            'estado' => EstadoOperacion::class,
+            'prioridad' => Prioridad::class,
+            'fecha_inicio' => FechaCalendario::class,
+            'fecha_limite' => FechaCalendario::class,
+            'fecha_cierre' => 'datetime',
+        ];
+    }
+
+    /** @return BelongsTo<Area, $this> */
+    public function area(): BelongsTo
+    {
+        return $this->belongsTo(Area::class, 'area_id');
+    }
+
+    /** @return BelongsTo<User, $this> */
+    public function supervisor(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'supervisor_id');
+    }
+
+    /** @return BelongsTo<User, $this> */
+    public function creadoPor(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'creado_por_id');
+    }
+
+    /** @return HasMany<OperacionTransicion, $this> */
+    public function transiciones(): HasMany
+    {
+        return $this->hasMany(OperacionTransicion::class, 'operacion_id');
+    }
+
+    /** @return HasMany<OperacionReprogramacion, $this> */
+    public function reprogramaciones(): HasMany
+    {
+        return $this->hasMany(OperacionReprogramacion::class, 'operacion_id');
+    }
+
+    /*
+     * Relación preparada para M4: `actividades()` (hasMany por `operacion_id`) se declarará al crear
+     * la tabla `actividades`. Hasta entonces no existen asignaciones ni avance registrado.
+     */
+
+    /**
+     * Limita la consulta a lo que la cuenta puede ver (mismo criterio que OperacionPolicy::view).
+     * Administrador y Auditor: todas. Supervisor: las de sus áreas a cargo y las que supervisa o supervisó.
+     * Operador: solo las vinculadas a sus asignaciones (M4); mientras no existan, ninguna.
+     */
+    public function scopeVisiblePara(Builder $consulta, User $usuario): void
+    {
+        $rol = $usuario->tienePermiso('operaciones.consultar') ? $usuario->rolDefinido() : null;
+
+        match ($rol) {
+            Rol::Administrador, Rol::Auditor => null,
+            Rol::Supervisor => $consulta->where(fn (Builder $q) => $q
+                ->whereIn($this->qualifyColumn('area_id'), $usuario->idsAreasSupervisadas() ?: [0])
+                ->orWhere($this->qualifyColumn('supervisor_id'), $usuario->id)),
+            default => $consulta->whereRaw('1 = 0'),
+        };
+    }
+
+    /** @param  Builder<Operacion>  $consulta */
+    public function scopeNoTerminales(Builder $consulta): void
+    {
+        $consulta->whereIn($this->qualifyColumn('estado'), EstadoOperacion::valoresNoTerminales());
+    }
+
+    /** Atraso: condición calculada (fecha límite vencida y estado no terminal), no un estado. */
+    public function scopeAtrasadas(Builder $consulta): void
+    {
+        $consulta->noTerminales()->where($this->qualifyColumn('fecha_limite'), '<', self::hoy());
+    }
+
+    public function atrasada(): bool
+    {
+        return ! $this->estado->terminal() && $this->fecha_limite->format('Y-m-d') < self::hoy();
+    }
+
+    /** Días de atraso (positivo) o restantes (negativo o cero) respecto de la fecha límite. */
+    public function diasDeAtraso(): int
+    {
+        // Ambas fechas como días de calendario en la misma zona, para no desplazar el resultado por horas.
+        return (int) $this->fecha_limite->diffInDays(CarbonImmutable::createFromFormat('!Y-m-d', self::hoy()), false);
+    }
+
+    public function duracionDias(): int
+    {
+        return (int) $this->fecha_inicio->diffInDays($this->fecha_limite) + 1;
+    }
+
+    /**
+     * Avance según la arquitectura: media simple de las actividades no canceladas; sin actividades, 0 %.
+     * Las actividades llegan con M4, por lo que en esta fase siempre es 0.
+     */
+    public function avance(): int
+    {
+        return 0;
+    }
+
+    public static function hoy(): string
+    {
+        return now(self::ZONA)->toDateString();
+    }
+}

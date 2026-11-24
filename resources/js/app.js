@@ -8,6 +8,27 @@ document.querySelectorAll('form[data-confirmar]').forEach((form) => {
     });
 });
 
+// Formulario de operaciones: muestra solo los supervisores asignados al área elegida.
+// Es una ayuda visual; el servidor vuelve a validar la relación área-supervisor.
+document.querySelectorAll('select[data-filtra-supervisores]').forEach((area) => {
+    const supervisor = document.getElementById(area.dataset.filtraSupervisores);
+    const aviso = document.getElementById(`${area.dataset.filtraSupervisores}-sin-opciones`);
+    const aplicar = () => {
+        let visibles = 0;
+        Array.from(supervisor.options).forEach((opcion) => {
+            if (!opcion.value) return;
+            const coincide = area.value !== '' && (opcion.dataset.areas || '').split(',').includes(area.value);
+            opcion.hidden = !coincide;
+            opcion.disabled = !coincide;
+            if (coincide) visibles += 1;
+        });
+        if (supervisor.selectedOptions[0]?.disabled) supervisor.value = '';
+        if (aviso) aviso.hidden = area.value === '' || visibles > 0;
+    };
+    area.addEventListener('change', aplicar);
+    aplicar();
+});
+
 document.querySelectorAll('[data-password-toggle]').forEach((button) => {
     const originalLabel = button.getAttribute('aria-label');
     button.addEventListener('click', () => {
