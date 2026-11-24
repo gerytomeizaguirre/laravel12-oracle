@@ -1,7 +1,7 @@
 # SIGO — Especificación de requerimientos actualizada
 
 **Fecha:** 24 de noviembre de 2026
-**Estado:** estructura de once módulos adoptada; detalle funcional y prioridades preparados para revisión. Rama `feature/sigo-redisenio`; no autoriza desarrollo.
+**Estado:** once módulos adoptados; F1.1 autorizada por el usuario y D-01/D-02 confirmadas para procesos/subáreas. El resto conserva sus pendientes. Rama `feature/sigo-redisenio`. La sección 10 actualiza la evidencia funcional de F1.1.
 **Producto:** Sistema Integral de Gestión de Operaciones, Mantenimiento y Proyectos.
 **Documentos relacionados:** [ARQUITECTURA_SIGO.md](ARQUITECTURA_SIGO.md), [MAPA_PANTALLAS.md](MAPA_PANTALLAS.md), [PLAN_DESARROLLO.md](PLAN_DESARROLLO.md).
 
@@ -296,12 +296,12 @@ RF-027–029 se coordinan con M6: M4 define reglas reutilizables; M6 administra 
 
 ## 7. Decisiones abiertas y criterios de salida
 
-Las decisiones siguientes son la fuente única de pendientes. **No están aprobadas por este documento.** El asesor ratifica reglas de negocio; el usuario autoriza la fase de desarrollo y, separadamente, cualquier actuación sobre datos/infraestructura. Los ejemplos monetarios y normativos de Stitch no constituyen decisiones.
+Las decisiones siguientes son la fuente única de pendientes. **El usuario confirmó D-01/D-02 únicamente para F1.1 durante su implementación.** Las ampliaciones restantes no están aprobadas por este documento. El asesor ratifica reglas de negocio; el usuario autoriza cada fase y, separadamente, cualquier actuación sobre datos/infraestructura. Los ejemplos monetarios y normativos de Stitch no constituyen decisiones.
 
 | ID | Decisión a ratificar / propuesta revisable | RF afectados | Etapa que condiciona |
 |---|---|---|---|
-| D-01 | Un nivel de subárea; relación área responsable–proceso opcional; quién crea/inactiva y efecto sobre trabajo abierto. No pausar planes automáticamente por un toggle. | RF-006–013, RF-099 | F1: modelo y administración M2 |
-| D-02 | Cuatro roles fijos; permisos por proceso/asignación, alcance de Auditor, administración de capacidades y cuentas externas. Propuesta F1: Administrador configura; otros consultan alcance explícito sin heredar acceso global nuevo. | RF-002,005,011,035,102,105 | F1: cerrar matriz mínima antes de rutas privadas nuevas |
+| D-01 | Confirmado para F1.1: un nivel de subárea y un área responsable opcional por proceso. Administrador administra; inactivar conserva relaciones/estados hijos y bloquea nuevas selecciones. No altera trabajo anterior ni pausa planes. Integración con trabajo abierto futuro pendiente. | RF-006–013, RF-099 | F1.1 confirmado; ampliaciones posteriores pendientes |
+| D-02 | Confirmado para F1.1: Administrador gestiona y asigna acceso; Supervisor, Operador y Auditor consultan solo procesos explícitamente asignados. Sin herencia por área/responsabilidad ni alcance global del Auditor. Permisos económicos, capacidades posteriores y cuentas externas pendientes. | RF-002,005,011,035,102,105 | F1.1 confirmado; ampliar por fase |
 | D-03 | Tipos/ficha mínima, aplicabilidad de plantillas, activo sin subárea, avería frente a baja, herencia y trabajo libre; tipos de gestión enlazados a flujos conocidos. | RF-014–025,030–037,047,100 | F1: campos y selectores; versiones de plantillas |
 | D-04 | Solicitantes, aprobadores, separación de funciones, límites monetarios y cambios que invalidan autorización; técnica y economía por versión. | RF-040–042,080,085 | F2: no habilitar aprobación económica con montos de maqueta |
 | D-05 | Moneda, compromisos pendientes/acumulados, impuestos/anticipos, anulaciones, pagos parciales, definición de disponible y cierre financiero (pagado, conciliado o no aplica justificado). | RF-045,068,079–087,092 | F2: presupuesto mínimo; F5: pagos y cierre |
@@ -336,3 +336,18 @@ Las decisiones siguientes son la fuente única de pendientes. **No están aproba
 ## 9. Fuentes y trazabilidad
 
 Según la especificación heredada, `CASO` y `DIN` se atribuyen al DOCX; `CAT` del Excel genérico/dinámico; `MATRIZ` de la matriz académica; `FLUJO` del PDF de dos páginas y la hoja FLUJO DEL SISTEMA; `BASE` a los módulos previos y su documentación. Esta revisión contrastó código/documentos locales y las 21 maquetas; no volvió a abrir los originales académicos. La procedencia heredada se debe ratificar y no es una cita textual. `PROP` y `PEND` son decisiones de diseño, no instrucciones obligatorias del caso. **No fijar ejemplos de la fuente como catálogos únicos ni afirmar funciones de prototipo como implementadas.**
+
+## 10. Evidencia de implementación F1.1
+
+RF-006–013 se implementan en `/procesos` y las subáreas anidadas de su ficha. RF-010/012 incluyen scopes de selección de procesos/subáreas activos y exclusión por padre inactivo; no acreditan formularios de nuevas órdenes ni navegación dinámica. No se crean procesos para datos históricos.
+
+| RF | Evidencia automatizada nueva |
+|---|---|
+| RF-006/011 | Área–proceso opcional sin mover usuarios; responsables explícitos; alcance independiente de área y roles globales anteriores |
+| RF-007/008/009 | Altas/edición/estados, códigos normalizados y únicos; más de ocho procesos; cero o múltiples subáreas |
+| RF-010/012/099 | IDs anidados ajenos rechazados; selecciones con padre activo; historial y estados propios conservados |
+| RF-013 | Búsqueda, filtros, paginación y contadores dentro del alcance; subáreas limitadas al proceso |
+| RF-005/097/102 | Roles permitidos/denegados, anónimos/inactivos, revocación, acciones directas, auditoría y rollback ante fallos |
+| RF-103 | Ampliación/reversión solo en memoria; filas/columnas conservadas en usuarios, áreas, operaciones, actividades, tareas, recursos, reservas y auditoría |
+
+Pruebas nuevas: `tests/Feature/Procesos/ProcesosSubareasTest.php` y `MigracionProcesosTest.php`; regresión con la suite existente. Los CU que requieren activos, catálogo, nuevas OT o finanzas no quedan satisfechos íntegramente por F1.1.

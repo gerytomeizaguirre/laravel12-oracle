@@ -1,7 +1,7 @@
 # SIGO — Plan técnico de reestructuración incremental
 
 **Rama:** `feature/sigo-redisenio`. **Revisión:** 24/11/2026.
-**Estado:** preparación documental para revisión del usuario. F1 y las demás fases no están autorizadas para ejecución por este documento.
+**Estado:** F1.1 (subconjunto organizacional F1-A) autorizada por instrucción posterior del usuario. Las fases restantes y las migraciones sobre datos existentes requieren revisión separada. Las secciones 1–6 conservan la planificación F0; la sección 7 actualiza el alcance efectivo.
 
 Referencias: [arquitectura](ARQUITECTURA_SIGO.md), [108 RF y decisiones D-01–D-12](REQUERIMIENTOS_SIGO.md), [21 diseños reales y cobertura UX](MAPA_PANTALLAS.md).
 
@@ -121,3 +121,13 @@ No modificar migraciones históricas ni ejecutar `fresh`, `refresh`, borrados o 
 Comprobar enlaces locales de documentación y maquetas disponibles, unicidad/completitud de RF/UX/ST y coherencia entre módulos, decisiones y fases. Revisar diff limitado a los seis archivos, `git diff --check`, rama y `git status --short`. No ejecutar PHP, Composer, npm, migraciones ni pruebas funcionales para validar cambios de texto.
 
 Una entrega documental limpia habilita su revisión, no el comienzo automático de F1. El siguiente trabajo funcional requiere instrucción explícita del usuario después de revisar esta propuesta.
+
+## 7. Entrega funcional F1.1 — alcance efectivo
+
+La instrucción posterior autoriza exclusivamente procesos, subáreas opcionales, relación área–proceso, responsables, accesos y auditoría. Sustituye la restricción documental de F0 para esta entrega. D-01/D-02 fueron confirmadas por el usuario: área opcional, un nivel de subáreas y consulta por asignación explícita. F1-B/C/D, activos, periodicidad y navegación dinámica no se implementan.
+
+Implementación: migración nueva de tres tablas, modelos/políticas/acciones/Form Requests, vistas Blade con menú, listados/filtros/paginación, activación/inactivación sin borrados y concesión/revocación de accesos. No cambia la semántica de M1–M4 anteriores ni de recursos. Los responsables nuevos son supervisores activos, opcionales, sin permiso implícito; los vínculos inactivos existentes se pueden conservar al corregir la ficha.
+
+Aceptación: pruebas de procesos/subáreas, reversión y conservación en SQLite `:memory:`, suite completa, Pint, Vite sin leer `.env` y `git diff --check`. La validación local del usuario se hace después de revisar y autorizar la migración aditiva; ver README. No se ejecuta aquí ninguna migración local ni se altera ningún respaldo.
+
+Antes de aplicar: confirmar que M1/M2 están instalados, revisar migración y reglas de códigos permanentes/responsabilidad/inactivación, verificar destino SQLite y procedimiento de recuperación del responsable. Aplicar solo el archivo nuevo, sin pendientes de otros módulos. Un rollback que borra datos nuevos no conserva historia; preferir corrección hacia delante. D-03 y permisos posteriores deben resolverse antes de su próxima entrega dependiente.

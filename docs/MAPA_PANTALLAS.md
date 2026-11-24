@@ -150,3 +150,16 @@ Correcciones pendientes (sin modificar las maquetas en esta tarea):
 ## 7. Criterio de aceptación visual futuro
 
 Cada flujo debe vincular RF, UX/ST, rol, alcance y decisión D aplicable; incluir datos coherentes, estado vacío, éxito/error, navegación accesible y variantes móviles. La revisión de diseño se acepta separadamente de la prueba funcional. Ningún servicio externo ni dato de ejemplo se presenta como verificado sin evidencia. Este mapa documenta cobertura; no autoriza editar maquetas ni desarrollar.
+
+## 8. Adaptación implementada F1.1
+
+ST-07 permanece intacta. La aplicación completa UX-09–11 con Blade/Tailwind y componentes existentes, por autorización posterior del usuario:
+
+- `/procesos`: código/nombre, área, número de subáreas, responsable y estado; filtros/búsqueda/paginación y contadores dentro del alcance. Sin métricas ficticias de activos ni exportación futura.
+- Alta/edición: área opcional (corrige el obligatorio visual), responsable opcional, código permanente tras alta y errores del servidor asociados a campos.
+- Ficha de proceso: subáreas opcionales paginadas, acceso a su administración y enlace al área según la política anterior.
+- Alta/edición/detalle de subárea: un nivel, código único por proceso y padre permanente. Estado efectivo explicado si el proceso está inactivo.
+- Accesos: administración por cuenta, búsqueda/paginación, concesión y revocación auditadas; sin herencia del área.
+- Historial integrado para Administrador y Auditor autorizado; no equivale a la futura bitácora transversal completa.
+
+Se reutilizan layout de cuenta, campos, avisos, confirmación y paginación. No se copian datos, scripts, CDNs ni afirmaciones ISO/ERP de Stitch. Despacho, árbol avanzado, activos y módulos posteriores siguen pendientes.

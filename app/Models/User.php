@@ -76,6 +76,11 @@ class User extends Authenticatable
         return $this->belongsToMany(Area::class, 'area_supervisor')->withTimestamps();
     }
 
+    public function procesos(): BelongsToMany
+    {
+        return $this->belongsToMany(Proceso::class, 'proceso_usuario')->withPivot('activo')->withTimestamps();
+    }
+
     /**
      * Áreas que la cuenta puede consultar: null significa todas (Administrador y Auditor).
      * Supervisor: las que tiene a cargo y su área principal. Operador: su área principal.

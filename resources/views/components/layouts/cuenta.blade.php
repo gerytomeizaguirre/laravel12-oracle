@@ -5,6 +5,7 @@
         ['grupo' => 'Gestión operativa', 'ruta' => 'actividades.index', 'activa' => 'actividades.*', 'texto' => 'Actividades y tareas', 'visible' => auth()->user()->can('viewAny', \App\Models\Actividad::class)],
         ['grupo' => 'Gestión operativa', 'ruta' => 'recursos.index', 'activa' => 'recursos.*', 'texto' => 'Recursos', 'visible' => auth()->user()->can('viewAny', \App\Models\Recurso::class)],
         ['grupo' => 'Organización', 'ruta' => 'areas.index', 'activa' => 'areas.*', 'texto' => 'Áreas y departamentos', 'visible' => auth()->user()->can('viewAny', \App\Models\Area::class)],
+        ['grupo' => 'Organización', 'ruta' => 'procesos.index', 'activa' => 'procesos.*', 'texto' => 'Procesos y subáreas', 'visible' => auth()->user()->can('viewAny', \App\Models\Proceso::class)],
         ['grupo' => 'Administración', 'ruta' => 'usuarios.index', 'activa' => 'usuarios.*', 'texto' => 'Usuarios', 'visible' => auth()->user()->can('viewAny', \App\Models\User::class)],
         ['grupo' => 'Cuenta', 'ruta' => 'perfil.edit', 'activa' => 'perfil.*', 'texto' => 'Mi perfil', 'visible' => auth()->user()->can('perfil.ver')],
     ];

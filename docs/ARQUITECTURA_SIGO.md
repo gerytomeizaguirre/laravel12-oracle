@@ -2,7 +2,7 @@
 
 **Producto:** Sistema Integral de Gestión de Operaciones, Mantenimiento y Proyectos.
 **Rama:** `feature/sigo-redisenio`. **Revisión documental:** 24/11/2026.
-**Estado:** estructura objetivo de once módulos adoptada; contratos conceptuales de detalle preparados para revisión. No autoriza implementación, migraciones ni despliegue.
+**Estado:** once módulos adoptados. F1.1 fue autorizada por el usuario y D-01/D-02 confirmadas para procesos/subáreas. Las demás funcionalidades y la aplicación de migraciones sobre datos existentes requieren revisión separada. La sección 10 actualiza el contrato de F1.1; las referencias a preparación documental describen F0.
 
 Documentos relacionados: [requerimientos y decisiones](REQUERIMIENTOS_SIGO.md), [plan y fase F1](PLAN_DESARROLLO.md), [pantallas reales](MAPA_PANTALLAS.md), [convenciones](../AGENTS.md).
 
@@ -50,8 +50,8 @@ No renombrar tablas, carpetas, rutas o claves de permisos por numeración. Los i
 | Concepto | Definición y relaciones conceptuales |
 |---|---|
 | área administrativa | Unidad de pertenencia y supervisión de usuarios. Conservar relaciones actuales; no equivale a un proceso técnico. |
-| Proceso dinámico | Línea de trabajo administrable sin deploy. Puede relacionarse con un área responsable; ese vínculo no concede automáticamente permisos. Cardinalidad recomendada: área 1:N procesos, FK opcional pendiente D-01. |
-| Subárea | Hija de un único proceso; proceso 1:N subáreas, admitiendo cero. Primera propuesta: un nivel; jerarquías adicionales requieren D-01. |
+| Proceso dinámico | Línea de trabajo administrable sin deploy. F1.1 confirmado: área 1:N procesos, `procesos.area_id` opcional y explícito. Ese vínculo no concede permisos ni cambia los `area_id` anteriores. |
+| Subárea | Hija de un único proceso; proceso 1:N subáreas, admitiendo cero. F1.1 confirmado: un nivel; el padre permanece fijo tras el alta. |
 | Tipo de activo | Clase genérica configurable, reutilizable entre procesos. Propuesta N:M `proceso_tipo_activo` para aplicabilidad; no es un equipo físico. |
 | Activo individual | Identidad única, un tipo, un proceso y cero/una subárea del mismo proceso. Un proceso puede no tener activos. Separar habilitación administrativa de estado técnico: una avería no debe impedir solicitar correctivo. |
 | Plantilla de actividad | Nueva `catalogo_actividades`: definición, meta, criterios y periodicidad. Aplicabilidad mediante relaciones explícitas a proceso, subárea, tipo o activo; validar consistencia, no aceptar IDs arbitrarios. |
@@ -147,4 +147,16 @@ Dependencias reales a proteger: responsables de actividades son operadores del �
 
 La fuente única de decisiones pendientes es D-01–D-12 en [REQUERIMIENTOS_SIGO.md](REQUERIMIENTOS_SIGO.md): organización, permisos, aplicabilidad de activos/plantillas, autorizaciones, economía/cierre, externos/proyectos, tickets, periodicidad, offline, documentos, indicadores y reservas. El plan identifica cuáles condicionan F1 y cuáles solo etapas posteriores.
 
-La aprobación de esta entrega documental valida estructura, trazabilidad y propuesta de F1; no acredita pruebas funcionales nuevas. La futura aceptación exige los casos CU y pruebas planificadas, conservación de datos y cierre de las decisiones que afecten cada entrega. No se inicia desarrollo hasta la revisión del usuario.
+La aprobación documental de F0 valida estructura, trazabilidad y propuesta de F1. La instrucción posterior autorizó únicamente F1.1, descrita a continuación; no extiende esa autorización a las fases restantes.
+
+## 10. Contrato implementado F1.1
+
+- Migración aditiva `2026_11_29_000001_crear_procesos_y_subareas.php`: `procesos`, `subareas`, `proceso_usuario`. No altera ni puebla tablas anteriores. FK restrictivas para área, responsable, padre y accesos; autor nullable con `nullOnDelete`. No existen rutas de eliminación.
+- Código ASCII normalizado a mayúsculas, único globalmente en procesos y dentro de cada proceso para subáreas. Código y padre permanecen fijos; nombres/descripciones sí se editan. No hay máximo artificial de procesos/subáreas; listados paginados a 15.
+- Responsabilidad opcional: nuevas asignaciones a supervisores activos, siguiendo el criterio del M2 anterior. Puede conservarse una referencia histórica cuyo usuario o área luego se inactivó; no se ofrece para asignarla a otro registro. Ser responsable no crea acceso ni cambia rol/área de ninguna cuenta.
+- `proceso_usuario` conserva una fila única por usuario/proceso, estado y fechas. Administrador concede/revoca consulta con auditoría; revocar conserva la fila y reactivar conserva su fecha de alta. Supervisor, Operador y Auditor solo consultan. El Auditor no hereda acceso global del módulo anterior. Una cuenta inactiva nunca accede, aunque conserve asignaciones.
+- El permiso de consulta del proceso incluye nombre/estado del área relacionada, nombre del responsable y sus subáreas; no correos, teléfonos ni directorios de cuentas. El enlace al detalle del área conserva `AreaPolicy`. Administración de accesos solo para Administrador; historial de cambios para Administrador y Auditor autorizado.
+- Inactivar el proceso excluye de selección todas sus subáreas sin cambiar sus estados propios. Reactivar no reactiva subáreas desactivadas individualmente. No se crean ni activan subáreas bajo proceso inactivo; sí se conserva consulta/edición histórica. El área administrativa relacionada no gobierna el estado del proceso.
+- `visiblePara` incluye historia autorizada; `seleccionablesPara` exige proceso activo y, para subáreas, estado propio activo y pertenencia al padre. Es el contrato para futuros formularios: F1.1 no modifica las altas de operaciones anteriores ni implementa el recorrido dinámico.
+- Altas, edición, estados y accesos se confirman junto con auditoría en transacción. La bitácora guarda campos cambiados e identificadores/estados permitidos, sin copiar nombres, descripciones ni credenciales. Las acciones revalidan permisos/referencias, además de Form Requests y rutas anidadas con bindings restringidos.
+- `down()` demuestra reversibilidad estructural en memoria, pero borra datos nuevos. No usarlo como recuperación de información en una base poblada. Percona MySQL 8.4 sigue pendiente de verificación aislada; no se accedió a ese motor.

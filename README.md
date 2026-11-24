@@ -8,7 +8,7 @@ Rama de trabajo: `feature/sigo-redisenio`. M1–M4 del sistema anterior están i
 
 Referencias verificadas en el historial: `87c949b` (M4 anterior), `ee80efc` (resguardo preliminar de recursos/reservas) y `21fb41e` (documentación anterior a esta reconciliación). Los once módulos son la estructura objetivo adoptada, no once módulos terminados. El entorno local existente no debe reinstalarse ni migrarse por seguir esta guía.
 
-La tarea actual autoriza únicamente seis documentos; no cambia aplicación, dependencias, migraciones, `.env`, bases, infraestructura ni maquetas. La primera fase F1 queda preparada en el plan y requiere revisión antes de desarrollar. No hacer commits, pushes, merges ni cambios de rama sin autorización.
+F1.1 incorpora procesos y subáreas dinámicos, separados de áreas administrativas, con acceso explícito, auditoría y migración aditiva pendiente de aplicación local. D-01/D-02 fueron confirmadas para esta entrega. No incluye activos, periodicidad, navegación dinámica ni módulos posteriores. Se conservan `.env`, datos locales, infraestructura y maquetas; no hacer commits, pushes, merges ni cambios de rama sin autorización.
 
 ## Arquitectura objetivo de once módulos
 
@@ -133,16 +133,56 @@ El correo `log` no envía mensajes. La recuperación existente escribe enlaces t
 
 Git excluye entornos locales, claves, SQLite y sus archivos auxiliares, dependencias, compilaciones, cachés, sesiones, logs y archivos subidos. Los `.gitignore` interiores conservan los directorios necesarios en instalaciones nuevas. Las maquetas de `stitch_sigo_operations_management_ui/` quedan como referencia local ignorada; no se incorporan automáticamente al repositorio.
 
-## Validación durante el desarrollo
+## Validación aislada de F1.1
 
-Para cambios funcionales futuros, usar las pruebas de `tests/Unit` y `tests/Feature`. `phpunit.xml` define SQLite `:memory:`, correo y sesiones en memoria, caché `array` y cola síncrona. Antes de lanzar pruebas, comprobar que las variables exportadas por la terminal y una configuración cacheada no sustituyan ese aislamiento. Laravel puede cargar `.env` al arrancar: no ejecutar Artisan o pruebas de aplicación cuando la tarea prohíba leerlo.
+Ejecutar PHPUnit directamente con PHP 8.4. `tests/bootstrap.php` fija configuración/cachés aislados y `tests/TestCase.php` usa un directorio de entorno inexistente, SQLite `:memory:`, correo/sesiones/caché en memoria y disco de pruebas. No carga `.env` ni la base local. No sustituir este comando por `artisan test` cuando se prohíba leer `.env`.
 
 ```powershell
-& 'C:\php84\php.exe' artisan test
+& 'C:\php84\php.exe' vendor/bin/phpunit
 & 'C:\php84\php.exe' vendor/bin/pint --test
-npm run build
 git diff --check
 git status --short
 ```
 
-En esta preparación solo corresponden comprobaciones estáticas de los seis documentos autorizados; no se arrancó Laravel ni se ejecutaron pruebas que cargaran `.env` o accedieran a bases. El trabajo no incluye despliegues ni cambios en Oracle Cloud, Dploy, respaldos o Healthchecks. No hacer commits, pushes o merges sin autorización.
+Compilar Vite con la misma configuración/plugins/entradas, redirigiendo su carga de entorno y la del plugin Laravel a un directorio que debe permanecer inexistente:
+
+```powershell
+@'
+import { build } from 'vite';
+import { existsSync } from 'node:fs';
+import { resolve } from 'node:path';
+const envDir = resolve('tests/entorno-no-utilizable');
+if (existsSync(envDir)) throw new Error('El directorio de entorno debe permanecer inexistente.');
+await build({ envDir });
+'@ | node --input-type=module
+```
+
+Esto no cambia `.env` ni `vite.config.js`; genera assets ignorados en `public/build`. El build habitual puede leer `.env` mediante Vite/plugin y no corresponde cuando se prohíbe esa lectura.
+
+## Aplicar F1.1 y validar localmente, después de revisión
+
+**No se ejecutó este procedimiento sobre la base local.** Confirmar rama, tener migraciones previas M1/M2 instaladas y revisar `database/migrations/2026_11_29_000001_crear_procesos_y_subareas.php`. El responsable debe verificar una copia consistente y un procedimiento de recuperación antes de modificar datos existentes; esta entrega no crea ni toca respaldos.
+
+La migración crea solo `procesos`, `subareas` y `proceso_usuario`, sin modificar filas/columnas anteriores ni asignar procesos ficticios. Revisar códigos permanentes, responsables opcionales supervisores activos y efectos de inactivación descritos en arquitectura. Área opcional y acceso explícito ya fueron confirmados; no queda otra decisión bloqueante de esquema para F1.1. Permisos económicos, externos y offline siguen pendientes para fases posteriores.
+
+En la instalación autorizada, verificar que `sqlite` apunta al archivo local esperado, sin divulgar su configuración. Estos comandos sí arrancan la configuración local: ejecutarlos solo después de revisar el destino y autorizar la aplicación.
+
+```powershell
+& 'C:\php84\php.exe' artisan migrate:status --database=sqlite
+& 'C:\php84\php.exe' artisan migrate --database=sqlite --path=database/migrations/2026_11_29_000001_crear_procesos_y_subareas.php --pretend
+& 'C:\php84\php.exe' artisan migrate --database=sqlite --path=database/migrations/2026_11_29_000001_crear_procesos_y_subareas.php
+```
+
+No ejecutar `fresh`, `refresh`, `db:wipe`, seeds ni rollback sobre datos poblados. `down()` elimina las tablas nuevas y sus datos: su prueba en memoria demuestra reversibilidad estructural, no recuperación de información. No aplicar pendientes de recursos u otros módulos por rutina.
+
+Validar con cuentas locales existentes y datos de prueba autorizados:
+
+1. Como Administrador, abrir **Organización → Procesos y subáreas**. Crear proceso sin área ni subáreas y otro relacionado con un área activa. Verificar que no cambia el área de cuentas/operaciones.
+2. Crear/editar subáreas, probar código repetido dentro del proceso, filtros y estados. El código puede repetirse en otro proceso. Código y padre no se editan después del alta.
+3. En **Gestionar accesos**, conceder consulta a Supervisor, Operador y Auditor. Deben ver solo lo asignado y no administrar, tampoco mediante URLs directas. Área y responsabilidad no conceden acceso.
+4. Revocar acceso y comprobar denegación inmediata. Desactivar proceso/subárea: conservar ficha/historial y excluir selecciones futuras. Reactivar el proceso no cambia estados propios de subáreas.
+5. Revisar historial como Administrador/Auditor autorizado; teclado, errores, confirmaciones, vacíos y móvil. Conservar comportamiento de usuarios, áreas, operaciones, actividades y recursos anteriores.
+
+Rutas nuevas: `GET/POST /procesos`, `GET /procesos/crear`, `GET/PUT /procesos/{proceso}`, `GET /procesos/{proceso}/editar`, `PATCH .../activar` y `.../desactivar`. Subáreas bajo `/procesos/{proceso}/subareas`: crear, registrar, consultar, editar, actualizar y cambiar estado; listado paginado en la ficha del proceso. Accesos: `GET/POST /procesos/{proceso}/accesos` y `PATCH /procesos/{proceso}/accesos/{usuario}/revocar`. Todas requieren autenticación, cuenta activa y autorización; no hay eliminación.
+
+Percona MySQL 8.4 es objetivo de compatibilidad, sin ejecución en ese motor durante esta entrega. No se incluyen despliegues ni cambios de Oracle Cloud, Dploy, respaldos o Healthchecks.

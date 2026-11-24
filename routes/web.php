@@ -9,12 +9,16 @@ use App\Http\Controllers\Actividades\TareaController;
 use App\Http\Controllers\Areas\AreaController;
 use App\Http\Controllers\Operaciones\OperacionController;
 use App\Http\Controllers\Perfil\PerfilController;
+use App\Http\Controllers\Procesos\AccesoProcesoController;
+use App\Http\Controllers\Procesos\ProcesoController;
+use App\Http\Controllers\Procesos\SubareaController;
 use App\Http\Controllers\Recursos\RecursoController;
 use App\Http\Controllers\Recursos\ReservaController;
 use App\Http\Controllers\Usuarios\UsuarioController;
 use App\Models\Actividad;
 use App\Models\Area;
 use App\Models\Operacion;
+use App\Models\Proceso;
 use App\Models\Recurso;
 use App\Models\User;
 use Illuminate\Support\Facades\Route;
@@ -69,6 +73,35 @@ Route::middleware('cuenta.privada')->group(function () {
                 Route::put('/{area}', 'update')->whereNumber('area')->name('update');
                 Route::patch('/{area}/activar', 'activar')->whereNumber('area')->name('activar');
                 Route::patch('/{area}/desactivar', 'desactivar')->whereNumber('area')->name('desactivar');
+            });
+
+        // F1.1: alcance explícito por proceso, independiente de áreas y de los módulos anteriores.
+        Route::middleware('can:viewAny,'.Proceso::class)->prefix('procesos')->name('procesos.')
+            ->whereNumber(['proceso', 'subarea', 'usuario'])->group(function () {
+                Route::controller(ProcesoController::class)->group(function () {
+                    Route::get('/', 'index')->name('index');
+                    Route::get('/crear', 'create')->name('create');
+                    Route::post('/', 'store')->name('store');
+                    Route::get('/{proceso}', 'show')->name('show');
+                    Route::get('/{proceso}/editar', 'edit')->name('edit');
+                    Route::put('/{proceso}', 'update')->name('update');
+                    Route::patch('/{proceso}/activar', 'activar')->name('activar');
+                    Route::patch('/{proceso}/desactivar', 'desactivar')->name('desactivar');
+                });
+                Route::controller(SubareaController::class)->scopeBindings()->group(function () {
+                    Route::get('/{proceso}/subareas/crear', 'create')->name('subareas.create');
+                    Route::post('/{proceso}/subareas', 'store')->name('subareas.store');
+                    Route::get('/{proceso}/subareas/{subarea}', 'show')->name('subareas.show');
+                    Route::get('/{proceso}/subareas/{subarea}/editar', 'edit')->name('subareas.edit');
+                    Route::put('/{proceso}/subareas/{subarea}', 'update')->name('subareas.update');
+                    Route::patch('/{proceso}/subareas/{subarea}/activar', 'activar')->name('subareas.activar');
+                    Route::patch('/{proceso}/subareas/{subarea}/desactivar', 'desactivar')->name('subareas.desactivar');
+                });
+                Route::controller(AccesoProcesoController::class)->group(function () {
+                    Route::get('/{proceso}/accesos', 'index')->name('accesos.index');
+                    Route::post('/{proceso}/accesos', 'store')->name('accesos.store');
+                    Route::patch('/{proceso}/accesos/{usuario}/revocar', 'revocar')->name('accesos.revocar');
+                });
             });
 
         // Operaciones: los cuatro roles consultan según su alcance; Administrador y Supervisor gestionan.
