@@ -9,6 +9,8 @@ use App\Http\Controllers\Actividades\TareaController;
 use App\Http\Controllers\Activos\ActivoController;
 use App\Http\Controllers\Activos\TipoActivoController;
 use App\Http\Controllers\Areas\AreaController;
+use App\Http\Controllers\Catalogo\AplicacionCatalogoController;
+use App\Http\Controllers\Catalogo\CatalogoActividadController;
 use App\Http\Controllers\Operaciones\OperacionController;
 use App\Http\Controllers\Perfil\PerfilController;
 use App\Http\Controllers\Procesos\AccesoProcesoController;
@@ -20,6 +22,7 @@ use App\Http\Controllers\Usuarios\UsuarioController;
 use App\Models\Actividad;
 use App\Models\Activo;
 use App\Models\Area;
+use App\Models\CatalogoActividad;
 use App\Models\Operacion;
 use App\Models\Proceso;
 use App\Models\Recurso;
@@ -133,6 +136,28 @@ Route::middleware('cuenta.privada')->group(function () {
                 Route::put('/{activo}', 'update')->name('update');
                 Route::patch('/{activo}/activar', 'activar')->name('activar');
                 Route::patch('/{activo}/desactivar', 'desactivar')->name('desactivar');
+            });
+
+        // F1.3 (M4): catálogo de actividades. Administrador gestiona; los demás consultan las plantillas con
+        // reglas en procesos asignados (CatalogoActividadPolicy y CatalogoActividad::visiblePara).
+        Route::middleware('can:viewAny,'.CatalogoActividad::class)->prefix('catalogo-actividades')->name('catalogo.')
+            ->whereNumber(['plantilla', 'numero', 'aplicacion'])->group(function () {
+                Route::controller(CatalogoActividadController::class)->group(function () {
+                    Route::get('/', 'index')->name('index');
+                    Route::get('/crear', 'create')->name('create');
+                    Route::post('/', 'store')->name('store');
+                    Route::get('/{plantilla}', 'show')->name('show');
+                    Route::get('/{plantilla}/versiones/{numero}', 'version')->name('version');
+                    Route::get('/{plantilla}/editar', 'edit')->name('edit');
+                    Route::put('/{plantilla}', 'update')->name('update');
+                    Route::patch('/{plantilla}/activar', 'activar')->name('activar');
+                    Route::patch('/{plantilla}/desactivar', 'desactivar')->name('desactivar');
+                });
+                Route::controller(AplicacionCatalogoController::class)->group(function () {
+                    Route::post('/{plantilla}/aplicaciones', 'store')->name('aplicaciones.store');
+                    Route::patch('/{plantilla}/aplicaciones/{aplicacion}/retirar', 'retirar')->name('aplicaciones.retirar');
+                    Route::patch('/{plantilla}/aplicaciones/{aplicacion}/reactivar', 'reactivar')->name('aplicaciones.reactivar');
+                });
             });
 
         // Operaciones: los cuatro roles consultan según su alcance; Administrador y Supervisor gestionan.

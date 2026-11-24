@@ -8,7 +8,7 @@ Rama de trabajo: `feature/sigo-redisenio`. M1–M4 del sistema anterior están i
 
 Referencias verificadas en el historial: `87c949b` (M4 anterior), `ee80efc` (resguardo preliminar de recursos/reservas) y `21fb41e` (documentación anterior a esta reconciliación). Los once módulos son la estructura objetivo adoptada, no once módulos terminados. El entorno local existente no debe reinstalarse ni migrarse por seguir esta guía.
 
-F1.1 incorpora procesos y subáreas dinámicos, separados de áreas administrativas, con acceso explícito y auditoría. F1.2 incorpora el nuevo M3: tipos de activo configurables, su aplicabilidad por proceso y activos individuales con proceso obligatorio, subárea opcional, estado técnico y habilitación administrativa; su migración aditiva queda pendiente de aplicación local. No incluye periodicidad, navegación dinámica, mantenimientos ni módulos posteriores. Se conservan `.env`, datos locales, infraestructura y maquetas; no hacer commits, pushes, merges ni cambios de rama sin autorización.
+F1.1 incorpora procesos y subáreas dinámicos, separados de áreas administrativas, con acceso explícito y auditoría. F1.2 incorpora el nuevo M3: tipos de activo configurables, su aplicabilidad por proceso y activos individuales con proceso obligatorio, subárea opcional, estado técnico y habilitación administrativa (aplicada localmente por el usuario). F1.3 incorpora el catálogo M4: plantillas de actividad versionadas con criterios de cumplimiento, evidencia y periodicidad estructurada (bajo demanda, cada N días/semanas/meses/años, cada N horas de funcionamiento o combinada), y aplicabilidad por proceso, subárea, tipo de activo o activo individual; su migración aditiva queda pendiente de revisión y aplicación local. No genera órdenes ni fechas, no registra lecturas de horómetro y no incluye navegación dinámica (F1.4), mantenimientos ni módulos posteriores. Se conservan `.env`, datos locales, infraestructura y maquetas; no hacer commits, pushes, merges ni cambios de rama sin autorización.
 
 ## Arquitectura objetivo de once módulos
 
@@ -205,3 +205,23 @@ Recorrido sugerido con datos de prueba autorizados:
 5. Con un Supervisor/Operador/Auditor asignado a un proceso: ve solo los activos de ese proceso, no edita; sin asignación (aunque sea responsable del activo) recibe 403. El historial solo aparece para Administrador y Auditor asignado.
 
 Rutas nuevas: `/activos` (listado, `crear`, `{activo}`, `{activo}/editar`, `PUT`, `PATCH .../activar|desactivar`) y `/tipos-activo` (las mismas acciones más `POST /tipos-activo/{tipo}/procesos` y `PATCH /tipos-activo/{tipo}/procesos/{proceso}/retirar`). Sin eliminación.
+
+## Aplicar F1.3 y validar localmente, después de revisión
+
+**No se ejecutó sobre la base local.** Requiere F1.1 y F1.2 instaladas. La migración `database/migrations/2026_12_01_000001_crear_catalogo_actividades.php` crea solo `catalogo_actividades`, `versiones_catalogo_actividad`, `criterios_version_actividad` y `aplicaciones_catalogo`; no modifica `operaciones`, `actividades`, `tareas`, `actividad_notas`, `evidencias`, procesos, activos ni recursos, ni crea plantillas a partir de actividades ejecutadas. Mismas precauciones: copia verificada, `--pretend` antes de aplicar y nunca `fresh`, `refresh`, `db:wipe` ni rollback sobre datos poblados.
+
+```powershell
+& 'C:\php84\php.exe' artisan migrate --database=sqlite --path=database/migrations/2026_12_01_000001_crear_catalogo_actividades.php --pretend
+& 'C:\php84\php.exe' artisan migrate --database=sqlite --path=database/migrations/2026_12_01_000001_crear_catalogo_actividades.php
+```
+
+Recorrido sugerido con datos de prueba autorizados:
+
+1. Como Administrador, en **Planificación → Catálogo de actividades**, crear una plantilla bajo demanda («Limpieza general»), una por tiempo («Inspección visual», cada 3 meses, con evidencia) y una combinada («Mantenimiento preventivo», cada 6 meses o 1.000 h). La combinada exige elegir «lo que ocurra primero» o «independientes».
+2. Probar intervalos 0, negativos, decimales o sin unidad (rechazo), un código repetido (rechazo) y la ausencia de criterios (rechazo).
+3. Editar una plantilla: se publica la versión 2 y la versión 1 sigue consultable sin cambios. Guardar sin cambios no crea versión.
+4. En la ficha, agregar reglas por proceso, subárea, tipo de activo (solo tipos habilitados en el proceso) y activo. En el listado, filtrar por proceso → subárea → tipo → activo y comprobar la combinación acumulativa.
+5. Retirar y reactivar una regla (misma fila), desactivar la plantilla (se conserva, deja de ofrecerse y no admite reglas nuevas) e intentar retirar de un proceso un tipo con reglas vigentes o mover a otro proceso un activo con reglas propias (ambos rechazados).
+6. Con Supervisor/Operador/Auditor asignado: ve solo plantillas con reglas en sus procesos y no edita; el historial solo aparece para Administrador y Auditor.
+
+Rutas nuevas bajo `/catalogo-actividades`: listado, `crear`, `POST`, `{plantilla}`, `{plantilla}/versiones/{numero}`, `{plantilla}/editar`, `PUT`, `PATCH .../activar|desactivar`, `POST {plantilla}/aplicaciones` y `PATCH {plantilla}/aplicaciones/{aplicacion}/retirar|reactivar`. Sin eliminación.

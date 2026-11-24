@@ -57,6 +57,16 @@ class GuardarActivo
         if (! $proceso || (! $mismoProceso && ! $proceso->activo)) {
             throw ValidationException::withMessages(['proceso_id' => 'Selecciona un proceso activo.']);
         }
+        if ($actual && ! $mismoProceso) {
+            // F1.3: las reglas del catálogo para este activo pertenecen a su proceso actual; moverlo las dejaría
+            // incoherentes. Se bloquean al final del orden (después del activo y los procesos).
+            $reglas = DB::table('aplicaciones_catalogo')->where('activo_id', $actual->id)->where('activo', true)
+                ->lockForUpdate()->pluck('id')->count();
+            if ($reglas > 0) {
+                throw ValidationException::withMessages(['proceso_id' => "Este activo tiene {$reglas} ".($reglas === 1 ? 'regla' : 'reglas')
+                    .' del catálogo de actividades en su proceso actual. Retíralas antes de moverlo a otro proceso.']);
+            }
+        }
 
         if ($subareaId !== null) {
             $subarea = Subarea::query()->lockForUpdate()->find($subareaId);

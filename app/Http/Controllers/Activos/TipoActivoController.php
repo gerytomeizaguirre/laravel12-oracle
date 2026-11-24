@@ -60,7 +60,9 @@ class TipoActivoController extends Controller
         $filtros = $request->validated();
         $procesos = Proceso::query()
             ->with(['tiposActivo' => fn ($q) => $q->where('tipos_activo.id', $tipo->id)])
-            ->withCount(['activos as dependientes_count' => fn ($q) => $q->where('tipo_activo_id', $tipo->id)])
+            ->withCount(['activos as dependientes_count' => fn ($q) => $q->where('tipo_activo_id', $tipo->id),
+                'aplicacionesCatalogo as reglas_catalogo_count' => fn ($q) => $q->where('nivel', 'tipo_activo')
+                    ->where('tipo_activo_id', $tipo->id)->where('activo', true)])
             ->when(trim($filtros['q'] ?? '') !== '', fn (Builder $b) => $b->where(fn (Builder $w) => $w
                 ->whereLike('codigo', '%'.trim($filtros['q']).'%')->orWhereLike('nombre', '%'.trim($filtros['q']).'%')))
             ->when(($filtros['aplicabilidad'] ?? null) === 'habilitados', fn (Builder $b) => $b->whereHas('tiposActivo', fn ($q) => $q

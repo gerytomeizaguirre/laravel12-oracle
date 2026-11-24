@@ -1,7 +1,7 @@
 # SIGO — Especificación de requerimientos actualizada
 
 **Fecha:** 24 de noviembre de 2026
-**Estado:** once módulos adoptados; F1.1 y F1.2 autorizadas por el usuario. D-01/D-02 confirmadas para procesos/subáreas y D-03 confirmada parcialmente para activos (sección 11). El resto conserva sus pendientes. Rama `feature/sigo-redisenio`. Las secciones 10 y 11 actualizan la evidencia funcional.
+**Estado:** once módulos adoptados; F1.1 y F1.2 autorizadas por el usuario. D-01/D-02 confirmadas para procesos/subáreas y D-03 confirmada parcialmente para activos (sección 11). El resto conserva sus pendientes. Rama `feature/sigo-redisenio`. Las secciones 10, 11 y 12 actualizan la evidencia funcional (F1.3 pendiente de validación).
 **Producto:** Sistema Integral de Gestión de Operaciones, Mantenimiento y Proyectos.
 **Documentos relacionados:** [ARQUITECTURA_SIGO.md](ARQUITECTURA_SIGO.md), [MAPA_PANTALLAS.md](MAPA_PANTALLAS.md), [PLAN_DESARROLLO.md](PLAN_DESARROLLO.md).
 
@@ -302,7 +302,7 @@ Las decisiones siguientes son la fuente única de pendientes. **El usuario confi
 |---|---|---|---|
 | D-01 | Confirmado para F1.1: un nivel de subárea y un área responsable opcional por proceso. Administrador administra; inactivar conserva relaciones/estados hijos y bloquea nuevas selecciones. No altera trabajo anterior ni pausa planes. Integración con trabajo abierto futuro pendiente. | RF-006–013, RF-099 | F1.1 confirmado; ampliaciones posteriores pendientes |
 | D-02 | Confirmado para F1.1: Administrador gestiona y asigna acceso; Supervisor, Operador y Auditor consultan solo procesos explícitamente asignados. Sin herencia por área/responsabilidad ni alcance global del Auditor. Permisos económicos, capacidades posteriores y cuentas externas pendientes. | RF-002,005,011,035,102,105 | F1.1 confirmado; ampliar por fase |
-| D-03 | Tipos/ficha mínima, aplicabilidad de plantillas, activo sin subárea, avería frente a baja, herencia y trabajo libre; tipos de gestión enlazados a flujos conocidos. | RF-014–025,030–037,047,100 | F1.2 confirmado: ficha mínima, activo sin subárea, avería ≠ baja, aplicabilidad tipo–proceso. Pendiente: plantillas (F1.3), herencia y trabajo libre (F1.4) |
+| D-03 | Tipos/ficha mínima, aplicabilidad de plantillas, activo sin subárea, avería frente a baja, herencia y trabajo libre; tipos de gestión enlazados a flujos conocidos. | RF-014–025,030–037,047,100 | F1.2 confirmado: ficha mínima, activo sin subárea, avería ≠ baja, aplicabilidad tipo–proceso. F1.3 implementado, pendiente de validación: aplicabilidad de plantillas acumulativa (§12). Pendiente: herencia y trabajo libre (F1.4) |
 | D-04 | Solicitantes, aprobadores, separación de funciones, límites monetarios y cambios que invalidan autorización; técnica y economía por versión. | RF-040–042,080,085 | F2: no habilitar aprobación económica con montos de maqueta |
 | D-05 | Moneda, compromisos pendientes/acumulados, impuestos/anticipos, anulaciones, pagos parciales, definición de disponible y cierre financiero (pagado, conciliado o no aplica justificado). | RF-045,068,079–087,092 | F2: presupuesto mínimo; F5: pagos y cierre |
 | D-06 | Empresa/persona/cuenta, documentos externos mínimos, responsables de homologación, ejecución mixta por hito, contratos, garantías y relación proyecto–OT(s). Sin biometría ni salud por defecto. | RF-062–071,105 | F5: proyectos y externos; no bloquea catálogos F1 |
@@ -366,3 +366,19 @@ RF-014–018 se implementan en `/tipos-activo` y `/activos`. D-03 queda confirma
 | RF-103 | Ampliación/reversión solo en memoria sin alterar tablas anteriores, incluidas las de F1.1 |
 
 Pruebas nuevas: `tests/Feature/Activos/TiposActivoTest.php`, `ActivosTest.php` y `MigracionActivosTest.php`.
+
+## 12. Evidencia de implementación F1.3 (catálogo M4), pendiente de validación
+
+RF-021–026 se implementan en `/catalogo-actividades` como definición (sin generación). D-03 (aplicabilidad de plantillas) y D-08 (representación de frecuencias y OR/AND) se resuelven de forma propuesta en arquitectura §12, pendientes de ratificación; la herencia del recorrido y el trabajo libre siguen en F1.4, y vencimientos, lecturas y ocurrencias en M6.
+
+| RF | Evidencia automatizada nueva |
+|---|---|
+| RF-021 | Aplicabilidad por proceso, subárea, tipo (respetando `proceso_tipo_activo`) y activo, configurable sin código; destinos ajenos, inactivos o manipulados rechazados; retiro/reactivación sobre la misma fila; resolución acumulativa sin duplicados y filtros dependientes |
+| RF-022 | Descripción, objetivo, indicaciones, evidencia requerida y criterios estructurados por versión (1–30, sin repetidos, obligatorios u opcionales); no crean tareas |
+| RF-023 | Periodicidad estructurada en columnas: bajo demanda, cada N días/semanas/meses/años, cada N horas; intervalos 0, negativos, decimales, textuales o excesivos rechazados |
+| RF-024 | Reglas de proceso o subárea que no exigen activo; las cuatro combinaciones con/sin subárea y activo |
+| RF-025 | Plantillas separadas de `actividades`; versiones inmutables, conflicto por versión base, edición sin cambios sin versión nueva; actividades ejecutadas inalteradas; desactivar conserva versiones y reglas |
+| RF-026 | Sin valores textuales como «bimensual» o «por definir»; la combinada exige elegir «lo que ocurra primero» o «independientes», sin valor por defecto |
+| RF-005/097/102/103 | Cuatro roles, cuentas inactivas, sin herencia por área o responsabilidad; auditoría sin textos libres y rollback; migración reversible en memoria sin alterar tablas anteriores |
+
+Pruebas nuevas: `tests/Feature/Catalogo/PlantillasCatalogoTest.php`, `AplicabilidadCatalogoTest.php`, `AccesoCatalogoTest.php` y `MigracionCatalogoTest.php`.

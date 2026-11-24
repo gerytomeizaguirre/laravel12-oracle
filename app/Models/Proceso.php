@@ -43,6 +43,11 @@ class Proceso extends Model
         return $this->belongsToMany(TipoActivo::class, 'proceso_tipo_activo')->withPivot('activo')->withTimestamps();
     }
 
+    public function aplicacionesCatalogo(): HasMany
+    {
+        return $this->hasMany(AplicacionCatalogo::class);
+    }
+
     public function activos(): HasMany
     {
         return $this->hasMany(Activo::class);

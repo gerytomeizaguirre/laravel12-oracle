@@ -172,3 +172,12 @@ ST-08 permanece intacta y se usa como referencia visual. Grupo de menú «Activo
 - Alta/edición (UX-14): proceso obligatorio, subárea opcional filtrada por proceso, tipo filtrado por aplicabilidad (aviso si no hay tipos habilitados), datos técnicos opcionales, estado técnico y responsable. Corrige el alta de ST-08 que exigía subárea. El servidor revalida todo.
 - Ficha (UX-15): estado técnico y administrativo diferenciados, ubicación organizacional, información técnica, descripción/especificaciones, «Expediente técnico» sin datos simulados e historial para Administrador/Auditor autorizado.
 - `/tipos-activo` (UX-12, solo Administrador): catálogo con búsqueda/estado/orden, ficha con procesos donde se usa (habilitar/retirar) e historial.
+
+## 10. Adaptación implementada F1.3 (catálogo M4)
+
+La maqueta `m4_cat_logo_de_actividades_y_planificaci_n_peri_dica` permanece intacta y se usa como referencia visual. Grupo de menú «Planificación», visible para los cuatro roles:
+
+- `/catalogo-actividades`: contadores dentro del alcance (activas por tiempo, uso, bajo demanda y con evidencia); búsqueda por código o nombre; filtros de periodicidad, estado y contexto dependiente proceso → subárea → tipo → activo (combinación acumulativa); paginación.
+- Alta y edición (solo Administrador): código en el alta; definición; periodicidad con secciones que se muestran según el tipo y combinación obligatoria para tiempo + uso; evidencia; filas de criterios ampliables. Editar avisa que se publicará la versión N+1.
+- Ficha: versión vigente, criterios, periodicidad y evidencia; aplicabilidad con retiro/reactivación y formulario por nivel (solo destinos vigentes); lista de versiones con consulta de cada una; historial para Administrador y Auditor.
+- Omitidos de la maqueta por no existir datos o motor: «próxima ejecución», lecturas de horómetro, exportación y «Programar en M6».

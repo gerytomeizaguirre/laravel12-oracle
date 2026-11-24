@@ -5,6 +5,7 @@ namespace App\Actions\Seguridad;
 use App\Models\Actividad;
 use App\Models\Activo;
 use App\Models\Area;
+use App\Models\CatalogoActividad;
 use App\Models\Operacion;
 use App\Models\Proceso;
 use App\Models\Recurso;
@@ -22,6 +23,8 @@ class RegistrarAuditoria
         'tipo_activo' => ['codigo', 'nombre', 'descripcion', 'activo', 'aplicabilidad'],
         'activo' => ['codigo', 'nombre', 'tipo_activo_id', 'proceso_id', 'subarea_id', 'ubicacion', 'marca', 'modelo', 'numero_serie',
             'descripcion', 'especificaciones', 'estado_tecnico', 'activo', 'fecha_puesta_servicio', 'responsable_id'],
+        'catalogo_actividad' => ['codigo', 'nombre', 'descripcion', 'objetivo', 'indicaciones', 'evidencia_requerida', 'evidencia_detalle',
+            'periodicidad', 'criterios', 'activo', 'aplicabilidad'],
         'usuario' => ['name', 'email', 'telefono', 'cargo', 'rol', 'activo', 'area_id'],
         'area' => ['codigo', 'nombre', 'descripcion', 'responsable_id', 'activo', 'supervisores'],
         'operacion' => ['codigo', 'nombre', 'objetivo', 'descripcion', 'area_id', 'supervisor_id', 'prioridad', 'fecha_inicio', 'fecha_limite', 'estado'],
@@ -41,6 +44,11 @@ class RegistrarAuditoria
         'tipo_activo' => ['codigo', 'activo', 'proceso_id', 'aplicable'],
         // Ubicación, marca, modelo, serie, descripción y especificaciones son texto libre: solo su nombre de campo.
         'activo' => ['codigo', 'tipo_activo_id', 'proceso_id', 'subarea_id', 'estado_tecnico', 'activo', 'fecha_puesta_servicio', 'responsable_id'],
+        // Plantillas: número de versión, regla de periodicidad estructurada, número de criterios y alcance
+        // de cada regla de aplicabilidad. Nombres, descripciones, indicaciones y criterios nunca se copian.
+        'catalogo_actividad' => ['codigo', 'activo', 'version', 'periodicidad', 'tiempo_unidad', 'tiempo_intervalo', 'uso_unidad',
+            'uso_intervalo', 'combinacion', 'evidencia_requerida', 'criterios', 'aplicacion_id', 'nivel', 'proceso_id', 'subarea_id',
+            'tipo_activo_id', 'activo_id', 'aplicacion_activa'],
         'usuario' => ['rol', 'activo', 'area_id'],
         'area' => ['codigo', 'activo', 'responsable_id', 'supervisores'],
         'operacion' => ['codigo', 'area_id', 'supervisor_id', 'prioridad', 'fecha_inicio', 'fecha_limite', 'estado'],
@@ -101,6 +109,12 @@ class RegistrarAuditoria
     public function registrarActivos(string $accion, TipoActivo|Activo $ficha, User $actor, array $campos = [], array $valores = []): void
     {
         $this->insertar($accion, $ficha instanceof TipoActivo ? 'tipo_activo' : 'activo', $ficha->id, null, $actor->id, $campos, $valores);
+    }
+
+    /** Evento sobre una plantilla del catálogo M4: alta, nueva versión, estado o aplicabilidad. */
+    public function registrarCatalogo(string $accion, CatalogoActividad $plantilla, User $actor, array $campos = [], array $valores = []): void
+    {
+        $this->insertar($accion, 'catalogo_actividad', $plantilla->id, null, $actor->id, $campos, $valores);
     }
 
     private function insertar(string $accion, string $tipo, ?int $entidadId, ?int $usuarioId, ?int $actorId, array $campos, array $valores): void

@@ -119,6 +119,73 @@ document.querySelectorAll('select[data-filtra-tipos]').forEach((proceso) => {
     aplicar();
 });
 
+// Catálogo M4: activos del proceso elegido y, si se indican, de la subárea y el tipo elegidos.
+// Se registra después de los filtros de subárea y tipo para leer sus valores ya reiniciados.
+document.querySelectorAll('select[data-filtra-activos]').forEach((proceso) => {
+    const activo = document.getElementById(proceso.dataset.filtraActivos);
+    const subarea = activo.dataset.subarea ? document.getElementById(activo.dataset.subarea) : null;
+    const tipo = activo.dataset.tipo ? document.getElementById(activo.dataset.tipo) : null;
+    const aplicar = () => {
+        Array.from(activo.options).forEach((opcion) => {
+            if (!opcion.value) return;
+            const coincide = proceso.value !== '' && opcion.dataset.proceso === proceso.value
+                && (!subarea || subarea.value === '' || opcion.dataset.subarea === subarea.value)
+                && (!tipo || tipo.value === '' || opcion.dataset.tipo === tipo.value);
+            opcion.hidden = !coincide;
+            opcion.disabled = !coincide;
+        });
+        if (activo.selectedOptions[0]?.disabled) activo.value = '';
+    };
+    [proceso, subarea, tipo].filter(Boolean).forEach((campo) => campo.addEventListener('change', aplicar));
+    aplicar();
+});
+
+// Regla de aplicabilidad: solo se muestra y envía el destino del nivel elegido (los ocultos se desactivan).
+document.querySelectorAll('form[data-aplicacion]').forEach((form) => {
+    const aplicar = () => {
+        const nivel = form.querySelector('input[name="nivel"]:checked')?.value;
+        form.querySelectorAll('[data-nivel-campo]').forEach((bloque) => {
+            const visible = bloque.dataset.nivelCampo === nivel;
+            bloque.hidden = !visible;
+            bloque.querySelectorAll('select').forEach((campo) => { campo.disabled = !visible; });
+        });
+    };
+    form.querySelectorAll('input[name="nivel"]').forEach((radio) => radio.addEventListener('change', aplicar));
+    aplicar();
+});
+
+// Plantilla: secciones de periodicidad según el tipo, detalle de evidencia y filas de criterios.
+// El servidor anula los campos que no corresponden al tipo elegido.
+document.querySelectorAll('[data-periodicidad]').forEach((grupo) => {
+    const secciones = { tiempo: ['tiempo', 'tiempo_y_uso'], uso: ['uso', 'tiempo_y_uso'], combinacion: ['tiempo_y_uso'] };
+    const aplicar = () => {
+        const tipo = grupo.querySelector('input[name="periodicidad"]:checked')?.value;
+        grupo.querySelectorAll('[data-seccion]').forEach((seccion) => {
+            seccion.hidden = !secciones[seccion.dataset.seccion].includes(tipo);
+        });
+    };
+    grupo.querySelectorAll('input[name="periodicidad"]').forEach((radio) => radio.addEventListener('change', aplicar));
+    aplicar();
+});
+
+document.querySelectorAll('input[data-evidencia]').forEach((casilla) => {
+    const detalle = casilla.form.querySelector('[data-detalle-evidencia]');
+    const aplicar = () => { detalle.hidden = !casilla.checked; };
+    casilla.addEventListener('change', aplicar);
+    aplicar();
+});
+
+document.querySelectorAll('[data-agregar-criterio]').forEach((boton) => {
+    const lista = boton.parentElement.querySelector('[data-criterios]');
+    const plantilla = boton.parentElement.querySelector('template[data-plantilla-criterio]');
+    boton.addEventListener('click', () => {
+        const indice = Number(lista.dataset.siguiente);
+        lista.dataset.siguiente = String(indice + 1);
+        lista.insertAdjacentHTML('beforeend', plantilla.innerHTML.replaceAll('__INDICE__', String(indice)));
+        lista.lastElementChild?.querySelector('input[type="text"]')?.focus();
+    });
+});
+
 document.querySelectorAll('[data-password-toggle]').forEach((button) => {
     const originalLabel = button.getAttribute('aria-label');
     button.addEventListener('click', () => {

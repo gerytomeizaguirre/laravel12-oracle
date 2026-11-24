@@ -1,7 +1,7 @@
 # SIGO — Plan técnico de reestructuración incremental
 
 **Rama:** `feature/sigo-redisenio`. **Revisión:** 24/11/2026.
-**Estado:** F1.1 (F1-A Organización) y F1.2 (F1-B Activos) autorizadas por instrucciones posteriores del usuario. Las fases restantes y las migraciones sobre datos existentes requieren revisión separada. Las secciones 1–6 conservan la planificación F0; las secciones 7 y 8 actualizan el alcance efectivo.
+**Estado:** F1.1 (F1-A Organización), F1.2 (F1-B Activos) y F1.3 (catálogo M4, sección 9) autorizadas por instrucciones posteriores del usuario. Las fases restantes y las migraciones sobre datos existentes requieren revisión separada. Las secciones 1–6 conservan la planificación F0; las secciones 7 y 8 actualizan el alcance efectivo.
 
 Referencias: [arquitectura](ARQUITECTURA_SIGO.md), [108 RF y decisiones D-01–D-12](REQUERIMIENTOS_SIGO.md), [21 diseños reales y cobertura UX](MAPA_PANTALLAS.md).
 
@@ -137,3 +137,9 @@ Antes de aplicar: confirmar que M1/M2 están instalados, revisar migración y re
 Autorizada por instrucción posterior del usuario, sobre F1.1 validada. Implementa el nuevo M3: tipos de activo, aplicabilidad tipo–proceso (`proceso_tipo_activo`, confirmada por el usuario), activos individuales con proceso obligatorio y subárea opcional coherente, estado técnico separado de la habilitación administrativa, listados/filtros dependientes/paginación, ficha preparada para historial futuro y auditoría. No implementa catálogo periódico (F1.3), despacho dinámico (F1.4), mantenimientos, tickets, documentos, lecturas, costos ni la integración con M9 (analizada en arquitectura §11).
 
 Aceptación: `tests/Feature/Activos/` (tipos, activos, permisos, IDs manipulados, inactivos, estados, auditoría/rollback y migración reversible en memoria), suite completa, Pint, Vite sin leer `.env` y `git diff --check`. Antes de aplicar: F1.1 instalada, revisar la migración `2026_11_30_000001` y las decisiones listadas en README; aplicar solo ese archivo, sin `fresh`/`refresh`/rollback sobre datos poblados.
+
+## 9. Entrega funcional F1.3 — alcance efectivo (catálogo M4)
+
+Autorizada por instrucción posterior del usuario, sobre F1.2 aplicada. Implementa el catálogo de plantillas de actividad separado de `actividades`: código permanente, versiones inmutables, criterios de cumplimiento estructurados, evidencia requerida, periodicidad estructurada (bajo demanda, tiempo, uso o combinada con significado explícito) y aplicabilidad por proceso, subárea, tipo de activo o activo, con combinación acumulativa y el contrato `ActividadesAplicables` para F1.4. Las reglas de aplicabilidad se ligan a la identidad de la plantilla, no a cada versión (desviación respecto de la propuesta F0 «ligado a versión», pendiente de validación). No implementa navegación dinámica (F1.4), generación de órdenes u ocurrencias, lecturas de horómetro, planes preventivos (M6) ni el vínculo plantilla → actividad ejecutada (diseñado en arquitectura §12).
+
+Aceptación: `tests/Feature/Catalogo/` (plantillas, versiones, periodicidades válidas e inválidas, criterios, los cuatro niveles, IDs manipulados, inactivos, resolución por contexto, bloqueos cruzados con F1.2, acceso de los cuatro roles, auditoría/rollback y migración reversible en memoria), suite completa, Pint, Vite sin leer `.env` y `git diff --check`. Antes de aplicar: revisar la migración `2026_12_01_000001` y las decisiones listadas en la entrega; aplicar solo ese archivo.

@@ -55,5 +55,11 @@ return [
         'proceso_id' => 'proceso', 'subarea_id' => 'subárea', 'tipo_activo_id' => 'tipo de activo', 'marca' => 'marca', 'modelo' => 'modelo',
         'especificaciones' => 'especificaciones', 'estado_tecnico' => 'estado técnico', 'fecha_puesta_servicio' => 'fecha de adquisición o puesta en servicio',
         'aplicabilidad' => 'aplicabilidad',
+        'objetivo' => 'objetivo o meta', 'indicaciones' => 'indicaciones de ejecución', 'evidencia_requerida' => 'evidencia requerida',
+        'evidencia_detalle' => 'detalle de evidencia', 'periodicidad' => 'periodicidad', 'tiempo_intervalo' => 'intervalo de tiempo',
+        'tiempo_unidad' => 'unidad de tiempo', 'uso_intervalo' => 'intervalo de uso', 'uso_unidad' => 'unidad de uso',
+        'combinacion' => 'combinación de tiempo y uso', 'criterios' => 'criterios de cumplimiento', 'criterios.*.descripcion' => 'criterio',
+        'criterios.*.obligatorio' => 'obligatoriedad del criterio', 'version_base' => 'versión editada', 'nivel' => 'nivel de aplicación',
+        'activo_id' => 'activo',
     ],
 ];
