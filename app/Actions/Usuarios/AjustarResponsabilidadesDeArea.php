@@ -25,6 +25,21 @@ class AjustarResponsabilidadesDeArea
             ]);
         }
 
+        // Un operador responsable de actividades vigentes no cambia de rol, estado ni área hasta reasignarlas:
+        // el responsable debe ser un operador activo del área de la operación.
+        $eraOperadorActivo = $usuario->rol === Rol::Operador->value && $usuario->activo;
+        $cambiaArea = $areaNueva !== ($usuario->area_id === null ? null : (int) $usuario->area_id);
+        if ($eraOperadorActivo && ($rolNuevo !== Rol::Operador->value || ! $activoNuevo || $cambiaArea)) {
+            $actividades = $usuario->actividadesAsignadas()->noTerminales()->lockForUpdate()->orderBy('codigo')->pluck('codigo');
+            if ($actividades->isNotEmpty()) {
+                $esArea = $cambiaArea && $rolNuevo === Rol::Operador->value && $activoNuevo;
+                throw ValidationException::withMessages([
+                    ($esArea ? 'area_id' : $campo) => 'Es responsable de las actividades vigentes '.$actividades->take(5)->implode(', ')
+                        .($actividades->count() > 5 ? '…' : '').'. Reasígnalas antes de cambiar su '.($esArea ? 'área' : 'rol o estado').'.',
+                ]);
+            }
+        }
+
         $eraSupervisorActivo = $usuario->rol === Rol::Supervisor->value && $usuario->activo;
         $seguiraSiendolo = $rolNuevo === Rol::Supervisor->value && $activoNuevo;
 

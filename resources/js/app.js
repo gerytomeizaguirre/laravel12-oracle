@@ -29,6 +29,28 @@ document.querySelectorAll('select[data-filtra-supervisores]').forEach((area) => 
     aplicar();
 });
 
+// Formulario de actividades: muestra solo los operadores del área de la operación elegida.
+// Es una ayuda visual; el servidor vuelve a validar el responsable con la operación bloqueada.
+document.querySelectorAll('select[data-filtra-responsables]').forEach((operacion) => {
+    const responsable = document.getElementById(operacion.dataset.filtraResponsables);
+    const aviso = document.getElementById(`${operacion.dataset.filtraResponsables}-sin-opciones`);
+    const aplicar = () => {
+        const area = operacion.selectedOptions[0]?.dataset.area || '';
+        let visibles = 0;
+        Array.from(responsable.options).forEach((opcion) => {
+            if (!opcion.value) return;
+            const coincide = area !== '' && opcion.dataset.areas === area;
+            opcion.hidden = !coincide;
+            opcion.disabled = !coincide;
+            if (coincide) visibles += 1;
+        });
+        if (responsable.selectedOptions[0]?.disabled) responsable.value = '';
+        if (aviso) aviso.hidden = area === '' || visibles > 0;
+    };
+    operacion.addEventListener('change', aplicar);
+    aplicar();
+});
+
 document.querySelectorAll('[data-password-toggle]').forEach((button) => {
     const originalLabel = button.getAttribute('aria-label');
     button.addEventListener('click', () => {

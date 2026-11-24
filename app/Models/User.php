@@ -121,6 +121,12 @@ class User extends Authenticatable
         return $this->hasMany(Operacion::class, 'supervisor_id');
     }
 
+    /** @return HasMany<Actividad, $this> */
+    public function actividadesAsignadas(): HasMany
+    {
+        return $this->hasMany(Actividad::class, 'responsable_id');
+    }
+
     public function iniciales(): string
     {
         $partes = preg_split('/\s+/u', trim($this->name), -1, PREG_SPLIT_NO_EMPTY) ?: ['?'];

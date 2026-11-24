@@ -1,0 +1,134 @@
+<?php
+
+namespace App\Policies;
+
+use App\Enums\EstadoActividad;
+use App\Enums\EstadoOperacion;
+use App\Enums\Rol;
+use App\Models\Actividad;
+use App\Models\Operacion;
+use App\Models\User;
+
+/**
+ * Matriz de ARQUITECTURA_SIGO.md: Administrador gestiona global; Supervisor crea, asigna y supervisa
+ * actividades y tareas en sus áreas a cargo; Operador actualiza avance, tareas y evidencias de sus
+ * actividades sin reasignarlas; Auditor consulta global. Las reglas de negocio que dependen del estado
+ * de la operación o del avance se comprueban en las acciones con mensajes explicativos.
+ */
+class ActividadPolicy
+{
+    public function viewAny(User $actor): bool
+    {
+        return $actor->tienePermiso('actividades.consultar');
+    }
+
+    /** Mismo criterio que Actividad::scopeVisiblePara: un ID ajeno nunca da acceso. */
+    public function view(User $actor, Actividad $actividad): bool
+    {
+        return match ($actor->tienePermiso('actividades.consultar') ? $actor->rolDefinido() : null) {
+            Rol::Administrador, Rol::Auditor => true,
+            Rol::Supervisor => $actor->supervisaArea((int) $actividad->operacion->area_id)
+                || (int) $actividad->operacion->supervisor_id === $actor->id,
+            Rol::Operador => $actividad->esResponsable($actor),
+            default => false,
+        };
+    }
+
+    /**
+     * Sin operación: si la cuenta puede crear actividades en alguna operación (menú y botón).
+     * Con operación: debe gestionarla y la operación debe admitir actividades nuevas.
+     */
+    public function create(User $actor, ?Operacion $operacion = null): bool
+    {
+        if (! $actor->tienePermiso('actividades.gestionar')) {
+            return false;
+        }
+        if ($operacion === null) {
+            return $actor->rolDefinido() === Rol::Administrador
+                || $actor->areasSupervisadas()->where('areas.activo', true)->exists();
+        }
+
+        return self::admiteActividades($operacion) && $this->gestiona($actor, $operacion);
+    }
+
+    /** Operaciones terminales o en revisión no reciben actividades nuevas. */
+    public static function admiteActividades(Operacion $operacion): bool
+    {
+        return ! $operacion->estado->terminal() && $operacion->estado !== EstadoOperacion::EnRevision;
+    }
+
+    /** Edición, reasignación, gestión de tareas y cancelación: Supervisor/Administrador, nunca el operador. */
+    public function update(User $actor, Actividad $actividad): bool
+    {
+        return $this->editable($actividad) && $this->gestiona($actor, $actividad->operacion);
+    }
+
+    public function cancelar(User $actor, Actividad $actividad): bool
+    {
+        return $this->update($actor, $actividad);
+    }
+
+    public function gestionarTareas(User $actor, Actividad $actividad): bool
+    {
+        return $this->update($actor, $actividad);
+    }
+
+    /** Iniciar: el responsable o quien gestiona la operación. */
+    public function iniciar(User $actor, Actividad $actividad): bool
+    {
+        return $actividad->estado === EstadoActividad::Pendiente && $this->editable($actividad)
+            && ($this->ejecuta($actor, $actividad) || $this->gestiona($actor, $actividad->operacion));
+    }
+
+    /** Completar: el responsable o quien gestiona; la acción exige 100 % y ninguna tarea pendiente. */
+    public function completar(User $actor, Actividad $actividad): bool
+    {
+        return $actividad->estado === EstadoActividad::EnEjecucion && $this->editable($actividad)
+            && ($this->ejecuta($actor, $actividad) || $this->gestiona($actor, $actividad->operacion));
+    }
+
+    /** Avance manual y tareas: el responsable de la actividad, con la actividad en ejecución. */
+    public function actualizarAvance(User $actor, Actividad $actividad): bool
+    {
+        return $actividad->estado === EstadoActividad::EnEjecucion && $this->editable($actividad)
+            && $this->ejecuta($actor, $actividad);
+    }
+
+    public function completarTareas(User $actor, Actividad $actividad): bool
+    {
+        return $this->actualizarAvance($actor, $actividad);
+    }
+
+    /** Notas y evidencias: el responsable o quien gestiona, mientras la actividad no sea terminal. */
+    public function agregarSeguimiento(User $actor, Actividad $actividad): bool
+    {
+        return $this->editable($actividad)
+            && ($this->ejecuta($actor, $actividad) || $this->gestiona($actor, $actividad->operacion));
+    }
+
+    /** Bitácora de la actividad: Auditor global; Administrador y Supervisor en su alcance de gestión. */
+    public function verHistorial(User $actor, Actividad $actividad): bool
+    {
+        return ($actor->tienePermiso('actividades.consultar') && $actor->rolDefinido() === Rol::Auditor)
+            || $this->gestiona($actor, $actividad->operacion);
+    }
+
+    private function editable(Actividad $actividad): bool
+    {
+        return ! $actividad->estado->terminal() && ! $actividad->operacion->estado->terminal();
+    }
+
+    private function ejecuta(User $actor, Actividad $actividad): bool
+    {
+        return $actor->tienePermiso('actividades.ejecutar') && $actividad->esResponsable($actor);
+    }
+
+    private function gestiona(User $actor, Operacion $operacion): bool
+    {
+        return match ($actor->tienePermiso('actividades.gestionar') ? $actor->rolDefinido() : null) {
+            Rol::Administrador => true,
+            Rol::Supervisor => $actor->supervisaArea((int) $operacion->area_id),
+            default => false,
+        };
+    }
+}

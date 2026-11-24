@@ -88,9 +88,11 @@
     <dl class="mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <div class="rounded-2xl border border-slate-100 bg-white p-5 shadow-sm">
             <dt class="text-xs font-semibold uppercase tracking-widest text-slate-500">Avance general</dt>
-            <dd class="mt-2 text-3xl font-bold">{{ $operacion->avance() }} %</dd>
-            <dd class="mt-2 h-2 rounded-full bg-slate-100" aria-hidden="true"><span class="block h-2 rounded-full bg-blue-600" style="width: {{ $operacion->avance() }}%"></span></dd>
-            <dd class="mt-2 text-xs text-slate-500">Sin actividades registradas</dd>
+            <dd class="mt-2 text-3xl font-bold">{{ $avance }} %</dd>
+            <dd class="mt-2 h-2 rounded-full bg-slate-100" aria-hidden="true"><span class="block h-2 rounded-full bg-blue-600" style="width: {{ $avance }}%"></span></dd>
+            <dd class="mt-2 text-xs text-slate-500">
+                {{ $actividadesVigentes === 0 ? 'Sin actividades vigentes' : 'Media de '.$actividadesVigentes.' '.($actividadesVigentes === 1 ? 'actividad vigente' : 'actividades vigentes') }}
+            </dd>
         </div>
         <div class="rounded-2xl border border-slate-100 bg-white p-5 shadow-sm">
             <dt class="text-xs font-semibold uppercase tracking-widest text-slate-500">Cronograma</dt>
@@ -134,6 +136,42 @@
                 @if($operacion->descripcion)
                     <h3 class="mt-6 text-sm font-semibold">Descripción y alcance</h3>
                     <p class="mt-2 whitespace-pre-line break-words text-sm leading-6 text-slate-700">{{ $operacion->descripcion }}</p>
+                @endif
+            </section>
+
+            <section id="actividades" class="panel scroll-mt-6" aria-labelledby="actividades-titulo">
+                <div class="flex flex-wrap items-start justify-between gap-3">
+                    <div>
+                        <h2 id="actividades-titulo" class="text-lg font-semibold">Actividades</h2>
+                        <p class="mt-1 text-sm text-slate-500">
+                            {{ auth()->user()->rolDefinido() === App\Enums\Rol::Operador ? 'Tus actividades en esta operación.' : 'Trabajo asignado en la operación, con su responsable y avance.' }}
+                        </p>
+                    </div>
+                    @can('create', [App\Models\Actividad::class, $operacion])
+                        <a href="{{ route('actividades.create', ['operacion' => $operacion->id]) }}" class="boton"><span aria-hidden="true" class="mr-2">+</span> Nueva actividad</a>
+                    @endcan
+                </div>
+                @if($actividades->isEmpty())
+                    <p class="mt-6 rounded-xl bg-slate-50 p-6 text-center text-sm text-slate-500">
+                        Todavía no hay actividades{{ App\Policies\ActividadPolicy::admiteActividades($operacion) ? '.' : '. La operación ya no admite actividades nuevas.' }}
+                    </p>
+                @else
+                    <ul class="mt-6 divide-y divide-slate-100">
+                        @foreach($actividades as $actividad)
+                            <li class="grid gap-3 py-4 sm:grid-cols-[minmax(0,1fr)_10rem_auto] sm:items-center">
+                                <div class="min-w-0">
+                                    <a href="{{ route('actividades.show', $actividad) }}" class="font-mono text-xs font-semibold text-blue-700 hover:underline">{{ $actividad->codigo }}</a>
+                                    <a href="{{ route('actividades.show', $actividad) }}" @class(['block truncate font-semibold hover:text-blue-700 hover:underline', 'text-slate-500 line-through' => $actividad->estado === App\Enums\EstadoActividad::Cancelada])>{{ $actividad->nombre }}</a>
+                                    <p class="text-xs text-slate-500">
+                                        {{ $actividad->responsable->name }} · {{ $actividad->fecha_inicio->format('d/m/Y') }} – {{ $actividad->fecha_limite->format('d/m/Y') }}
+                                        @if($actividad->atrasada())<span class="font-semibold text-red-700"> · Atrasada</span>@endif
+                                    </p>
+                                </div>
+                                <x-actividades.avance :valor="$actividad->avance()" :completa="$actividad->estado === App\Enums\EstadoActividad::Completada" />
+                                <x-actividades.estado :estado="$actividad->estado" class="justify-self-start sm:justify-self-end" />
+                            </li>
+                        @endforeach
+                    </ul>
                 @endif
             </section>
 

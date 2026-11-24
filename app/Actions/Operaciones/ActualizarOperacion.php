@@ -3,6 +3,7 @@
 namespace App\Actions\Operaciones;
 
 use App\Actions\Seguridad\RegistrarAuditoria;
+use App\Enums\EstadoActividad;
 use App\Enums\EstadoOperacion;
 use App\Models\Operacion;
 use App\Models\User;
@@ -34,6 +35,10 @@ class ActualizarOperacion
                 // Las actividades, recursos e incidencias (M4–M6) dependen del área desde la planificación.
                 throw ValidationException::withMessages(['area_id' => 'El área solo puede cambiarse mientras la operación está en borrador.']);
             }
+            if ($areaId !== (int) $operacion->area_id && $operacion->actividades()->where('estado', '!=', EstadoActividad::Cancelada->value)->exists()) {
+                // Los responsables de las actividades pertenecen al área actual.
+                throw ValidationException::withMessages(['area_id' => 'El área no puede cambiarse porque la operación ya tiene actividades con responsables de esa área.']);
+            }
 
             if ($areaId !== (int) $operacion->area_id || $datos['supervisor_id'] !== (int) $operacion->supervisor_id) {
                 $this->responsables->verificar($actor, $areaId, $datos['supervisor_id']);
@@ -63,6 +68,9 @@ class ActualizarOperacion
                         .mb_strtolower($operacion->estado->etiqueta()).'.',
                 ]);
             }
+            if ($reprogramada) {
+                $this->exigirActividadesDentroDelPeriodo($operacion, $datos['fecha_inicio'], $datos['fecha_limite']);
+            }
             $anteriores = [$operacion->getRawOriginal('fecha_inicio'), $operacion->getRawOriginal('fecha_limite')];
             $operacion->save();
 
@@ -85,5 +93,20 @@ class ActualizarOperacion
 
             return $operacion;
         });
+    }
+
+    /** Las actividades no canceladas deben seguir dentro del período de su operación. */
+    private function exigirActividadesDentroDelPeriodo(Operacion $operacion, string $inicio, string $limite): void
+    {
+        $fuera = $operacion->actividades()->where('estado', '!=', EstadoActividad::Cancelada->value)
+            ->where(fn ($q) => $q->where('fecha_inicio', '<', $inicio)->orWhere('fecha_limite', '>', $limite))
+            ->lockForUpdate()->orderBy('codigo')->pluck('codigo');
+
+        if ($fuera->isNotEmpty()) {
+            throw ValidationException::withMessages([
+                'fecha_limite' => 'Las actividades '.$fuera->take(5)->implode(', ').($fuera->count() > 5 ? '…' : '')
+                    .' quedarían fuera del nuevo período. Reprográmalas o cancélalas antes de cambiar las fechas de la operación.',
+            ]);
+        }
     }
 }

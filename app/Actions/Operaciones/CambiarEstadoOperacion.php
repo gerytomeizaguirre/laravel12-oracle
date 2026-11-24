@@ -2,6 +2,7 @@
 
 namespace App\Actions\Operaciones;
 
+use App\Actions\Actividades\CancelarActividadesDeOperacion;
 use App\Actions\Seguridad\RegistrarAuditoria;
 use App\Enums\EstadoOperacion;
 use App\Models\Operacion;
@@ -15,6 +16,7 @@ class CambiarEstadoOperacion
     public function __construct(
         private RegistrarAuditoria $auditoria,
         private VerificarCierreOperacion $cierre,
+        private CancelarActividadesDeOperacion $actividades,
     ) {}
 
     public function ejecutar(User $actor, Operacion $operacion, EstadoOperacion $destino, ?string $motivo = null): Operacion
@@ -39,7 +41,11 @@ class CambiarEstadoOperacion
             if ($destino === EstadoOperacion::Finalizada) {
                 $this->cierre->verificar($operacion);
             }
-            // M5: al cancelar se liberarán aquí las reservas futuras y se exigirá liberar recursos en uso.
+            if ($destino === EstadoOperacion::Cancelada) {
+                // Sus actividades pendientes o en ejecución (y tareas pendientes) se cancelan con ella.
+                $this->actividades->ejecutar($actor, $operacion);
+                // M5: aquí se cancelarán las reservas futuras y se exigirá liberar recursos en uso.
+            }
 
             $operacion->forceFill([
                 'estado' => $destino,

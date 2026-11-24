@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Casts\FechaCalendario;
+use App\Enums\EstadoActividad;
 use App\Enums\EstadoOperacion;
 use App\Enums\Prioridad;
 use App\Enums\Rol;
@@ -68,15 +69,16 @@ class Operacion extends Model
         return $this->hasMany(OperacionReprogramacion::class, 'operacion_id');
     }
 
-    /*
-     * Relación preparada para M4: `actividades()` (hasMany por `operacion_id`) se declarará al crear
-     * la tabla `actividades`. Hasta entonces no existen asignaciones ni avance registrado.
-     */
+    /** @return HasMany<Actividad, $this> */
+    public function actividades(): HasMany
+    {
+        return $this->hasMany(Actividad::class, 'operacion_id');
+    }
 
     /**
      * Limita la consulta a lo que la cuenta puede ver (mismo criterio que OperacionPolicy::view).
      * Administrador y Auditor: todas. Supervisor: las de sus áreas a cargo y las que supervisa o supervisó.
-     * Operador: solo las vinculadas a sus asignaciones (M4); mientras no existan, ninguna.
+     * Operador: solo las vinculadas a sus asignaciones (actividades de las que es o fue responsable).
      */
     public function scopeVisiblePara(Builder $consulta, User $usuario): void
     {
@@ -87,6 +89,8 @@ class Operacion extends Model
             Rol::Supervisor => $consulta->where(fn (Builder $q) => $q
                 ->whereIn($this->qualifyColumn('area_id'), $usuario->idsAreasSupervisadas() ?: [0])
                 ->orWhere($this->qualifyColumn('supervisor_id'), $usuario->id)),
+            Rol::Operador => $consulta->whereIn($this->qualifyColumn('id'),
+                Actividad::query()->select('operacion_id')->where('responsable_id', $usuario->id)),
             default => $consulta->whereRaw('1 = 0'),
         };
     }
@@ -121,12 +125,15 @@ class Operacion extends Model
     }
 
     /**
-     * Avance según la arquitectura: media simple de las actividades no canceladas; sin actividades, 0 %.
-     * Las actividades llegan con M4, por lo que en esta fase siempre es 0.
+     * Avance según la arquitectura: media simple de los avances de las actividades no canceladas;
+     * sin actividades, 0 %. Se redondea hacia abajo para no presentar como completa una operación pendiente.
      */
     public function avance(): int
     {
-        return 0;
+        $avances = $this->actividades()->where('estado', '!=', EstadoActividad::Cancelada->value)
+            ->conAvance()->get(['id', 'avance_manual'])->map(fn (Actividad $a) => $a->avance());
+
+        return $avances->isEmpty() ? 0 : intdiv((int) $avances->sum(), $avances->count());
     }
 
     public static function hoy(): string

@@ -2,6 +2,7 @@
 
 namespace App\Actions\Seguridad;
 
+use App\Models\Actividad;
 use App\Models\Area;
 use App\Models\Operacion;
 use App\Models\User;
@@ -14,6 +15,8 @@ class RegistrarAuditoria
         'usuario' => ['name', 'email', 'telefono', 'cargo', 'rol', 'activo', 'area_id'],
         'area' => ['codigo', 'nombre', 'descripcion', 'responsable_id', 'activo', 'supervisores'],
         'operacion' => ['codigo', 'nombre', 'objetivo', 'descripcion', 'area_id', 'supervisor_id', 'prioridad', 'fecha_inicio', 'fecha_limite', 'estado'],
+        'actividad' => ['codigo', 'operacion_id', 'nombre', 'descripcion', 'responsable_id', 'prioridad', 'fecha_inicio', 'fecha_limite',
+            'estado', 'avance_manual', 'tareas', 'tarea', 'titulo', 'nota', 'evidencia'],
     ];
 
     /**
@@ -24,6 +27,9 @@ class RegistrarAuditoria
         'usuario' => ['rol', 'activo', 'area_id'],
         'area' => ['codigo', 'activo', 'responsable_id', 'supervisores'],
         'operacion' => ['codigo', 'area_id', 'supervisor_id', 'prioridad', 'fecha_inicio', 'fecha_limite', 'estado'],
+        // Tareas, notas y evidencias se identifican por su id; títulos, contenidos y archivos nunca se copian.
+        'actividad' => ['codigo', 'operacion_id', 'responsable_id', 'prioridad', 'fecha_inicio', 'fecha_limite', 'estado',
+            'avance_manual', 'tareas', 'tarea_id', 'tarea_estado', 'evidencia_id', 'reprogramacion_id'],
     ];
 
     /**
@@ -52,6 +58,12 @@ class RegistrarAuditoria
     public function registrarOperacion(string $accion, Operacion $operacion, ?User $actor, array $campos = [], array $valores = []): void
     {
         $this->insertar($accion, 'operacion', $operacion->id, null, $actor?->id, $campos, $valores);
+    }
+
+    /** Evento sobre una actividad o sus tareas, notas y evidencias. */
+    public function registrarActividad(string $accion, Actividad $actividad, ?User $actor, array $campos = [], array $valores = []): void
+    {
+        $this->insertar($accion, 'actividad', $actividad->id, null, $actor?->id, $campos, $valores);
     }
 
     private function insertar(string $accion, string $tipo, ?int $entidadId, ?int $usuarioId, ?int $actorId, array $campos, array $valores): void

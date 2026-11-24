@@ -6,6 +6,7 @@ use App\Actions\Operaciones\ActualizarOperacion;
 use App\Actions\Operaciones\CambiarEstadoOperacion;
 use App\Actions\Operaciones\CrearOperacion;
 use App\Actions\Operaciones\VerificarCierreOperacion;
+use App\Enums\EstadoActividad;
 use App\Enums\EstadoOperacion;
 use App\Enums\Prioridad;
 use App\Enums\Rol;
@@ -76,6 +77,12 @@ class OperacionController extends Controller
 
         return view('operaciones.show', [
             'operacion' => $operacion,
+            // Avance sobre todas las actividades; la lista muestra solo las que la cuenta puede consultar.
+            'avance' => $operacion->avance(),
+            'actividadesVigentes' => $operacion->actividades()->where('estado', '!=', EstadoActividad::Cancelada->value)->count(),
+            'actividades' => $operacion->actividades()->visiblePara($actor)->conAvance()
+                ->with('responsable:id,name')->orderBy('fecha_inicio')->orderBy('id')
+                ->get(['id', 'codigo', 'operacion_id', 'nombre', 'responsable_id', 'prioridad', 'estado', 'avance_manual', 'fecha_inicio', 'fecha_limite']),
             // Motivos que impiden finalizar, para explicarlos junto al botón (la acción vuelve a comprobarlos).
             'bloqueosCierre' => $operacion->estado === EstadoOperacion::EnRevision ? $cierre->incumplimientos($operacion) : [],
             'transiciones' => $operacion->transiciones()->with('usuario:id,name')->latest('created_at')->latest('id')->get(),

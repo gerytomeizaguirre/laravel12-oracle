@@ -40,5 +40,8 @@ class AppServiceProvider extends ServiceProvider
         ]);
         RateLimiter::for('contrasenas', fn (Request $request) => Limit::perMinute(10)
             ->by('contrasenas:'.($request->user()?->id ?? $request->ip()))->response($respuesta));
+        // Notas y cargas de evidencias: límite por cuenta frente a envíos repetidos o masivos.
+        RateLimiter::for('seguimiento', fn (Request $request) => Limit::perMinute(20)
+            ->by('seguimiento:'.($request->user()?->id ?? $request->ip()))->response($respuesta));
     }
 }

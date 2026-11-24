@@ -8,7 +8,7 @@ use App\Models\User;
 
 /**
  * Matriz de ARQUITECTURA_SIGO.md: Administrador gestiona global; Supervisor crea, planifica y cierra
- * en sus áreas a cargo; Operador consulta las vinculadas a sus asignaciones (M4); Auditor consulta global.
+ * en sus áreas a cargo; Operador consulta las vinculadas a sus asignaciones; Auditor consulta global.
  */
 class OperacionPolicy
 {
@@ -23,7 +23,8 @@ class OperacionPolicy
         return match ($actor->tienePermiso('operaciones.consultar') ? $actor->rolDefinido() : null) {
             Rol::Administrador, Rol::Auditor => true,
             Rol::Supervisor => $actor->supervisaArea((int) $operacion->area_id) || (int) $operacion->supervisor_id === $actor->id,
-            // Operador: se habilitará con las asignaciones de actividades de M4.
+            // Operador: solo operaciones con actividades de las que es o fue responsable; nunca toda su área.
+            Rol::Operador => $operacion->actividades()->where('responsable_id', $actor->id)->exists(),
             default => false,
         };
     }

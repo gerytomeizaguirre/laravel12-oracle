@@ -24,7 +24,10 @@ class RolTest extends TestCase
 
     public function test_lista_de_permisos_y_descripciones_coincide_con_permite(): void
     {
-        $this->assertSame(array_keys(Rol::PERMISOS), array_keys(Rol::Administrador->permisos()));
+        // Cada permiso descrito lo concede al menos un rol (actividades.ejecutar es exclusivo del Operador).
+        $concedidos = array_unique(array_merge(...array_map(fn (Rol $r) => array_keys($r->permisos()), Rol::cases())));
+        $this->assertEqualsCanonicalizing(array_keys(Rol::PERMISOS), $concedidos);
+        $this->assertSame(array_values(array_diff(array_keys(Rol::PERMISOS), ['actividades.ejecutar'])), array_keys(Rol::Administrador->permisos()));
         $this->assertArrayNotHasKey('usuarios.administrar', Rol::Auditor->permisos());
         foreach (Rol::cases() as $rol) {
             $this->assertNotSame('', $rol->descripcion());
@@ -45,6 +48,15 @@ class RolTest extends TestCase
         foreach (Rol::cases() as $rol) {
             $this->assertTrue($rol->permite('operaciones.consultar'));
             $this->assertSame(in_array($rol, [Rol::Administrador, Rol::Supervisor], true), $rol->permite('operaciones.gestionar'));
+        }
+    }
+
+    public function test_actividades_todos_consultan_gestionan_administrador_y_supervisor_y_ejecuta_el_operador(): void
+    {
+        foreach (Rol::cases() as $rol) {
+            $this->assertTrue($rol->permite('actividades.consultar'));
+            $this->assertSame(in_array($rol, [Rol::Administrador, Rol::Supervisor], true), $rol->permite('actividades.gestionar'));
+            $this->assertSame($rol === Rol::Operador, $rol->permite('actividades.ejecutar'));
         }
     }
 

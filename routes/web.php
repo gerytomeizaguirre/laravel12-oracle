@@ -3,10 +3,14 @@
 use App\Http\Controllers\Acceso\ContrasenaController;
 use App\Http\Controllers\Acceso\InvitacionController;
 use App\Http\Controllers\Acceso\SesionController;
+use App\Http\Controllers\Actividades\ActividadController;
+use App\Http\Controllers\Actividades\SeguimientoActividadController;
+use App\Http\Controllers\Actividades\TareaController;
 use App\Http\Controllers\Areas\AreaController;
 use App\Http\Controllers\Operaciones\OperacionController;
 use App\Http\Controllers\Perfil\PerfilController;
 use App\Http\Controllers\Usuarios\UsuarioController;
+use App\Models\Actividad;
 use App\Models\Area;
 use App\Models\Operacion;
 use App\Models\User;
@@ -75,6 +79,34 @@ Route::middleware('cuenta.privada')->group(function () {
                 Route::get('/{operacion}/editar', 'edit')->whereNumber('operacion')->name('edit');
                 Route::put('/{operacion}', 'update')->whereNumber('operacion')->name('update');
                 Route::patch('/{operacion}/estado', 'cambiarEstado')->whereNumber('operacion')->name('estado');
+            });
+
+        // Actividades y tareas: los cuatro roles consultan según su alcance; Administrador y Supervisor
+        // gestionan; el Operador ejecuta las suyas. ActividadPolicy y Actividad::scopeVisiblePara aplican
+        // el alcance. Tareas y evidencias usan enlaces con alcance: un ID de otra actividad responde 404.
+        Route::middleware('can:viewAny,'.Actividad::class)->prefix('actividades')->name('actividades.')
+            ->whereNumber(['actividad', 'tarea', 'evidencia'])->group(function () {
+                Route::controller(ActividadController::class)->group(function () {
+                    Route::get('/', 'index')->name('index');
+                    Route::get('/crear', 'create')->name('create');
+                    Route::post('/', 'store')->name('store');
+                    Route::get('/{actividad}', 'show')->name('show');
+                    Route::get('/{actividad}/editar', 'edit')->name('edit');
+                    Route::put('/{actividad}', 'update')->name('update');
+                    Route::patch('/{actividad}/estado', 'cambiarEstado')->name('estado');
+                    Route::patch('/{actividad}/avance', 'avance')->name('avance');
+                });
+                Route::controller(TareaController::class)->scopeBindings()->group(function () {
+                    Route::post('/{actividad}/tareas', 'store')->name('tareas.store');
+                    Route::put('/{actividad}/tareas/{tarea}', 'update')->name('tareas.update');
+                    Route::patch('/{actividad}/tareas/{tarea}/completar', 'completar')->name('tareas.completar');
+                    Route::patch('/{actividad}/tareas/{tarea}/cancelar', 'cancelar')->name('tareas.cancelar');
+                });
+                Route::controller(SeguimientoActividadController::class)->scopeBindings()->group(function () {
+                    Route::post('/{actividad}/notas', 'nota')->middleware('throttle:seguimiento')->name('notas.store');
+                    Route::post('/{actividad}/evidencias', 'evidencia')->middleware('throttle:seguimiento')->name('evidencias.store');
+                    Route::get('/{actividad}/evidencias/{evidencia}', 'descargar')->name('evidencias.show');
+                });
             });
     });
 });

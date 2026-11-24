@@ -38,6 +38,22 @@ return [
             'report' => false,
         ],
 
+        /*
+        | Archivos privados de SIGO (evidencias). Nunca se publican: solo se entregan mediante
+        | descargas autorizadas. Sin variable, usa storage/app/private. En un despliegue por
+        | releases, SIGO_ARCHIVOS_PRIVADOS_RUTA debe ser una ruta absoluta persistente fuera
+        | del release (directorio compartido) para que las evidencias sobrevivan a cada publicación.
+        */
+        'privado' => [
+            'driver' => 'local',
+            'root' => env('SIGO_ARCHIVOS_PRIVADOS_RUTA') ?: storage_path('app/private'),
+            'visibility' => 'private',
+            'directory_visibility' => 'private',
+            'serve' => false,
+            'throw' => false,
+            'report' => true,
+        ],
+
         'public' => [
             'driver' => 'local',
             'root' => storage_path('app/public'),
