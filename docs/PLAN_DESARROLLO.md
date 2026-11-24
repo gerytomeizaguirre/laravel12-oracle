@@ -1,87 +1,88 @@
-# Plan de desarrollo de SIGO 1.0
+# SIGO — Plan de transición y desarrollo incremental
 
-## Objetivo y supuestos
+**Fecha:** 24/11/2026  
+**Estado:** propuesta para acordar con asesor. Sustituye el plan previo de cuatro semanas/25 pantallas, que ya no cubre mantenimiento, contratación y finanzas.
 
-Entregar un MVP demostrable en **cuatro semanas, aproximadamente 20 días laborables**, contados desde la autorización de implementación y la validación de las decisiones pendientes. Es una estimación de trabajo, no una fecha comprometida de producción.
+## 1. Principios de ejecución
 
-Supuestos: una persona dedicada al desarrollo, contraparte disponible para resolver dudas en un día laborable, alcance congelado al terminar la primera semana y datos exclusivamente ficticios para demostración. Se reutiliza Laravel, Blade, Tailwind y Vite; no se integra infraestructura externa. La preparación documental actual queda fuera de esos 20 días.
+- Preservar producción `main`, Oracle Cloud, Dploy, backups y SQLite local ya poblado durante rediseño.
+- M1–M4 del SIGO anterior son base funcional, no deben reimplementarse innecesariamente.
+- M5 anterior tiene modificaciones locales sin commit; no descartar ni trasladar a la rama nueva a ciegas.
+- El alcance de 11 módulos no es equivalente a los antiguos números M1–M8. Usar **nombres** en discusiones con Codex para evitar ambigüedad.
+- Ejecutar migraciones solamente con autorización expresa del responsable y respaldo previo. Hacer primero pruebas aisladas en memoria, y después en Percona 8.4 aislado para dependencias SQL.
+- Los datos de ejemplo 8 procesos, 43 tipos de activos y 345 actividades sirven para ensayo de importación, nunca catálogos obligatorios.
+- No prometer cuatro semanas sin estimar el rediseño y resolver decisiones críticas.
 
-El MVP implementa versiones sencillas de las 25 vistas de referencia, reutilizando formularios para crear/editar. No reproduce todos los widgets de Stitch. Incluye los ocho módulos definitivos y los cuatro roles definidos en [arquitectura](ARQUITECTURA_SIGO.md), más notificaciones internas y auditoría como servicios transversales. Las pantallas 24/25 conservan sus funcionalidades y permisos sin ocupar un módulo principal. Tareas relacionadas, reservas con períodos/conflictos/cancelación e informe real de operaciones en PDF y XLSX son alcance esencial; CSV es adicional y opcional.
+## 2. Preservación de ramas y documentos
 
-## Alcance demostrable por módulo
+**Commit estable informado en `feature/sigo`:** `87c949b` (M4). Verificar con Git antes de usarlo: la rama podría haber avanzado.
 
-| Módulo | Entrega mínima | Fuera del primer mes |
-| --- | --- | --- |
-| M1 Usuarios, roles y permisos | Login/logout, recuperación local, perfil, CRUD limitado de usuarios, activación, cuatro roles fijos y autorización en servidor. | SSO, 2FA, licencias, roles a medida, invitaciones externas y envío de contraseñas. |
-| M2 Áreas organizacionales | Crear/editar/consultar/desactivar áreas y asignar supervisor e integrantes. | Presupuestos, jerarquías complejas y pertenencia secundaria. |
-| M3 Operaciones | Listar/filtrar, crear/editar y consultar operación, planificar, ejecutar y cerrar con reglas. | Planificación automática, Gantt, aprobaciones multinivel y contabilidad. |
-| M4 Actividades y tareas | Actividades por operación y lista de tareas relacionadas por actividad, responsable heredado, avance, notas y evidencias privadas. | Cuadrillas múltiples, dependencias complejas entre tareas, firmas, geolocalización, Kanban y medición de horas. |
-| M5 Recursos y reservas | Catálogo individual/por cantidad; reservar por período, validar disponibilidad/conflictos, cancelar con motivo, asignar y liberar. | Calendario gráfico, préstamos entre áreas, telemetría y mantenimiento preventivo. |
-| M6 Incidencias y evidencias | Registrar, asignar, dar seguimiento, resolver y cerrar incidencia vinculada, con carga y descarga autorizada de evidencias. | SLA y escalamiento automático, análisis de causa raíz y protocolos industriales. |
-| M7 Dashboard e indicadores | Panel básico y resumen de indicadores reales según permisos, área y período. | BI predictivo y diseñador de métricas. |
-| M8 Informes PDF y Excel | Un informe real de operaciones con filtros y permisos, previsualización y descarga en PDF y XLSX. CSV opcional. | Informes programados, diseñador de plantillas, informes adicionales e historial archivado de archivos. |
+**Método seguro para separar trabajo sin tocar el árbol de M5 en Windows (opcional):**
 
-| Servicio transversal | Entrega mínima | Fuera del primer mes |
-| --- | --- | --- |
-| Notificaciones internas (24) | Avisos por asignación/resolución, bandeja personal, leídas/no leídas y marcar leídos. | WebSocket, SMS/push, correo externo y alertas programadas. |
-| Bitácora de auditoría (25) | Registrar accesos, cambios, transiciones y exportaciones; consulta filtrada y detalle permitido para Administrador/Auditor, sin edición. | Sellado criptográfico y retención automatizada. |
+```powershell
+cd C:\Docker_php8\SIGO
+# Inspeccionar antes de actuar; NO ejecutar reset/clean ni cambiar rama sobre cambios M5
+ git status --short
+ git log -1 --oneline
+# Crear un worktree independiente desde el commit estable ya verificado
+ git worktree add -b feature/sigo-reestructuracion ..\SIGO-reestructuracion 87c949b
+# En la carpeta separada copiar exclusivamente docs/ desde este paquete y revisarlos
+```
 
-## Calendario y criterios de salida
+El comando propuesto requiere que no exista previamente la rama ni la carpeta de destino. También se puede conservar el trabajo actual y pedir a Codex que sugiera estrategia de rama; **no efectuar stash ni commits de WIP sin revisión de secretos y de archivos incluidos**. En ningún caso subir `.env`, SQLite, tokens, documentos de prueba sensibles ni los HTML/PNG originales de Stitch a Git.
 
-| Semana / días | Trabajo y dependencias | Demostración y criterio verificable |
-| --- | --- | --- |
-| 1 / 1–5 | D1: concretar reglas, permisos, esquema y estrategia PDF/XLSX; fijar uso de `C:\php84\php.exe`. D2–3: M1 y layout, autenticación, validaciones y Policies; núcleo transversal de auditoría. D4: M2. D5: pruebas de roles, recuperación e inactivos, correcciones y datos ficticios. | Administrador registra un área y usuarios. Cada rol inicia sesión; Operador no puede administrar usuarios ni consultar un área ajena alterando la URL. Recuperación usa enlace temporal local. Desactivar una cuenta impide continuar operando. La estrategia de generación real PDF/XLSX está definida para M8. |
-| 2 / 6–10 | D6–7: M3, filtros y transiciones. D8–9: M4, actividades con tareas relacionadas, avance, notas y archivos privados. D10: recorrido y pruebas integradas. Requiere usuarios/áreas y permisos terminados. | Supervisor crea actividades y sus tareas. Operador completa tareas solo de sus actividades y adjunta evidencia. Auditor consulta sin modificar negocio. Se rechazan fechas inválidas, tareas de actividad ajena y cierre con tareas pendientes. |
-| 3 / 11–15 | D11–12: M5, reservas por período, conflictos, cancelación y uso/liberación transaccional. D13–14: M6 y evidencias/seguimientos, reutilizando carga privada. D15: integrar bandeja de notificaciones y vista transversal de auditoría; comprobar reservas, rollback y alcance por área. | Reservar funciona con capacidad suficiente; un solapamiento o cantidad excesiva se rechaza sin escrituras parciales. Cancelar libera capacidad y conserva historia; recursos en uso requieren liberación. La incidencia notifica al responsable y queda auditada. |
-| 4 / 16–20 | D16: M7, agregados coherentes con filtros. D17–18: M8, consulta común y exportaciones reales PDF/XLSX, pruebas de permisos/contenido y revisión visual de archivos. D19: recorrido completo, accesibilidad/móvil y correcciones prioritarias. D20: margen final, documentación, ensayo aislado de instalación si se autoriza y demostración. | PDF y XLSX se abren correctamente y contienen las mismas operaciones autorizadas para idénticos filtros y datos; paginación PDF legible y celdas XLSX correctas. El flujo completo incluye tareas y cancelación de reservas. No hay acceso cruzado entre áreas ni auditoría editable. Compilación y pruebas acordadas pasan. |
+## 3. Entregas por dependencia (sin plazos no sustentados)
 
-Las pruebas se escriben junto al módulo; los días de verificación integran el trabajo. La estimación de un mes exige una lista simple de tareas, reservas sin calendario gráfico y una sola plantilla de operaciones para los dos formatos. Si un criterio de salida falla, corregir antes de agregar funciones secundarias. Reducir gráficos y adornos antes de revisar el plazo; no retirar tareas, reservas/cancelación, PDF/XLSX, autorización, integridad o trazabilidad para cumplir la fecha. Dependencias o requisitos técnicos adicionales de los exportadores se evaluarán durante implementación autorizada, sin instalarlos ahora.
+| Etapa | Nombre | Resultado verificable | Dependencias |
+|---|---|---|---|
+| D0 | Aprobación y prototipos | Arquitectura, 103 RF, decisiones abiertas, maquetas UX-01–52 revisadas por bloques. | Asesor |
+| D1 | Procesos/subáreas dinámicos | Alta de proceso sin deploy, filtros dependientes, inactivos solo en historial. | M1/M2 previos |
+| D2 | Activos físicos y plantillas | Tipo/activo individual, ficha, lectura y catálogo con periodicidad estructurada. | D1 |
+| D3 | Inicio «¿Qué va a trabajar hoy?» | Proceso → subárea opcional → activo opcional → actividad → acción; sin datos hardcoded. | D1–D2 |
+| D4 | Órdenes y autorizaciones | Adaptar `operaciones`/`actividades`, presupuesto estimado, aprobación, corrección y recepción. | D3 y reglas aprobadas |
+| D5 | Mantenimiento y tickets | Plan periódico idempotente, preventivo, correctivo desde ticket e historial por activo. | D2–D4 |
+| D6 | Proyectos y contratación | Modalidad interna/externa/mixta real, contratos, hitos, entregables y recepción. | D4 |
+| D7 | Economía operativa | Presupuesto aprobado, compromisos, gastos, pagos y conciliación, sin doble conteo. | D4, D6 |
+| D8 | Recursos y reservas | Recuperar M5 antiguo revisado, cancelar/límites y concurrencia Percona real. | D4–D7 |
+| D9 | Dashboard, reportes y transversales | Indicadores, PDF/XLSX, notificaciones internas, vista de auditoría, permisos. | D5–D8 |
+| D10 | Pruebas integrales y publicación | Datos demo, permisos, migraciones, concurrencia, backup privado, deploy controlado. | Todo |
 
-## Guion de demostración final
+Una secuencia académica mínima demostrable debe priorizar D1–D7 y tablero simple; no reducir controles de autorización/costo para añadir decoración visual. Si la fecha es exigente, discutir un MVP por fases con el asesor **sin excluir los conceptos explícitos del caso**.
 
-1. Administrador entra y muestra dos áreas y cuentas ficticias para los cuatro roles; el alta no publica contraseñas en repositorio o correo.
-2. Supervisor crea una operación de su área, con objetivo, prioridad y fechas, dos actividades para un Operador y tareas relacionadas dentro de una actividad.
-3. Supervisor reserva un recurso individual por período; una segunda reserva solapada se rechaza. Cancela una reserva futura con motivo y verifica que su capacidad vuelve a estar disponible sin perder el historial. Se demuestra también disponibilidad por cantidad y activación de una reserva para su uso.
-4. Operador ve su asignación y el aviso, completa tareas, registra avance y una evidencia privada. Una URL de actividad/tarea ajena se deniega; la descarga del adjunto también exige permiso.
-5. Operador reporta una incidencia en su operación. Supervisor la asigna, registra atención, resuelve y cierra; se consultan los seguimientos y el aviso.
-6. Se completan tareas y actividades, se libera el recurso y se cancelan reservas futuras restantes antes de que Supervisor cierre la operación. Un intento anterior de cierre incompleto se había rechazado.
-7. Supervisor exporta el informe de operaciones filtrado a PDF y XLSX y abre ambos: solo aparecen registros de sus áreas. Auditor genera el informe global, consulta indicadores y ve la bitácora de cambios/exportaciones; no puede editar negocio ni auditoría. Operador no puede generar ni descargar estos informes. Se comprueba equivalencia entre previsualización, PDF y XLSX sobre los mismos filtros y datos; CSV es una demostración opcional.
+## 4. Pruebas de aceptación por fase
 
-## Definición de terminado
+- **Configurar:** crear proceso/subárea/activo/plantilla desde UI; los selectores se actualizan sin cambio de código.
+- **Navegar:** omitir subárea/activo cuando no aplican, y filtrar correctamente por proceso, permisos y estado.
+- **Programar:** frecuencia semanal y por horas de uso; duplicado por doble ejecución de scheduler se rechaza.
+- **Autorizar:** una orden sin aprobación requerida no inicia; devolución y nueva aprobación dejan historial.
+- **Ejecutar:** Operador solo ve su trabajo; reprogramación documentada, evidencia privada.
+- **Correctivo:** ticket genera intervención y conserva el enlace al activo y costo final.
+- **Mixto:** proyecto con actor interno y proveedor; contrato y entregables se atribuyen correctamente.
+- **Finanzas:** presupuesto 1000, gasto 700, pagos 400+300 → costo 700 y saldo por pagar 0, no 1400.
+- **Reservar:** dos reservas paralelas no superan capacidad; recursos vencidos no se liberan sin acto explícito.
+- **Cerrar:** recepción conforme, actividad terminada, reservas liberadas, incidencias atendidas y cierre financiero según política; cierre prematuro rechazado.
+- **Consultar:** dashboard/Excel/PDF concuerdan con BD y con el alcance de usuario.
 
-- Funcionalidad y etiquetas en español, sin botones que simulen acciones inexistentes. Formularios con errores, estados vacíos, paginación y navegación por teclado; revisión móvil de las vistas esenciales.
-- Validación en servidor y Policies para los cuatro roles, alcance de área/asignación y usuario activo. Pruebas negativas de URLs, descargas y exportaciones.
-- Datos ficticios reproducibles en entorno aislado. Aprovisionamiento inicial sin claves fijas ni cambios automáticos en bases existentes.
-- Actividades y tareas persistidas y relacionadas, con permisos y reglas de cierre. Reservas con períodos válidos, conflictos concurrentes y límites de cantidad; cancelación libera capacidad conservando motivo/historial. No duplicar ocupación al activar una reserva. Auditoría excluye secretos y no se puede editar desde la aplicación.
-- M8 genera al menos un informe real de operaciones en **PDF y XLSX**, con filtros de fecha de creación, área, estado y supervisor. Ambos formatos incluyen todas las filas autorizadas filtradas, no solo la página visible. Probar resultados vacíos, caracteres españoles, tipos de celda, inyección de fórmulas, paginación PDF, permisos de generación/descarga y equivalencia con la consulta. Revisar el PDF visualmente y abrir el XLSX con una herramienta compatible. CSV no satisface estos criterios por sí solo.
-- Notificaciones internas con acceso exclusivo al destinatario y bitácora filtrable para Administrador/Auditor, conservando las pantallas 24 y 25. Verificar que cambiar un ID no exponga avisos o eventos ajenos al alcance permitido.
-- Pruebas relevantes aprobadas con SQLite en memoria, estilos PHP revisados, assets compilados y `git diff --check` limpio. Ejecución de pruebas/instalación solo cuando su alcance esté autorizado.
-- README actualizado, recorrido de demo reproducible y limitaciones registradas. No se exige despliegue, envío de correo externo ni conectividad cloud para aceptar el MVP.
+## 5. Fases técnicas de migración
 
-## Pendientes antes del primer módulo
+1. Fotografiar esquema y filas actuales; backup SQLite consistente y privado; verificar que el árbol M5 sin commit está protegido.
+2. Agregar tablas (`procesos`, `subareas`, `tipos_activo`, `activos`, `catalogo_actividades`, etc.) y FK nullable necesarias; no cambiar tablas antiguas destructivamente.
+3. Introducir datos de demo mediante seeders/CLI sobre BD aislada; evitar importación directa ciega de Excel y duplicados.
+4. Crear migraciones de backfill (si se autorizan) con capacidad de reejecución, trazabilidad y rollback seguro.
+5. Mantener M1–M4 regression green; revisar cambios en Policies/listados/exportaciones.
+6. Validar paralelismo en Percona 8.4, collation/acento, índices y fechas con criterios idénticos a SQLite.
+7. Versionar código tras revisión; no introducir la rama nueva en `main` hasta aprobar deployment y plan de recuperación.
+8. Preparar directorio persistente para evidencia y documentos privados, backup/restore, SMTP o log de pruebas, scheduler y Dploy solo en etapa autorizada.
 
-| Pendiente | Propuesta lista para decidir | Efecto en implementación |
-| --- | --- | --- |
-| Inicio de fase funcional | Autorizar implementación M1; la autorización actual cubre preparación. | Permite modificar código y definir el alcance de futuras migraciones/pruebas. No concede por sí sola acceso al `.env` ni a bases existentes. |
-| Uso del entorno confirmado | PHP 8.4.28 está en `C:\php84\php.exe`; usarlo explícitamente o mediante PATH solo de sesión cuando se autorice ejecutar PHP. | No requiere cambiar PHP 8.2 global ni reinstalar PHP; confirmar herramientas sobre ese ejecutable al iniciar desarrollo. |
-| Roles y alcance | Cuatro roles fijos; un área principal; Supervisor con áreas a cargo; Auditor global de solo lectura de negocio. | Modelo, Policies y pruebas desde M1/M2. |
-| Primer administrador | Comando interactivo local o mecanismo de invitación de un solo uso; sin credenciales por defecto ni registro público. | Acceso inicial reproducible sin secretos en código. |
-| Autenticación | Sesión web Laravel, recuperación por token y correo local `log`; sin SSO/2FA en MVP. | Elegir implementación compatible con Blade y acordar política de contraseña. |
-| Reglas operativas de detalle | Concretar estados/cierre, tareas con responsable heredado, avance derivado y períodos/cancelación de reservas según arquitectura. La inclusión de tareas y reservas ya está definida. | Evita desarrollar formularios con reglas incompatibles sin reabrir el alcance esencial. |
-| Archivos y organización | JPG/PNG/PDF, 10 MB por archivo; confirmar nombre institucional y zona de presentación `America/Tegucigalpa`. | Validaciones, almacenamiento, traducciones y datos ficticios. |
-| Incidencias y métricas | Actividad opcional, operación obligatoria; confirmar reglas de datos y fórmulas de indicadores. | Ajusta maqueta 20 y concreta cálculos de M7. |
-| Exportadores M8 | Definir bibliotecas compatibles con PHP 8.4.28 y plantilla única de operaciones para PDF/XLSX durante una fase autorizada. Los dos formatos y filtros/permisos son obligatorios. | Anticipar requisitos de extensiones, licencias y memoria; no instalar ni actualizar dependencias en la revisión documental. |
-| Versionado de entrega | Revisar estos documentos y `package-lock.json` antes de autorizar su incorporación/commit; mantener Stitch ignorado. | Instalaciones futuras pueden usar `npm ci` con el lock entregado. |
+## 6. Decisiones que bloquean implementación de ciertos procesos
 
-## Riesgos y respuesta
+- Frecuencias ambiguas, combinaciones «tiempo o uso», periodicidades importadas «por definir».
+- Campos/árbol requerido para subáreas, tipos de activo y ficha técnica.
+- Responsables de autorización, aprobación financiera y reglas de reautorización.
+- Moneda, forma de registrar gastos/pagos parciales, cierre financiero.
+- Recepción conforme de mantenimiento/proyectos, política de contrataciones y garantías.
+- Catálogo inicial definitivo, si lo hay; los Excel no fijan ninguno.
 
-| Riesgo | Respuesta dentro del mes |
-| --- | --- |
-| Tomar todas las promesas de Stitch como requisitos | Usar el mapa para distinguir contenido MVP de funciones aplazadas; registrar cambios de alcance. |
-| Variación de permisos o multiárea tardía | Cerrar la matriz en D1 y cubrirla con pruebas antes de construir operaciones. |
-| Disponibilidad concurrente de recursos | Mantener validación transaccional y pruebas de conflicto; revisar nuevamente al elegir motor de producción. |
-| Generación PDF/XLSX y tiempo de revisión | Elegir estrategia en semana 1; dedicar D17–18 a ambos formatos y sus verificaciones. Mantener una plantilla y filtros comunes; si el esfuerzo supera la estimación, revisar plazo sin sustituir formatos por CSV. |
-| Agenda limitada de validación funcional | Hacer una demo semanal y dejar decisiones explícitas; ajustar estimación si falta dedicación o aumenta alcance. |
-| Falta de servicios externos | Demostrar con archivos privados, notificaciones internas y correo local; no hacer depender la demo de servicios cloud. |
+## 7. Definición de terminado
 
-Esta entrega no ejecuta el plan ni modifica lógica, bases o infraestructura. No se han hecho commits, pushes ni merges.
+Cada entrega debe incluir: código/migraciones aditivos, pruebas de negocio y permisos, interfaz basada en Stitch, migración revisada/respaldada, demostración con datos ficticios, auditoría sin secretos, consistencia con el esquema y documentación RF → pantalla → prueba. **El despliegue en Oracle es una fase independiente y todavía no está autorizado por estas especificaciones.**

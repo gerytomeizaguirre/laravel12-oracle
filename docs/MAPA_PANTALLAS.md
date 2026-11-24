@@ -1,74 +1,100 @@
-# Mapa de pantallas de SIGO
+# SIGO — Mapa de pantallas para Google Stitch y desarrollo
 
-## Fuente y método
+**Edición:** propuesta de rediseño, 24/11/2026. **52 pantallas de referencia**, no compromiso de producir 52 rutas distintas ni prueba de implementación. Crear/editar/detalle pueden compartir vistas y componentes. **Stitch diseña prototipos; no implementa backend, políticas ni persistencia.**
 
-Revisión del 23 de noviembre de 2026 de `stitch_sigo_operations_management_ui/`: **25 carpetas numeradas, 25 archivos `code.html` y 25 capturas `screen.png`**. Se revisaron títulos, formularios, opciones, tablas y acciones de los HTML, además de una inspección visual conjunta de las capturas. No se ejecutaron scripts remotos ni se conectaron las maquetas a Laravel. La revisión visual no sustituye pruebas futuras de accesibilidad o comportamiento responsive.
+**Conservar:** maquetas antiguas `01–25` como referencia de identidad y de las pantallas ya implementadas M1–M4; actualizar las relacionadas con operaciones, activos, recursos, métricas y reportes. Los números de este documento son **nuevos ID de diseño**, no los ID originales.
 
-Los enlaces HTML/PNG de la tabla apuntan a las referencias locales originales. Esa carpeta se mantiene ignorada y fuera del índice de Git; en una copia sin las maquetas los enlaces no estarán disponibles, pero este inventario conserva su descripción. Ninguna pantalla está implementada todavía en SIGO.
+**Regla visual:** shell común azul marino/blanco/turquesa, interfaz en español, encabezado, menú según rol, tablas filtrables, detalle con breadcrumbs, formularios reutilizables, estados vacíos, error/success, accesibilidad de teclado y adaptación móvil.
 
-La organización definitiva de módulos y los permisos se documentan en [arquitectura](ARQUITECTURA_SIGO.md). A = Administrador, S = Supervisor, O = Operador, U = Auditor. “Consulta” siempre respeta el alcance por área o asignación; no implica acceso global salvo donde lo establece la matriz de roles. Los nombres de roles de la maqueta se conservan; la sigla U solo evita confundir Auditor con Administrador en esta tabla.
+## Inventario propuesto
 
-## Inventario de las 25 pantallas
+| ID nuevo | Módulo | Pantalla | Original reutilizable | Elementos esenciales |
+|---|---|---|---|---|
+| UX-01 | M1 | Inicio de sesión | 01 | Correo, contraseña, recuperación, error, estado de sesión |
+| UX-02 | M1 | Recuperación y restablecimiento | 02 | Solicitud y token en vistas separadas |
+| UX-03 | M1 | Mi perfil | 03 | Información de cuenta, contraseña, área y avisos |
+| UX-04 | M1 | Listado de usuarios | 05 | Búsqueda, roles, estado, área, acciones autorizadas |
+| UX-05 | M1 | Alta y edición de usuario | 06 | Invitación sin contraseña, rol y área |
+| UX-06 | M1 | Detalle de usuario | 07 | Rol, estado, asignaciones, auditoría |
+| UX-07 | M2 | Áreas administrativas | 08 | Listado y filtros por responsable/estado |
+| UX-08 | M2 | Ficha de área y supervisores | 09 | Datos y relaciones existentes con usuarios |
+| UX-09 | M2 | Listado de procesos configurables | Nueva | Nuevo proceso, editar, activar/inactivar y búsqueda |
+| UX-10 | M2 | Crear/editar proceso | Nueva | Código, nombre, descripción, área responsable y estado |
+| UX-11 | M2 | Subáreas de un proceso | Nueva | Agregar o prescindir de subáreas; acciones y validación |
+| UX-12 | M3 | Catálogo de tipos de activo | Nueva | Tipo genérico, campos técnicos configurables y estado |
+| UX-13 | M3 | Listado de activos individuales | Nueva | Código, tipo, proceso, subárea, estado y búsqueda |
+| UX-14 | M3 | Registrar/editar activo | Nueva | Identificación, ubicación y datos técnicos reales |
+| UX-15 | M3 | Ficha e historial del activo | Nueva | Mantenimientos, tickets, costos, mediciones, documentos |
+| UX-16 | M4 | Catálogo de actividades predefinidas | Nueva | Aplicabilidad, criterio, meta, periodicidad |
+| UX-17 | M4 | Crear/editar actividad de catálogo | Nueva | Proceso/subárea/tipo/activo, descripción, frecuencia |
+| UX-18 | M4 | Plan preventivo y periodicidades | Nueva | Regla por tiempo o uso, próxima ejecución y activación |
+| UX-19 | M4 | Agenda de mantenimiento programado | Nueva | Calendario real mensual/semanal y filtros |
+| UX-20 | NAV | ¿Qué va a trabajar hoy? | Nueva | Tarjetas de procesos activos según permisos |
+| UX-21 | NAV | Recorrido dinámico de selección | Nueva | Subárea opcional, activo opcional, actividades filtradas |
+| UX-22 | NAV | ¿Qué acción realizará? | Nueva | Planificar, reportar, mantener, crear proyecto o consultar historial |
+| UX-23 | M5 | Listado de órdenes de trabajo | 10 | Estados, tipo, prioridad, responsables, filtros |
+| UX-24 | M5 | Crear/editar orden y planificación | 11 | Meta, fechas, proceso/activo, recursos, modalidad, presupuesto |
+| UX-25 | M5 | Detalle de orden de trabajo | 12 | Ciclo, actividades, recursos, incidencias, historial |
+| UX-26 | M5 | Ejecución y seguimiento de actividades | 13–15 | Tareas, avance, notas, evidencia privada, reasignación controlada |
+| UX-27 | M5 | Autorización técnica y presupuestaria | Nueva | Pendiente, aprobar, rechazar, devolver con motivo |
+| UX-28 | M5 | Recepción, conformidad y cierre | Nueva | Conforme/no conforme, cierre técnico y financiero |
+| UX-29 | M6 | Listado de planes de mantenimiento | Nueva | Planes activos, activos relacionados, responsable |
+| UX-30 | M6 | Ficha de plan preventivo | Nueva | Regla de periodicidad, alcance, presupuesto y checklist |
+| UX-31 | M6 | Mantenimientos próximos, atrasados y realizados | Nueva | Agenda y lista, estado/fecha, crear intervención |
+| UX-32 | M6 | Detalle de intervención e historial técnico | Nueva | Diagnóstico, fecha, costos, documentos, próxima fecha |
+| UX-33 | M7 | Bandeja de tickets e incidencias | 19 | Mis tickets, filtros, gravedad, estado y responsable |
+| UX-34 | M7 | Registrar ticket/reporte de falla | 20 | Proceso, activo opcional, problema, prioridad y evidencia |
+| UX-35 | M7 | Detalle y atención de ticket | 21 | Derivar a correctivo, seguimiento, resolución y cierre |
+| UX-36 | M8 | Listado y seguimiento de proyectos | Nueva | Tipo, modalidad, plazos, avance físico y financiero |
+| UX-37 | M8 | Crear/editar proyecto y alcance | Nueva | Objetivo, presupuesto, ejecutores y proceso sin activo |
+| UX-38 | M8 | Cronograma, hitos y entregables | Nueva | Responsables, fechas, aceptación y correcciones |
+| UX-39 | M8 | Catálogo de empresas contratistas | Nueva | Proveedores, contactos, estado y documentos |
+| UX-40 | M8 | Contratos, garantías y vigencia | Nueva | Valor, fechas, entregables vinculados y evidencia |
+| UX-41 | M8 | Asignación de ejecución interna/externa/mixta | Nueva | Ejecutor por actividad/hito y trazabilidad de costos |
+| UX-42 | M9 | Catálogo y disponibilidad de recursos | 16 | Tipo individual/cantidad, estado, período, capacidad |
+| UX-43 | M9 | Registrar/editar recurso | 17 | Área, cantidad, vínculo a activo individual y estado |
+| UX-44 | M9 | Detalle, reservas y movimientos de recursos | 18 | Reserva, entregar, liberar, cancelar y conflictos |
+| UX-45 | M10 | Presupuestos y partidas por trabajo | Nueva | Estimado/aprobado/comprometido, categorías |
+| UX-46 | M10 | Registro de gastos y comprobantes | Nueva | Gastos reales, concepto, fecha, partida, adjuntos |
+| UX-47 | M10 | Pagos y obligaciones contractuales | Nueva | Monto pagado y pendiente, pagos parciales sin doble conteo |
+| UX-48 | M10 | Resumen financiero y cierre económico | Nueva | Presupuesto vs gasto, desviación, conciliación, responsable |
+| UX-49 | M11 | Dashboard gerencial de operaciones | 04, 22 | Metas, atraso, mantenimiento, tickets, costos y proyectos |
+| UX-50 | M11 | Centro de informes y exportaciones | 23 | Filtros, previsualización, PDF/XLSX y alcance de seguridad |
+| UX-51 | TR | Centro de notificaciones | 24 | Aprobaciones, asignaciones, vencimientos y lecturas |
+| UX-52 | TR | Bitácora de auditoría | 25 | Actor, entidad, cambios permitidos, filtros y solo lectura |
 
-| Nº / pantalla y fuente | Módulo o servicio responsable | Acceso propuesto | Contenido observado | Recorte para el MVP |
-| --- | --- | --- | --- | --- |
-| 01. Inicio de sesión ([HTML](../stitch_sigo_operations_management_ui/01._inicio_de_sesi_n/code.html), [PNG](../stitch_sigo_operations_management_ui/01._inicio_de_sesi_n/screen.png)) | M1 Usuarios, roles y permisos | Público | Correo, contraseña, recordar sesión, error y enlace de recuperación. | Autenticación real, límites de intentos y sesión segura; mensaje genérico de error. |
-| 02. Recuperación de contraseña ([HTML](../stitch_sigo_operations_management_ui/02._recuperaci_n_de_contrase_a/code.html), [PNG](../stitch_sigo_operations_management_ui/02._recuperaci_n_de_contrase_a/screen.png)) | M1 Usuarios, roles y permisos | Público; restablecer exige token válido | Solicitud por correo y formulario de nueva contraseña aparecen juntos como vista previa. | Separar solicitud y restablecimiento en rutas reales; token temporal, respuesta sin revelar cuentas; correo local. |
-| 03. Mi perfil ([HTML](../stitch_sigo_operations_management_ui/03._mi_perfil/code.html), [PNG](../stitch_sigo_operations_management_ui/03._mi_perfil/screen.png)) | M1 Usuarios, roles y permisos | A/S/O/U, propio | Datos personales, cambio de contraseña y preferencias de alertas. | Datos permitidos y contraseña actual; sin edición de rol/área. Preferencias de canales y resúmenes programados aplazadas. |
-| 04. Dashboard general ([HTML](../stitch_sigo_operations_management_ui/04._dashboard_general/code.html), [PNG](../stitch_sigo_operations_management_ui/04._dashboard_general/screen.png)) | M7 Dashboard e indicadores | A/S/O/U según alcance | Filtros de fecha/área, conteos, gráficas, operaciones recientes y vencimientos. | Resumen con consultas reales y enlaces autorizados; vista personal para O. Sin cifras estáticas ni proyecciones. |
-| 05. Listado de usuarios ([HTML](../stitch_sigo_operations_management_ui/05._listado_de_usuarios/code.html), [PNG](../stitch_sigo_operations_management_ui/05._listado_de_usuarios/screen.png)) | M1 Usuarios, roles y permisos | A | Tabla, filtros por cuatro roles/área/estado, alta, edición y activación. | Tabla paginada y filtros; exportación de usuarios aplazada. U consulta actores desde bitácora, no administra cuentas. |
-| 06. Crear y editar usuario ([HTML](../stitch_sigo_operations_management_ui/06._crear_y_editar_usuario/code.html), [PNG](../stitch_sigo_operations_management_ui/06._crear_y_editar_usuario/screen.png)) | M1 Usuarios, roles y permisos | A | Identidad, credenciales, cuatro roles, área principal/secundarias, estado, licencias y 2FA. | Un formulario reutilizable, un rol y área principal; no enviar contraseñas. SSO, licencias, 2FA, autoguardado y áreas secundarias aplazados. |
-| 07. Detalle de usuario ([HTML](../stitch_sigo_operations_management_ui/07._detalle_de_usuario/code.html), [PNG](../stitch_sigo_operations_management_ui/07._detalle_de_usuario/screen.png)) | M1 Usuarios, roles y permisos | A | Perfil, estado, operaciones, actividades, permisos e historial; desactivar/restablecer. | Datos y asignaciones reales, permisos de consulta; desactivación con protección del último administrador. Sin editor granular de permisos. |
-| 08. Listado de áreas y departamentos ([HTML](../stitch_sigo_operations_management_ui/08._listado_de_reas_y_departamentos/code.html), [PNG](../stitch_sigo_operations_management_ui/08._listado_de_reas_y_departamentos/screen.png)) | M2 Áreas organizacionales | A administra; S/O/U consultan según matriz | Tarjetas/tabla, supervisores, personal, operaciones y estado. | Un listado, búsqueda y filtros; sin cálculos de capacidad ni exportación del catálogo. |
-| 09. Crear y consultar área ([HTML](../stitch_sigo_operations_management_ui/09._crear_y_consultar_rea/code.html), [PNG](../stitch_sigo_operations_management_ui/09._crear_y_consultar_rea/screen.png)) | M2 Áreas organizacionales | A administra; S/O/U consultan según alcance | En realidad muestra ficha de un área existente, edición, miembros y operaciones; presupuesto/costos. | Reutilizar ficha/formulario para alta y edición; supervisor e integrantes. Presupuesto y centros de costo aplazados. |
-| 10. Listado de operaciones ([HTML](../stitch_sigo_operations_management_ui/10._listado_de_operaciones/code.html), [PNG](../stitch_sigo_operations_management_ui/10._listado_de_operaciones/screen.png)) | M3 Operaciones | A/S gestionan; O/U consultan | Tabla con filtros, prioridad, avance, exportaciones, multiorganización y distribución por área. | Filtros y paginación, alta y detalle; informes PDF/XLSX delegados a M8. Sin multiorganización, búsqueda por voz ni vistas guardadas. |
-| 11. Crear y editar operación ([HTML](../stitch_sigo_operations_management_ui/11._crear_y_editar_operaci_n/code.html), [PNG](../stitch_sigo_operations_management_ui/11._crear_y_editar_operaci_n/screen.png)) | M3 Operaciones | A/S | Objetivo, área, supervisor, prioridad, fechas, actividades, recursos y presupuesto. | Guardar datos esenciales y planificar; actividades/recursos se agregan después mediante M4/M5. Sin presupuesto, ruta crítica o aprobación industrial. |
-| 12. Detalle completo de operación ([HTML](../stitch_sigo_operations_management_ui/12._detalle_completo_de_operaci_n/code.html), [PNG](../stitch_sigo_operations_management_ui/12._detalle_completo_de_operaci_n/screen.png)) | M3 Operaciones | A/S gestionan; O/U consultan | Resumen y pestañas de tareas, personal, recursos, incidencias, evidencias e historia. | Mostrar relaciones reales y transiciones autorizadas, avance derivado y acceso al informe de operaciones PDF/XLSX de M8; sin pausa o firma electrónica. |
-| 13. Listado general de actividades ([HTML](../stitch_sigo_operations_management_ui/13._listado_general_de_actividades/code.html), [PNG](../stitch_sigo_operations_management_ui/13._listado_general_de_actividades/screen.png)) | M4 Actividades y tareas | A/S gestionan; O propias; U consulta | Tabla/Kanban, “Mis actividades”, filtros, vencimientos y productividad semanal. | Tabla paginada de actividades, filtros, vista propia y acceso a sus tareas relacionadas; Kanban y productividad avanzada aplazados. |
-| 14. Crear y editar actividad ([HTML](../stitch_sigo_operations_management_ui/14._crear_y_editar_actividad/code.html), [PNG](../stitch_sigo_operations_management_ui/14._crear_y_editar_actividad/screen.png)) | M4 Actividades y tareas | A/S | Operación madre, responsable, cuadrilla, fechas, prioridad, evidencia obligatoria y firma. | Operación, un responsable, descripción, fechas y prioridad; lista sencilla de tareas de la actividad con responsable heredado. Sin cuadrillas, geolocalización o firma biométrica. |
-| 15. Detalle y seguimiento de actividad ([HTML](../stitch_sigo_operations_management_ui/15._detalle_y_seguimiento_de_actividad/code.html), [PNG](../stitch_sigo_operations_management_ui/15._detalle_y_seguimiento_de_actividad/screen.png)) | M4 Actividades y tareas | A/S; O asignado; U consulta | Avance manual, hitos, tiempo invertido, evidencias, comentarios y trazabilidad. | Tareas relacionadas con estado y fechas, avance, completar sin tareas pendientes, notas y archivos privados. Sin hitos de certificación, horas, DWG, firmas ni sellos criptográficos. |
-| 16. Catálogo de recursos ([HTML](../stitch_sigo_operations_management_ui/16._cat_logo_de_recursos/code.html), [PNG](../stitch_sigo_operations_management_ui/16._cat_logo_de_recursos/screen.png)) | M5 Recursos y reservas | A/S gestionan; O asignados; U consulta | Tipos individual/cantidad, categorías, stock, estado, área y operación asignada. | Catálogo, filtros y consulta de disponibilidad por período considerando reservas y uso; sin mantenimiento programado o utilización avanzada. |
-| 17. Registrar y editar recurso ([HTML](../stitch_sigo_operations_management_ui/17._registrar_y_editar_recurso/code.html), [PNG](../stitch_sigo_operations_management_ui/17._registrar_y_editar_recurso/screen.png)) | M5 Recursos y reservas | A/S en su alcance | Código, tipo, marca/serie, categoría, área, custodio, costos y documentos. | Datos de identificación, área, tipo, cantidad y estado. Sin costos, certificaciones, aprobación patrimonial o borrador automático. |
-| 18. Detalle y asignación de recursos ([HTML](../stitch_sigo_operations_management_ui/18._detalle_y_asignaci_n_de_recursos/code.html), [PNG](../stitch_sigo_operations_management_ui/18._detalle_y_asignaci_n_de_recursos/screen.png)) | M5 Recursos y reservas | A/S reservan/cancelan/asignan/liberan; O/U consultan | Asignación a operación/tarea, período, reservas, conflicto, historial y telemetría. | Reservar por período y cantidad, verificar disponibilidad, detectar conflictos, cancelar con motivo, activar uso y liberar; historial y validación transaccional. Sin calendario gráfico, IoT ni mantenimiento. |
-| 19. Listado de incidencias ([HTML](../stitch_sigo_operations_management_ui/19._listado_de_incidencias/code.html), [PNG](../stitch_sigo_operations_management_ui/19._listado_de_incidencias/screen.png)) | M6 Incidencias y evidencias | A/S gestionan; O alcance propio; U consulta | Gravedad/estado/operación, “Mis reportes”, indicadores y causas raíz. | Tabla y filtros, enlace a reporte y detalle; sin causas raíz agregadas ni SLA. |
-| 20. Registrar incidencia ([HTML](../stitch_sigo_operations_management_ui/20._registrar_incidencia/code.html), [PNG](../stitch_sigo_operations_management_ui/20._registrar_incidencia/screen.png)) | M6 Incidencias y evidencias | A/S/O en operaciones autorizadas | Operación y actividad obligatorias en maqueta, tipo, gravedad, hora, responsable y evidencia. | Operación obligatoria y actividad opcional propuesta; reportante desde sesión. O no asigna a terceros; S/A asigna. Sin activación de protocolos ni escalamiento externo. |
-| 21. Detalle y seguimiento de incidencia ([HTML](../stitch_sigo_operations_management_ui/21._detalle_y_seguimiento_de_incidencia/code.html), [PNG](../stitch_sigo_operations_management_ui/21._detalle_y_seguimiento_de_incidencia/screen.png)) | M6 Incidencias y evidencias | A/S resuelven/cierran; O aporta seguimiento propio; U consulta | Línea de tiempo, notas, evidencias, acciones correctivas, resolución y cierre. | Estados, notas y evidencia privada; sin telemetría, análisis de cinco porqués o panel SecOps. |
-| 22. Dashboard analítico de rendimiento ([HTML](../stitch_sigo_operations_management_ui/22._dashboard_anal_tico_de_rendimiento/code.html), [PNG](../stitch_sigo_operations_management_ui/22._dashboard_anal_tico_de_rendimiento/screen.png)) | M7 Dashboard e indicadores | A/S/U | Cumplimiento, puntualidad, MTTR, utilización, tendencias, causas y presupuesto. | Puntualidad y conteos con fórmulas documentadas; sin MTTR, horas-hombre, recomendaciones automáticas o costo/eficiencia. |
-| 23. Centro de informes y reportes ([HTML](../stitch_sigo_operations_management_ui/23._centro_de_informes_y_reportes/code.html), [PNG](../stitch_sigo_operations_management_ui/23._centro_de_informes_y_reportes/screen.png)) | M8 Informes PDF y Excel | A/S/U | Plantillas, filtros, previsualización, PDF/XLSX, programación e historial de archivos. | Informe real de operaciones en PDF y XLSX con los mismos filtros/permisos que la previsualización; descarga autorizada y CSV adicional opcional. Sin programación ni archivo histórico de exportaciones. |
-| 24. Centro de notificaciones ([HTML](../stitch_sigo_operations_management_ui/24._centro_de_notificaciones/code.html), [PNG](../stitch_sigo_operations_management_ui/24._centro_de_notificaciones/screen.png)) | Servicio transversal: Notificaciones internas | A/S/O/U, solo destinatario | Bandeja, leídas/no leídas, categorías, alertas, canales y supuesta sincronización en vivo. | Avisos internos por eventos y marcar leídos; sin eliminar auditoría al limpiar avisos, WebSocket, SMS/push o alertas programadas. |
-| 25. Bitácora de auditoría ([HTML](../stitch_sigo_operations_management_ui/25._bit_cora_de_auditor_a/code.html), [PNG](../stitch_sigo_operations_management_ui/25._bit_cora_de_auditor_a/screen.png)) | Servicio transversal: Bitácora de auditoría | A/U, lectura | Filtros por usuario/módulo/acción/fecha, diff, hash, exportación y supuesta cadena inmutable. | Tabla paginada y cambios permitidos sin secretos; sin edición, verificación criptográfica, monitoreo de sesiones ni exportación oficial firmada. |
+## Bloques sugeridos para generar con Stitch
 
-## Cobertura por módulo, servicio y dependencia
+1. **Bloque A (UX-01–11):** identidad, cuentas, áreas organizacionales, procesos, subáreas.
+2. **Bloque B (UX-12–22):** tipos de activo, activos físicos, catálogo de actividades, planificación y recorrido «¿Qué va a trabajar hoy?».
+3. **Bloque C (UX-23–35):** órdenes, autorizaciones, conformidad, mantenimiento y tickets.
+4. **Bloque D (UX-36–48):** proyectos/contratos/contratistas, recursos, presupuestos, gastos y pagos.
+5. **Bloque E (UX-49–52):** dashboard, informes PDF/XLSX, notificaciones y bitácora.
 
-| Módulo o servicio | Pantallas | Cantidad | Dependencias principales |
-| --- | --- | --- | --- |
-| M1 Usuarios, roles y permisos | 01, 02, 03, 05, 06, 07 | 6 | Base Laravel; M2 para área del usuario y servicio transversal de auditoría. |
-| M2 Áreas organizacionales | 08, 09 | 2 | M1 para integrantes y supervisores. |
-| M3 Operaciones | 10, 11, 12 | 3 | M1/M2; integra detalles M4–M6 y acceso al informe M8. |
-| M4 Actividades y tareas | 13, 14, 15 | 3 | M1/M3, archivos privados, notificaciones y auditoría transversales. |
-| M5 Recursos y reservas | 16, 17, 18 | 3 | M2/M3; actividad M4 opcional en reserva. |
-| M6 Incidencias y evidencias | 19, 20, 21 | 3 | M1/M3; vínculo opcional M4, archivos privados y servicios transversales. |
-| M7 Dashboard e indicadores | 04, 22 | 2 | Lectura autorizada de M3–M6. |
-| M8 Informes PDF y Excel | 23 | 1 | M1/M3, consulta filtrada, exportadores PDF/XLSX y auditoría transversal. |
-| Servicio transversal: Notificaciones internas | 24 | 1 | M1 y eventos confirmados pertinentes de los módulos. |
-| Servicio transversal: Bitácora de auditoría | 25 | 1 | M1 y acciones/eventos auditables, incluidas reservas, tareas y exportaciones. |
-| **Total** | **01–25, sin duplicados** | **25** | **23 pantallas en 8 módulos + 2 pantallas transversales**. Núcleo de auditoría desde semana 1. |
+La pantalla crítica **UX-20** debe enseñar procesos dinámicos y **UX-21** filtros dependientes; UX-22 es un paso de acción contextual. Si no existen subáreas se omite el selector; si se crea una obra nueva no se exige activo. Hacer maquetas explícitas de estos dos casos.
 
-Las tareas de M4 se integran como una lista simple relacionada dentro de las vistas 14/15, accesible desde 13. Las reservas de M5 se gestionan en 18, incluida su cancelación, con consulta de disponibilidad desde 16. No se inventan nuevas pantallas Stitch ni se renombran sus carpetas originales.
+## Estados y escenarios que debe ilustrar Stitch
 
-## Hallazgos que afectan la implementación
+- Proceso con subáreas y sin subáreas; activo individual existente y proyecto sin activo.
+- Registro inactivo visible en historial y no seleccionable para una nueva orden.
+- Plan por calendario vs plan por horas de uso; periodicidad «por definir» no activa.
+- Ticket nuevo → correctivo asociado; proyecto interno/externo/mixto; contratista con entregable y pago.
+- Presupuesto estimado vs aprobado, gasto real y pagos **separados**.
+- Autorización pendiente, aprobada, rechazada/devuelta y trabajo bloqueado.
+- Recepción conforme/no conforme, corrección y cierre técnico/financiero.
+- Operador viendo solo sus tareas y Auditor en modo solo lectura.
+- Datos de demostración ficticios. No inventar certificaciones, métricas verificadas ni entidades reales de empresa.
 
-1. **Número de módulos:** la pantalla 23 se rotula “Módulo 10”; otras entradas de menú son funciones transversales. Esa numeración no define la arquitectura. La definición del usuario establece ocho módulos M1–M8: 23 pertenece a M8 Informes PDF y Excel; 24/25 corresponden a servicios transversales, sin numeración de módulo principal.
-2. **Permisos visuales:** la mayoría de vistas muestran a Carlos Mendoza como director/administrador. No hay variantes completas para cada rol; los botones no prueban autorización. Se deberán implementar navegación y acciones según la matriz, sin crear nuevos roles “Operador Senior” o “Director”.
-3. **Estados y cifras:** “Atrasada” convive con estados de ciclo de vida, y se alternan “Finalizada”, “Completada”, “En proceso” y “En ejecución”. Los totales de algunas tarjetas/tablas no concilian; son estáticos. Normalizar estados y derivar atraso y métricas del mismo conjunto de datos.
-4. **Alta de área:** la carpeta 09 dice crear/consultar, pero el HTML es principalmente una consulta/edición de Mantenimiento. Falta diseñar el estado vacío y el formulario de creación real usando los mismos campos esenciales.
-5. **Alcance industrial añadido:** presupuesto en MXN/USD, cuadrillas, normas, firmas y seguridad industrial amplían mucho la maqueta. No son requisitos confirmados del sistema; no copiarlos como promesas de cumplimiento.
-6. **Seguridad de acceso:** 06 ofrece enviar credenciales por correo y presenta SSO, 2FA y licencias como activos. El MVP no enviará contraseñas ni mostrará integraciones inexistentes. 02 requiere separar solicitud de recuperación y consumo de token.
-7. **Auditoría:** 25 menciona PostgreSQL, réplica fría, cadena de bloques y certificaciones. El entorno autorizado es SQLite; se implementará una bitácora sin edición desde la aplicación, sin afirmar inmutabilidad frente al administrador de la base.
-8. **Notificaciones e informes:** conservar los avisos internos como servicio transversal y construir M8 con generación real de operaciones en PDF y XLSX, aplicando filtros y permisos a ambos. CSV es adicional, nunca sustituto. WebSockets, SMS, push e informes programados siguen aplazados.
-9. **Archivos:** 15 permite DWG/25 MB y 17 usa 15 MB. Se propone uniformar el MVP a JPG/PNG/PDF de 10 MB, con almacenamiento privado y descargas autorizadas; ratificar el límite antes de implementar.
-10. **Configuración y diseño común:** Configuración aparece en el menú sin una pantalla propia. Se aplaza. Unificar sidebar, encabezado, filtros, tablas y formularios en componentes Blade; revisar estados vacíos, carga, errores, confirmación y tamaño móvil, ausentes o decorativos en muchas referencias.
+## Diferencias respecto al mapa original de 25
 
-11. **Tareas y reservas:** las maquetas mezclan actividades/tareas y asignaciones/reservas. El modelo distingue actividades con tareas relacionadas y reservas con período, disponibilidad, conflicto y cancelación; estas capacidades son esenciales aunque su interfaz inicial sea sencilla.
+- Original 08/09 `áreas`: conserva departamento administrativo; **nuevas** pantallas 09–11 agregan proceso/subárea.
+- Original 10–12 `operaciones`: ahora se presentan como **órdenes de trabajo** con proceso, activo, autorización y cierre.
+- Original 13–15 `actividades ejecutadas`: conservar; nuevas 16–19 son **plantillas y periodicidades**, que no deben confundirse.
+- Original 16–18 `recursos`: mantener como **reservables**, no ficha de mantenimiento de activo (nuevas 12–15).
+- Original 19–21 `incidencias`: adaptar a **tickets** y enlace al correctivo.
+- Original 04,22,23 `indicadores/informes`: incorporar indicadores y costos de mantenimientos/proyectos.
+- Original 24,25: servicios transversales de notificaciones y auditoría.
 
-El [plan de desarrollo](PLAN_DESARROLLO.md) convierte estos recortes en entregas semanales. Incorporar una función aplazada requiere revisar plazo, pruebas y dependencias.
+## Criterio de aceptación de cada pantalla
+
+Cada prototipo necesita: objetivo, rol autorizado, estado vacío, datos de prueba consistentes, acción primaria clara, componentes reutilizables, breadcrumb, errores relevantes, relaciones filtradas y una nota visible de qué requisitos RF apoya. Ninguna pantalla debe representar integraciones inexistentes como si funcionaran.
