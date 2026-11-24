@@ -1,7 +1,7 @@
 # SIGO — Plan técnico de reestructuración incremental
 
 **Rama:** `feature/sigo-redisenio`. **Revisión:** 24/11/2026.
-**Estado:** F1.1 (subconjunto organizacional F1-A) autorizada por instrucción posterior del usuario. Las fases restantes y las migraciones sobre datos existentes requieren revisión separada. Las secciones 1–6 conservan la planificación F0; la sección 7 actualiza el alcance efectivo.
+**Estado:** F1.1 (F1-A Organización) y F1.2 (F1-B Activos) autorizadas por instrucciones posteriores del usuario. Las fases restantes y las migraciones sobre datos existentes requieren revisión separada. Las secciones 1–6 conservan la planificación F0; las secciones 7 y 8 actualizan el alcance efectivo.
 
 Referencias: [arquitectura](ARQUITECTURA_SIGO.md), [108 RF y decisiones D-01–D-12](REQUERIMIENTOS_SIGO.md), [21 diseños reales y cobertura UX](MAPA_PANTALLAS.md).
 
@@ -131,3 +131,9 @@ Implementación: migración nueva de tres tablas, modelos/políticas/acciones/Fo
 Aceptación: pruebas de procesos/subáreas, reversión y conservación en SQLite `:memory:`, suite completa, Pint, Vite sin leer `.env` y `git diff --check`. La validación local del usuario se hace después de revisar y autorizar la migración aditiva; ver README. No se ejecuta aquí ninguna migración local ni se altera ningún respaldo.
 
 Antes de aplicar: confirmar que M1/M2 están instalados, revisar migración y reglas de códigos permanentes/responsabilidad/inactivación, verificar destino SQLite y procedimiento de recuperación del responsable. Aplicar solo el archivo nuevo, sin pendientes de otros módulos. Un rollback que borra datos nuevos no conserva historia; preferir corrección hacia delante. D-03 y permisos posteriores deben resolverse antes de su próxima entrega dependiente.
+
+## 8. Entrega funcional F1.2 — alcance efectivo (F1-B Activos)
+
+Autorizada por instrucción posterior del usuario, sobre F1.1 validada. Implementa el nuevo M3: tipos de activo, aplicabilidad tipo–proceso (`proceso_tipo_activo`, confirmada por el usuario), activos individuales con proceso obligatorio y subárea opcional coherente, estado técnico separado de la habilitación administrativa, listados/filtros dependientes/paginación, ficha preparada para historial futuro y auditoría. No implementa catálogo periódico (F1.3), despacho dinámico (F1.4), mantenimientos, tickets, documentos, lecturas, costos ni la integración con M9 (analizada en arquitectura §11).
+
+Aceptación: `tests/Feature/Activos/` (tipos, activos, permisos, IDs manipulados, inactivos, estados, auditoría/rollback y migración reversible en memoria), suite completa, Pint, Vite sin leer `.env` y `git diff --check`. Antes de aplicar: F1.1 instalada, revisar la migración `2026_11_30_000001` y las decisiones listadas en README; aplicar solo ese archivo, sin `fresh`/`refresh`/rollback sobre datos poblados.

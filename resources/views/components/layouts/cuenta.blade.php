@@ -4,6 +4,8 @@
         ['grupo' => 'Gestión operativa', 'ruta' => 'operaciones.index', 'activa' => 'operaciones.*', 'texto' => 'Operaciones', 'visible' => auth()->user()->can('viewAny', \App\Models\Operacion::class)],
         ['grupo' => 'Gestión operativa', 'ruta' => 'actividades.index', 'activa' => 'actividades.*', 'texto' => 'Actividades y tareas', 'visible' => auth()->user()->can('viewAny', \App\Models\Actividad::class)],
         ['grupo' => 'Gestión operativa', 'ruta' => 'recursos.index', 'activa' => 'recursos.*', 'texto' => 'Recursos', 'visible' => auth()->user()->can('viewAny', \App\Models\Recurso::class)],
+        ['grupo' => 'Activos y equipos', 'ruta' => 'activos.index', 'activa' => 'activos.*', 'texto' => 'Activos y equipos', 'visible' => auth()->user()->can('viewAny', \App\Models\Activo::class)],
+        ['grupo' => 'Activos y equipos', 'ruta' => 'tipos-activo.index', 'activa' => 'tipos-activo.*', 'texto' => 'Tipos de activo', 'visible' => auth()->user()->can('viewAny', \App\Models\TipoActivo::class)],
         ['grupo' => 'Organización', 'ruta' => 'areas.index', 'activa' => 'areas.*', 'texto' => 'Áreas y departamentos', 'visible' => auth()->user()->can('viewAny', \App\Models\Area::class)],
         ['grupo' => 'Organización', 'ruta' => 'procesos.index', 'activa' => 'procesos.*', 'texto' => 'Procesos y subáreas', 'visible' => auth()->user()->can('viewAny', \App\Models\Proceso::class)],
         ['grupo' => 'Administración', 'ruta' => 'usuarios.index', 'activa' => 'usuarios.*', 'texto' => 'Usuarios', 'visible' => auth()->user()->can('viewAny', \App\Models\User::class)],

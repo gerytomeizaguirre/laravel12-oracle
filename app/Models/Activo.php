@@ -1,0 +1,70 @@
+<?php
+
+namespace App\Models;
+
+use App\Enums\EstadoTecnico;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+
+/**
+ * Equipo o instalación individual. Pertenece a un proceso y, opcionalmente, a una subárea del mismo
+ * proceso. `activo` es la habilitación administrativa; `estado_tecnico` su condición operativa.
+ */
+class Activo extends Model
+{
+    protected $table = 'activos';
+
+    protected $fillable = [];
+
+    protected function casts(): array
+    {
+        return ['activo' => 'boolean', 'estado_tecnico' => EstadoTecnico::class, 'fecha_puesta_servicio' => 'date'];
+    }
+
+    public function tipo(): BelongsTo
+    {
+        return $this->belongsTo(TipoActivo::class, 'tipo_activo_id');
+    }
+
+    public function proceso(): BelongsTo
+    {
+        return $this->belongsTo(Proceso::class);
+    }
+
+    public function subarea(): BelongsTo
+    {
+        return $this->belongsTo(Subarea::class);
+    }
+
+    public function responsable(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'responsable_id');
+    }
+
+    /** Alcance de consulta: el del proceso (asignación explícita). Responsable o área no conceden acceso. */
+    public function scopeVisiblePara(Builder $consulta, User $actor): void
+    {
+        if (! $actor->tienePermiso('activos.consultar')) {
+            $consulta->whereRaw('1 = 0');
+
+            return;
+        }
+        $consulta->whereHas('proceso', fn (Builder $q) => $q->visiblePara($actor));
+    }
+
+    /**
+     * Contrato para trabajos futuros (correctivos, órdenes, tickets): activos habilitados de procesos y
+     * subáreas seleccionables. No filtra por estado técnico: un equipo averiado sigue siendo seleccionable.
+     */
+    public function scopeSeleccionablesPara(Builder $consulta, User $actor, Proceso $proceso, ?Subarea $subarea = null): void
+    {
+        $consulta->where('activos.activo', true)->where('activos.proceso_id', $proceso->id)
+            ->whereHas('proceso', fn (Builder $q) => $q->seleccionablesPara($actor))
+            ->where(fn (Builder $q) => $q->whereNull('activos.subarea_id')
+                ->orWhereHas('subarea', fn (Builder $s) => $s->where('subareas.activo', true)));
+        if ($subarea) {
+            $consulta->where('activos.subarea_id', $subarea->id);
+        }
+    }
+}

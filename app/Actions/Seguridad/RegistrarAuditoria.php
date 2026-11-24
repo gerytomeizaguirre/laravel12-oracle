@@ -3,11 +3,13 @@
 namespace App\Actions\Seguridad;
 
 use App\Models\Actividad;
+use App\Models\Activo;
 use App\Models\Area;
 use App\Models\Operacion;
 use App\Models\Proceso;
 use App\Models\Recurso;
 use App\Models\Subarea;
+use App\Models\TipoActivo;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
 
@@ -17,6 +19,9 @@ class RegistrarAuditoria
     private const CAMPOS = [
         'proceso' => ['codigo', 'nombre', 'descripcion', 'area_id', 'responsable_id', 'activo', 'accesos'],
         'subarea' => ['codigo', 'nombre', 'descripcion', 'proceso_id', 'responsable_id', 'activo'],
+        'tipo_activo' => ['codigo', 'nombre', 'descripcion', 'activo', 'aplicabilidad'],
+        'activo' => ['codigo', 'nombre', 'tipo_activo_id', 'proceso_id', 'subarea_id', 'ubicacion', 'marca', 'modelo', 'numero_serie',
+            'descripcion', 'especificaciones', 'estado_tecnico', 'activo', 'fecha_puesta_servicio', 'responsable_id'],
         'usuario' => ['name', 'email', 'telefono', 'cargo', 'rol', 'activo', 'area_id'],
         'area' => ['codigo', 'nombre', 'descripcion', 'responsable_id', 'activo', 'supervisores'],
         'operacion' => ['codigo', 'nombre', 'objetivo', 'descripcion', 'area_id', 'supervisor_id', 'prioridad', 'fecha_inicio', 'fecha_limite', 'estado'],
@@ -33,6 +38,9 @@ class RegistrarAuditoria
     private const VALORES = [
         'proceso' => ['codigo', 'area_id', 'responsable_id', 'activo', 'usuario_id', 'acceso_activo'],
         'subarea' => ['codigo', 'proceso_id', 'responsable_id', 'activo'],
+        'tipo_activo' => ['codigo', 'activo', 'proceso_id', 'aplicable'],
+        // Ubicación, marca, modelo, serie, descripción y especificaciones son texto libre: solo su nombre de campo.
+        'activo' => ['codigo', 'tipo_activo_id', 'proceso_id', 'subarea_id', 'estado_tecnico', 'activo', 'fecha_puesta_servicio', 'responsable_id'],
         'usuario' => ['rol', 'activo', 'area_id'],
         'area' => ['codigo', 'activo', 'responsable_id', 'supervisores'],
         'operacion' => ['codigo', 'area_id', 'supervisor_id', 'prioridad', 'fecha_inicio', 'fecha_limite', 'estado'],
@@ -87,6 +95,12 @@ class RegistrarAuditoria
     public function registrarOrganizacion(string $accion, Proceso|Subarea $ficha, User $actor, array $campos = [], array $valores = []): void
     {
         $this->insertar($accion, $ficha instanceof Proceso ? 'proceso' : 'subarea', $ficha->id, null, $actor->id, $campos, $valores);
+    }
+
+    /** Evento sobre un tipo de activo (incluida su aplicabilidad a procesos) o sobre un activo individual. */
+    public function registrarActivos(string $accion, TipoActivo|Activo $ficha, User $actor, array $campos = [], array $valores = []): void
+    {
+        $this->insertar($accion, $ficha instanceof TipoActivo ? 'tipo_activo' : 'activo', $ficha->id, null, $actor->id, $campos, $valores);
     }
 
     private function insertar(string $accion, string $tipo, ?int $entidadId, ?int $usuarioId, ?int $actorId, array $campos, array $valores): void

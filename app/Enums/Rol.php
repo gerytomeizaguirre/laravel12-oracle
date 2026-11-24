@@ -19,6 +19,8 @@ enum Rol: string
         'areas.administrar' => 'Administrar áreas, responsables y supervisores',
         'procesos.consultar' => 'Consultar procesos y subáreas con acceso explícito',
         'procesos.administrar' => 'Administrar procesos, subáreas y sus accesos',
+        'activos.consultar' => 'Consultar activos y equipos de procesos con acceso explícito',
+        'activos.administrar' => 'Administrar tipos de activo, su aplicabilidad y los activos',
         'operaciones.consultar' => 'Consultar las operaciones de su alcance',
         'operaciones.gestionar' => 'Crear, planificar y cerrar operaciones (Supervisor: en sus áreas a cargo)',
         'actividades.consultar' => 'Consultar las actividades y tareas de su alcance',
@@ -48,8 +50,8 @@ enum Rol: string
         return match ($permiso) {
             // El alcance concreto de cada rol se aplica en Area::scopeVisiblePara y Operacion::scopeVisiblePara.
             'perfil.ver', 'perfil.actualizar', 'perfil.contrasena', 'areas.consultar', 'operaciones.consultar', 'actividades.consultar',
-            'recursos.consultar', 'procesos.consultar' => true,
-            'usuarios.administrar', 'areas.administrar', 'procesos.administrar' => $this === self::Administrador,
+            'recursos.consultar', 'procesos.consultar', 'activos.consultar' => true,
+            'usuarios.administrar', 'areas.administrar', 'procesos.administrar', 'activos.administrar' => $this === self::Administrador,
             'operaciones.gestionar', 'actividades.gestionar', 'recursos.gestionar' => $this === self::Administrador || $this === self::Supervisor,
             // El alcance (solo sus actividades) se aplica en ActividadPolicy.
             'actividades.ejecutar' => $this === self::Operador,

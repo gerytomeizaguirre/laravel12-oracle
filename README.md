@@ -8,7 +8,7 @@ Rama de trabajo: `feature/sigo-redisenio`. M1–M4 del sistema anterior están i
 
 Referencias verificadas en el historial: `87c949b` (M4 anterior), `ee80efc` (resguardo preliminar de recursos/reservas) y `21fb41e` (documentación anterior a esta reconciliación). Los once módulos son la estructura objetivo adoptada, no once módulos terminados. El entorno local existente no debe reinstalarse ni migrarse por seguir esta guía.
 
-F1.1 incorpora procesos y subáreas dinámicos, separados de áreas administrativas, con acceso explícito, auditoría y migración aditiva pendiente de aplicación local. D-01/D-02 fueron confirmadas para esta entrega. No incluye activos, periodicidad, navegación dinámica ni módulos posteriores. Se conservan `.env`, datos locales, infraestructura y maquetas; no hacer commits, pushes, merges ni cambios de rama sin autorización.
+F1.1 incorpora procesos y subáreas dinámicos, separados de áreas administrativas, con acceso explícito y auditoría. F1.2 incorpora el nuevo M3: tipos de activo configurables, su aplicabilidad por proceso y activos individuales con proceso obligatorio, subárea opcional, estado técnico y habilitación administrativa; su migración aditiva queda pendiente de aplicación local. No incluye periodicidad, navegación dinámica, mantenimientos ni módulos posteriores. Se conservan `.env`, datos locales, infraestructura y maquetas; no hacer commits, pushes, merges ni cambios de rama sin autorización.
 
 ## Arquitectura objetivo de once módulos
 
@@ -186,3 +186,22 @@ Validar con cuentas locales existentes y datos de prueba autorizados:
 Rutas nuevas: `GET/POST /procesos`, `GET /procesos/crear`, `GET/PUT /procesos/{proceso}`, `GET /procesos/{proceso}/editar`, `PATCH .../activar` y `.../desactivar`. Subáreas bajo `/procesos/{proceso}/subareas`: crear, registrar, consultar, editar, actualizar y cambiar estado; listado paginado en la ficha del proceso. Accesos: `GET/POST /procesos/{proceso}/accesos` y `PATCH /procesos/{proceso}/accesos/{usuario}/revocar`. Todas requieren autenticación, cuenta activa y autorización; no hay eliminación.
 
 Percona MySQL 8.4 es objetivo de compatibilidad, sin ejecución en ese motor durante esta entrega. No se incluyen despliegues ni cambios de Oracle Cloud, Dploy, respaldos o Healthchecks.
+
+## Aplicar F1.2 y validar localmente, después de revisión
+
+**No se ejecutó sobre la base local.** Requiere F1.1 instalada. La migración `database/migrations/2026_11_30_000001_crear_tipos_activo_y_activos.php` crea solo `tipos_activo`, `proceso_tipo_activo` y `activos`; no modifica procesos, subáreas, operaciones ni recursos, ni crea activos a partir de recursos. Mismas precauciones que F1.1: copia y recuperación verificadas por el responsable, `--pretend` antes de aplicar y nunca `fresh`, `refresh`, `db:wipe` ni rollback sobre datos poblados.
+
+```powershell
+& 'C:\php84\php.exe' artisan migrate --database=sqlite --path=database/migrations/2026_11_30_000001_crear_tipos_activo_y_activos.php --pretend
+& 'C:\php84\php.exe' artisan migrate --database=sqlite --path=database/migrations/2026_11_30_000001_crear_tipos_activo_y_activos.php
+```
+
+Recorrido sugerido con datos de prueba autorizados:
+
+1. Como Administrador, en **Activos y equipos → Tipos de activo**, crear tipos (p. ej. `GEN` Generadores, `AA` Aires acondicionados) y habilitarlos en los procesos donde se usarán desde la ficha del tipo.
+2. En **Activos y equipos**, registrar un activo en un proceso sin subáreas y otro con subárea. Comprobar que el formulario solo ofrece subáreas del proceso elegido y tipos habilitados en él, y que marca/modelo/serie son opcionales.
+3. Repetir un código (rechazo), intentar cambiar el código al editar (rechazo) y marcar un equipo como «Averiado»: debe seguir activo en el catálogo.
+4. Desactivar el proceso o la subárea de un activo: la ficha se conserva y no se puede reactivar el activo hasta reactivar su proceso/subárea. Desactivar un tipo: los activos existentes lo conservan, pero no se acepta en altas nuevas. Retirar un tipo de un proceso se rechaza mientras exista algún activo (habilitado o inactivo) con esa combinación; sin dependientes, se retira y deja de ofrecerse.
+5. Con un Supervisor/Operador/Auditor asignado a un proceso: ve solo los activos de ese proceso, no edita; sin asignación (aunque sea responsable del activo) recibe 403. El historial solo aparece para Administrador y Auditor asignado.
+
+Rutas nuevas: `/activos` (listado, `crear`, `{activo}`, `{activo}/editar`, `PUT`, `PATCH .../activar|desactivar`) y `/tipos-activo` (las mismas acciones más `POST /tipos-activo/{tipo}/procesos` y `PATCH /tipos-activo/{tipo}/procesos/{proceso}/retirar`). Sin eliminación.

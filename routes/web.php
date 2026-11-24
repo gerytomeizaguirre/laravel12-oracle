@@ -6,6 +6,8 @@ use App\Http\Controllers\Acceso\SesionController;
 use App\Http\Controllers\Actividades\ActividadController;
 use App\Http\Controllers\Actividades\SeguimientoActividadController;
 use App\Http\Controllers\Actividades\TareaController;
+use App\Http\Controllers\Activos\ActivoController;
+use App\Http\Controllers\Activos\TipoActivoController;
 use App\Http\Controllers\Areas\AreaController;
 use App\Http\Controllers\Operaciones\OperacionController;
 use App\Http\Controllers\Perfil\PerfilController;
@@ -16,10 +18,12 @@ use App\Http\Controllers\Recursos\RecursoController;
 use App\Http\Controllers\Recursos\ReservaController;
 use App\Http\Controllers\Usuarios\UsuarioController;
 use App\Models\Actividad;
+use App\Models\Activo;
 use App\Models\Area;
 use App\Models\Operacion;
 use App\Models\Proceso;
 use App\Models\Recurso;
+use App\Models\TipoActivo;
 use App\Models\User;
 use Illuminate\Support\Facades\Route;
 
@@ -102,6 +106,33 @@ Route::middleware('cuenta.privada')->group(function () {
                     Route::post('/{proceso}/accesos', 'store')->name('accesos.store');
                     Route::patch('/{proceso}/accesos/{usuario}/revocar', 'revocar')->name('accesos.revocar');
                 });
+            });
+
+        // F1.2 (nuevo M3): tipos de activo (solo Administrador) y activos individuales con alcance por proceso.
+        Route::middleware('can:viewAny,'.TipoActivo::class)->prefix('tipos-activo')->name('tipos-activo.')
+            ->whereNumber(['tipo', 'proceso'])->controller(TipoActivoController::class)->group(function () {
+                Route::get('/', 'index')->name('index');
+                Route::get('/crear', 'create')->name('create');
+                Route::post('/', 'store')->name('store');
+                Route::get('/{tipo}', 'show')->name('show');
+                Route::get('/{tipo}/editar', 'edit')->name('edit');
+                Route::put('/{tipo}', 'update')->name('update');
+                Route::patch('/{tipo}/activar', 'activar')->name('activar');
+                Route::patch('/{tipo}/desactivar', 'desactivar')->name('desactivar');
+                Route::post('/{tipo}/procesos', 'aplicar')->name('procesos.aplicar');
+                Route::patch('/{tipo}/procesos/{proceso}/retirar', 'retirar')->name('procesos.retirar');
+            });
+
+        Route::middleware('can:viewAny,'.Activo::class)->prefix('activos')->name('activos.')
+            ->whereNumber('activo')->controller(ActivoController::class)->group(function () {
+                Route::get('/', 'index')->name('index');
+                Route::get('/crear', 'create')->name('create');
+                Route::post('/', 'store')->name('store');
+                Route::get('/{activo}', 'show')->name('show');
+                Route::get('/{activo}/editar', 'edit')->name('edit');
+                Route::put('/{activo}', 'update')->name('update');
+                Route::patch('/{activo}/activar', 'activar')->name('activar');
+                Route::patch('/{activo}/desactivar', 'desactivar')->name('desactivar');
             });
 
         // Operaciones: los cuatro roles consultan según su alcance; Administrador y Supervisor gestionan.

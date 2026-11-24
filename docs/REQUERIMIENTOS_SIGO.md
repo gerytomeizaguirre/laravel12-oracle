@@ -1,7 +1,7 @@
 # SIGO — Especificación de requerimientos actualizada
 
 **Fecha:** 24 de noviembre de 2026
-**Estado:** once módulos adoptados; F1.1 autorizada por el usuario y D-01/D-02 confirmadas para procesos/subáreas. El resto conserva sus pendientes. Rama `feature/sigo-redisenio`. La sección 10 actualiza la evidencia funcional de F1.1.
+**Estado:** once módulos adoptados; F1.1 y F1.2 autorizadas por el usuario. D-01/D-02 confirmadas para procesos/subáreas y D-03 confirmada parcialmente para activos (sección 11). El resto conserva sus pendientes. Rama `feature/sigo-redisenio`. Las secciones 10 y 11 actualizan la evidencia funcional.
 **Producto:** Sistema Integral de Gestión de Operaciones, Mantenimiento y Proyectos.
 **Documentos relacionados:** [ARQUITECTURA_SIGO.md](ARQUITECTURA_SIGO.md), [MAPA_PANTALLAS.md](MAPA_PANTALLAS.md), [PLAN_DESARROLLO.md](PLAN_DESARROLLO.md).
 
@@ -302,7 +302,7 @@ Las decisiones siguientes son la fuente única de pendientes. **El usuario confi
 |---|---|---|---|
 | D-01 | Confirmado para F1.1: un nivel de subárea y un área responsable opcional por proceso. Administrador administra; inactivar conserva relaciones/estados hijos y bloquea nuevas selecciones. No altera trabajo anterior ni pausa planes. Integración con trabajo abierto futuro pendiente. | RF-006–013, RF-099 | F1.1 confirmado; ampliaciones posteriores pendientes |
 | D-02 | Confirmado para F1.1: Administrador gestiona y asigna acceso; Supervisor, Operador y Auditor consultan solo procesos explícitamente asignados. Sin herencia por área/responsabilidad ni alcance global del Auditor. Permisos económicos, capacidades posteriores y cuentas externas pendientes. | RF-002,005,011,035,102,105 | F1.1 confirmado; ampliar por fase |
-| D-03 | Tipos/ficha mínima, aplicabilidad de plantillas, activo sin subárea, avería frente a baja, herencia y trabajo libre; tipos de gestión enlazados a flujos conocidos. | RF-014–025,030–037,047,100 | F1: campos y selectores; versiones de plantillas |
+| D-03 | Tipos/ficha mínima, aplicabilidad de plantillas, activo sin subárea, avería frente a baja, herencia y trabajo libre; tipos de gestión enlazados a flujos conocidos. | RF-014–025,030–037,047,100 | F1.2 confirmado: ficha mínima, activo sin subárea, avería ≠ baja, aplicabilidad tipo–proceso. Pendiente: plantillas (F1.3), herencia y trabajo libre (F1.4) |
 | D-04 | Solicitantes, aprobadores, separación de funciones, límites monetarios y cambios que invalidan autorización; técnica y economía por versión. | RF-040–042,080,085 | F2: no habilitar aprobación económica con montos de maqueta |
 | D-05 | Moneda, compromisos pendientes/acumulados, impuestos/anticipos, anulaciones, pagos parciales, definición de disponible y cierre financiero (pagado, conciliado o no aplica justificado). | RF-045,068,079–087,092 | F2: presupuesto mínimo; F5: pagos y cierre |
 | D-06 | Empresa/persona/cuenta, documentos externos mínimos, responsables de homologación, ejecución mixta por hito, contratos, garantías y relación proyecto–OT(s). Sin biometría ni salud por defecto. | RF-062–071,105 | F5: proyectos y externos; no bloquea catálogos F1 |
@@ -351,3 +351,18 @@ RF-006–013 se implementan en `/procesos` y las subáreas anidadas de su ficha.
 | RF-103 | Ampliación/reversión solo en memoria; filas/columnas conservadas en usuarios, áreas, operaciones, actividades, tareas, recursos, reservas y auditoría |
 
 Pruebas nuevas: `tests/Feature/Procesos/ProcesosSubareasTest.php` y `MigracionProcesosTest.php`; regresión con la suite existente. Los CU que requieren activos, catálogo, nuevas OT o finanzas no quedan satisfechos íntegramente por F1.1.
+
+## 11. Evidencia de implementación F1.2 (nuevo M3)
+
+RF-014–018 se implementan en `/tipos-activo` y `/activos`. D-03 queda confirmada en lo que define F1.2: ficha mínima genérica con campos técnicos opcionales, activo sin subárea, «averiado» distinto de baja administrativa y aplicabilidad tipo–proceso. Siguen pendientes de D-03 la aplicabilidad de plantillas (F1.3) y la herencia/trabajo libre del recorrido (F1.4). RF-019 (lecturas) y RF-020 (vínculo con recurso, analizado en arquitectura §11) no se implementan.
+
+| RF | Evidencia automatizada nueva |
+|---|---|
+| RF-014 | CRUD de tipos, código único/permanente, activación/desactivación, aplicabilidad por proceso conservada al retirar y retiro rechazado con activos dependientes (también inactivos); solo Administrador |
+| RF-015/016 | Activos con código único/permanente; proceso obligatorio, subárea opcional y del mismo proceso (también con IDs manipulados); cambio de proceso revalida tipo y subárea |
+| RF-017 | Ficha con ubicación, datos técnicos opcionales, especificaciones, estado técnico y fecha no futura |
+| RF-018/099 | Desactivar activo, tipo, proceso o subárea conserva filas y relaciones; inactivos excluidos de altas y de `seleccionablesPara`; averiado sigue seleccionable |
+| RF-005/097/102 | Lectores solo ven procesos asignados (sin herencia por área ni responsabilidad), no modifican; anónimos/inactivos; auditoría sin textos libres y rollback ante fallo |
+| RF-103 | Ampliación/reversión solo en memoria sin alterar tablas anteriores, incluidas las de F1.1 |
+
+Pruebas nuevas: `tests/Feature/Activos/TiposActivoTest.php`, `ActivosTest.php` y `MigracionActivosTest.php`.

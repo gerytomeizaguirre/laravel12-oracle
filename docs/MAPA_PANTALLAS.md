@@ -162,4 +162,13 @@ ST-07 permanece intacta. La aplicación completa UX-09–11 con Blade/Tailwind y
 - Accesos: administración por cuenta, búsqueda/paginación, concesión y revocación auditadas; sin herencia del área.
 - Historial integrado para Administrador y Auditor autorizado; no equivale a la futura bitácora transversal completa.
 
-Se reutilizan layout de cuenta, campos, avisos, confirmación y paginación. No se copian datos, scripts, CDNs ni afirmaciones ISO/ERP de Stitch. Despacho, árbol avanzado, activos y módulos posteriores siguen pendientes.
+Se reutilizan layout de cuenta, campos, avisos, confirmación y paginación. No se copian datos, scripts, CDNs ni afirmaciones ISO/ERP de Stitch. Despacho, árbol avanzado y módulos posteriores siguen pendientes.
+
+## 9. Adaptación implementada F1.2 (UX-12–15)
+
+ST-08 permanece intacta y se usa como referencia visual. Grupo de menú «Activos y equipos»:
+
+- `/activos` (UX-13): contadores por estado técnico e inactivos dentro del alcance; búsqueda por código, nombre, serie, marca o modelo; filtros de proceso, subárea dependiente, tipo, estado técnico y administrativo; paginación. Sin «criticidad», «próximo mantenimiento», MTTR, QR ni exportación: no existen esos datos.
+- Alta/edición (UX-14): proceso obligatorio, subárea opcional filtrada por proceso, tipo filtrado por aplicabilidad (aviso si no hay tipos habilitados), datos técnicos opcionales, estado técnico y responsable. Corrige el alta de ST-08 que exigía subárea. El servidor revalida todo.
+- Ficha (UX-15): estado técnico y administrativo diferenciados, ubicación organizacional, información técnica, descripción/especificaciones, «Expediente técnico» sin datos simulados e historial para Administrador/Auditor autorizado.
+- `/tipos-activo` (UX-12, solo Administrador): catálogo con búsqueda/estado/orden, ficha con procesos donde se usa (habilitar/retirar) e historial.

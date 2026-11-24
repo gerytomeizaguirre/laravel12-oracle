@@ -38,6 +38,16 @@ class Proceso extends Model
         return $this->belongsToMany(User::class, 'proceso_usuario')->withPivot('activo')->withTimestamps();
     }
 
+    public function tiposActivo(): BelongsToMany
+    {
+        return $this->belongsToMany(TipoActivo::class, 'proceso_tipo_activo')->withPivot('activo')->withTimestamps();
+    }
+
+    public function activos(): HasMany
+    {
+        return $this->hasMany(Activo::class);
+    }
+
     /** Asignación explícita y activa en proceso_usuario; ser responsable no la sustituye. */
     public function tieneAccesoExplicito(?User $usuario): bool
     {

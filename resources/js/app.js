@@ -81,6 +81,44 @@ document.querySelectorAll('select[data-filtra-actividades]').forEach((operacion)
     aplicar();
 });
 
+// Activos: subáreas del proceso elegido (formulario y filtros) y tipos habilitados en ese proceso.
+// Es una ayuda visual; GuardarActivo vuelve a validar proceso, subárea y tipo con filas bloqueadas.
+document.querySelectorAll('select[data-filtra-subareas]').forEach((proceso) => {
+    const subarea = document.getElementById(proceso.dataset.filtraSubareas);
+    const aplicar = () => {
+        Array.from(subarea.options).forEach((opcion) => {
+            if (!opcion.value) return;
+            const coincide = proceso.value === '' ? !proceso.required : opcion.dataset.proceso === proceso.value;
+            opcion.hidden = !coincide;
+            opcion.disabled = !coincide;
+        });
+        if (subarea.selectedOptions[0]?.disabled) subarea.value = '';
+    };
+    proceso.addEventListener('change', aplicar);
+    aplicar();
+});
+
+document.querySelectorAll('select[data-filtra-tipos]').forEach((proceso) => {
+    const tipo = document.getElementById(proceso.dataset.filtraTipos);
+    const aviso = document.getElementById(`${proceso.dataset.filtraTipos}-sin-opciones`);
+    const aplicar = () => {
+        let visibles = 0;
+        Array.from(tipo.options).forEach((opcion) => {
+            if (!opcion.value) return;
+            const habilitado = (opcion.dataset.procesos || '').split(',').includes(proceso.value);
+            const conservado = opcion.dataset.conservaEn !== undefined && opcion.dataset.conservaEn === proceso.value;
+            const coincide = proceso.value !== '' && (habilitado || conservado);
+            opcion.hidden = !coincide;
+            opcion.disabled = !coincide;
+            if (coincide) visibles += 1;
+        });
+        if (tipo.selectedOptions[0]?.disabled) tipo.value = '';
+        if (aviso) aviso.hidden = proceso.value === '' || visibles > 0;
+    };
+    proceso.addEventListener('change', aplicar);
+    aplicar();
+});
+
 document.querySelectorAll('[data-password-toggle]').forEach((button) => {
     const originalLabel = button.getAttribute('aria-label');
     button.addEventListener('click', () => {

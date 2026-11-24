@@ -52,5 +52,8 @@ return [
         'categoria' => 'categoría', 'tipo' => 'tipo', 'marca_modelo' => 'marca y modelo', 'numero_serie' => 'número de serie',
         'cantidad_total' => 'cantidad total', 'cantidad' => 'cantidad', 'unidad' => 'unidad', 'ubicacion' => 'ubicación',
         'actividad_id' => 'actividad', 'inicio' => 'inicio', 'fin' => 'fin', 'orden' => 'orden',
+        'proceso_id' => 'proceso', 'subarea_id' => 'subárea', 'tipo_activo_id' => 'tipo de activo', 'marca' => 'marca', 'modelo' => 'modelo',
+        'especificaciones' => 'especificaciones', 'estado_tecnico' => 'estado técnico', 'fecha_puesta_servicio' => 'fecha de adquisición o puesta en servicio',
+        'aplicabilidad' => 'aplicabilidad',
     ],
 ];
