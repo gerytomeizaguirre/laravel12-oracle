@@ -1,15 +1,15 @@
 # SIGO — Especificación de requerimientos actualizada
 
-**Fecha:** 24 de noviembre de 2026  
-**Estado:** propuesta de requisitos para revisión del asesor; separar obligaciones de propuestas.  
-**Producto:** Sistema Integral de Gestión de Operaciones, Mantenimiento y Proyectos.  
+**Fecha:** 24 de noviembre de 2026
+**Estado:** estructura de once módulos adoptada; detalle funcional y prioridades preparados para revisión. Rama `feature/sigo-redisenio`; no autoriza desarrollo.
+**Producto:** Sistema Integral de Gestión de Operaciones, Mantenimiento y Proyectos.
 **Documentos relacionados:** [ARQUITECTURA_SIGO.md](ARQUITECTURA_SIGO.md), [MAPA_PANTALLAS.md](MAPA_PANTALLAS.md), [PLAN_DESARROLLO.md](PLAN_DESARROLLO.md).
 
 ## 1. Alcance y fuentes
 
 El caso solicita un software que centralice planificación, ejecución y seguimiento de mantenimiento preventivo/correctivo, tickets y proyectos internos/externos/mixtos, por área/proceso/subárea/activo, con responsables, metas, periodicidades, avances, evidencias, contratos, pagos, presupuesto y reportes. Complementariamente exige catálogos configurables desde administración y navegación **«¿Qué va a trabajar hoy?»** con proceso → subárea opcional → activo opcional → actividad → acción. El diagrama exige autorización, revisión de conformidad y cierre técnico/financiero.
 
-Se consideran: `Caso_Practico_Gestion_Operativa_Dinamica.docx`, `Catalogo_Generico_ERP_Gestion_Operativa.xlsx`, `Catalogo_ERP_Dinamico_Referencia.xlsx`, `Matriz_Activos_Criticos_Limpia_Ejemplo.xlsx`, `Flujo_Completo_ERP_Gestion_Operativa.pdf` y código SIGO M1–M4 previamente validado. Los datos genéricos de los Excel (8 procesos, 43 activos-tipo, 345 actividades) **no son límites ni registros reales**. No aparecen subáreas definidas. La matriz no demuestra ejecuciones ni responsables reales.
+La especificación anterior cita: `Caso_Practico_Gestion_Operativa_Dinamica.docx`, `Catalogo_Generico_ERP_Gestion_Operativa.xlsx`, `Catalogo_ERP_Dinamico_Referencia.xlsx`, `Matriz_Activos_Criticos_Limpia_Ejemplo.xlsx`, `Flujo_Completo_ERP_Gestion_Operativa.pdf` y código SIGO M1–M4 previamente validado según el usuario. Los originales académicos no fueron revalidados directamente en esta revisión; CASO/DIN/CAT/MATRIZ/FLUJO son procedencia heredada por ratificar con el asesor, no nuevas comprobaciones de sus archivos. Los datos genéricos reportados en la especificación previa (8 procesos, 43 activos-tipo, 345 actividades) **no son límites ni registros reales**. Según esa descripción heredada, no se definen subáreas y la matriz ilustra planificación, sin acreditar ejecuciones ni responsables reales.
 
 **Prioridades:** P0 = indispensable para demostrar el caso completo; P1 = importante, desarrollable tras núcleo; P2 = evolución opcional. Las P0 son una **propuesta de alcance académico** y requieren validación de tiempo con el asesor; no equivalen automáticamente a lo que ya funciona.
 
@@ -17,170 +17,217 @@ Se consideran: `Caso_Practico_Gestion_Operativa_Dinamica.docx`, `Catalogo_Generi
 
 ## 2. Requerimientos funcionales trazables
 
-Cada fila indica un criterio de aceptación susceptible de convertirse en prueba Feature, Unit o demostración manual. Donde existan alternativas de negocio, consultar la sección de decisiones abiertas.
+Cada RF conserva su ID y criterio. **B** = base existente; **A** = ampliación de base; **N** = nuevo; **R** = preliminar preservado por revisar; **C** = condicional. Son estados de revisión estática/información del usuario, no resultados de pruebas ejecutadas ahora. Las referencias UX/ST remiten al mapa y no demuestran cobertura completa ni backend. D-01–D-12 se definen en la sección 7.
 
-### M1 — Acceso y usuarios
-| ID | Prioridad | Requerimiento | Criterio de aceptación | Origen |
-|---|---|---|---|---|
-| RF-001 | P0 | Autenticar y cerrar sesión de usuarios activos | Una cuenta válida entra; una desactivada o anónima no accede a rutas privadas. | BASE |
-| RF-002 | P0 | Administrar cuatro roles iniciales | Administrador, Supervisor, Operador y Auditor mantienen sus permisos y alcance. | BASE |
-| RF-003 | P0 | Gestionar cuentas por invitación segura | Alta sin contraseña predeterminada; token temporal de un solo uso. | BASE |
-| RF-004 | P0 | Proteger el último administrador activo | Un cambio de rol/estado no deja cero administradores activos. | BASE |
-| RF-005 | P0 | Restringir consultas por rol, área, proceso y asignación | Acceso directo por ID/descarga/exportación no elude la política. | DIN |
+### Directrices académicas normalizadas
 
-### M2 — Organización y procesos
-| ID | Prioridad | Requerimiento | Criterio de aceptación | Origen |
-|---|---|---|---|---|
-| RF-006 | P0 | Mantener áreas administrativas separadas de procesos | Se registran estructuras distintas y se enlaza responsable sin fusionar conceptos. | CASO |
-| RF-007 | P0 | Crear, editar y desactivar procesos dinámicos | Un proceso nuevo aparece para usuarios habilitados sin modificar código ni hacer deploy. | DIN |
-| RF-008 | P0 | Admitir número abierto de procesos | Sin límite de ocho ni enumeraciones fijas en PHP. | DIN |
-| RF-009 | P0 | Crear subáreas opcionales bajo un proceso | Un proceso opera con cero o múltiples subáreas. | DIN |
-| RF-010 | P0 | Filtrar subáreas por proceso activo | No se pueden seleccionar subáreas de otro proceso. | DIN |
-| RF-011 | P0 | Gestionar responsables y permisos por área/proceso | Una cuenta no ve procesos fuera del alcance autorizado. | DIN |
-| RF-012 | P0 | Conservar historia al inactivar proceso/subárea | No aparece para nuevas órdenes, pero lo histórico permanece consultable. | DIN |
-| RF-013 | P1 | Buscar, filtrar y paginar procesos y subáreas | Listas devuelven datos persistidos y respetan visibilidad. | PROP |
+Los AC son identificadores internos del alcance comunicado, no numeración original ni citas literales de fuentes académicas. El asesor ratifica correspondencia y prioridades al revisar los originales.
+
+| Directriz | Alcance comunicado / procedencia heredada | Módulos | RF relacionados |
+|---|---|---|---|
+| AC-01 | Acceso, cuatro roles y responsabilidades (BASE/DIN) | M1 | RF-001–005, RF-104 |
+| AC-02 | Organización, procesos configurables y subáreas opcionales (CASO/DIN) | M2 | RF-006–013 |
+| AC-03 | Tipo/activo individual e historial técnico (CASO/CAT/DIN) | M3, M6 | RF-014–020, RF-053–054, RF-108 |
+| AC-04 | Actividades, metas y periodicidad explícita (CASO/CAT/MATRIZ) | M4, M6 | RF-021–029, RF-048–049 |
+| AC-05 | Recorrido dinámico contextual (DIN) | NAV | RF-030–036 |
+| AC-06 | Planificar, autorizar, ejecutar, conformar y cerrar (FLUJO/BASE) | M5, M10 | RF-037–047, RF-085–086 |
+| AC-07 | Preventivo/correctivo, tickets y seguimiento (CASO/FLUJO) | M6, M7 | RF-048–061 |
+| AC-08 | Proyectos internos/externos/mixtos, contratos y entregables (CASO/FLUJO) | M8 | RF-062–071, RF-105 |
+| AC-09 | Recursos y reservas con disponibilidad (BASE/PROP) | M9 | RF-072–078 |
+| AC-10 | Presupuesto, compromisos, gastos y pagos (CASO/FLUJO) | M10 | RF-079–087 |
+| AC-11 | Cumplimiento e informes gerenciales (CASO/PROP) | M11 | RF-088–096 |
+| AC-12 | Auditoría, documentos, seguridad y conservación (BASE/DIN/PROP) | SRV | RF-097–103, RF-107 |
+| EV-01 | Campo offline y QR propuestos por Stitch; sin obligación académica confirmada | SRV, M3/M5/M7 | RF-106, RF-108 |
+
+RF-027 pasa a P0 por la idempotencia exigida por RF-049; RF-047 a P0 para concordar con RF-034; RF-087 a P0 para registrar dinero con moneda definida. Prioridades sujetas a revisión del asesor. Activar programación por uso requiere antes lecturas RF-019/RF-054. RF-104–108 explicitan recuperación/perfil, externos, offline, documentos y QR sin convertir decoración de Stitch en obligación.
+
+### M1 — Usuarios, roles y permisos
+
+| ID | Prioridad | Requerimiento | Criterio de aceptación | Origen | Módulo / directriz | Diseño contextual (ver cobertura UX) | Código / decisión |
+|---|---|---|---|---|---|---|---|
+| RF-001 | P0 | Autenticar y cerrar sesión de usuarios activos | Una cuenta válida entra; una desactivada o anónima no accede a rutas privadas. | BASE | M1 / AC-01 | UX-01; anterior 01 | B; — |
+| RF-002 | P0 | Administrar cuatro roles fijos | Administrador, Supervisor, Operador y Auditor mantienen sus permisos y alcance. | BASE | M1 / AC-01 | UX-53; ST-04 | B; D-02 |
+| RF-003 | P0 | Gestionar cuentas por invitación segura | Alta sin contraseña predeterminada; token temporal de un solo uso. | BASE | M1 / AC-01 | UX-05; anterior 06, ST-03 | B; — |
+| RF-004 | P0 | Proteger el último administrador activo | Un cambio de rol/estado no deja cero administradores activos. | BASE | M1 / AC-01 | UX-05,06; ST-02,03 (control backend) | B; — |
+| RF-005 | P0 | Restringir consultas por rol, área, proceso y asignación | Acceso directo por ID/descarga/exportación no elude la política. | DIN | M1 / AC-01 | UX-01–06,53; ST-02–04 | A; D-02 |
+
+### M2 — Organización, procesos y subáreas
+
+| ID | Prioridad | Requerimiento | Criterio de aceptación | Origen | Módulo / directriz | Diseño contextual (ver cobertura UX) | Código / decisión |
+|---|---|---|---|---|---|---|---|
+| RF-006 | P0 | Mantener áreas administrativas separadas de procesos | Se registran estructuras distintas y se enlaza responsable sin fusionar conceptos. | CASO | M2 / AC-02 | UX-07–11; ST-07 | A; D-01/D-02 |
+| RF-007 | P0 | Crear, editar y desactivar procesos dinámicos | Un proceso nuevo aparece para usuarios habilitados sin modificar código ni hacer deploy. | DIN | M2 / AC-02 | UX-07–11; ST-07 | N; D-01/D-02 |
+| RF-008 | P0 | Admitir número abierto de procesos | Sin límite de ocho ni enumeraciones fijas en PHP. | DIN | M2 / AC-02 | UX-07–11; ST-07 | N; D-01/D-02 |
+| RF-009 | P0 | Crear subáreas opcionales bajo un proceso | Un proceso opera con cero o múltiples subáreas. | DIN | M2 / AC-02 | UX-07–11; ST-07 | N; D-01/D-02 |
+| RF-010 | P0 | Filtrar subáreas por proceso activo | No se pueden seleccionar subáreas de otro proceso. | DIN | M2 / AC-02 | UX-07–11; ST-07 | N; D-01/D-02 |
+| RF-011 | P0 | Gestionar responsables y permisos por área/proceso | Una cuenta no ve procesos fuera del alcance autorizado. | DIN | M2 / AC-02 | UX-07–11; ST-07 | A; D-01/D-02 |
+| RF-012 | P0 | Conservar historia al inactivar proceso/subárea | No aparece para nuevas órdenes, pero lo histórico permanece consultable. | DIN | M2 / AC-02 | UX-07–11; ST-07 | N; D-01/D-02 |
+| RF-013 | P1 | Buscar, filtrar y paginar procesos y subáreas | Listas devuelven datos persistidos y respetan visibilidad. | PROP | M2 / AC-02 | UX-07–11; ST-07 | N; D-01/D-02 |
 
 ### M3 — Activos y equipos
-| ID | Prioridad | Requerimiento | Criterio de aceptación | Origen |
-|---|---|---|---|---|
-| RF-014 | P0 | Registrar tipos genéricos de activos | Tipos de referencia pueden importarse sin confundirlos con equipos físicos. | CAT |
-| RF-015 | P0 | Crear activos individuales identificados | Dos equipos del mismo tipo conservan IDs e historiales distintos. | CASO |
-| RF-016 | P0 | Asociar activo a proceso y subárea opcional | No puede pertenecer a subárea de otro proceso. | DIN |
-| RF-017 | P0 | Registrar ficha técnica y ubicación | La ficha almacena código, descripción, estado y atributos básicos configurados. | DIN |
-| RF-018 | P0 | Conservar historial de equipo inactivo | Inactivar no borra intervenciones, tickets, costos ni documentos. | DIN |
-| RF-019 | P1 | Registrar mediciones/lecturas por activo | Lecturas con fecha, valor y unidad quedan disponibles para análisis histórico. | CASO |
-| RF-020 | P1 | Vincular recurso reservable con activo cuando aplique | Un equipo no necesita tener dos fichas físicas inconsistentes. | PROP |
 
-### M4 — Catálogo de actividades y programación
-| ID | Prioridad | Requerimiento | Criterio de aceptación | Origen |
-|---|---|---|---|---|
-| RF-021 | P0 | Configurar actividades por proceso, subárea, tipo o activo | La actividad aplicable se muestra sin crear código nuevo. | DIN |
-| RF-022 | P0 | Definir descripción, meta y criterio de cumplimiento | Una plantilla especifica qué se hace y cómo comprobarlo. | CASO |
-| RF-023 | P0 | Definir periodicidad explícita | Almacena regla estructurada de días/semanas/meses/años o uso, no solo texto. | CAT |
-| RF-024 | P0 | Permitir actividades sin activo | Un proyecto/trabajo puede asociarse directamente a proceso o subárea. | DIN |
-| RF-025 | P0 | Separar plantilla de actividad ejecutada | Editar una plantilla no reescribe registros históricos de actividades. | PROP |
-| RF-026 | P0 | Normalizar frecuencias ambiguas antes de activar | «Por definir», «Bimensual» y combinadas requieren elección explícita. | CAT |
-| RF-027 | P1 | Generar agenda periódica idempotente | Ejecutar dos veces el planificador no crea dos órdenes por ocurrencia. | MATRIZ |
-| RF-028 | P1 | Programar por horas/km o fecha | Una lectura de uso puede disparar la próxima actividad según regla aprobada. | MATRIZ |
-| RF-029 | P1 | Visualizar calendario mensual y semanal real | Los trabajos muestran fechas reales, sin cuatro semanas fijas por mes. | MATRIZ |
+| ID | Prioridad | Requerimiento | Criterio de aceptación | Origen | Módulo / directriz | Diseño contextual (ver cobertura UX) | Código / decisión |
+|---|---|---|---|---|---|---|---|
+| RF-014 | P0 | Registrar tipos genéricos de activos | Tipos de referencia pueden importarse sin confundirlos con equipos físicos. | CAT | M3 / AC-03 | UX-12 (F) | N; D-03 |
+| RF-015 | P0 | Crear activos individuales identificados | Dos equipos del mismo tipo conservan IDs e historiales distintos. | CASO | M3 / AC-03 | UX-12–15; ST-08,20 | N; D-03 |
+| RF-016 | P0 | Asociar activo a proceso y subárea opcional | No puede pertenecer a subárea de otro proceso. | DIN | M3 / AC-03 | UX-12–15; ST-08,20 | N; D-03 |
+| RF-017 | P0 | Registrar ficha técnica y ubicación | La ficha almacena código, descripción, estado y atributos básicos configurados. | DIN | M3 / AC-03 | UX-12–15; ST-08,20 | N; D-03 |
+| RF-018 | P0 | Conservar historial de equipo inactivo | Inactivar no borra intervenciones, tickets, costos ni documentos. | DIN | M3 / AC-03 | UX-12–15; ST-08,20 | N; D-03 |
+| RF-019 | P1 | Registrar mediciones/lecturas por activo | Lecturas con fecha, valor y unidad quedan disponibles para análisis histórico. | CASO | M3 / AC-03 | UX-15; ST-08,20 (P) | N; D-03/D-08 |
+| RF-020 | P1 | Vincular recurso reservable con activo cuando aplique | Un equipo no necesita tener dos fichas físicas inconsistentes. | PROP | M3 / AC-03 | UX-43; anterior 17 (R) | N; D-03/D-12 |
+
+### M4 — Catálogo de actividades y planificación periódica
+
+| ID | Prioridad | Requerimiento | Criterio de aceptación | Origen | Módulo / directriz | Diseño contextual (ver cobertura UX) | Código / decisión |
+|---|---|---|---|---|---|---|---|
+| RF-021 | P0 | Configurar actividades por proceso, subárea, tipo o activo | La actividad aplicable se muestra sin crear código nuevo. | DIN | M4 / AC-04 | UX-16–19; ST-09,11 | N; D-03/D-08 |
+| RF-022 | P0 | Definir descripción, meta y criterio de cumplimiento | Una plantilla especifica qué se hace y cómo comprobarlo. | CASO | M4 / AC-04 | UX-16–19; ST-09,11 | N; D-03/D-08 |
+| RF-023 | P0 | Definir periodicidad explícita | Almacena regla estructurada de días/semanas/meses/años o uso, no solo texto. | CAT | M4 / AC-04 | UX-16–19; ST-09,11 | N; D-03/D-08 |
+| RF-024 | P0 | Permitir actividades sin activo | Un proyecto/trabajo puede asociarse directamente a proceso o subárea. | DIN | M4 / AC-04 | UX-16–19; ST-09,11 | N; D-03/D-08 |
+| RF-025 | P0 | Separar plantilla de actividad ejecutada | Editar una plantilla no reescribe registros históricos de actividades. | PROP | M4 / AC-04 | UX-17,26 (control de versión) | N; D-03 |
+| RF-026 | P0 | Normalizar frecuencias ambiguas antes de activar | «Por definir», «Bimensual» y combinadas requieren elección explícita. | CAT | M4 / AC-04 | UX-16–19; ST-09,11 | N; D-03/D-08 |
+| RF-027 | P0 | Generar agenda periódica idempotente | Ejecutar dos veces el planificador no crea dos órdenes por ocurrencia. | MATRIZ | M6 + M4 / AC-04 | UX-18,30; ST-11 (P) | N; D-08 |
+| RF-028 | P1 | Programar por horas/km o fecha | Una lectura de uso puede disparar la próxima actividad según regla aprobada. | MATRIZ | M6 + M4 / AC-04 | UX-18,30; ST-09,11 (P) | N; D-08 |
+| RF-029 | P1 | Visualizar calendario mensual y semanal real | Los trabajos muestran fechas reales, sin cuatro semanas fijas por mes. | MATRIZ | M6 + M4 / AC-04 | UX-16–19; ST-09,11 | N; D-03/D-08 |
+
+RF-027–029 se coordinan con M6: M4 define reglas reutilizables; M6 administra planes, ocurrencias y agenda. No se construyen dos planificadores.
 
 ### NAV — Inicio dinámico
-| ID | Prioridad | Requerimiento | Criterio de aceptación | Origen |
-|---|---|---|---|---|
-| RF-030 | P0 | Mostrar «¿Qué va a trabajar hoy?» tras acceder | La pantalla permite iniciar un trabajo desde el contexto de negocio. | DIN |
-| RF-031 | P0 | Recorrer proceso → subárea opcional → activo opcional → actividad → acción | Cada selector depende de los valores anteriores y se valida en servidor. | DIN |
-| RF-032 | P0 | Filtrar activos del proceso/subárea elegidos | Activos ajenos o inactivos no se ofrecen ni se aceptan por POST. | DIN |
-| RF-033 | P0 | Filtrar actividades aplicables al contexto | No se proponen actividades incompatibles ni duplicadas. | DIN |
-| RF-034 | P0 | Permitir crear proyecto u orden sin activo | El formulario conserva proceso/subárea y permite activo_id nulo. | DIN |
-| RF-035 | P0 | Ocultar acciones no autorizadas | Menú y rutas utilizan la misma política de permisos. | DIN |
-| RF-036 | P1 | Permitir consultar el historial desde el recorrido | Se consulta el expediente del activo/proceso sin crear nueva orden. | FLUJO |
 
-### M5 — Órdenes de trabajo
-| ID | Prioridad | Requerimiento | Criterio de aceptación | Origen |
-|---|---|---|---|---|
-| RF-037 | P0 | Crear orden de trabajo con proceso y tipo | Contiene objetivo, metas, fechas, responsable y tipo de gestión válido. | CASO |
-| RF-038 | P0 | Reutilizar estados existentes de operación | Borrador, planificada, ejecución, revisión, finalizada/cancelada con transiciones. | BASE |
-| RF-039 | P0 | Planificar tareas, responsable, modalidad y recursos | Registro no permite período incoherente ni asignación fuera del alcance. | FLUJO |
-| RF-040 | P0 | Registrar solicitudes de autorización | Aprobación técnica y presupuestaria por actor con decisión fechada. | FLUJO |
-| RF-041 | P0 | Impedir ejecución si falta autorización obligatoria | El backend rechaza transición aunque se manipule interfaz. | FLUJO |
-| RF-042 | P0 | Devolver solicitud para corregir y reenviar | Se conserva historial de observaciones y versiones autorizadas. | FLUJO |
-| RF-043 | P0 | Registrar tareas, avances, notas y evidencias | Se reutiliza el núcleo M4 anterior y acceso por responsable. | BASE |
-| RF-044 | P0 | Solicitar recepción/conformidad | Un rechazo lleva a corrección/reprogramación y no permite cierre final. | FLUJO |
-| RF-045 | P0 | Validar cierre técnico y financiero | El cierre verifica tareas, evidencia, recursos, incidencias, costos y recepción según política. | FLUJO |
-| RF-046 | P0 | Preservar trazabilidad ante reprogramación y cancelación | Historial mantiene antes/después, motivo y autor donde corresponde. | BASE |
-| RF-047 | P1 | Vincular trabajo a activo o solo a proceso/subárea | La orden permite ambos escenarios y valida coherencia de relaciones. | DIN |
+| ID | Prioridad | Requerimiento | Criterio de aceptación | Origen | Módulo / directriz | Diseño contextual (ver cobertura UX) | Código / decisión |
+|---|---|---|---|---|---|---|---|
+| RF-030 | P0 | Mostrar «¿Qué va a trabajar hoy?» tras acceder | La pantalla permite iniciar un trabajo desde el contexto de negocio. | DIN | NAV / AC-05 | UX-20–22; ST-01 | N; D-02/D-03 |
+| RF-031 | P0 | Recorrer proceso → subárea opcional → activo opcional → actividad → acción | Cada selector depende de los valores anteriores y se valida en servidor. | DIN | NAV / AC-05 | UX-20–22; ST-01 | N; D-02/D-03 |
+| RF-032 | P0 | Filtrar activos del proceso/subárea elegidos | Activos ajenos o inactivos no se ofrecen ni se aceptan por POST. | DIN | NAV / AC-05 | UX-20–22; ST-01 | N; D-02/D-03 |
+| RF-033 | P0 | Filtrar actividades aplicables al contexto | No se proponen actividades incompatibles ni duplicadas. | DIN | NAV / AC-05 | UX-20–22; ST-01 | N; D-02/D-03 |
+| RF-034 | P0 | Permitir crear proyecto u orden sin activo | El formulario conserva proceso/subárea y permite activo_id nulo. | DIN | NAV / AC-05 | UX-20–22; ST-01 | N; D-02/D-03 |
+| RF-035 | P0 | Ocultar acciones no autorizadas | Menú y rutas utilizan la misma política de permisos. | DIN | NAV / AC-05 | UX-20–22; ST-01 | N; D-02/D-03 |
+| RF-036 | P1 | Permitir consultar el historial desde el recorrido | Se consulta el expediente del activo/proceso sin crear nueva orden. | FLUJO | NAV / AC-05 | UX-15,22; ST-01,08 (P) | N; D-02 |
 
-### M6 — Mantenimiento
-| ID | Prioridad | Requerimiento | Criterio de aceptación | Origen |
-|---|---|---|---|---|
-| RF-048 | P0 | Registrar plan preventivo por activo o alcance | Plan enlaza plantilla, frecuencia, responsable, requisitos y estado. | CASO |
-| RF-049 | P0 | Generar programación preventiva | Una ocurrencia produce orden sin duplicación. | MATRIZ |
-| RF-050 | P0 | Crear mantenimiento correctivo desde ticket | El ticket origen queda vinculado a la intervención. | CASO |
-| RF-051 | P0 | Registrar intervención realizada | Se guarda diagnóstico, resultado, fechas, responsables, evidencia y costo. | CASO |
-| RF-052 | P0 | Consultar mantenimiento pendiente, vencido y realizado | Filtros según activo, proceso y período retornan estado calculado. | CASO |
-| RF-053 | P0 | Conservar historial cronológico de cada equipo | El detalle muestra intervenciones, fallas y gastos relevantes. | CASO |
-| RF-054 | P1 | Guardar lecturas y duración de indisponibilidad | Datos utilizables en tendencias históricas, no predicción inventada. | CASO |
-| RF-055 | P1 | Reprogramar plan o intervención con motivo | Reprogramación deja trazabilidad y no altera órdenes ya cerradas. | FLUJO |
+### M5 — Órdenes de trabajo y ejecución
+
+| ID | Prioridad | Requerimiento | Criterio de aceptación | Origen | Módulo / directriz | Diseño contextual (ver cobertura UX) | Código / decisión |
+|---|---|---|---|---|---|---|---|
+| RF-037 | P0 | Crear orden de trabajo con proceso y tipo | Contiene objetivo, metas, fechas, responsable y tipo de gestión válido. | CASO | M5 / AC-06 | UX-23–28; ST-10,18,19 | N; D-04/D-05 |
+| RF-038 | P0 | Reutilizar estados existentes de operación | Borrador, planificada, ejecución, revisión, finalizada/cancelada con transiciones. | BASE | M5 / AC-06 | UX-23–28; ST-10,18,19 | B; D-04/D-05 |
+| RF-039 | P0 | Planificar tareas, responsable, modalidad y recursos | Registro no permite período incoherente ni asignación fuera del alcance. | FLUJO | M5 / AC-06 | UX-23–28; ST-10,18,19 | A; D-04/D-05 |
+| RF-040 | P0 | Registrar solicitudes de autorización | Aprobación técnica y presupuestaria por actor con decisión fechada. | FLUJO | M5 / AC-06 | UX-27 (F) | N; D-04 |
+| RF-041 | P0 | Impedir ejecución si falta autorización obligatoria | El backend rechaza transición aunque se manipule interfaz. | FLUJO | M5 / AC-06 | UX-27 (control backend) | N; D-04 |
+| RF-042 | P0 | Devolver solicitud para corregir y reenviar | Se conserva historial de observaciones y versiones autorizadas. | FLUJO | M5 / AC-06 | UX-27 (F) | N; D-04 |
+| RF-043 | P0 | Registrar tareas, avances, notas y evidencias | Se reutiliza el núcleo M4 anterior y acceso por responsable. | BASE | M5 / AC-06 | UX-26; anteriores 13–15 (R), ST-19 (P) | B; D-10 |
+| RF-044 | P0 | Solicitar recepción/conformidad | Un rechazo lleva a corrección/reprogramación y no permite cierre final. | FLUJO | M5 / AC-06 | UX-28 (F) | A; D-07 |
+| RF-045 | P0 | Validar cierre técnico y financiero | El cierre verifica tareas, evidencia, recursos, incidencias, costos y recepción según política. | FLUJO | M5 / AC-06 | UX-28,48 (F/P) | A; D-05/D-07 |
+| RF-046 | P0 | Preservar trazabilidad ante reprogramación y cancelación | Historial mantiene antes/después, motivo y autor donde corresponde. | BASE | M5 / AC-06 | UX-24,26; anteriores 11,14 (R) | B; D-12 |
+| RF-047 | P0 | Vincular trabajo a activo o solo a proceso/subárea | La orden permite ambos escenarios y valida coherencia de relaciones. | DIN | M5 / AC-06 | UX-23–28; ST-10,18,19 | A; D-04/D-05 |
+
+### M6 — Mantenimientos
+
+| ID | Prioridad | Requerimiento | Criterio de aceptación | Origen | Módulo / directriz | Diseño contextual (ver cobertura UX) | Código / decisión |
+|---|---|---|---|---|---|---|---|
+| RF-048 | P0 | Registrar plan preventivo por activo o alcance | Plan enlaza plantilla, frecuencia, responsable, requisitos y estado. | CASO | M6 / AC-07 | UX-29–32; ST-08,11,19 | N; D-07/D-08 |
+| RF-049 | P0 | Generar programación preventiva | Una ocurrencia produce orden sin duplicación. | MATRIZ | M6 / AC-07 | UX-29–32; ST-08,11,19 | N; D-07/D-08 |
+| RF-050 | P0 | Crear mantenimiento correctivo desde ticket | El ticket origen queda vinculado a la intervención. | CASO | M6 / AC-07 | UX-29–32; ST-08,11,19 | N; D-07/D-08 |
+| RF-051 | P0 | Registrar intervención realizada | Se guarda diagnóstico, resultado, fechas, responsables, evidencia y costo. | CASO | M6 / AC-07 | UX-29–32; ST-08,11,19 | N; D-07/D-08 |
+| RF-052 | P0 | Consultar mantenimiento pendiente, vencido y realizado | Filtros según activo, proceso y período retornan estado calculado. | CASO | M6 / AC-07 | UX-29–32; ST-08,11,19 | N; D-07/D-08 |
+| RF-053 | P0 | Conservar historial cronológico de cada equipo | El detalle muestra intervenciones, fallas y gastos relevantes. | CASO | M6 / AC-07 | UX-29–32; ST-08,11,19 | N; D-07/D-08 |
+| RF-054 | P1 | Guardar lecturas y duración de indisponibilidad | Datos utilizables en tendencias históricas, no predicción inventada. | CASO | M6 / AC-07 | UX-29–32; ST-08,11,19 | N; D-07/D-08 |
+| RF-055 | P1 | Reprogramar plan o intervención con motivo | Reprogramación deja trazabilidad y no altera órdenes ya cerradas. | FLUJO | M6 / AC-07 | UX-29–32; ST-08,11,19 | N; D-07/D-08 |
 
 ### M7 — Tickets e incidencias
-| ID | Prioridad | Requerimiento | Criterio de aceptación | Origen |
-|---|---|---|---|---|
-| RF-056 | P0 | Registrar ticket de falla o solicitud | Creado con solicitante, proceso, activo opcional, descripción y fecha. | CASO |
-| RF-057 | P0 | Clasificar prioridad y estado del ticket | Triage y asignación con historial de responsables. | FLUJO |
-| RF-058 | P0 | Asociar ticket a mantenimiento o proyecto | Relación conserva ticket de origen y seguimiento. | FLUJO |
-| RF-059 | P0 | Registrar acciones de atención y evidencia | Adjuntos privados, notas, actor y línea de tiempo. | CASO |
-| RF-060 | P0 | Resolver y cerrar con verificación | Cierre deja resolución, fecha y responsable; impedir cierre sin datos obligatorios. | FLUJO |
-| RF-061 | P1 | Consultar tiempos de respuesta/resolución | Indicadores calculados desde marcas temporales registradas. | PROP |
 
-### M8 — Proyectos, contratos y ejecutores
-| ID | Prioridad | Requerimiento | Criterio de aceptación | Origen |
-|---|---|---|---|---|
-| RF-062 | P0 | Registrar proyecto con objetivo y alcance | Proyecto corresponde a proceso/subárea, activo opcional y orden central. | CASO |
-| RF-063 | P0 | Registrar modalidad interna, externa o mixta | Modalidad controla qué datos y ejecutores se deben registrar. | CASO |
-| RF-064 | P0 | Administrar catálogo de proveedores/contratistas | Alta, estado, contacto y documentación no sensible obligatoria. | CASO |
-| RF-065 | P0 | Registrar contratos y vigencias | Valor, plazos, partes, documentos y referencias a proyecto. | CASO |
-| RF-066 | P0 | Asignar hitos y entregables | Cada entregable tiene responsable, fecha y estado de conformidad. | CASO |
-| RF-067 | P0 | Distribuir trabajo mixto por responsable interno/externo | Hitos/actividades identifican ejecutor y contribución sin doble coste. | FLUJO |
-| RF-068 | P0 | Vincular pagos contractuales a obligaciones | Pago y entrega corresponden a contrato y no se confunden con gasto. | CASO |
-| RF-069 | P0 | Registrar recepción o no conformidad | Rechazo devuelve para corrección con evidencia. | FLUJO |
-| RF-070 | P1 | Registrar garantías contractuales | Vigencia, cobertura y documentos consultables. | FLUJO |
-| RF-071 | P1 | Comparar avance físico y financiero | Presentar porcentajes diferenciados; no promediar dinero y tareas. | FLUJO |
+| ID | Prioridad | Requerimiento | Criterio de aceptación | Origen | Módulo / directriz | Diseño contextual (ver cobertura UX) | Código / decisión |
+|---|---|---|---|---|---|---|---|
+| RF-056 | P0 | Registrar ticket de falla o solicitud | Creado con solicitante, proceso, activo opcional, descripción y fecha. | CASO | M7 / AC-07 | UX-33–35,59; ST-12,21 | N; D-07 |
+| RF-057 | P0 | Clasificar prioridad y estado del ticket | Triage y asignación con historial de responsables. | FLUJO | M7 / AC-07 | UX-33–35,59; ST-12,21 | N; D-07 |
+| RF-058 | P0 | Asociar ticket a mantenimiento o proyecto | Relación conserva ticket de origen y seguimiento. | FLUJO | M7 / AC-07 | UX-33–35,59; ST-12,21 | N; D-07 |
+| RF-059 | P0 | Registrar acciones de atención y evidencia | Adjuntos privados, notas, actor y línea de tiempo. | CASO | M7 / AC-07 | UX-33–35,59; ST-12,21 | N; D-07 |
+| RF-060 | P0 | Resolver y cerrar con verificación | Cierre deja resolución, fecha y responsable; impedir cierre sin datos obligatorios. | FLUJO | M7 / AC-07 | UX-33–35,59; ST-12,21 | N; D-07 |
+| RF-061 | P1 | Consultar tiempos de respuesta/resolución | Indicadores calculados desde marcas temporales registradas. | PROP | M7 / AC-07 | UX-33–35,59; ST-12,21 | N; D-07 |
+
+### M8 — Proyectos y contratos
+
+| ID | Prioridad | Requerimiento | Criterio de aceptación | Origen | Módulo / directriz | Diseño contextual (ver cobertura UX) | Código / decisión |
+|---|---|---|---|---|---|---|---|
+| RF-062 | P0 | Registrar proyecto con objetivo y alcance | Proyecto corresponde a proceso/subárea, activo opcional y orden central. | CASO | M8 / AC-08 | UX-36–41,54,55; ST-05,06,13 | N; D-06 |
+| RF-063 | P0 | Registrar modalidad interna, externa o mixta | Modalidad controla qué datos y ejecutores se deben registrar. | CASO | M8 / AC-08 | UX-36–41,54,55; ST-05,06,13 | N; D-06 |
+| RF-064 | P0 | Administrar catálogo de proveedores/contratistas | Alta, estado, contacto y documentación no sensible obligatoria. | CASO | M8 / AC-08 | UX-39 (F); ST-05 no sustituye empresas | N; D-06 |
+| RF-065 | P0 | Registrar contratos y vigencias | Valor, plazos, partes, documentos y referencias a proyecto. | CASO | M8 / AC-08 | UX-40; ST-13 (P) | N; D-06 |
+| RF-066 | P0 | Asignar hitos y entregables | Cada entregable tiene responsable, fecha y estado de conformidad. | CASO | M8 / AC-08 | UX-38; ST-13 (P) | N; D-06 |
+| RF-067 | P0 | Distribuir trabajo mixto por responsable interno/externo | Hitos/actividades identifican ejecutor y contribución sin doble coste. | FLUJO | M8 / AC-08 | UX-36–41,54,55; ST-05,06,13 | N; D-06 |
+| RF-068 | P0 | Vincular pagos contractuales a obligaciones | Pago y entrega corresponden a contrato y no se confunden con gasto. | CASO | M8 / AC-08 | UX-47 (F) | N; D-05/D-06 |
+| RF-069 | P0 | Registrar recepción o no conformidad | Rechazo devuelve para corrección con evidencia. | FLUJO | M8 / AC-08 | UX-28,38 (F/P) | N; D-06/D-07 |
+| RF-070 | P1 | Registrar garantías contractuales | Vigencia, cobertura y documentos consultables. | FLUJO | M8 / AC-08 | UX-36–41,54,55; ST-05,06,13 | N; D-06 |
+| RF-071 | P1 | Comparar avance físico y financiero | Presentar porcentajes diferenciados; no promediar dinero y tareas. | FLUJO | M8 / AC-08 | UX-36–41,54,55; ST-05,06,13 | N; D-06 |
 
 ### M9 — Recursos y reservas
-| ID | Prioridad | Requerimiento | Criterio de aceptación | Origen |
-|---|---|---|---|---|
-| RF-072 | P0 | Crear recursos individuales y por cantidad | Disponibilidad y estado se calculan desde datos reales. | BASE |
-| RF-073 | P0 | Validar conflictos y capacidad en transacción | Reservas simultáneas no superan capacidad y contiguas no chocan. | PROP |
-| RF-074 | P0 | Relacionar reserva a orden y opcionalmente actividad | Recurso no puede asociarse a trabajo de área no autorizada. | BASE |
-| RF-075 | P0 | Proteger entregas dentro de período | Una entrega anticipada se rechaza y se registra por nueva reserva. | PROP |
-| RF-076 | P0 | Bloquear mantenimiento con unidades reservadas/en uso | Exigir resolver compromisos previos; no borrar historial. | PROP |
-| RF-077 | P0 | Cancelar futuras reservas al cancelar actividad/orden | Impide cancelar si existe uso en curso sin liberación. | PROP |
-| RF-078 | P1 | Registrar consumos de materiales si son aprobados | Alcance separado del recurso retornable; no asumir que existe. | PEND |
 
-### M10 — Control económico
-| ID | Prioridad | Requerimiento | Criterio de aceptación | Origen |
-|---|---|---|---|---|
-| RF-079 | P0 | Registrar presupuesto por orden/mantenimiento/proyecto | Importe y partidas vinculadas a trabajo, con aprobación. | CASO |
-| RF-080 | P0 | Registrar costo estimado y presupuesto aprobado por separado | Se preserva versión estimada y monto autorizado. | FLUJO |
-| RF-081 | P0 | Registrar compromisos y contratos | Un monto comprometido no se asume gasto ni pago. | FLUJO |
-| RF-082 | P0 | Registrar gastos reales y comprobantes | Gasto con concepto, fecha, moneda, monto y trabajo; adjunto protegido. | CASO |
-| RF-083 | P0 | Registrar pagos parciales/totales | Pagos vinculados a obligación/gasto/contrato y sin doble conteo. | CASO |
-| RF-084 | P0 | Comparar previsto vs real y calcular desviación | Total por trabajo/proceso/activo coincide con movimientos vigentes. | CASO |
-| RF-085 | P0 | Solicitar autorización presupuestaria | Impedir ejecución cuando se requiera y no esté aprobada. | FLUJO |
-| RF-086 | P0 | Registrar cierre financiero | Dejar costo final y obligaciones conciliadas según regla acordada. | FLUJO |
-| RF-087 | P1 | Aplicar moneda configurada para empresa | No fijar una divisa ni tasas de cambio inventadas. | PROP |
+| ID | Prioridad | Requerimiento | Criterio de aceptación | Origen | Módulo / directriz | Diseño contextual (ver cobertura UX) | Código / decisión |
+|---|---|---|---|---|---|---|---|
+| RF-072 | P0 | Crear recursos individuales y por cantidad | Disponibilidad y estado se calculan desde datos reales. | BASE | M9 / AC-09 | UX-42–44; ST-14 | R; D-12 |
+| RF-073 | P0 | Validar conflictos y capacidad en transacción | Reservas simultáneas no superan capacidad y contiguas no chocan. | PROP | M9 / AC-09 | UX-42–44; ST-14 | R; D-12 |
+| RF-074 | P0 | Relacionar reserva a orden y opcionalmente actividad | Recurso no puede asociarse a trabajo de área no autorizada. | BASE | M9 / AC-09 | UX-42–44; ST-14 | R; D-12 |
+| RF-075 | P0 | Proteger entregas dentro de período | Una entrega anticipada se rechaza; cualquier ajuste de período se autoriza y revalida sin duplicar ocupación (D-12). | PROP | M9 / AC-09 | UX-42–44; ST-14 | R; D-12 |
+| RF-076 | P0 | Bloquear mantenimiento con unidades reservadas/en uso | Exigir resolver compromisos previos; no borrar historial. | PROP | M9 / AC-09 | UX-42–44; ST-14 | R; D-12 |
+| RF-077 | P0 | Cancelar futuras reservas al cancelar actividad/orden | Impide cancelar si existe uso en curso sin liberación. | PROP | M9 / AC-09 | UX-42–44; ST-14 | R; D-12 |
+| RF-078 | P1 | Registrar consumos de materiales si son aprobados | Alcance separado del recurso retornable; no asumir que existe. | PEND | M9 / AC-09 | UX-44; ST-19 alude a repuestos (P) | C; D-12 |
 
-### M11 — Gestión gerencial e informes
-| ID | Prioridad | Requerimiento | Criterio de aceptación | Origen |
-|---|---|---|---|---|
-| RF-088 | P0 | Dashboard filtrado por rol, proceso y período | Conteos solo consideran registros autorizados. | CASO |
-| RF-089 | P0 | Reportar metas y cumplimiento | Numerador/denominador y corte temporal documentados. | CASO |
-| RF-090 | P0 | Mostrar mantenimientos realizados y vencidos | Lista se reconcilia con planes y ejecuciones. | CASO |
-| RF-091 | P0 | Mostrar avance físico y financiero por proyecto | Separar indicadores de entregables y dinero. | CASO |
-| RF-092 | P0 | Mostrar presupuesto frente a gasto real | No sumar pagos de nuevo como gastos. | CASO |
-| RF-093 | P0 | Mostrar uso de recursos y reservas | Indicadores basados en ocupación y estados vigentes. | CASO |
-| RF-094 | P0 | Exportar PDF y Excel autorizados | Exportación respeta filtros y alcance del usuario. | PROP |
-| RF-095 | P1 | Consultar historial por proceso/activo/trabajo | Presentar activos inactivos y operaciones cerradas cuando autorizado. | DIN |
-| RF-096 | P1 | Incluir indicadores históricos para futuro predictivo | Tendencias sin atribuir capacidad predictiva automática. | CASO |
+### M10 — Presupuestos, gastos y pagos
+
+| ID | Prioridad | Requerimiento | Criterio de aceptación | Origen | Módulo / directriz | Diseño contextual (ver cobertura UX) | Código / decisión |
+|---|---|---|---|---|---|---|---|
+| RF-079 | P0 | Registrar presupuesto por orden/mantenimiento/proyecto | Importe y partidas vinculadas a trabajo, con aprobación. | CASO | M10 / AC-10 | UX-45–48; ST-15 | N; D-04/D-05 |
+| RF-080 | P0 | Registrar costo estimado y presupuesto aprobado por separado | Se preserva versión estimada y monto autorizado. | FLUJO | M10 / AC-10 | UX-45–48; ST-15 | N; D-04/D-05 |
+| RF-081 | P0 | Registrar compromisos y contratos | Un monto comprometido no se asume gasto ni pago. | FLUJO | M10 / AC-10 | UX-45–48; ST-15 | N; D-04/D-05 |
+| RF-082 | P0 | Registrar gastos reales y comprobantes | Gasto con concepto, fecha, moneda, monto y trabajo; adjunto protegido. | CASO | M10 / AC-10 | UX-46 (F) | N; D-05/D-10 |
+| RF-083 | P0 | Registrar pagos parciales/totales | Pagos vinculados a obligación/gasto/contrato y sin doble conteo. | CASO | M10 / AC-10 | UX-47 (F) | N; D-05 |
+| RF-084 | P0 | Comparar previsto vs real y calcular desviación | Total por trabajo/proceso/activo coincide con movimientos vigentes. | CASO | M10 / AC-10 | UX-45–48; ST-15 | N; D-04/D-05 |
+| RF-085 | P0 | Solicitar autorización presupuestaria | Impedir ejecución cuando se requiera y no esté aprobada. | FLUJO | M10 / AC-10 | UX-27,45 (F/P) | N; D-04 |
+| RF-086 | P0 | Registrar cierre financiero | Dejar costo final y obligaciones conciliadas según regla acordada. | FLUJO | M10 / AC-10 | UX-48 (P; falta cierre) | N; D-05 |
+| RF-087 | P0 | Aplicar moneda configurada para empresa | No fijar una divisa ni tasas de cambio inventadas. | PROP | M10 / AC-10 | UX-45–48; ST-15 | N; D-04/D-05 |
+
+### M11 — Dashboard e informes
+
+| ID | Prioridad | Requerimiento | Criterio de aceptación | Origen | Módulo / directriz | Diseño contextual (ver cobertura UX) | Código / decisión |
+|---|---|---|---|---|---|---|---|
+| RF-088 | P0 | Dashboard filtrado por rol, proceso y período | Conteos solo consideran registros autorizados. | CASO | M11 / AC-11 | UX-49,50; ST-16 | N; D-11 |
+| RF-089 | P0 | Reportar metas y cumplimiento | Numerador/denominador y corte temporal documentados. | CASO | M11 / AC-11 | UX-49,50; ST-16 | N; D-11 |
+| RF-090 | P0 | Mostrar mantenimientos realizados y vencidos | Lista se reconcilia con planes y ejecuciones. | CASO | M11 / AC-11 | UX-49,50; ST-16 | N; D-11 |
+| RF-091 | P0 | Mostrar avance físico y financiero por proyecto | Separar indicadores de entregables y dinero. | CASO | M11 / AC-11 | UX-49,50; ST-16 | N; D-11 |
+| RF-092 | P0 | Mostrar presupuesto frente a gasto real | No sumar pagos de nuevo como gastos. | CASO | M11 / AC-11 | UX-49,50; ST-16 | N; D-11 |
+| RF-093 | P0 | Mostrar uso de recursos y reservas | Indicadores basados en ocupación y estados vigentes. | CASO | M11 / AC-11 | UX-49,50; ST-16 | N; D-11 |
+| RF-094 | P0 | Exportar PDF y Excel autorizados | Exportación respeta filtros y alcance del usuario. | PROP | M11 / AC-11 | UX-50; anterior 23 (R), ST-16 botones | N; D-11 |
+| RF-095 | P1 | Consultar historial por proceso/activo/trabajo | Presentar activos inactivos y operaciones cerradas cuando autorizado. | DIN | M11 / AC-11 | UX-15,32,50 (P/R) | N; D-02/D-11 |
+| RF-096 | P1 | Incluir indicadores históricos para futuro predictivo | Tendencias sin atribuir capacidad predictiva automática. | CASO | M11 / AC-11 | UX-49; ST-16 (P) | N; D-11 |
 
 ### SRV — Transversales
-| ID | Prioridad | Requerimiento | Criterio de aceptación | Origen |
-|---|---|---|---|---|
-| RF-097 | P0 | Registrar auditoría de acciones relevantes | Autor, fecha, entidad, transición y campos permitidos; nunca secretos. | BASE |
-| RF-098 | P0 | Almacenar evidencias privadas | Sin URL pública directa; validación de MIME, tamaño y permiso por objeto. | BASE |
-| RF-099 | P0 | Conservar datos e historial al inactivar | No borrar trabajos/costos/referencias por cambios de catálogo. | DIN |
-| RF-100 | P0 | Configurar tipos de gestión sin listas fijas | Alta de tipo compatible con motor de flujo aprobado, sin inventar pantallas dinámicas. | DIN |
-| RF-101 | P1 | Emitir notificaciones internas en eventos relevantes | Asignaciones, aprobaciones, vencimientos y devoluciones con destinatario autorizado. | PROP |
-| RF-102 | P0 | Rechazar manipulación de IDs, estado y campos internos | Form Requests y Policies validan cada ruta, incluida descarga/exportación. | BASE |
-| RF-103 | P0 | Probar migraciones aditivas y reversibles | Los tests confirman conservación de usuarios, operaciones y evidencias previas. | PROP |
 
-**Total de RF propuestos: 103**. Los ID identifican requisitos para revisión; no son evidencia de implementación.
+| ID | Prioridad | Requerimiento | Criterio de aceptación | Origen | Módulo / directriz | Diseño contextual (ver cobertura UX) | Código / decisión |
+|---|---|---|---|---|---|---|---|
+| RF-097 | P0 | Registrar auditoría de acciones relevantes | Autor, fecha, entidad, transición y campos permitidos; nunca secretos. | BASE | SRV / AC-12 | UX-52; ST-17 (P) | B; D-10 |
+| RF-098 | P0 | Almacenar evidencias privadas | Sin URL pública directa; validación de MIME, tamaño y permiso por objeto. | BASE | SRV / AC-12 | UX-26,60; anterior 15 (R) | B; D-10 |
+| RF-099 | P0 | Conservar datos e historial al inactivar | No borrar trabajos/costos/referencias por cambios de catálogo. | DIN | SRV / AC-12 | UX-09,13,16 (control backend) | A; D-01/D-03 |
+| RF-100 | P0 | Configurar tipos de gestión sin listas fijas | Alta de tipo compatible con motor de flujo aprobado, sin inventar pantallas dinámicas. | DIN | SRV / AC-12 | UX-62 (F); ST-01 acciones fijas | N; D-03 |
+| RF-101 | P1 | Emitir notificaciones internas en eventos relevantes | Asignaciones, aprobaciones, vencimientos y devoluciones con destinatario autorizado. | PROP | SRV / AC-12 | UX-51; anterior 24 (R) | N; D-10 |
+| RF-102 | P0 | Rechazar manipulación de IDs, estado y campos internos | Form Requests y Policies validan cada ruta, incluida descarga/exportación. | BASE | SRV / AC-12 | UX-01–62 (control transversal) | B; D-02 |
+| RF-103 | P0 | Probar migraciones aditivas y conservación de datos | Pruebas aisladas comparan IDs, relaciones e historia; rollback aplicativo no elimina registros nuevos. | PROP | SRV / AC-12 | Sin pantalla: prueba de compatibilidad | N; — |
+
+### Requisitos explicitados en la reconciliación
+
+| ID | Prioridad | Requerimiento | Criterio de aceptación | Origen | Módulo / directriz | Diseño contextual (ver cobertura UX) | Código / decisión |
+|---|---|---|---|---|---|---|---|
+| RF-104 | P0 | Conservar recuperación, perfil y cambio seguro de contraseña | Token temporal Laravel, correo local log en demo, validación y perfil sin elevar permisos. | BASE | M1 / AC-01 | UX-02,03; anteriores 02,03 (R) | B; — |
+| RF-105 | P0 | Separar empresa, persona externa y cuenta de acceso | Asignación contractual no exige ni crea cuenta; acceso externo solo por autorización y alcance explícitos. | CASO/PROP | M8 + M1 / AC-08 | UX-39,41,54,55; ST-05,06,13 (P/F) | N; D-06/D-02 |
+| RF-106 | P2 | Operar offline solo si se aprueba su alcance | Cola, reintentos idempotentes, conflicto por versión, permisos revalidados y rechazo visible; sin envíos duplicados. | PEND (Stitch) | SRV + M5/M7 / EV-01 | UX-61 (F); ST-18–21 solo indicadores | C; D-09 |
+| RF-107 | P1 | Gestionar expediente documental y versiones | Documento privado vinculado a entidad/versión, permisos por objeto, historial y vencimiento cuando corresponda. | PROP | SRV / AC-12 | UX-60 (F); archivos resumidos ST-08,13 | A; D-10 |
+| RF-108 | P2 | Identificar activos mediante QR si se aprueba | TAG manual alternativo; código inválido/ajeno no revela datos; manejar cámara denegada. | PEND (Stitch) | M3 / AC-03, EV-01 | UX-58; ST-20 (P) | C; D-09 |
+
+**Total: 108 RF**, manteniendo RF-001–103. Prioridad no equivale a aprobación de políticas pendientes ni implementación.
 
 ## 3. Requerimientos no funcionales
 
 | ID | Atributo | Condición verificable propuesta | Estado de definición |
 |---|---|---|---|
-| RNF-01 | Compatibilidad | Laravel 12, PHP 8.4, Blade, Tailwind 4, Vite, SQLite local y Percona MySQL 8.4 objetivo. | Base técnica existente |
+| RNF-01 | Compatibilidad | Laravel 12, PHP 8.4, Blade, Tailwind 4, Vite y SQLite existentes; Percona MySQL 8.4 objetivo documental. | Motor objetivo no verificado en esta revisión |
 | RNF-02 | Autorización | Rutas, listados, detalles, descargas y exportaciones comparten controles por rol/área/proceso/asignación. | Obligatorio |
 | RNF-03 | Contraseñas | Hash seguro, tokens temporales de un uso, recuperación sin revelar existencia de cuentas. | Existente |
 | RNF-04 | Privacidad | Evidencias, contratos y facturas fuera de `public/`; descargas autorizadas, sin `APP_DEBUG` en producción. | Obligatorio |
@@ -190,11 +237,11 @@ Cada fila indica un criterio de aceptación susceptible de convertirse en prueba
 | RNF-08 | Rendimiento | Paginación, filtros indexados y consulta eficiente; medir objetivo de respuesta con volumen real antes de fijar SLA. | Propuesta |
 | RNF-09 | Accesibilidad | Teclado, etiquetas, validación legible, contraste y diseño responsivo en flujos esenciales. | Obligatorio |
 | RNF-10 | Disponibilidad | Despliegue con backups, restauración verificada, logs y monitoreo acordado. | Pendiente de producción |
-| RNF-11 | Persistencia | Evidencias en `SIGO_ARCHIVOS_PRIVADOS_RUTA` compartida entre releases al desplegar con Dploy. | Configuración existente |
+| RNF-11 | Persistencia | Conservar disco privado y soporte de `SIGO_ARCHIVOS_PRIVADOS_RUTA`; persistencia entre releases se valida en fase autorizada. | Soporte existente; despliegue no verificado aquí |
 | RNF-12 | Protección de datos | Mínimo privilegio, no almacenar credenciales en repositorio, ocultar información de terceros en vistas. | Obligatorio |
 | RNF-13 | Internacionalización | Interfaz en español; horas UTC persistidas y zona de presentación configurada; fechas civiles sin desplazamiento accidental. | Propuesta |
 | RNF-14 | Versionado | Migraciones aditivas; preservar `main`/producción y datos de M1–M4; Git en rama separada. | Obligatorio |
-| RNF-15 | Pruebas | Suite PHPUnit sin regresiones, Pint, compilación Vite y pruebas de permisos negativos, integridad, importación y reversibilidad. | Obligatorio |
+| RNF-15 | Pruebas | Suite PHPUnit sin regresiones, Pint, compilación Vite y pruebas de permisos negativos, integridad, importación y conservación durante migraciones. | Obligatorio |
 | RNF-16 | Importación | Importación de catálogos valida relaciones, frecuencias ambiguas, duplicados y deja reporte de rechazados. | Propuesta |
 | RNF-17 | Trazabilidad | Estados y reprogramaciones no borran historia; inactivación lógica por defecto de catálogos. | Obligatorio |
 | RNF-18 | Documentación | Manual técnico, glosario, matriz RF → módulo/pantalla/prueba, modelo de datos y guía de demo. | Obligatorio |
@@ -243,15 +290,32 @@ Cada fila indica un criterio de aceptación susceptible de convertirse en prueba
 | M2 anterior | Completo y probado | Mantener `areas`, agregar procesos y subáreas. |
 | M3 anterior | Completo y probado | Reusar `operaciones` como órdenes; nuevas relaciones y autorización. |
 | M4 anterior | Completo y probado | Reusar `actividades`/`tareas`; catálogo, frecuencias y planes nuevos. |
-| M5 anterior | Desarrollo inicial, sin commit ni validación local final | Revisar políticas, concurrencia, reservas y adaptación a órdenes. |
+| M5 anterior | Preliminar preservado en `ee80efc`; validación final pendiente | Revisar políticas, concurrencia, reservas y adaptación a órdenes. |
 | Tickets, mantenimientos, proyectos, finanzas | Sin implementación confirmada en esta conversación | Nuevos módulos; no reportarlos como terminados. |
 | Dashboard, PDF/XLSX, notificaciones y consulta de auditoría | Planificados | Deben diseñarse e implementarse, respetando permisos. |
 
 ## 7. Decisiones abiertas y criterios de salida
 
-**Pendientes del asesor:** jerarquía de subáreas; periodicidades ambiguas («bimensual»/mixtas); dispositivo físico vs clase; obligatoriedad de métricas de uso; aprobaciones y límites monetarios; criterios de conformidad; qué constituye cierre financiero; moneda; contratos mixtos y pagos parciales; permisos de aprobador; retención documental; KPI obligatorios; definición de «otro tipo de gestión» y si necesita flujo personalizado.
+Las decisiones siguientes son la fuente única de pendientes. **No están aprobadas por este documento.** El asesor ratifica reglas de negocio; el usuario autoriza la fase de desarrollo y, separadamente, cualquier actuación sobre datos/infraestructura. Los ejemplos monetarios y normativos de Stitch no constituyen decisiones.
 
-**Criterio de salida del rediseño documental:** asesor acepta los 11 módulos y el recorrido dinámico, P0 se prioriza de acuerdo con plazo real, se aprueba mapa de pantallas, y el modelo de datos aditivo preserva pruebas/registros de SIGO anterior. **Criterio de salida de implementación:** los casos CU-01 a CU-10 funcionan sobre datos de prueba en BD real, suite regresiva pasa y Percona aislado valida concurrencia antes de publicar.
+| ID | Decisión a ratificar / propuesta revisable | RF afectados | Etapa que condiciona |
+|---|---|---|---|
+| D-01 | Un nivel de subárea; relación área responsable–proceso opcional; quién crea/inactiva y efecto sobre trabajo abierto. No pausar planes automáticamente por un toggle. | RF-006–013, RF-099 | F1: modelo y administración M2 |
+| D-02 | Cuatro roles fijos; permisos por proceso/asignación, alcance de Auditor, administración de capacidades y cuentas externas. Propuesta F1: Administrador configura; otros consultan alcance explícito sin heredar acceso global nuevo. | RF-002,005,011,035,102,105 | F1: cerrar matriz mínima antes de rutas privadas nuevas |
+| D-03 | Tipos/ficha mínima, aplicabilidad de plantillas, activo sin subárea, avería frente a baja, herencia y trabajo libre; tipos de gestión enlazados a flujos conocidos. | RF-014–025,030–037,047,100 | F1: campos y selectores; versiones de plantillas |
+| D-04 | Solicitantes, aprobadores, separación de funciones, límites monetarios y cambios que invalidan autorización; técnica y economía por versión. | RF-040–042,080,085 | F2: no habilitar aprobación económica con montos de maqueta |
+| D-05 | Moneda, compromisos pendientes/acumulados, impuestos/anticipos, anulaciones, pagos parciales, definición de disponible y cierre financiero (pagado, conciliado o no aplica justificado). | RF-045,068,079–087,092 | F2: presupuesto mínimo; F5: pagos y cierre |
+| D-06 | Empresa/persona/cuenta, documentos externos mínimos, responsables de homologación, ejecución mixta por hito, contratos, garantías y relación proyecto–OT(s). Sin biometría ni salud por defecto. | RF-062–071,105 | F5: proyectos y externos; no bloquea catálogos F1 |
+| D-07 | Triage, derivaciones múltiples, SLA, verificación/reapertura de ticket, criterios de conformidad y revisores por tipo de trabajo. | RF-044–045,050–061,069 | F4 y recepción F2/F5 |
+| D-08 | Frecuencias ambiguas, meses reales, OR/AND, uso/lecturas, vencimientos, cambios y recuperación de ocurrencias omitidas. No activar «por definir». | RF-019,023,026–029,048–055 | F1 solo almacena definición; generación en F4 |
+| D-09 | Móvil online, QR y offline: dispositivos, datos locales, expiración, sincronización, conflictos, pérdida del dispositivo y retención. Offline no es condición de F1 ni obligación confirmada del caso. | RF-106,108 | F7 condicional; vistas móviles online pueden adelantarse |
+| D-10 | Documentos permitidos, tamaño, clasificación, versiones, retención; destinatarios de avisos; privacidad de externos y auditoría. Audio/DWG y datos médicos no aprobados. | RF-059,065,082,097–098,101,107 | Por entrega que amplíe adjuntos/avisos; conservar evidencia actual |
+| D-11 | KPI obligatorios, fórmulas/cortes, ponderación del avance, informes PDF/XLSX y permisos financieros; histórico sin predicción automática. | RF-071,088–096 | F6; no inventar OEE/MTBF ni certificaciones |
+| D-12 | Reservas entre áreas/procesos, entrega anticipada, reprogramación, cancelación, uso vencido, kits/cuadrillas y consumibles. Preservar restricciones existentes mientras se revisa. | RF-020,039,046,072–078 | F3: revisión M9 preliminar |
+
+**Criterio de salida documental:** usuario revisa esta reconciliación y el alcance F1; el asesor ratifica D-01/02/03 en lo necesario para F1. Las demás decisiones se resuelven antes de su funcionalidad dependiente, sin bloquear trabajo independiente. Ninguna aprobación se presume por el paso del tiempo.
+
+**Criterio de aceptación futura:** CU-01–10 con datos ficticios y pruebas de regresión/integridad; conservación del esquema/datos previos en copia aislada; concurrencia en motor objetivo antes de publicación. CU-11: las cuatro variantes de selección validan contexto sin crear órdenes en F1. CU-12 (condicional D-09): reintentar un envío offline no duplica ticket y un cambio ajeno produce conflicto visible. No se ejecutaron estos casos durante la documentación.
 
 ## 8. Glosario mínimo
 
@@ -271,4 +335,4 @@ Cada fila indica un criterio de aceptación susceptible de convertirse en prueba
 
 ## 9. Fuentes y trazabilidad
 
-`CASO` y `DIN` proceden del DOCX; `CAT` del Excel genérico/dinámico; `MATRIZ` de la matriz académica; `FLUJO` del PDF de dos páginas y la hoja FLUJO DEL SISTEMA; `BASE` de los módulos previos y su documentación. `PROP` y `PEND` son decisiones de diseño, no instrucciones obligatorias del caso. **No fijar ejemplos de la fuente como catálogos únicos ni afirmar funciones de prototipo como implementadas.**
+Según la especificación heredada, `CASO` y `DIN` se atribuyen al DOCX; `CAT` del Excel genérico/dinámico; `MATRIZ` de la matriz académica; `FLUJO` del PDF de dos páginas y la hoja FLUJO DEL SISTEMA; `BASE` a los módulos previos y su documentación. Esta revisión contrastó código/documentos locales y las 21 maquetas; no volvió a abrir los originales académicos. La procedencia heredada se debe ratificar y no es una cita textual. `PROP` y `PEND` son decisiones de diseño, no instrucciones obligatorias del caso. **No fijar ejemplos de la fuente como catálogos únicos ni afirmar funciones de prototipo como implementadas.**

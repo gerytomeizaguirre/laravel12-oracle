@@ -1,34 +1,42 @@
-# SIGO 1.0
+# SIGO — Operaciones, Mantenimiento y Proyectos
 
-Sistema Integral de Gestión Operativa. Aplicación Laravel para organizar áreas, operaciones, actividades y tareas, recursos y reservas, e incidencias y evidencias, con control de acceso, indicadores, informes PDF/Excel y trazabilidad.
+**Sistema Integral de Gestión de Operaciones, Mantenimiento y Proyectos.** Monolito Laravel para configurar procesos, planificar y ejecutar trabajos, mantener activos, atender tickets, gestionar proyectos y controlar presupuesto, gastos y pagos.
 
-## Estado del proyecto
+## Estado del proyecto y alcance actual
 
-Preparación del MVP en la rama `feature/sigo`. El repositorio contiene la base de Laravel y las migraciones iniciales; los módulos de SIGO todavía no están implementados. El entorno local existente abre en <http://127.0.0.1:8000> y sus migraciones ya se ejecutaron. No repetir la instalación sobre ese entorno.
+Rama de trabajo: `feature/sigo-redisenio`. M1–M4 del sistema anterior están implementados y validados según el usuario; se conservan autenticación, usuarios, áreas, operaciones, actividades, tareas y evidencias. Recursos y reservas están preservados como implementación preliminar para el nuevo M9, pendientes de revisión funcional final. No se ha repetido esa validación durante esta entrega documental.
 
-La arquitectura general está aprobada y el alcance definitivo se ajusta a las instrucciones del usuario. Las 25 maquetas locales de Stitch son referencias visuales; sus datos, cifras, marcas, certificaciones e integraciones no son capacidades existentes.
+Referencias verificadas en el historial: `87c949b` (M4 anterior), `ee80efc` (resguardo preliminar de recursos/reservas) y `21fb41e` (documentación anterior a esta reconciliación). Los once módulos son la estructura objetivo adoptada, no once módulos terminados. El entorno local existente no debe reinstalarse ni migrarse por seguir esta guía.
 
-## Organización definitiva
+La tarea actual autoriza únicamente seis documentos; no cambia aplicación, dependencias, migraciones, `.env`, bases, infraestructura ni maquetas. La primera fase F1 queda preparada en el plan y requiere revisión antes de desarrollar. No hacer commits, pushes, merges ni cambios de rama sin autorización.
 
-| Módulo | Nombre |
-| --- | --- |
-| M1 | Usuarios, roles y permisos |
-| M2 | Áreas organizacionales |
-| M3 | Operaciones |
-| M4 | Actividades y tareas |
-| M5 | Recursos y reservas |
-| M6 | Incidencias y evidencias |
-| M7 | Dashboard e indicadores |
-| M8 | Informes PDF y Excel |
+## Arquitectura objetivo de once módulos
 
-Notificaciones internas (pantalla 24) y bitácora de auditoría (25) son servicios transversales, con sus permisos y funcionalidades. El MVP conserva autenticación y cuatro roles; incluye tareas relacionadas, reservas con períodos/disponibilidad/conflictos/cancelación y al menos un informe real de operaciones en PDF y XLSX con filtros y permisos. CSV puede ofrecerse adicionalmente, sin sustituir esos formatos. Estas funciones están planificadas, aún no implementadas.
+| Módulo nuevo | Nombre | Base reutilizable |
+| --- | --- | --- |
+| M1 | Usuarios, roles y permisos | M1 anterior; cuatro roles fijos, autenticación y perfil |
+| M2 | Organización, procesos y subáreas | áreas del M2 anterior + procesos y subáreas nuevos |
+| M3 | Activos y equipos | Dominio nuevo; tipos y activos individuales |
+| M4 | Catálogo de actividades y planificación periódica | Plantillas y reglas nuevas; no sustituye actividades ejecutadas |
+| M5 | Órdenes de trabajo y ejecución | M3–M4 anteriores: operaciones, actividades y tareas |
+| M6 | Mantenimientos | Planes, ocurrencias e intervenciones nuevos; ejecución en M5 |
+| M7 | Tickets e incidencias | Dominio nuevo; referencia visual del M6 anterior |
+| M8 | Proyectos y contratos | Proyectos internos/externos/mixtos, ejecutores y entregables |
+| M9 | Recursos y reservas | Implementación preliminar del M5 anterior |
+| M10 | Presupuestos, gastos y pagos | Dominio nuevo; gasto y pago separados |
+| M11 | Dashboard e informes | Antiguos M7–M8 planificados; PDF y XLSX reales |
 
-## Documentación
+Auditoría, notificaciones, documentos y seguridad son transversales. El despacho **Proceso → Subárea opcional → Activo opcional → Actividad → Acción** es navegación, no otro módulo. Se conservan los nombres de tablas existentes; la numeración nueva no obliga a renombrar código ni migraciones históricas.
 
-- [Convenciones de trabajo](AGENTS.md).
-- [Arquitectura: ocho módulos, cuatro roles y relaciones](docs/ARQUITECTURA_SIGO.md).
-- [Plan del MVP en cuatro semanas](docs/PLAN_DESARROLLO.md).
-- [Mapa de las 25 pantallas](docs/MAPA_PANTALLAS.md).
+## Documentación y diseños
+
+- [Convenciones y límites de trabajo](AGENTS.md).
+- [Arquitectura, relaciones y equivalencias](docs/ARQUITECTURA_SIGO.md).
+- [Requerimientos, trazabilidad académica y decisiones D-01–D-12](docs/REQUERIMIENTOS_SIGO.md).
+- [Plan incremental y primera fase técnica F1](docs/PLAN_DESARROLLO.md).
+- [Mapa de diseños reales, parciales y faltantes](docs/MAPA_PANTALLAS.md).
+
+Stitch contiene **21 pares HTML/PNG nuevos**, **25 anteriores en `old/`** y `sigo_enterprise/DESIGN.md`. Son referencias locales ignoradas por Git. El PNG de M5 corresponde visualmente a M3; las maquetas no prueban backend, integración, autorizaciones ni funcionamiento offline. `docs/olds/` conserva documentación histórica y no rige la arquitectura nueva.
 
 ## Requisitos locales
 
@@ -39,7 +47,7 @@ Notificaciones internas (pantalla 24) y bitácora de auditoría (25) son servici
 | Composer | Composer 2, usando `composer install` para respetar el lock. |
 | Base de datos | SQLite; extensiones PHP `PDO`, `pdo_sqlite` y `sqlite3`. |
 | Extensiones PHP | Ctype, cURL, DOM, Fileinfo, Filter, Hash, Mbstring, OpenSSL, PCRE, Session, Tokenizer y XML; validar con Composer. |
-| Node.js y npm | Vite **7.3.8** en `package-lock.json` exige Node `^20.19.0` o `>=22.12.0`. Esta terminal tiene Node 20.19.0. |
+| Node.js y npm | Vite **7.3.8** en `package-lock.json` exige Node `^20.19.0` o `>=22.12.0`. Comprobar la versión de la terminal durante una instalación autorizada. |
 | Frontend | Blade, Vite y Tailwind CSS 4, conforme a los archivos actuales. |
 | Escritura local | `storage/` y `bootstrap/cache/` para el usuario que ejecuta PHP. |
 
@@ -49,7 +57,7 @@ Notificaciones internas (pantalla 24) y bitácora de auditoría (25) son servici
 
 Estos pasos son exclusivamente para una copia nueva con una base vacía y una instalación autorizada. No se ejecutan durante esta revisión: no se instalan dependencias, modifican entornos ni ejecutan migraciones.
 
-1. Obtener una copia del repositorio y situarse en su raíz, en `feature/sigo`. Verificar herramientas:
+1. Obtener una copia del repositorio y situarse en su raíz, en `feature/sigo-redisenio`. Verificar herramientas sin cambiar de rama automáticamente:
 
    ```powershell
    git branch --show-current
@@ -78,7 +86,7 @@ Estos pasos son exclusivamente para una copia nueva con una base vacía y una in
    npm ci
    ```
 
-   `package-lock.json` debe acompañar al proyecto al versionarlo; se conserva versionable y no se añadió al índice durante la preparación. Si falta en una copia futura, recuperarlo de la entrega antes de usar `npm ci`.
+   `package-lock.json` debe acompañar al proyecto. Si falta en una copia futura, recuperar el lock de la entrega antes de usar `npm ci`; no actualizar versiones para suplirlo.
 
 4. Solo en esta instalación nueva, generar su clave y crear SQLite sin sobrescribir archivos:
 
@@ -95,7 +103,13 @@ Estos pasos son exclusivamente para una copia nueva con una base vacía y una in
    & 'C:\php84\php.exe' artisan migrate
    ```
 
-   No utilizar `migrate:fresh`, `db:wipe` ni `--seed` sobre una instalación con datos. Aún no existe un aprovisionamiento de usuarios SIGO; no hay credenciales iniciales oficiales. El seeder del esqueleto no constituye un mecanismo de alta de administradores.
+   No utilizar `migrate:fresh`, `db:wipe` ni `--seed` sobre una instalación con datos. Existe el comando interactivo para crear el primer administrador sin credenciales predeterminadas:
+
+   ```powershell
+   & 'C:\php84\php.exe' artisan sigo:crear-administrador
+   ```
+
+   Este comando escribe una cuenta y solo corresponde a la copia nueva autorizada. No se ejecuta en esta preparación; conservar usuarios existentes. Las migraciones futuras sobre datos poblados requieren el procedimiento compatible del plan y autorización específica.
 
 6. Abrir dos terminales en la raíz:
 
@@ -115,7 +129,7 @@ Se indican comandos separados para Windows: el script actual `composer dev` incl
 
 `.env.example` es una plantilla local: `APP_KEY` queda vacía y se genera por instalación; `APP_DEBUG=false` evita mostrar detalles por defecto. `SESSION_SECURE_COOKIE=false` permite HTTP en loopback; una futura instalación HTTPS deberá habilitarla. La plantilla no constituye una configuración de producción.
 
-El correo `log` no envía mensajes. Cuando se implemente recuperación de contraseña, sus enlaces temporales se escribirán en los logs locales; no compartir esos archivos. No colocar secretos en variables `VITE_*`, pues pueden publicarse en el navegador. Los adjuntos operativos serán privados y no se requiere `storage:link` para este MVP.
+El correo `log` no envía mensajes. La recuperación existente escribe enlaces temporales en los logs cuando utiliza ese transporte; no compartir esos archivos. No colocar secretos en variables `VITE_*`, pues pueden publicarse en el navegador. Los adjuntos operativos usan almacenamiento privado y no se requiere `storage:link` para este MVP.
 
 Git excluye entornos locales, claves, SQLite y sus archivos auxiliares, dependencias, compilaciones, cachés, sesiones, logs y archivos subidos. Los `.gitignore` interiores conservan los directorios necesarios en instalaciones nuevas. Las maquetas de `stitch_sigo_operations_management_ui/` quedan como referencia local ignorada; no se incorporan automáticamente al repositorio.
 
@@ -131,4 +145,4 @@ git diff --check
 git status --short
 ```
 
-En esta preparación solo corresponden comprobaciones estáticas de documentos, plantilla e ignorados; no se arrancó Laravel ni se ejecutaron pruebas que cargaran `.env` o accedieran a bases. El trabajo no incluye despliegues ni cambios en Oracle Cloud, Dploy, respaldos o Healthchecks. No hacer commits, pushes o merges sin autorización.
+En esta preparación solo corresponden comprobaciones estáticas de los seis documentos autorizados; no se arrancó Laravel ni se ejecutaron pruebas que cargaran `.env` o accedieran a bases. El trabajo no incluye despliegues ni cambios en Oracle Cloud, Dploy, respaldos o Healthchecks. No hacer commits, pushes o merges sin autorización.

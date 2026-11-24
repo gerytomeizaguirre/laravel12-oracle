@@ -1,88 +1,123 @@
-# SIGO — Plan de transición y desarrollo incremental
+# SIGO — Plan técnico de reestructuración incremental
 
-**Fecha:** 24/11/2026  
-**Estado:** propuesta para acordar con asesor. Sustituye el plan previo de cuatro semanas/25 pantallas, que ya no cubre mantenimiento, contratación y finanzas.
+**Rama:** `feature/sigo-redisenio`. **Revisión:** 24/11/2026.
+**Estado:** preparación documental para revisión del usuario. F1 y las demás fases no están autorizadas para ejecución por este documento.
 
-## 1. Principios de ejecución
+Referencias: [arquitectura](ARQUITECTURA_SIGO.md), [108 RF y decisiones D-01–D-12](REQUERIMIENTOS_SIGO.md), [21 diseños reales y cobertura UX](MAPA_PANTALLAS.md).
 
-- Preservar producción `main`, Oracle Cloud, Dploy, backups y SQLite local ya poblado durante rediseño.
-- M1–M4 del SIGO anterior son base funcional, no deben reimplementarse innecesariamente.
-- M5 anterior tiene modificaciones locales sin commit; no descartar ni trasladar a la rama nueva a ciegas.
-- El alcance de 11 módulos no es equivalente a los antiguos números M1–M8. Usar **nombres** en discusiones con Codex para evitar ambigüedad.
-- Ejecutar migraciones solamente con autorización expresa del responsable y respaldo previo. Hacer primero pruebas aisladas en memoria, y después en Percona 8.4 aislado para dependencias SQL.
-- Los datos de ejemplo 8 procesos, 43 tipos de activos y 345 actividades sirven para ensayo de importación, nunca catálogos obligatorios.
-- No prometer cuatro semanas sin estimar el rediseño y resolver decisiones críticas.
+## 1. Punto de partida y restricciones
 
-## 2. Preservación de ramas y documentos
+- M1–M4 anteriores implementados y validados según el usuario; conservar interfaces, políticas, tareas, evidencias e historiales.
+- M5 anterior de recursos/reservas preservado en `ee80efc`, pendiente de revisión como nuevo M9. No descartarlo ni reescribirlo por renumeración.
+- Rama actual verificada `feature/sigo-redisenio`; HEAD al iniciar esta preparación `21fb41e`, con árbol limpio. `87c949b` es la referencia histórica de M4 anterior, no el HEAD actual.
+- En esta entrega solo se editan AGENTS, README, arquitectura, requerimientos, plan y mapa. No modificar `docs/olds/`, código, maquetas, migraciones, dependencias, pruebas, `.env`, SQLite, infraestructura ni respaldos. No ejecutar Laravel.
+- No hacer commits, pushes, merges, stash, worktrees ni cambios de rama automáticamente. Las instrucciones anteriores sobre crear otra rama quedan sustituidas por la rama actual.
+- La nueva estructura no equivale al antiguo MVP de cuatro semanas. Estimar por entregas después de resolver decisiones y revisar cobertura visual; no prometer un mes para once módulos.
 
-**Commit estable informado en `feature/sigo`:** `87c949b` (M4). Verificar con Git antes de usarlo: la rama podría haber avanzado.
+## 2. Secuencia de entregas por dependencia
 
-**Método seguro para separar trabajo sin tocar el árbol de M5 en Windows (opcional):**
+| Fase propuesta | Resultado verificable | Dependencias y decisiones |
+|---|---|---|
+| F0 Documentación (actual) | Seis documentos reconciliados, RF trazables, diseños reales/faltantes y F1 revisable | Directrices del usuario; sin desarrollo |
+| F1 Fundamentos y navegación | Procesos/subáreas, tipos/activos, catálogo mínimo y recorrido contextual sin despacho ficticio | M1/M2 anteriores; ratificar mínimos D-01/02/03; frecuencia solo definida, no generada |
+| F2 Órdenes y autorizaciones | Adaptar operaciones/actividades, contexto nuevo, presupuesto mínimo, solicitud/aprobación/devolución y recepción | F1; D-04/05 y criterios D-07. No habilitar cierre financiero final antes de F5 |
+| F3 Recursos y reservas | Revisar e integrar M5 anterior como M9, manteniendo capacidad, períodos, cancelación y uso | F2 y D-12; pruebas de concurrencia aisladas. Adelantado respecto al plan previo porque M6/M8 dependen de recursos |
+| F4 Tickets y mantenimientos | Reporte/triage, correctivo vinculado a OT, plan preventivo idempotente, historial técnico | F1–F3; D-07/08. Conformidad técnica sin fingir cierre financiero |
+| F5 Proyectos y economía completa | Interno/externo/mixto, contratos, entregables, gasto, pagos parciales, conciliación y cierre técnico-financiero | F2–F4; D-04/05/06/10 |
+| F6 Indicadores e informes | Dashboard con fórmulas, consultas e informes PDF/XLSX reales y autorizados | Datos F3–F5; D-11 |
+| F7 Campo ampliado, condicional | QR/offline si se aprueban; sincronización segura y conflictos visibles | Flujos online estables, D-09 y decisiones documentales D-10 |
 
-```powershell
-cd C:\Docker_php8\SIGO
-# Inspeccionar antes de actuar; NO ejecutar reset/clean ni cambiar rama sobre cambios M5
- git status --short
- git log -1 --oneline
-# Crear un worktree independiente desde el commit estable ya verificado
- git worktree add -b feature/sigo-reestructuracion ..\SIGO-reestructuracion 87c949b
-# En la carpeta separada copiar exclusivamente docs/ desde este paquete y revisarlos
-```
+Auditoría, documentos privados y notificaciones se incorporan con cada evento que los necesita. F6 no es el inicio de la seguridad. Las vistas móviles online pueden acompañar ejecución/tickets antes de F7. Un módulo no disponible se presenta como pendiente; no se elimina un control obligatorio para completar una demostración.
 
-El comando propuesto requiere que no exista previamente la rama ni la carpeta de destino. También se puede conservar el trabajo actual y pedir a Codex que sugiera estrategia de rama; **no efectuar stash ni commits de WIP sin revisión de secretos y de archivos incluidos**. En ningún caso subir `.env`, SQLite, tokens, documentos de prueba sensibles ni los HTML/PNG originales de Stitch a Git.
+Despliegue y migración sobre datos existentes son actividades separadas; ninguna fila autoriza Oracle Cloud, Dploy ni cambios de infraestructura.
 
-## 3. Entregas por dependencia (sin plazos no sustentados)
+## 3. Primera fase técnica F1: alcance concreto para aprobar
 
-| Etapa | Nombre | Resultado verificable | Dependencias |
+**Objetivo demostrable:** un administrador autorizado configura un proceso nuevo con o sin subáreas, registra tipos y activos opcionales, define una actividad de catálogo mínima y un usuario autorizado recorre las cuatro variantes del contexto. Las opciones salen de datos persistidos, no de listas PHP/JS fijas. El recorrido valida y presenta el resumen; no crea órdenes, presupuestos, intervenciones ni tickets mientras esos destinos no estén adaptados.
+
+El catálogo mínimo M4 es una dependencia explícita: sin él no sería real el paso «Actividad». No se implementa en F1 el planificador periódico ni la ejecución de actividades nuevas por plantilla.
+
+### 3.1 Paquetes ordenados
+
+| Paquete | Entrega futura | Modelo conceptual propuesto | RF y pantallas |
 |---|---|---|---|
-| D0 | Aprobación y prototipos | Arquitectura, 103 RF, decisiones abiertas, maquetas UX-01–52 revisadas por bloques. | Asesor |
-| D1 | Procesos/subáreas dinámicos | Alta de proceso sin deploy, filtros dependientes, inactivos solo en historial. | M1/M2 previos |
-| D2 | Activos físicos y plantillas | Tipo/activo individual, ficha, lectura y catálogo con periodicidad estructurada. | D1 |
-| D3 | Inicio «¿Qué va a trabajar hoy?» | Proceso → subárea opcional → activo opcional → actividad → acción; sin datos hardcoded. | D1–D2 |
-| D4 | Órdenes y autorizaciones | Adaptar `operaciones`/`actividades`, presupuesto estimado, aprobación, corrección y recepción. | D3 y reglas aprobadas |
-| D5 | Mantenimiento y tickets | Plan periódico idempotente, preventivo, correctivo desde ticket e historial por activo. | D2–D4 |
-| D6 | Proyectos y contratación | Modalidad interna/externa/mixta real, contratos, hitos, entregables y recepción. | D4 |
-| D7 | Economía operativa | Presupuesto aprobado, compromisos, gastos, pagos y conciliación, sin doble conteo. | D4, D6 |
-| D8 | Recursos y reservas | Recuperar M5 antiguo revisado, cancelar/límites y concurrencia Percona real. | D4–D7 |
-| D9 | Dashboard, reportes y transversales | Indicadores, PDF/XLSX, notificaciones internas, vista de auditoría, permisos. | D5–D8 |
-| D10 | Pruebas integrales y publicación | Datos demo, permisos, migraciones, concurrencia, backup privado, deploy controlado. | Todo |
+| F1-A Organización | Listar, crear, editar, activar/inactivar procesos y subáreas con responsables y acceso explícito | `procesos`, `subareas`, `proceso_usuario` como alcance propuesto; preservar `areas` y `area_supervisor` | RF-006–013; UX-09–11, ST-07 |
+| F1-B Activos | CRUD de tipos, activos individuales, búsqueda, ficha e inactivación con historia conservada | `tipos_activo`, `proceso_tipo_activo`, `activos`; proceso obligatorio, subárea nullable y coherente | RF-014–018; UX-12–15, ST-08 |
+| F1-C Catálogo mínimo | Crear/editar plantilla, criterios, versión y aplicabilidad; frecuencia estructurada sin ejecución automática | `catalogo_actividades`, `versiones_catalogo_actividad`, `aplicaciones_catalogo`; no modificar `actividades` | RF-021–026; UX-16/17, ST-09 |
+| F1-D Navegación | Selección persistida/autorizada, reinicio de dependientes, trabajo sin activo, resumen y consulta disponible | Contexto validado sin persistir una OT; acciones futuras deshabilitadas con explicación | RF-030–036; UX-20–22, ST-01 |
 
-Una secuencia académica mínima demostrable debe priorizar D1–D7 y tablero simple; no reducir controles de autorización/costo para añadir decoración visual. Si la fecha es exigente, discutir un MVP por fases con el asesor **sin excluir los conceptos explícitos del caso**.
+Son nombres y estructura de revisión, no archivos de migración creados. D-01/02/03 pueden ajustar campos antes de autorizar implementación. Cada paquete debe pasar su revisión antes de integrar el siguiente.
 
-## 4. Pruebas de aceptación por fase
+### 3.2 Contrato de datos mínimo
 
-- **Configurar:** crear proceso/subárea/activo/plantilla desde UI; los selectores se actualizan sin cambio de código.
-- **Navegar:** omitir subárea/activo cuando no aplican, y filtrar correctamente por proceso, permisos y estado.
-- **Programar:** frecuencia semanal y por horas de uso; duplicado por doble ejecución de scheduler se rechaza.
-- **Autorizar:** una orden sin aprobación requerida no inicia; devolución y nueva aprobación dejan historial.
-- **Ejecutar:** Operador solo ve su trabajo; reprogramación documentada, evidencia privada.
-- **Correctivo:** ticket genera intervención y conserva el enlace al activo y costo final.
-- **Mixto:** proyecto con actor interno y proveedor; contrato y entregables se atribuyen correctamente.
-- **Finanzas:** presupuesto 1000, gasto 700, pagos 400+300 → costo 700 y saldo por pagar 0, no 1400.
-- **Reservar:** dos reservas paralelas no superan capacidad; recursos vencidos no se liberan sin acto explícito.
-- **Cerrar:** recepción conforme, actividad terminada, reservas liberadas, incidencias atendidas y cierre financiero según política; cierre prematuro rechazado.
-- **Consultar:** dashboard/Excel/PDF concuerdan con BD y con el alcance de usuario.
+- **Proceso:** código único, nombre, descripción opcional, activo, responsable y área administrativa responsable según D-01; autor y timestamps. Código estable, no derivado de `count()+1`.
+- **Subárea:** proceso obligatorio, código único dentro del proceso, nombre, descripción/estado y responsable según política. Sin tabla ficticia «sin subárea»; usar ausencia de relación.
+- **Alcance de proceso:** relación única usuario–proceso con estado/capacidades según D-02. No conceder acceso por conocer un ID ni por coincidir el área. Conservar intacto el mecanismo de áreas anterior.
+- **Tipo de activo:** código, nombre, descripción y estado; aplicabilidad a procesos mediante relación única. Ficha mínima genérica; campos industriales especializados y editor extensible se concretan en D-03.
+- **Activo:** código/TAG único, nombre, tipo, proceso, subárea opcional, ubicación, descripción, habilitación administrativa y estado técnico. Modelo/serie cuando aplique; no exigir campos de bomba a una instalación o vehículo. FK individuales más validación de consistencia tipo/proceso/subárea. Historia inicial vacía explícita, sin mantenimiento ficticio.
+- **Plantilla/versiones:** identidad estable; versión con nombre, descripción, meta, criterio de cumplimiento y regla de frecuencia. Cambiar definición crea versión; no editar versiones ya utilizadas. La futura ejecución conservará referencia y copia de criterios. F1 no necesita alterar instancias antiguas.
+- **Aplicabilidad:** registro ligado a versión y proceso, con subárea/tipo/activo opcionales coherentes; unicidad y política de combinación según D-03. El servidor filtra sin duplicar plantillas. No guardar nombres de tablas o condiciones SQL editables por usuario.
+- **Frecuencia:** clase calendario/uso/no definida, intervalo positivo y unidad permitida; una regla ambigua permanece sin activar para programación. Guardar ancla/lectura solo cuando corresponda. No convertir mensual en 30 días. D-08 se resuelve antes del planificador F4.
+- **Auditoría:** ampliar acciones/entidades permitidas en fase autorizada, con actor desde sesión y campos no sensibles. Las altas/ediciones y su evento deben confirmarse coherentemente; rollback no deja evento de éxito.
 
-## 5. Fases técnicas de migración
+### 3.3 Permisos y decisiones previas a F1
 
-1. Fotografiar esquema y filas actuales; backup SQLite consistente y privado; verificar que el árbol M5 sin commit está protegido.
-2. Agregar tablas (`procesos`, `subareas`, `tipos_activo`, `activos`, `catalogo_actividades`, etc.) y FK nullable necesarias; no cambiar tablas antiguas destructivamente.
-3. Introducir datos de demo mediante seeders/CLI sobre BD aislada; evitar importación directa ciega de Excel y duplicados.
-4. Crear migraciones de backfill (si se autorizan) con capacidad de reejecución, trazabilidad y rollback seguro.
-5. Mantener M1–M4 regression green; revisar cambios en Policies/listados/exportaciones.
-6. Validar paralelismo en Percona 8.4, collation/acento, índices y fechas con criterios idénticos a SQLite.
-7. Versionar código tras revisión; no introducir la rama nueva en `main` hasta aprobar deployment y plan de recuperación.
-8. Preparar directorio persistente para evidencia y documentos privados, backup/restore, SMTP o log de pruebas, scheduler y Dploy solo en etapa autorizada.
+La propuesta mínima de D-02 es: Administrador configura catálogos y alcances; Supervisor/Operador/Auditor consultan únicamente procesos expresamente autorizados; Auditor no escribe. La eventual facultad del Supervisor para mantener catálogos o el alcance global del Auditor debe ratificarse, no heredarse de las pantallas. Los permisos existentes de M1–M4 permanecen operativos.
 
-## 6. Decisiones que bloquean implementación de ciertos procesos
+Antes de crear nuevas rutas y migraciones, revisar con usuario/asesor: D-01 (subárea y responsabilidad), D-02 (matriz mínima), D-03 (ficha y aplicabilidad). D-04/05/06/09 no bloquean el diseño independiente de catálogos; sí bloquean sus funcionalidades económicas, externas u offline dependientes. La aprobación del alcance F1 no implica aprobar esos otros puntos.
 
-- Frecuencias ambiguas, combinaciones «tiempo o uso», periodicidades importadas «por definir».
-- Campos/árbol requerido para subáreas, tipos de activo y ficha técnica.
-- Responsables de autorización, aprobación financiera y reglas de reautorización.
-- Moneda, forma de registrar gastos/pagos parciales, cierre financiero.
-- Recepción conforme de mantenimiento/proyectos, política de contrataciones y garantías.
-- Catálogo inicial definitivo, si lo hay; los Excel no fijan ninguno.
+### 3.4 Interfaz y navegación entregables
 
-## 7. Definición de terminado
+- Mantener acceso a las vistas anteriores mientras no se adapten; no cambiar su semántica por etiqueta de módulo.
+- Completar diseños faltantes UX-12/17 y parciales UX-10/11/14/21/22 en una fase autorizada. Corregir subárea obligatoria de ST-08 en la implementación futura; no editar Stitch en esta tarea.
+- Proceso sin subáreas omite selector o muestra «nivel general»; ausencia de activo deja contexto de proceso/subárea válido. Si se elige un activo con subárea, mostrar y validar su contexto real.
+- Cambios superiores limpian selecciones inferiores; datos vacíos y ausencia de permisos generan estados claros. Validación en servidor tanto en consulta como en envío del resumen.
+- Ofrecer consulta de ficha/historial disponible como acción de lectura. Preventivo, correctivo, ticket, OT y proyecto muestran dependencia pendiente hasta tener destino construido y permisos definidos; ningún botón imprime un falso «autorizado».
+- No modificar todavía el estado ni costos de operaciones existentes desde el asistente. Integración de creación de OT con contexto pertenece a F2.
 
-Cada entrega debe incluir: código/migraciones aditivos, pruebas de negocio y permisos, interfaz basada en Stitch, migración revisada/respaldada, demostración con datos ficticios, auditoría sin secretos, consistencia con el esquema y documentación RF → pantalla → prueba. **El despliegue en Oracle es una fase independiente y todavía no está autorizado por estas especificaciones.**
+### 3.5 Pruebas planificadas y aceptación F1
+
+| Verificación futura | Evidencia esperada |
+|---|---|
+| Configuración real | Nuevo proceso/subárea/tipo/activo/plantilla aparece sin deploy ni editar código |
+| Cuatro variantes | Con ambos opcionales, solo subárea, solo activo y ninguno; resumen coherente y sin crear órdenes |
+| Integridad | Rechazar subárea de otro proceso, tipo no aplicable, activo ajeno y plantilla incompatible, también por POST directo |
+| Roles y cuenta activa | Cuatro roles: acceso permitido/denegado explícito; cuenta inactiva y anónimo rechazados |
+| Alcances | Lista, selector, contador y ficha no filtran información de procesos ajenos |
+| Versiones | Cambiar plantilla genera versión; instancias antiguas de `actividades` permanecen iguales |
+| Inactivación | Histórico permanece visible según permiso; no seleccionar retirados para alta; equipo averiado no equivale a baja administrativa |
+| Regresión | M1–M4 conservan login, recuperación, perfil, usuarios, áreas, operaciones, tareas y evidencia privada; M9 preliminar no pierde controles |
+| Migración compatible | En BD aislada: cargar esquema/base anterior con fixtures, aplicar ampliaciones y comprobar IDs, relaciones y datos previos; ningún backfill automático |
+| UX | Teclado, foco, errores asociados, móvil, vacíos, selección reiniciada y acciones pendientes honestas |
+
+Entorno de pruebas futuro: `C:\php84\php.exe`, SQLite `:memory:`, configuración aislada y sin secretos reales; verificar variables exportadas y caché antes de arrancar Laravel. No ejecutar pruebas que carguen `.env` si sigue prohibido. Pint, build Vite y pruebas de regresión corresponden a la fase funcional autorizada, no a esta entrega documental.
+
+**Salida F1:** demostración con datos ficticios de los catálogos y cuatro recorridos; pruebas afectadas/regresión aprobadas; sin modificaciones involuntarias a los registros anteriores. No declarar implementados M5–M11 ni offline como resultado de F1.
+
+## 4. Migraciones futuras: estrategia compatible
+
+F1 prioriza tablas nuevas y no obliga a completar `operaciones.proceso_id` en datos actuales. F2 propondrá FK nullable nuevas en operaciones y una relación opcional de actividad ejecutada con plantilla/versión. Mantener nombres, IDs, códigos e historiales existentes.
+
+Antes de aplicar cualquier ampliación a SQLite existente: autorización específica, revisión de migración/destino, copia consistente y restauración ensayada en entorno aislado por el responsable, prueba de actualización con datos representativos y reporte de diferencias. Esta tarea no crea ni toca respaldos. La preparación de migraciones en código y su ejecución sobre datos existentes son autorizaciones distintas.
+
+Backfill separado e idempotente: correspondencias revisadas por ID, simulación/reporte de no asignados, sin transformar áreas en procesos ni recursos en activos automáticamente. No introducir un proceso comodín para cumplir NOT NULL. Endurecer restricciones después de verificar cobertura real, con plan para registros históricos sin clasificación.
+
+No modificar migraciones históricas ni ejecutar `fresh`, `refresh`, borrados o rollback destructivo. Reversión preferida: aplicación compatible o corrección hacia delante; no prometer que eliminar tablas nuevas conserva información. Pruebas de reservas/ocurrencias/aprobaciones en el motor objetivo aislado son requisito de sus fases antes de publicación.
+
+## 5. Aceptación integral de las fases posteriores
+
+- Preventivo por calendario y, al habilitar uso, lecturas válidas; doble ejecución del planificador no duplica ocurrencia ni OT.
+- Ticket → diagnóstico → correctivo → evidencia → conformidad → resolución; no cerrar ticket al derivarlo.
+- Autorización por versión; devolución/reenvío, cambio de costo y usuario sin facultad no eluden bloqueo.
+- Proyecto interno sin contratista ficticio; externo/mixto con contrato y ejecutor por hito/actividad.
+- Presupuesto 1000, gasto 700, pagos 400+300: costo 700 y saldo 0; anulaciones/anticipos según D-05.
+- Reserva concurrente nunca supera capacidad; devolución real y cancelación no borran historia.
+- Cierre técnico y financiero separados, ambos exigidos según política; ausencia de módulo no equivale a cumplimiento.
+- PDF y XLSX auténticos con filtros/permisos, cifras equivalentes y protección contra fórmulas; inspeccionar artefactos reales.
+- Offline solo tras D-09: reintentos, duplicados, conflictos, usuario deshabilitado y datos locales expirados.
+
+## 6. Comprobaciones de esta entrega documental
+
+Comprobar enlaces locales de documentación y maquetas disponibles, unicidad/completitud de RF/UX/ST y coherencia entre módulos, decisiones y fases. Revisar diff limitado a los seis archivos, `git diff --check`, rama y `git status --short`. No ejecutar PHP, Composer, npm, migraciones ni pruebas funcionales para validar cambios de texto.
+
+Una entrega documental limpia habilita su revisión, no el comienzo automático de F1. El siguiente trabajo funcional requiere instrucción explícita del usuario después de revisar esta propuesta.
