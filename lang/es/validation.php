@@ -49,5 +49,8 @@ return [
         'motivo' => 'motivo', 'motivo_reprogramacion' => 'motivo de la reprogramación', 'accion' => 'acción', 'desde' => 'desde', 'hasta' => 'hasta', 'atrasadas' => 'atrasadas',
         'operacion_id' => 'operación', 'operacion' => 'operación', 'tareas' => 'tareas iniciales', 'titulo' => 'título', 'avance' => 'avance',
         'archivo' => 'archivo', 'contenido' => 'nota', 'mias' => 'vista propia',
+        'categoria' => 'categoría', 'tipo' => 'tipo', 'marca_modelo' => 'marca y modelo', 'numero_serie' => 'número de serie',
+        'cantidad_total' => 'cantidad total', 'cantidad' => 'cantidad', 'unidad' => 'unidad', 'ubicacion' => 'ubicación',
+        'actividad_id' => 'actividad', 'inicio' => 'inicio', 'fin' => 'fin', 'orden' => 'orden',
     ],
 ];

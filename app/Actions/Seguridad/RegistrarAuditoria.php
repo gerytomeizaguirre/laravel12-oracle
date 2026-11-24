@@ -5,6 +5,7 @@ namespace App\Actions\Seguridad;
 use App\Models\Actividad;
 use App\Models\Area;
 use App\Models\Operacion;
+use App\Models\Recurso;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
 
@@ -17,6 +18,8 @@ class RegistrarAuditoria
         'operacion' => ['codigo', 'nombre', 'objetivo', 'descripcion', 'area_id', 'supervisor_id', 'prioridad', 'fecha_inicio', 'fecha_limite', 'estado'],
         'actividad' => ['codigo', 'operacion_id', 'nombre', 'descripcion', 'responsable_id', 'prioridad', 'fecha_inicio', 'fecha_limite',
             'estado', 'avance_manual', 'tareas', 'tarea', 'titulo', 'nota', 'evidencia'],
+        'recurso' => ['codigo', 'nombre', 'categoria', 'tipo', 'marca_modelo', 'numero_serie', 'cantidad_total', 'unidad', 'estado',
+            'area_id', 'ubicacion', 'descripcion', 'reserva'],
     ];
 
     /**
@@ -30,6 +33,9 @@ class RegistrarAuditoria
         // Tareas, notas y evidencias se identifican por su id; títulos, contenidos y archivos nunca se copian.
         'actividad' => ['codigo', 'operacion_id', 'responsable_id', 'prioridad', 'fecha_inicio', 'fecha_limite', 'estado',
             'avance_manual', 'tareas', 'tarea_id', 'tarea_estado', 'evidencia_id', 'reprogramacion_id'],
+        // Reservas: identificadores, cantidades, período y estado; el motivo de cancelación nunca se copia.
+        'recurso' => ['codigo', 'categoria', 'tipo', 'cantidad_total', 'estado', 'area_id',
+            'reserva_id', 'reserva_estado', 'operacion_id', 'actividad_id', 'cantidad', 'inicio', 'fin'],
     ];
 
     /**
@@ -64,6 +70,12 @@ class RegistrarAuditoria
     public function registrarActividad(string $accion, Actividad $actividad, ?User $actor, array $campos = [], array $valores = []): void
     {
         $this->insertar($accion, 'actividad', $actividad->id, null, $actor?->id, $campos, $valores);
+    }
+
+    /** Evento sobre un recurso o una de sus reservas (alta, cambio, reserva, entrega, liberación, cancelación). */
+    public function registrarRecurso(string $accion, Recurso $recurso, ?User $actor, array $campos = [], array $valores = []): void
+    {
+        $this->insertar($accion, 'recurso', $recurso->id, null, $actor?->id, $campos, $valores);
     }
 
     private function insertar(string $accion, string $tipo, ?int $entidadId, ?int $usuarioId, ?int $actorId, array $campos, array $valores): void

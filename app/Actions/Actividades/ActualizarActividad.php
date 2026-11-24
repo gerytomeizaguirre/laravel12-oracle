@@ -2,6 +2,7 @@
 
 namespace App\Actions\Actividades;
 
+use App\Actions\Recursos\ValidarReservasEnPeriodo;
 use App\Actions\Seguridad\RegistrarAuditoria;
 use App\Models\Actividad;
 use App\Models\User;
@@ -18,6 +19,7 @@ class ActualizarActividad
         private RegistrarAuditoria $auditoria,
         private ValidarAsignacionActividad $validar,
         private BloquearActividad $bloquear,
+        private ValidarReservasEnPeriodo $reservas,
     ) {}
 
     /**
@@ -57,6 +59,7 @@ class ActualizarActividad
                 // Las fechas de las tareas no se ajustan solas: el cambio se rechaza si alguna quedaría fuera.
                 $this->validar->fechasEnOperacion($actividad->operacion, $datos['fecha_inicio'], $datos['fecha_limite']);
                 $this->validar->tareasDentroDe($actividad, $datos['fecha_inicio'], $datos['fecha_limite']);
+                $this->reservas->exigir(fn () => $actividad->reservas(), $datos['fecha_inicio'], $datos['fecha_limite'], 'actividad');
             }
 
             $valores = [];

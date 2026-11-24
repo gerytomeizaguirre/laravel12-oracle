@@ -73,7 +73,7 @@ class IntegracionOperacionesTest extends TestCase
         $this->actingAs($this->laura)->get(route('operaciones.show', $this->operacion))->assertSee('99 %')->assertDontSee('100 %</p>', false);
     }
 
-    public function test_el_cierre_comprueba_actividades_reales_y_sigue_bloqueado_por_m5_y_m6(): void
+    public function test_el_cierre_comprueba_actividades_reales_y_sigue_bloqueado_por_m6(): void
     {
         $cierre = app(VerificarCierreOperacion::class);
         $this->assertStringContainsString('no tiene actividades vigentes', $cierre->incumplimientos($this->operacion)[0]);
@@ -85,12 +85,11 @@ class IntegracionOperacionesTest extends TestCase
         $this->actividad(EstadoActividad::Completada);
         $this->assertStringContainsString('1 actividad sigue pendiente o en ejecución', $cierre->incumplimientos($this->operacion)[0]);
 
-        // Con todas completadas, la condición de M4 se cumple, pero M5 y M6 siguen impidiendo finalizar.
+        // Con todas completadas y sin reservas (M5), solo M6 sigue impidiendo finalizar.
         $pendiente->forceFill(['estado' => EstadoActividad::Completada])->save();
         $motivos = $cierre->incumplimientos($this->operacion);
-        $this->assertCount(2, $motivos);
-        $this->assertStringContainsString('(M5)', $motivos[0]);
-        $this->assertStringContainsString('(M6)', $motivos[1]);
+        $this->assertCount(1, $motivos);
+        $this->assertStringContainsString('(M6)', $motivos[0]);
 
         $this->operacion->forceFill(['estado' => EstadoOperacion::EnRevision])->save();
         $this->actingAs($this->admin)->patch(route('operaciones.estado', $this->operacion), ['estado' => 'finalizada'])->assertSessionHasErrors('estado');

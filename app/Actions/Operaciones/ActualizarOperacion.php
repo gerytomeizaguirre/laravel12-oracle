@@ -2,6 +2,7 @@
 
 namespace App\Actions\Operaciones;
 
+use App\Actions\Recursos\ValidarReservasEnPeriodo;
 use App\Actions\Seguridad\RegistrarAuditoria;
 use App\Enums\EstadoActividad;
 use App\Enums\EstadoOperacion;
@@ -19,6 +20,7 @@ class ActualizarOperacion
     public function __construct(
         private RegistrarAuditoria $auditoria,
         private VerificarResponsablesOperacion $responsables,
+        private ValidarReservasEnPeriodo $reservas,
     ) {}
 
     /**
@@ -39,7 +41,6 @@ class ActualizarOperacion
                 // Los responsables de las actividades pertenecen al área actual.
                 throw ValidationException::withMessages(['area_id' => 'El área no puede cambiarse porque la operación ya tiene actividades con responsables de esa área.']);
             }
-
             if ($areaId !== (int) $operacion->area_id || $datos['supervisor_id'] !== (int) $operacion->supervisor_id) {
                 $this->responsables->verificar($actor, $areaId, $datos['supervisor_id']);
             }
@@ -70,6 +71,12 @@ class ActualizarOperacion
             }
             if ($reprogramada) {
                 $this->exigirActividadesDentroDelPeriodo($operacion, $datos['fecha_inicio'], $datos['fecha_limite']);
+                $this->reservas->exigir(fn () => $operacion->reservas(), $datos['fecha_inicio'], $datos['fecha_limite'], 'operación');
+            }
+            // Después de las actividades, para respetar el orden de bloqueo operación → actividades → recursos → reservas.
+            if ($areaId !== (int) $operacion->getRawOriginal('area_id') && $this->reservas->hayVigentes(fn () => $operacion->reservas())) {
+                // Los recursos reservados pertenecen al área actual (sin préstamos entre áreas).
+                throw ValidationException::withMessages(['area_id' => 'El área no puede cambiarse porque la operación tiene reservas vigentes de recursos de esa área.']);
             }
             $anteriores = [$operacion->getRawOriginal('fecha_inicio'), $operacion->getRawOriginal('fecha_limite')];
             $operacion->save();

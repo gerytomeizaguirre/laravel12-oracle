@@ -91,9 +91,9 @@ class RecorridoValidacionM3Test extends TestCase
 
         $this->get(route('operaciones.show', $operacion))
             ->assertSee('Finalizar operación')->assertSee('disabled', false)
-            // M4 comprueba las actividades reales; M5 y M6 siguen bloqueando hasta existir.
+            // M4 y M5 comprueban datos reales (sin reservas no bloquea); M6 sigue bloqueando hasta existir.
             ->assertSee('Aún no puede finalizarse')->assertSee('Requiere al menos una actividad no cancelada; la operación no tiene actividades vigentes')
-            ->assertDontSee('(M4)')->assertSee('(M5)')->assertSee('(M6)')
+            ->assertDontSee('(M4)')->assertDontSee('(M5)')->assertSee('(M6)')
             ->assertDontSee('value="finalizada"', false);
 
         // Ni siquiera enviando la petición directamente.

@@ -3,6 +3,7 @@
 namespace App\Actions\Operaciones;
 
 use App\Actions\Actividades\CancelarActividadesDeOperacion;
+use App\Actions\Recursos\CancelarReservasPendientes;
 use App\Actions\Seguridad\RegistrarAuditoria;
 use App\Enums\EstadoOperacion;
 use App\Models\Operacion;
@@ -17,6 +18,7 @@ class CambiarEstadoOperacion
         private RegistrarAuditoria $auditoria,
         private VerificarCierreOperacion $cierre,
         private CancelarActividadesDeOperacion $actividades,
+        private CancelarReservasPendientes $reservas,
     ) {}
 
     public function ejecutar(User $actor, Operacion $operacion, EstadoOperacion $destino, ?string $motivo = null): Operacion
@@ -42,9 +44,12 @@ class CambiarEstadoOperacion
                 $this->cierre->verificar($operacion);
             }
             if ($destino === EstadoOperacion::Cancelada) {
+                // Orden de bloqueo fijo: operación → actividades → recursos → reservas.
+                $operacion->actividades()->noTerminales()->orderBy('id')->lockForUpdate()->pluck('id');
+                // M5: exige liberar los recursos en uso y cancela las reservas no entregadas (de todas sus actividades).
+                $this->reservas->deOperacion($actor, $operacion);
                 // Sus actividades pendientes o en ejecución (y tareas pendientes) se cancelan con ella.
                 $this->actividades->ejecutar($actor, $operacion);
-                // M5: aquí se cancelarán las reservas futuras y se exigirá liberar recursos en uso.
             }
 
             $operacion->forceFill([

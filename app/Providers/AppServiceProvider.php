@@ -43,5 +43,8 @@ class AppServiceProvider extends ServiceProvider
         // Notas y cargas de evidencias: límite por cuenta frente a envíos repetidos o masivos.
         RateLimiter::for('seguimiento', fn (Request $request) => Limit::perMinute(20)
             ->by('seguimiento:'.($request->user()?->id ?? $request->ip()))->response($respuesta));
+        // Reservas: cada intento bloquea filas del recurso; se limita la frecuencia por cuenta.
+        RateLimiter::for('reservas', fn (Request $request) => Limit::perMinute(30)
+            ->by('reservas:'.($request->user()?->id ?? $request->ip()))->response($respuesta));
     }
 }

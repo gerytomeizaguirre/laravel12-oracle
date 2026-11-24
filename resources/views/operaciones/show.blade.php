@@ -175,6 +175,38 @@
                 @endif
             </section>
 
+            <section id="reservas" class="panel scroll-mt-6" aria-labelledby="reservas-titulo">
+                <h2 id="reservas-titulo" class="text-lg font-semibold">Reservas de recursos</h2>
+                <p class="mt-1 text-sm text-slate-500">Recursos reservados o en uso para esta operación. Se reservan, entregan y liberan desde el detalle de cada recurso.</p>
+                @if($reservas->isEmpty())
+                    <p class="mt-6 rounded-xl bg-slate-50 p-6 text-center text-sm text-slate-500">
+                        Sin reservas de recursos.
+                        @can('viewAny', App\Models\Recurso::class)<a href="{{ route('recursos.index', ['area' => $operacion->area_id]) }}" class="enlace">Consultar recursos del área</a>@endcan
+                    </p>
+                @else
+                    <ul class="mt-6 divide-y divide-slate-100">
+                        @foreach($reservas as $reserva)
+                            <li class="grid gap-2 py-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
+                                <div class="min-w-0">
+                                    <p class="text-xs text-slate-500"><span class="font-mono font-semibold text-slate-700">{{ $reserva->codigo }}</span>
+                                        @if($reserva->actividad) · Actividad {{ $reserva->actividad->codigo }}@endif</p>
+                                    @can('view', $reserva->recurso)
+                                        <a href="{{ route('recursos.show', $reserva->recurso) }}#reservas" class="block truncate font-semibold hover:text-blue-700 hover:underline">{{ $reserva->recurso->codigo }} · {{ $reserva->recurso->nombre }}</a>
+                                    @else
+                                        <p class="truncate font-semibold">{{ $reserva->recurso->codigo }} · {{ $reserva->recurso->nombre }}</p>
+                                    @endcan
+                                    <p class="text-xs text-slate-500">{{ $reserva->periodoLocal() }} · {{ $reserva->recurso->formatearCantidad($reserva->cantidad) }}
+                                        @if($reserva->usoVencido())<span class="font-semibold text-red-700"> · Uso vencido</span>@endif
+                                        @if($reserva->vencidaSinEntrega())<span class="font-semibold text-red-700"> · Período terminado sin entrega</span>@endif
+                                    </p>
+                                </div>
+                                <x-recursos.reserva-estado :estado="$reserva->estado" class="justify-self-start sm:justify-self-end" />
+                            </li>
+                        @endforeach
+                    </ul>
+                @endif
+            </section>
+
             <section class="panel" aria-labelledby="ciclo-titulo">
                 <h2 id="ciclo-titulo" class="text-lg font-semibold">Ciclo de vida</h2>
                 <p class="mt-1 text-sm text-slate-500">Cambios de estado con su responsable y motivo cuando corresponde.</p>

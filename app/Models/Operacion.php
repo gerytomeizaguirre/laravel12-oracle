@@ -75,6 +75,12 @@ class Operacion extends Model
         return $this->hasMany(Actividad::class, 'operacion_id');
     }
 
+    /** @return HasMany<Reserva, $this> */
+    public function reservas(): HasMany
+    {
+        return $this->hasMany(Reserva::class, 'operacion_id');
+    }
+
     /**
      * Limita la consulta a lo que la cuenta puede ver (mismo criterio que OperacionPolicy::view).
      * Administrador y Auditor: todas. Supervisor: las de sus áreas a cargo y las que supervisa o supervisó.

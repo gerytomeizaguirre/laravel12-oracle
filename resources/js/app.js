@@ -51,6 +51,36 @@ document.querySelectorAll('select[data-filtra-responsables]').forEach((operacion
     aplicar();
 });
 
+// Formulario de recursos: la cantidad y la unidad solo aplican a recursos por cantidad.
+// El servidor ignora esos campos para recursos individuales.
+const tiposRecurso = document.querySelectorAll('input[data-tipo-recurso]');
+const soloCantidad = document.querySelector('[data-solo-cantidad]');
+if (tiposRecurso.length && soloCantidad) {
+    const aplicar = () => {
+        const marcado = Array.from(tiposRecurso).find((radio) => radio.checked);
+        soloCantidad.hidden = marcado?.value !== 'cantidad';
+    };
+    tiposRecurso.forEach((radio) => radio.addEventListener('change', aplicar));
+    aplicar();
+}
+
+// Nueva reserva: muestra solo las actividades de la operación elegida.
+// Es una ayuda visual; el servidor vuelve a validar el vínculo con las filas bloqueadas.
+document.querySelectorAll('select[data-filtra-actividades]').forEach((operacion) => {
+    const actividad = document.getElementById(operacion.dataset.filtraActividades);
+    const aplicar = () => {
+        Array.from(actividad.options).forEach((opcion) => {
+            if (!opcion.value) return;
+            const coincide = operacion.value !== '' && opcion.dataset.operacion === operacion.value;
+            opcion.hidden = !coincide;
+            opcion.disabled = !coincide;
+        });
+        if (actividad.selectedOptions[0]?.disabled) actividad.value = '';
+    };
+    operacion.addEventListener('change', aplicar);
+    aplicar();
+});
+
 document.querySelectorAll('[data-password-toggle]').forEach((button) => {
     const originalLabel = button.getAttribute('aria-label');
     button.addEventListener('click', () => {

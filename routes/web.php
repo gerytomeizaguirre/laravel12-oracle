@@ -9,10 +9,13 @@ use App\Http\Controllers\Actividades\TareaController;
 use App\Http\Controllers\Areas\AreaController;
 use App\Http\Controllers\Operaciones\OperacionController;
 use App\Http\Controllers\Perfil\PerfilController;
+use App\Http\Controllers\Recursos\RecursoController;
+use App\Http\Controllers\Recursos\ReservaController;
 use App\Http\Controllers\Usuarios\UsuarioController;
 use App\Models\Actividad;
 use App\Models\Area;
 use App\Models\Operacion;
+use App\Models\Recurso;
 use App\Models\User;
 use Illuminate\Support\Facades\Route;
 
@@ -106,6 +109,27 @@ Route::middleware('cuenta.privada')->group(function () {
                     Route::post('/{actividad}/notas', 'nota')->middleware('throttle:seguimiento')->name('notas.store');
                     Route::post('/{actividad}/evidencias', 'evidencia')->middleware('throttle:seguimiento')->name('evidencias.store');
                     Route::get('/{actividad}/evidencias/{evidencia}', 'descargar')->name('evidencias.show');
+                });
+            });
+
+        // Recursos y reservas: los cuatro roles consultan según su alcance; Administrador y Supervisor
+        // registran recursos y gestionan reservas de sus áreas. RecursoPolicy, ReservaPolicy y los
+        // scopes visiblePara aplican el alcance. Una reserva de otro recurso responde 404.
+        Route::middleware('can:viewAny,'.Recurso::class)->prefix('recursos')->name('recursos.')
+            ->whereNumber(['recurso', 'reserva'])->group(function () {
+                Route::controller(RecursoController::class)->group(function () {
+                    Route::get('/', 'index')->name('index');
+                    Route::get('/crear', 'create')->name('create');
+                    Route::post('/', 'store')->name('store');
+                    Route::get('/{recurso}', 'show')->name('show');
+                    Route::get('/{recurso}/editar', 'edit')->name('edit');
+                    Route::put('/{recurso}', 'update')->name('update');
+                });
+                Route::controller(ReservaController::class)->scopeBindings()->group(function () {
+                    Route::post('/{recurso}/reservas', 'store')->middleware('throttle:reservas')->name('reservas.store');
+                    Route::patch('/{recurso}/reservas/{reserva}/activar', 'activar')->name('reservas.activar');
+                    Route::patch('/{recurso}/reservas/{reserva}/liberar', 'liberar')->name('reservas.liberar');
+                    Route::patch('/{recurso}/reservas/{reserva}/cancelar', 'cancelar')->name('reservas.cancelar');
                 });
             });
     });

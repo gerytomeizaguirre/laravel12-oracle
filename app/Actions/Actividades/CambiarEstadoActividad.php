@@ -2,6 +2,7 @@
 
 namespace App\Actions\Actividades;
 
+use App\Actions\Recursos\CancelarReservasPendientes;
 use App\Actions\Seguridad\RegistrarAuditoria;
 use App\Enums\EstadoActividad;
 use App\Enums\EstadoOperacion;
@@ -17,6 +18,7 @@ class CambiarEstadoActividad
     public function __construct(
         private RegistrarAuditoria $auditoria,
         private BloquearActividad $bloquear,
+        private CancelarReservasPendientes $reservas,
     ) {}
 
     public function ejecutar(User $actor, Actividad $actividad, EstadoActividad $destino, ?string $motivo = null): Actividad
@@ -52,6 +54,9 @@ class CambiarEstadoActividad
                 if (mb_strlen($motivo) < 5) {
                     throw ValidationException::withMessages(['motivo' => 'Indica el motivo de la cancelación (al menos 5 caracteres).']);
                 }
+                // M5: exige liberar los recursos en uso y cancela sus reservas no entregadas con motivo fijo.
+                // Bloqueos: operación → actividad (ya bloqueadas) → recursos → reservas.
+                $this->reservas->deActividad($actor, $actividad);
                 $this->cancelar($actor, $actividad, $motivo, 'Cancelada junto con su actividad.');
 
                 return $actividad;

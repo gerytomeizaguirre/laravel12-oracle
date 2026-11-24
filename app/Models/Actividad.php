@@ -67,6 +67,12 @@ class Actividad extends Model
         return $this->hasMany(ActividadTransicion::class, 'actividad_id');
     }
 
+    /** @return HasMany<Reserva, $this> */
+    public function reservas(): HasMany
+    {
+        return $this->hasMany(Reserva::class, 'actividad_id');
+    }
+
     /** @return HasMany<ActividadReprogramacion, $this> */
     public function reprogramaciones(): HasMany
     {

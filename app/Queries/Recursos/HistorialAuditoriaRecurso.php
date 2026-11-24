@@ -1,0 +1,104 @@
+<?php
+
+namespace App\Queries\Recursos;
+
+use App\Enums\CategoriaRecurso;
+use App\Enums\EstadoRecurso;
+use App\Enums\EstadoReserva;
+use App\Enums\TipoRecurso;
+use App\Models\Area;
+use App\Models\Operacion;
+use App\Models\Recurso;
+use App\Models\Reserva;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
+
+class HistorialAuditoriaRecurso
+{
+    public const ETIQUETAS = [
+        'recurso.creado' => 'Recurso registrado',
+        'recurso.actualizado' => 'Datos del recurso modificados',
+        'recurso.reserva_creada' => 'Reserva registrada',
+        'recurso.reserva_activada' => 'Recurso entregado (en uso)',
+        'recurso.reserva_liberada' => 'Recurso liberado',
+        'recurso.reserva_cancelada' => 'Reserva cancelada',
+    ];
+
+    private const CAMPOS = ['nombre' => 'nombre', 'marca_modelo' => 'marca y modelo', 'numero_serie' => 'número de serie',
+        'unidad' => 'unidad', 'ubicacion' => 'ubicación', 'descripcion' => 'descripción'];
+
+    /** @return Collection<int, object{etiqueta: string, detalle: ?string, actor: ?string, fecha: Carbon}> */
+    public function recientes(Recurso $recurso, int $limite = 20): Collection
+    {
+        $eventos = DB::table('eventos_auditoria as e')
+            ->leftJoin('users as a', 'a.id', '=', 'e.actor_id')
+            ->where('e.entidad_tipo', 'recurso')->where('e.entidad_id', $recurso->id)
+            ->orderByDesc('e.created_at')->orderByDesc('e.id')
+            ->limit($limite)
+            ->get(['e.accion', 'e.campos', 'e.valores', 'e.created_at', 'a.name as actor']);
+
+        // Códigos resueltos al mostrar; la bitácora solo guarda identificadores.
+        $valores = $eventos->map(fn (object $e) => json_decode((string) $e->valores, true) ?: []);
+        $ids = fn (string $campo) => $valores->flatMap(fn (array $v) => array_values($v[$campo] ?? []))->filter(fn ($id) => is_int($id))->unique();
+        $reservas = Reserva::query()->where('recurso_id', $recurso->id)->whereKey($ids('reserva_id'))->pluck('codigo', 'id');
+        $operaciones = Operacion::query()->whereKey($ids('operacion_id'))->pluck('codigo', 'id');
+        $areas = Area::query()->whereKey($ids('area_id'))->pluck('codigo', 'id');
+
+        return $eventos->map(fn (object $e) => (object) [
+            'etiqueta' => self::ETIQUETAS[$e->accion] ?? $e->accion,
+            'detalle' => $this->detalle($e, $reservas, $operaciones, $areas),
+            'actor' => $e->actor,
+            'fecha' => Carbon::parse($e->created_at),
+        ]);
+    }
+
+    private function detalle(object $evento, Collection $reservas, Collection $operaciones, Collection $areas): ?string
+    {
+        $v = json_decode((string) $evento->valores, true) ?: [];
+        $partes = [];
+        $cambio = fn (string $campo, callable $texto) => ($v[$campo]['antes'] ?? null) === null
+            ? $texto($v[$campo]['despues'] ?? null)
+            : $texto($v[$campo]['antes']).' → '.$texto($v[$campo]['despues'] ?? null);
+
+        if (isset($v['reserva_id'])) {
+            $partes[] = 'Reserva '.($reservas[$v['reserva_id']['despues'] ?? null] ?? 'no disponible');
+        }
+        if (isset($v['operacion_id'])) {
+            $partes[] = 'Operación '.($operaciones[$v['operacion_id']['despues'] ?? null] ?? 'no disponible');
+        }
+        if (isset($v['cantidad'])) {
+            $partes[] = 'Cantidad: '.(int) $v['cantidad']['despues'];
+        }
+        if (isset($v['inicio'], $v['fin'])) {
+            $formato = fn ($f) => $f ? Carbon::parse($f)->timezone(Operacion::ZONA)->format('d/m/Y H:i') : '—';
+            $partes[] = 'Período: '.$formato($v['inicio']['despues']).' – '.$formato($v['fin']['despues']);
+        }
+        if (isset($v['reserva_estado'])) {
+            $partes[] = 'Estado: '.$cambio('reserva_estado', fn ($e) => EstadoReserva::tryFrom((string) $e)?->etiqueta() ?? '—');
+        }
+        if (isset($v['estado'])) {
+            $partes[] = 'Estado del recurso: '.$cambio('estado', fn ($e) => EstadoRecurso::tryFrom((string) $e)?->etiqueta() ?? '—');
+        }
+        if (isset($v['categoria'])) {
+            $partes[] = 'Categoría: '.$cambio('categoria', fn ($c) => CategoriaRecurso::tryFrom((string) $c)?->etiqueta() ?? '—');
+        }
+        if (isset($v['tipo'])) {
+            $partes[] = 'Tipo: '.$cambio('tipo', fn ($t) => TipoRecurso::tryFrom((string) $t)?->etiqueta() ?? '—');
+        }
+        if (isset($v['cantidad_total'])) {
+            $partes[] = 'Cantidad total: '.$cambio('cantidad_total', fn ($c) => (string) (int) $c);
+        }
+        if (isset($v['area_id'])) {
+            $partes[] = 'Área: '.$cambio('area_id', fn ($id) => $areas[$id] ?? '—');
+        }
+        if ($evento->accion === 'recurso.actualizado') {
+            $otros = array_intersect_key(self::CAMPOS, array_flip(json_decode((string) $evento->campos, true) ?: []));
+            if ($otros !== []) {
+                $partes[] = 'Campos: '.implode(', ', $otros);
+            }
+        }
+
+        return $partes === [] ? null : implode('. ', $partes);
+    }
+}

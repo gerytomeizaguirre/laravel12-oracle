@@ -8,6 +8,7 @@ use App\Actions\Operaciones\CrearOperacion;
 use App\Actions\Operaciones\VerificarCierreOperacion;
 use App\Enums\EstadoActividad;
 use App\Enums\EstadoOperacion;
+use App\Enums\EstadoReserva;
 use App\Enums\Prioridad;
 use App\Enums\Rol;
 use App\Http\Controllers\Controller;
@@ -84,6 +85,11 @@ class OperacionController extends Controller
                 ->with('responsable:id,name')->orderBy('fecha_inicio')->orderBy('id')
                 ->get(['id', 'codigo', 'operacion_id', 'nombre', 'responsable_id', 'prioridad', 'estado', 'avance_manual', 'fecha_inicio', 'fecha_limite']),
             // Motivos que impiden finalizar, para explicarlos junto al botón (la acción vuelve a comprobarlos).
+            // Reservas de recursos visibles para la cuenta (M5); se gestionan desde el detalle del recurso.
+            'reservas' => $operacion->reservas()->visiblePara($actor)
+                ->with(['recurso:id,codigo,nombre,tipo,unidad,area_id', 'actividad:id,codigo'])
+                ->orderByRaw('case when estado in (?, ?) then 0 else 1 end', [EstadoReserva::EnUso->value, EstadoReserva::Reservada->value])
+                ->orderBy('inicio')->orderBy('id')->get(),
             'bloqueosCierre' => $operacion->estado === EstadoOperacion::EnRevision ? $cierre->incumplimientos($operacion) : [],
             'transiciones' => $operacion->transiciones()->with('usuario:id,name')->latest('created_at')->latest('id')->get(),
             'reprogramaciones' => $operacion->reprogramaciones()->with('usuario:id,name')->latest('created_at')->latest('id')->get(),
