@@ -36,7 +36,7 @@ class CrearAdministradorTest extends TestCase
         $this->assertTrue(Hash::check(self::CLAVE, $admin->password));
         $this->assertDatabaseHas('eventos_auditoria', ['accion' => 'administrador.inicial_creado', 'user_id' => $admin->id]);
 
-        $this->post(route('login.store'), ['email' => 'admin@example.test', 'password' => self::CLAVE])->assertRedirect(route('perfil.edit'));
+        $this->post(route('login.store'), ['email' => 'admin@example.test', 'password' => self::CLAVE])->assertRedirect(route('despacho'));
         $this->assertAuthenticatedAs($admin);
     }
 

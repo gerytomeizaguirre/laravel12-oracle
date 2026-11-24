@@ -8,7 +8,7 @@ Rama de trabajo: `feature/sigo-redisenio`. M1–M4 del sistema anterior están i
 
 Referencias verificadas en el historial: `87c949b` (M4 anterior), `ee80efc` (resguardo preliminar de recursos/reservas) y `21fb41e` (documentación anterior a esta reconciliación). Los once módulos son la estructura objetivo adoptada, no once módulos terminados. El entorno local existente no debe reinstalarse ni migrarse por seguir esta guía.
 
-F1.1 incorpora procesos y subáreas dinámicos, separados de áreas administrativas, con acceso explícito y auditoría. F1.2 incorpora el nuevo M3: tipos de activo configurables, su aplicabilidad por proceso y activos individuales con proceso obligatorio, subárea opcional, estado técnico y habilitación administrativa (aplicada localmente por el usuario). F1.3 incorpora el catálogo M4: plantillas de actividad versionadas con criterios de cumplimiento, evidencia y periodicidad estructurada (bajo demanda, cada N días/semanas/meses/años, cada N horas de funcionamiento o combinada), y aplicabilidad por proceso, subárea, tipo de activo o activo individual; su migración aditiva queda pendiente de revisión y aplicación local. No genera órdenes ni fechas, no registra lecturas de horómetro y no incluye navegación dinámica (F1.4), mantenimientos ni módulos posteriores. Se conservan `.env`, datos locales, infraestructura y maquetas; no hacer commits, pushes, merges ni cambios de rama sin autorización.
+F1.1 incorpora procesos y subáreas dinámicos, separados de áreas administrativas, con acceso explícito y auditoría. F1.2 incorpora el nuevo M3: tipos de activo configurables, su aplicabilidad por proceso y activos individuales con proceso obligatorio, subárea opcional, estado técnico y habilitación administrativa (aplicada localmente por el usuario). F1.3 incorpora el catálogo M4: plantillas de actividad versionadas con criterios de cumplimiento, evidencia y periodicidad estructurada (bajo demanda, cada N días/semanas/meses/años, cada N horas de funcionamiento o combinada), y aplicabilidad por proceso, subárea, tipo de activo o activo individual; su migración aditiva queda pendiente de revisión y aplicación local. No genera órdenes ni fechas, no registra lecturas de horómetro y no incluye mantenimientos ni módulos posteriores. F1.4 incorpora la navegación «¿Qué va a trabajar hoy?» (proceso → subárea opcional → activo opcional → actividad o descripción → acción) como pantalla inicial, sin migraciones ni escrituras de negocio; está pendiente de validación. Se conservan `.env`, datos locales, infraestructura y maquetas; no hacer commits, pushes, merges ni cambios de rama sin autorización.
 
 ## Arquitectura objetivo de once módulos
 
@@ -225,3 +225,15 @@ Recorrido sugerido con datos de prueba autorizados:
 6. Con Supervisor/Operador/Auditor asignado: ve solo plantillas con reglas en sus procesos y no edita; el historial solo aparece para Administrador y Auditor.
 
 Rutas nuevas bajo `/catalogo-actividades`: listado, `crear`, `POST`, `{plantilla}`, `{plantilla}/versiones/{numero}`, `{plantilla}/editar`, `PUT`, `PATCH .../activar|desactivar`, `POST {plantilla}/aplicaciones` y `PATCH {plantilla}/aplicaciones/{aplicacion}/retirar|reactivar`. Sin eliminación.
+
+## Validar F1.4 localmente
+
+F1.4 **no tiene migraciones**: solo requiere F1.1–F1.3 instaladas. Tras iniciar sesión se abre **Inicio → ¿Qué va a trabajar hoy?** (`/despacho`). Recorrido sugerido:
+
+1. Administrador: elegir un proceso con subáreas, luego «Directamente sobre el proceso» o una subárea, un activo (comprobar que un averiado aparece y uno inactivo no) o «Continuar sin activo», y una plantilla aplicable o «Trabajo sin plantilla» con descripción.
+2. Comprobar que las plantillas con varias reglas aparecen una vez y que cambiar el proceso, la subárea o el activo reinicia los pasos posteriores (resumen lateral).
+3. Elegir un proceso sin subáreas activas: el paso de subárea se omite.
+4. En el paso de acción, abrir las consultas disponibles; las acciones futuras aparecen deshabilitadas como «Próximamente».
+5. Con un usuario de otro rol asignado a un proceso: solo ve ese proceso y no ve los historiales (salvo Auditor). Revocar su acceso desde el Administrador y recargar: la selección se reinicia sin mostrar nombres.
+
+La selección se guarda solo en la sesión y no crea órdenes, mantenimientos, tickets, proyectos ni registros de auditoría. Rutas: `GET /despacho`, `POST /despacho` y `POST /despacho/reiniciar`.

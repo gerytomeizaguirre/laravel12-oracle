@@ -11,6 +11,7 @@ use App\Http\Controllers\Activos\TipoActivoController;
 use App\Http\Controllers\Areas\AreaController;
 use App\Http\Controllers\Catalogo\AplicacionCatalogoController;
 use App\Http\Controllers\Catalogo\CatalogoActividadController;
+use App\Http\Controllers\Despacho\DespachoController;
 use App\Http\Controllers\Operaciones\OperacionController;
 use App\Http\Controllers\Perfil\PerfilController;
 use App\Http\Controllers\Procesos\AccesoProcesoController;
@@ -31,7 +32,7 @@ use App\Models\User;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', function () {
-    return redirect()->route('perfil.edit');
+    return redirect()->route('despacho');
 });
 
 Route::middleware('cuenta.privada')->group(function () {
@@ -52,6 +53,13 @@ Route::middleware('cuenta.privada')->group(function () {
         Route::get('/mi-perfil', [PerfilController::class, 'edit'])->middleware('can:perfil.ver')->name('perfil.edit');
         Route::patch('/mi-perfil', [PerfilController::class, 'update'])->middleware(['can:perfil.actualizar', 'throttle:contrasenas'])->name('perfil.update');
         Route::put('/mi-perfil/contrasena', [PerfilController::class, 'password'])->middleware(['can:perfil.contrasena', 'throttle:contrasenas'])->name('perfil.password');
+
+        // F1.4: navegación «¿Qué va a trabajar hoy?». Solo consulta; el alcance lo da proceso_usuario.
+        Route::middleware('can:viewAny,'.Proceso::class)->prefix('despacho')->controller(DespachoController::class)->group(function () {
+            Route::get('/', 'index')->name('despacho');
+            Route::post('/', 'seleccionar')->name('despacho.seleccionar');
+            Route::post('/reiniciar', 'reiniciar')->name('despacho.reiniciar');
+        });
 
         // Administración de usuarios: solo Administrador. Cada acción vuelve a autorizar con UserPolicy.
         Route::middleware('can:viewAny,'.User::class)->prefix('usuarios')->name('usuarios.')

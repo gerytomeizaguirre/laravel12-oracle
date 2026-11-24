@@ -302,7 +302,7 @@ Las decisiones siguientes son la fuente única de pendientes. **El usuario confi
 |---|---|---|---|
 | D-01 | Confirmado para F1.1: un nivel de subárea y un área responsable opcional por proceso. Administrador administra; inactivar conserva relaciones/estados hijos y bloquea nuevas selecciones. No altera trabajo anterior ni pausa planes. Integración con trabajo abierto futuro pendiente. | RF-006–013, RF-099 | F1.1 confirmado; ampliaciones posteriores pendientes |
 | D-02 | Confirmado para F1.1: Administrador gestiona y asigna acceso; Supervisor, Operador y Auditor consultan solo procesos explícitamente asignados. Sin herencia por área/responsabilidad ni alcance global del Auditor. Permisos económicos, capacidades posteriores y cuentas externas pendientes. | RF-002,005,011,035,102,105 | F1.1 confirmado; ampliar por fase |
-| D-03 | Tipos/ficha mínima, aplicabilidad de plantillas, activo sin subárea, avería frente a baja, herencia y trabajo libre; tipos de gestión enlazados a flujos conocidos. | RF-014–025,030–037,047,100 | F1.2 confirmado: ficha mínima, activo sin subárea, avería ≠ baja, aplicabilidad tipo–proceso. F1.3 implementado, pendiente de validación: aplicabilidad de plantillas acumulativa (§12). Pendiente: herencia y trabajo libre (F1.4) |
+| D-03 | Tipos/ficha mínima, aplicabilidad de plantillas, activo sin subárea, avería frente a baja, herencia y trabajo libre; tipos de gestión enlazados a flujos conocidos. | RF-014–025,030–037,047,100 | F1.2 confirmado: ficha mínima, activo sin subárea, avería ≠ baja, aplicabilidad tipo–proceso. F1.3 implementado, pendiente de validación: aplicabilidad de plantillas acumulativa (§12). F1.4 implementado, pendiente de validación: herencia de subárea desde el activo y trabajo libre por descripción no persistida (§13) |
 | D-04 | Solicitantes, aprobadores, separación de funciones, límites monetarios y cambios que invalidan autorización; técnica y economía por versión. | RF-040–042,080,085 | F2: no habilitar aprobación económica con montos de maqueta |
 | D-05 | Moneda, compromisos pendientes/acumulados, impuestos/anticipos, anulaciones, pagos parciales, definición de disponible y cierre financiero (pagado, conciliado o no aplica justificado). | RF-045,068,079–087,092 | F2: presupuesto mínimo; F5: pagos y cierre |
 | D-06 | Empresa/persona/cuenta, documentos externos mínimos, responsables de homologación, ejecución mixta por hito, contratos, garantías y relación proyecto–OT(s). Sin biometría ni salud por defecto. | RF-062–071,105 | F5: proyectos y externos; no bloquea catálogos F1 |
@@ -382,3 +382,19 @@ RF-021–026 se implementan en `/catalogo-actividades` como definición (sin gen
 | RF-005/097/102/103 | Cuatro roles, cuentas inactivas, sin herencia por área o responsabilidad; auditoría sin textos libres y rollback; migración reversible en memoria sin alterar tablas anteriores |
 
 Pruebas nuevas: `tests/Feature/Catalogo/PlantillasCatalogoTest.php`, `AplicabilidadCatalogoTest.php`, `AccesoCatalogoTest.php` y `MigracionCatalogoTest.php`.
+
+## 13. Evidencia de implementación F1.4 (navegación), pendiente de validación
+
+RF-030–033, 035 y 036 se implementan en `/despacho` (arquitectura §13). D-03 queda resuelta de forma propuesta en lo que define F1.4: herencia de la subárea desde el activo y trabajo libre mediante descripción no persistida. RF-034 queda parcial: el recorrido admite trabajar sin activo y sin plantilla, pero crear proyecto u orden depende de M5/M8.
+
+| RF | Evidencia automatizada nueva |
+|---|---|
+| RF-030 | Tras iniciar sesión y desde `/` se redirige a `/despacho`; primera opción del menú para los cuatro roles |
+| RF-031 | Variantes A–D; paso de subárea omitido sin subáreas activas; reinicio de pasos posteriores al cambiar; paso no alcanzado, campos de otro paso y sesión manipulada rechazados |
+| RF-032 | Solo activos habilitados del proceso/subárea; averiado seleccionable; inactivos, de otra subárea o de procesos ajenos rechazados por POST |
+| RF-033 | Plantillas de `ActividadesAplicables`: acumuladas por proceso, subárea, tipo y activo, una sola vez, sin inactivas ni reglas retiradas ni tipos retirados del proceso |
+| RF-034 (parcial) | Trabajo sin activo y sin plantilla con descripción validada (5–500), escapada y no persistida |
+| RF-035 | Acciones de consulta condicionadas por las mismas Policies que sus rutas (enlaces ofrecidos responden 200 para cada rol); futuras deshabilitadas «Próximamente» sin destino |
+| RF-036 | Historial de cambios de activo y proceso para Administrador y Auditor; el historial técnico completo queda «Próximamente» (M5/M6) |
+
+Prueba nueva: `tests/Feature/Despacho/DespachoTest.php`.

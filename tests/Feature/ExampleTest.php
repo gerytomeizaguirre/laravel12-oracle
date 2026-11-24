@@ -14,6 +14,6 @@ class ExampleTest extends TestCase
     {
         $response = $this->get('/');
 
-        $response->assertRedirect(route('perfil.edit'));
+        $response->assertRedirect(route('despacho'));
     }
 }

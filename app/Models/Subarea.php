@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Subarea extends Model
 {
@@ -20,6 +21,11 @@ class Subarea extends Model
     public function proceso(): BelongsTo
     {
         return $this->belongsTo(Proceso::class);
+    }
+
+    public function activos(): HasMany
+    {
+        return $this->hasMany(Activo::class);
     }
 
     public function responsable(): BelongsTo

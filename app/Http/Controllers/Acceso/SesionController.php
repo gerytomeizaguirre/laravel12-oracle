@@ -54,7 +54,8 @@ class SesionController extends Controller
             $auditoria->registrar('acceso.iniciado', $usuario);
         });
 
-        return redirect()->intended(route('perfil.edit'));
+        // RF-030: tras acceder se muestra «¿Qué va a trabajar hoy?» (los cuatro roles consultan procesos).
+        return redirect()->intended(route('despacho'));
     }
 
     public function destroy(Request $request, RegistrarAuditoria $auditoria): RedirectResponse

@@ -9,6 +9,7 @@ use App\Models\Subarea;
 use App\Models\TipoActivo;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Relations\Relation;
 
 /**
  * Plantillas aplicables a un contexto proceso → subárea opcional → activo opcional (contrato para el
@@ -40,15 +41,25 @@ class ActividadesAplicables
             return $consulta->whereRaw('1 = 0');
         }
 
-        $subareaId = $activo ? $activo->subarea_id : $subarea?->id;
-        $tipoId = $activo?->tipo_activo_id;
+        $reglas = fn (Builder $q) => self::reglasVigentes($q, $proceso, $subarea, $activo);
 
-        return $consulta->whereHas('aplicaciones', fn (Builder $q) => $q->alcanzan($proceso->id, $subareaId, $tipoId, $activo?->id)
+        return $consulta->whereHas('aplicaciones', $reglas);
+    }
+
+    /**
+     * Reglas vigentes que alcanzan el contexto (misma condición que usa seleccionables). Permite mostrar
+     * por qué aplica cada plantilla sin duplicarla: p. ej. ->with(['aplicaciones' => fn ($q) => ...]).
+     */
+    public static function reglasVigentes(Builder|Relation $q, Proceso $proceso, ?Subarea $subarea = null, ?Activo $activo = null): Builder|Relation
+    {
+        $subareaId = $activo ? $activo->subarea_id : $subarea?->id;
+
+        return $q->alcanzan($proceso->id, $subareaId, $activo?->tipo_activo_id, $activo?->id)
             ->where(fn (Builder $r) => $r->where('aplicaciones_catalogo.nivel', '!=', 'tipo_activo')
                 ->orWhereExists(fn ($e) => $e->selectRaw('1')->from('proceso_tipo_activo')
                     ->whereColumn('proceso_tipo_activo.proceso_id', 'aplicaciones_catalogo.proceso_id')
                     ->whereColumn('proceso_tipo_activo.tipo_activo_id', 'aplicaciones_catalogo.tipo_activo_id')
-                    ->where('proceso_tipo_activo.activo', true))));
+                    ->where('proceso_tipo_activo.activo', true)));
     }
 
     /**

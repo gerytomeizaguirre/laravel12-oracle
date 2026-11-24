@@ -186,6 +186,31 @@ document.querySelectorAll('[data-agregar-criterio]').forEach((boton) => {
     });
 });
 
+// Despacho F1.4: indica la consulta en curso y evita envíos dobles; escribir una descripción la selecciona.
+document.querySelectorAll('form[data-despacho]').forEach((form) => {
+    const boton = form.querySelector('button[type="submit"][data-texto-carga]');
+    const texto = boton?.textContent;
+    form.addEventListener('submit', () => {
+        form.setAttribute('aria-busy', 'true');
+        if (boton) {
+            boton.disabled = true;
+            boton.textContent = boton.dataset.textoCarga;
+        }
+    });
+    window.addEventListener('pageshow', () => {
+        form.removeAttribute('aria-busy');
+        if (boton) {
+            boton.disabled = false;
+            boton.textContent = texto;
+        }
+    });
+    const descripcion = form.querySelector('textarea[name="descripcion"]');
+    const opcion = form.querySelector('input[data-despacho-descripcion]');
+    if (descripcion && opcion) {
+        descripcion.addEventListener('input', () => { opcion.checked = true; });
+    }
+});
+
 document.querySelectorAll('[data-password-toggle]').forEach((button) => {
     const originalLabel = button.getAttribute('aria-label');
     button.addEventListener('click', () => {

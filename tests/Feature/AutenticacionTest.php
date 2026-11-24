@@ -32,7 +32,7 @@ class AutenticacionTest extends TestCase
         $tokenAnterior = session()->token();
 
         $this->post(route('login.store'), ['email' => ' OPERADOR@example.test ', 'password' => 'password', 'remember' => 1])
-            ->assertRedirect(route('perfil.edit'))->assertCookie(Auth::guard('web')->getRecallerName());
+            ->assertRedirect(route('despacho'))->assertCookie(Auth::guard('web')->getRecallerName());
         $this->assertAuthenticatedAs($usuario);
         $this->assertNotSame($idAnterior, session()->getId());
         $this->assertNotSame($tokenAnterior, session()->token());
@@ -95,7 +95,7 @@ class AutenticacionTest extends TestCase
         $this->assertStringContainsString('Demasiados intentos', session('errors')->first('email'));
         $this->assertGuest();
         $this->travel(61)->seconds();
-        $this->post(route('login.store'), ['email' => $usuario->email, 'password' => 'password'])->assertRedirect(route('perfil.edit'));
+        $this->post(route('login.store'), ['email' => $usuario->email, 'password' => 'password'])->assertRedirect(route('despacho'));
         $this->assertAuthenticatedAs($usuario);
     }
 

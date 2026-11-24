@@ -181,3 +181,13 @@ La maqueta `m4_cat_logo_de_actividades_y_planificaci_n_peri_dica` permanece inta
 - Alta y edición (solo Administrador): código en el alta; definición; periodicidad con secciones que se muestran según el tipo y combinación obligatoria para tiempo + uso; evidencia; filas de criterios ampliables. Editar avisa que se publicará la versión N+1.
 - Ficha: versión vigente, criterios, periodicidad y evidencia; aplicabilidad con retiro/reactivación y formulario por nivel (solo destinos vigentes); lista de versiones con consulta de cada una; historial para Administrador y Auditor.
 - Omitidos de la maqueta por no existir datos o motor: «próxima ejecución», lecturas de horómetro, exportación y «Programar en M6».
+
+## 11. Adaptación implementada F1.4 (UX-20–22, navegación)
+
+La maqueta `qu_va_a_trabajar_hoy_despacho_operativo` permanece intacta y se usa como referencia visual. Menú «Inicio → ¿Qué va a trabajar hoy?», primera opción y destino tras acceder:
+
+- Indicador de cinco pasos (`aria-current="step"`, pasos completados enlazables, subárea marcada «sin subáreas» cuando se omite), tarjetas de selección con radios accesibles por teclado, botones Anterior/Continuar con indicador de carga, resumen lateral con enlaces «Cambiar» y reinicio con confirmación.
+- Proceso: código, nombre, subáreas activas y activos habilitados. Subárea: opción «Directamente sobre el proceso». Activo: búsqueda por código o nombre, paginación de 12, estado técnico visible y «Continuar sin activo». Actividad: versión, periodicidad, criterios, evidencia y niveles por los que aplica, más «Trabajo sin plantilla» con descripción.
+- Acción: consultas autorizadas y seis acciones futuras deshabilitadas «Próximamente».
+- Estados vacíos: sin procesos asignados, sin activos, sin coincidencias de búsqueda y sin actividades aplicables.
+- Omitidos de la maqueta por no existir datos o motor: contadores de trabajo pendiente, prioridades, alertas, órdenes recientes y botones de creación.

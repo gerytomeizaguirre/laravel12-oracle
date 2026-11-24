@@ -1,6 +1,7 @@
 @props(['title', 'seccion' => 'Mi cuenta'])
 @php
     $enlaces = [
+        ['grupo' => 'Inicio', 'ruta' => 'despacho', 'activa' => 'despacho*', 'texto' => '¿Qué va a trabajar hoy?', 'visible' => auth()->user()->can('viewAny', \App\Models\Proceso::class)],
         ['grupo' => 'Gestión operativa', 'ruta' => 'operaciones.index', 'activa' => 'operaciones.*', 'texto' => 'Operaciones', 'visible' => auth()->user()->can('viewAny', \App\Models\Operacion::class)],
         ['grupo' => 'Gestión operativa', 'ruta' => 'actividades.index', 'activa' => 'actividades.*', 'texto' => 'Actividades y tareas', 'visible' => auth()->user()->can('viewAny', \App\Models\Actividad::class)],
         ['grupo' => 'Gestión operativa', 'ruta' => 'recursos.index', 'activa' => 'recursos.*', 'texto' => 'Recursos', 'visible' => auth()->user()->can('viewAny', \App\Models\Recurso::class)],
@@ -24,7 +25,7 @@
 </head>
 <body class="min-h-screen bg-slate-50 text-slate-900 antialiased">
     <a href="#contenido" class="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:bg-white focus:p-3">Ir al contenido</a>
-    <aside class="flex flex-col bg-slate-900 p-5 text-white lg:fixed lg:inset-y-0 lg:w-64 lg:p-6">
+    <aside class="flex flex-col bg-slate-900 p-5 text-white lg:fixed lg:inset-y-0 lg:w-64 lg:overflow-y-auto lg:p-6">
         <x-marca />
         <nav aria-label="Navegación principal" class="mt-6 flex flex-wrap items-center gap-2 lg:mt-10 lg:block">
             @foreach(collect($enlaces)->where('visible')->groupBy('grupo') as $grupo => $items)
