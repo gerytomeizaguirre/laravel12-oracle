@@ -7,6 +7,7 @@ use App\Models\Activo;
 use App\Models\Area;
 use App\Models\CatalogoActividad;
 use App\Models\Operacion;
+use App\Models\PlanMantenimiento;
 use App\Models\Proceso;
 use App\Models\Recurso;
 use App\Models\Subarea;
@@ -33,6 +34,9 @@ class RegistrarAuditoria
             'estado', 'avance_manual', 'tareas', 'tarea', 'titulo', 'nota', 'evidencia', 'catalogo_actividad_id', 'version_catalogo_actividad_id'],
         'recurso' => ['codigo', 'nombre', 'categoria', 'tipo', 'marca_modelo', 'numero_serie', 'cantidad_total', 'unidad', 'estado',
             'area_id', 'ubicacion', 'descripcion', 'reserva'],
+        'plan_mantenimiento' => ['codigo', 'nombre', 'descripcion', 'proceso_id', 'subarea_id', 'activo_id', 'catalogo_actividad_id',
+            'version_catalogo_actividad_id', 'responsable_id', 'periodicidad', 'tiempo_intervalo', 'tiempo_unidad', 'uso_intervalo',
+            'uso_unidad', 'combinacion', 'fecha_inicio', 'proxima_fecha', 'activo'],
     ];
 
     /**
@@ -66,6 +70,11 @@ class RegistrarAuditoria
         // Reservas: identificadores, cantidades, período y estado; el motivo de cancelación nunca se copia.
         'recurso' => ['codigo', 'categoria', 'tipo', 'cantidad_total', 'estado', 'area_id',
             'reserva_id', 'reserva_estado', 'operacion_id', 'actividad_id', 'cantidad', 'inicio', 'fin'],
+        // M6.1: alcance, plantilla/versión y responsable como identificadores; periodicidad estructurada y fechas.
+        // Nombre y descripción del plan nunca se copian.
+        'plan_mantenimiento' => ['codigo', 'activo', 'proceso_id', 'subarea_id', 'activo_id', 'catalogo_actividad_id',
+            'version_catalogo_actividad_id', 'responsable_id', 'periodicidad', 'tiempo_intervalo', 'tiempo_unidad', 'uso_intervalo',
+            'uso_unidad', 'combinacion', 'fecha_inicio', 'proxima_fecha'],
     ];
 
     /**
@@ -123,6 +132,12 @@ class RegistrarAuditoria
     public function registrarCatalogo(string $accion, CatalogoActividad $plantilla, User $actor, array $campos = [], array $valores = []): void
     {
         $this->insertar($accion, 'catalogo_actividad', $plantilla->id, null, $actor->id, $campos, $valores);
+    }
+
+    /** M6.1: evento sobre un plan de mantenimiento preventivo (alta, edición, activación o desactivación). */
+    public function registrarPlan(string $accion, PlanMantenimiento $plan, User $actor, array $campos = [], array $valores = []): void
+    {
+        $this->insertar($accion, 'plan_mantenimiento', $plan->id, null, $actor->id, $campos, $valores);
     }
 
     private function insertar(string $accion, string $tipo, ?int $entidadId, ?int $usuarioId, ?int $actorId, array $campos, array $valores): void

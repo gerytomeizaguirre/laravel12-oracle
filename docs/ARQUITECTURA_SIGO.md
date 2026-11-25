@@ -23,7 +23,7 @@ Validación E2E realizada con Playwright en 127.0.0.1:8767 y SQLite temporal cuy
 
 **Producto:** Sistema Integral de Gestión de Operaciones, Mantenimiento y Proyectos.
 **Rama:** `feature/sigo-redisenio`. **Revisión documental:** 24/11/2026.
-**Estado:** once módulos adoptados. F1.1 (procesos/subáreas), F1.2 (nuevo M3, activos) y F1.3 (catálogo M4) fueron autorizadas por el usuario; D-01/D-02 confirmadas y D-03 confirmada en lo que define F1.2. Las decisiones de F1.3 (§12) están pendientes de validación. Las demás funcionalidades y la aplicación de migraciones sobre datos existentes requieren revisión separada. Las secciones 10, 11 y 12 actualizan los contratos de F1.1, F1.2 y F1.3; las referencias a preparación documental describen F0.
+**Estado:** once módulos adoptados. F1.1 (procesos/subáreas), F1.2 (nuevo M3, activos) y F1.3 (catálogo M4) fueron autorizadas por el usuario; D-01/D-02 confirmadas y D-03 confirmada en lo que define F1.2. Las decisiones de F1.3 (§12) están pendientes de validación. Las demás funcionalidades y la aplicación de migraciones sobre datos existentes requieren revisión separada. Las secciones 10, 11 y 12 actualizan los contratos de F1.1, F1.2 y F1.3 (la §17 describe M6.1, planes preventivos, pendiente de validación); las referencias a preparación documental describen F0.
 
 Documentos relacionados: [requerimientos y decisiones](REQUERIMIENTOS_SIGO.md), [plan y fase F1](PLAN_DESARROLLO.md), [pantallas reales](MAPA_PANTALLAS.md), [convenciones](../AGENTS.md).
 
@@ -311,3 +311,36 @@ Pantalla de navegación (no es M0 ni un duodécimo módulo) en `/despacho`, dest
 - **Decisión pendiente D-04:** cancelar una actividad vigente modifica el alcance y exige reautorizar para seguir.- **Auditoría:** `operacion.autorizacion_solicitada` / `_decidida` y `area.aprobador_designado` / `_revocado`, con IDs, número, tipo y estados. Observaciones y motivos quedan en la solicitud, no en la bitácora.
 - **Migración:** `2026_12_16_000001` solo crea `aprobadores_area` y `solicitudes_autorizacion`. `down()` se niega a borrar si contienen filas.
 - **Fuera de alcance:** autorización presupuestaria, montos, moneda y umbrales, modalidad, recepción conforme y cierres técnico y financiero.
+
+## 17. Contrato implementado M6.1 (planes de mantenimiento preventivo), pendiente de validación
+
+- **Modelo (`planes_mantenimiento`, `PlanMantenimiento`):** código permanente único, nombre, descripción opcional, proceso obligatorio, subárea y activo opcionales, plantilla del catálogo con su versión fijada, responsable, periodicidad estructurada (mismas columnas y enums que F1.3), fecha de inicio, próxima fecha y estado activo/inactivo (inactivo por defecto). No es una segunda tabla de órdenes: M6.1 no genera órdenes, actividades ni ocurrencias.
+- **Coherencia en la base:** claves foráneas compuestas (subárea, proceso), (activo, proceso) y (versión, plantilla) sobre los índices únicos de 2026_12_02, más claves simples. Ninguna referencia se borra en cascada: plantillas, versiones, procesos, activos y cuentas con planes no pueden eliminarse. `down()` se niega si hay planes.
+- **Alcance:** proceso, subárea del proceso o activo individual. Con activo, la subárea es la del activo; una subárea distinta se rechaza. La plantilla debe tener una regla vigente que alcance ese contexto (`ActividadesAplicables::reglasVigentes`, incluida la relación tipo–proceso).
+- **Versión fijada:** al crear se fija la versión vigente; las versiones son inmutables, por lo que los criterios no se copian. Al editar se conserva salvo que cambie la plantilla o se pida expresamente la vigente (`actualizar_version`). La ficha avisa cuando hay una versión más reciente.
+- **Periodicidad (`CalendarioPreventivo`):** la del plan puede diferir de la sugerida por la plantilla.
+  - Admitida para planes activos: por tiempo, cada N días, semanas, meses o años (máximos de F1.3), calculada con calendario real desde la base (inicio + k·N), sin días fijos de 30/365 ni acumulación.
+  - Se guarda, pero no se activa: por uso y combinada (no hay lecturas de horómetro, RF-054; reglas en D-08); meses o años desde un día 29–31 (qué fecha corresponde es D-08); próxima fecha anterior a hoy (recuperación de omitidos, D-08). Con la próxima fecha vencida, la ficha no muestra fechas previstas, para no presentar mantenimientos retroactivos. Estos bloqueos siguen hasta resolver D-08.
+  - Rechazada: bajo demanda; kilómetros (no es una unidad definida).
+  - En M6.1 la próxima fecha es la fecha de inicio (solo por tiempo). La ficha muestra cuatro fechas previstas solo como consulta.
+- **Vigencia (`VigenciaPlan`):** activar, o guardar un plan activo, exige proceso, subárea y activo vigentes y coherentes, plantilla activa y aplicable, responsable autorizado y periodicidad admisible. Desactivar siempre es posible. Si una referencia se desactiva después, el plan no se reescribe: la ficha muestra que no podrá programarse y M6.2 debe volver a comprobarlo al generar.
+- **Referencias históricas:** una referencia nueva o cambiada debe estar vigente. Un plan inactivo puede conservar la que ya tenía aunque se haya desactivado.
+- **Responsable del plan (confirmado en la revisión de M6.1):** cuenta activa, rol Supervisor u Operador y asignación vigente en `proceso_usuario` al proceso del plan. Administrador y Auditor no son responsables. Ser responsable no concede acceso adicional.
+  - **Coordina, no ejecuta:** el responsable del plan no pasa a ser automáticamente responsable de las actividades que M6.2 genere.
+  - **Ejecutores en M6.2:** cada actividad generada necesitará un Operador activo del área de la orden con el proceso asignado (`VerificarPlanificacion::responsableValido`, M5.3). Sin ese Operador, la orden no podrá enviarse a autorización ni iniciarse. Un Supervisor responsable del plan nunca se copia como ejecutor.
+- **Planes sin activo individual:** un plan de proceso o subárea describe un alcance, no una lista de equipos. M6.1 no genera órdenes en ningún caso, y M6.2 no deberá expandir automáticamente un plan así a una orden por cada activo del alcance. Cómo se materializa cada ocurrencia (una orden para el alcance completo u otra opción) es una decisión de M6.2 que debe aprobarse antes de implementarla.
+- **Permisos (provisionales, iguales al alcance de órdenes):**
+  - `mantenimiento.consultar`: los cuatro roles, solo planes de procesos visibles (Administrador todos; los demás con asignación vigente).
+  - `mantenimiento.gestionar`: Administrador en todos los procesos; Supervisor en procesos asignados cuya área tiene a cargo. Operador y Auditor solo consultan.
+  - Historial: quien gestiona y el Auditor con acceso. No hay eliminación: sin ruta DELETE.
+- **Auditoría:** `plan_mantenimiento.creado`, `.actualizado`, `.activado` y `.desactivado`, con IDs, periodicidad, fechas y versión antes y después. Nombre y descripción nunca se copian.
+- **Órdenes existentes:** editar un plan no toca `operaciones` ni `actividades`. Todavía no existe ningún vínculo entre planes y órdenes.
+- **Pendiente para M6.2:**
+  - ocurrencias idempotentes con vínculo único a la orden, generadas desde M5 sin otro motor de agenda;
+  - avance de `proxima_fecha` y decisión D-08 (días 29–31, omitidos y reprogramación);
+  - planes por uso cuando existan lecturas;
+  - revalidar vigencia y permisos al generar, y exigir un Operador ejecutor válido por actividad (M5.3);
+  - decidir la materialización de planes sin activo individual, sin expansión masiva automática;
+  - copiar la versión fijada del plan a la actividad generada, sin cambios retroactivos en órdenes ya creadas;
+  - avisar de planes afectados al retirar reglas o desactivar referencias;
+  - ratificar responsables y permisos.

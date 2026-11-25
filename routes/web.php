@@ -13,6 +13,7 @@ use App\Http\Controllers\Areas\AreaController;
 use App\Http\Controllers\Catalogo\AplicacionCatalogoController;
 use App\Http\Controllers\Catalogo\CatalogoActividadController;
 use App\Http\Controllers\Despacho\DespachoController;
+use App\Http\Controllers\Mantenimiento\PlanMantenimientoController;
 use App\Http\Controllers\Operaciones\AutorizacionOperacionController;
 use App\Http\Controllers\Operaciones\OperacionController;
 use App\Http\Controllers\Operaciones\RecepcionOperacionController;
@@ -28,6 +29,7 @@ use App\Models\Activo;
 use App\Models\Area;
 use App\Models\CatalogoActividad;
 use App\Models\Operacion;
+use App\Models\PlanMantenimiento;
 use App\Models\Proceso;
 use App\Models\Recurso;
 use App\Models\TipoActivo;
@@ -175,6 +177,21 @@ Route::middleware('cuenta.privada')->group(function () {
                     Route::patch('/{plantilla}/aplicaciones/{aplicacion}/retirar', 'retirar')->name('aplicaciones.retirar');
                     Route::patch('/{plantilla}/aplicaciones/{aplicacion}/reactivar', 'reactivar')->name('aplicaciones.reactivar');
                 });
+            });
+
+        // M6.1: planes de mantenimiento preventivo. Consultan los cuatro roles según sus procesos asignados;
+        // administran el Administrador y el Supervisor de los procesos de sus áreas (PlanMantenimientoPolicy).
+        // No hay ruta de eliminación: los planes se desactivan y conservan su historial.
+        Route::middleware('can:viewAny,'.PlanMantenimiento::class)->prefix('mantenimiento/planes')->name('planes.')
+            ->whereNumber('plan')->controller(PlanMantenimientoController::class)->group(function () {
+                Route::get('/', 'index')->name('index');
+                Route::get('/crear', 'create')->name('create');
+                Route::post('/', 'store')->name('store');
+                Route::get('/{plan}', 'show')->name('show');
+                Route::get('/{plan}/editar', 'edit')->name('edit');
+                Route::put('/{plan}', 'update')->name('update');
+                Route::patch('/{plan}/activar', 'activar')->name('activar');
+                Route::patch('/{plan}/desactivar', 'desactivar')->name('desactivar');
             });
 
         // Operaciones: los cuatro roles consultan según su alcance; Administrador y Supervisor gestionan.

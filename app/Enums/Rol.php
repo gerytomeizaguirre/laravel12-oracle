@@ -31,6 +31,8 @@ enum Rol: string
         'actividades.ejecutar' => 'Actualizar avance, completar tareas y aportar notas y evidencias de sus actividades',
         'recursos.consultar' => 'Consultar los recursos y reservas de su alcance',
         'recursos.gestionar' => 'Registrar recursos, reservar, entregar, liberar y cancelar reservas (Supervisor: en sus áreas a cargo)',
+        'mantenimiento.consultar' => 'Consultar planes de mantenimiento preventivo de procesos con acceso explícito',
+        'mantenimiento.gestionar' => 'Crear, editar, activar y desactivar planes preventivos (Supervisor: procesos asignados de sus áreas a cargo)',
     ];
 
     public function etiqueta(): string
@@ -53,10 +55,11 @@ enum Rol: string
         return match ($permiso) {
             // El alcance concreto de cada rol se aplica en Area::scopeVisiblePara y Operacion::scopeVisiblePara.
             'perfil.ver', 'perfil.actualizar', 'perfil.contrasena', 'areas.consultar', 'operaciones.consultar', 'actividades.consultar',
-            'recursos.consultar', 'procesos.consultar', 'activos.consultar', 'catalogo.consultar' => true,
+            'recursos.consultar', 'procesos.consultar', 'activos.consultar', 'catalogo.consultar', 'mantenimiento.consultar' => true,
             'usuarios.administrar', 'areas.administrar', 'procesos.administrar', 'activos.administrar',
             'catalogo.administrar' => $this === self::Administrador,
-            'operaciones.gestionar', 'actividades.gestionar', 'recursos.gestionar' => $this === self::Administrador || $this === self::Supervisor,
+            'operaciones.gestionar', 'actividades.gestionar', 'recursos.gestionar',
+            'mantenimiento.gestionar' => $this === self::Administrador || $this === self::Supervisor,
             // M5.3: el permiso habilita la capacidad, pero solo se ejerce con designación explícita en el área
             // (OperacionPolicy::decidirAutorizacion). Ser Administrador no concede aprobación (ARQUITECTURA §7).
             'operaciones.autorizar' => $this === self::Supervisor,

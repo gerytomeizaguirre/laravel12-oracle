@@ -285,3 +285,23 @@ document.querySelectorAll('[data-password-toggle]').forEach((button) => {
         button.setAttribute('aria-label', visible ? originalLabel.replace('Mostrar', 'Ocultar') : originalLabel);
     });
 });
+
+// M6.1: plantillas y responsables del proceso elegido (opciones con data-procesos="1,2"; data-conserva-en mantiene
+// la referencia que el plan ya tenía). Es una ayuda: GuardarPlanMantenimiento vuelve a validarlo todo en el servidor.
+document.querySelectorAll('select[data-filtra-por-proceso]').forEach((proceso) => {
+    const destinos = proceso.dataset.filtraPorProceso.split(' ').map((id) => document.getElementById(id)).filter(Boolean);
+    const aplicar = () => {
+        destinos.forEach((destino) => {
+            Array.from(destino.options).forEach((opcion) => {
+                if (!opcion.value) return;
+                const coincide = proceso.value !== '' && ((opcion.dataset.procesos || '').split(',').includes(proceso.value)
+                    || opcion.dataset.conservaEn === proceso.value);
+                opcion.hidden = !coincide;
+                opcion.disabled = !coincide;
+            });
+            if (destino.selectedOptions[0]?.disabled) destino.value = '';
+        });
+    };
+    proceso.addEventListener('change', aplicar);
+    aplicar();
+});

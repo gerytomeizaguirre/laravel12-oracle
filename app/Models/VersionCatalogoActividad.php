@@ -6,6 +6,7 @@ use App\Enums\CombinacionPeriodicidad;
 use App\Enums\Periodicidad;
 use App\Enums\UnidadTiempo;
 use App\Enums\UnidadUso;
+use App\Models\Concerns\DescribePeriodicidad;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -16,6 +17,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  */
 class VersionCatalogoActividad extends Model
 {
+    use DescribePeriodicidad;
+
     protected $table = 'versiones_catalogo_actividad';
 
     protected $fillable = [];
@@ -53,26 +56,6 @@ class VersionCatalogoActividad extends Model
     public function autor(): BelongsTo
     {
         return $this->belongsTo(User::class, 'creado_por_id');
-    }
-
-    /** Texto legible de la regla, derivado de las columnas estructuradas (nunca almacenado). */
-    public function descripcionPeriodicidad(): string
-    {
-        $tiempo = $this->tiempo_unidad && $this->tiempo_intervalo
-            ? ($this->tiempo_intervalo === 1 ? 'cada '.$this->tiempo_unidad->etiqueta(1) : 'cada '.$this->tiempo_intervalo.' '.$this->tiempo_unidad->etiqueta())
-            : null;
-        $uso = $this->uso_unidad && $this->uso_intervalo
-            ? 'cada '.number_format($this->uso_intervalo, 0, ',', '.').' '.$this->uso_unidad->etiqueta($this->uso_intervalo)
-            : null;
-
-        return match ($this->periodicidad) {
-            Periodicidad::BajoDemanda => 'Bajo demanda (sin periodicidad)',
-            Periodicidad::Tiempo => ucfirst((string) $tiempo),
-            Periodicidad::Uso => ucfirst((string) $uso),
-            Periodicidad::TiempoYUso => $this->combinacion === CombinacionPeriodicidad::Independientes
-                ? ucfirst((string) $tiempo).' y, por separado, '.$uso
-                : ucfirst((string) $tiempo).' o '.$uso.', lo que ocurra primero',
-        };
     }
 
     /** Definición normalizada para comparar si una edición cambia el contenido. */
