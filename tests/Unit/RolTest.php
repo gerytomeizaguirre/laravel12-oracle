@@ -24,11 +24,13 @@ class RolTest extends TestCase
 
     public function test_lista_de_permisos_y_descripciones_coincide_con_permite(): void
     {
-        // Cada permiso descrito lo concede al menos un rol (actividades.ejecutar es exclusivo del Operador).
+        // Cada permiso descrito lo concede al menos un rol; ejecución y atención técnica son del Operador.
         $concedidos = array_unique(array_merge(...array_map(fn (Rol $r) => array_keys($r->permisos()), Rol::cases())));
         $this->assertEqualsCanonicalizing(array_keys(Rol::PERMISOS), $concedidos);
         // M5.3: operaciones.autorizar es exclusivo del Supervisor (ser Administrador no concede aprobar).
-        $this->assertSame(array_values(array_diff(array_keys(Rol::PERMISOS), ['actividades.ejecutar', 'operaciones.autorizar'])), array_keys(Rol::Administrador->permisos()));
+        $this->assertSame(array_values(array_diff(array_keys(Rol::PERMISOS), ['actividades.ejecutar', 'operaciones.autorizar', 'tickets.atender'])), array_keys(Rol::Administrador->permisos()));
+        $this->assertTrue(Rol::Operador->permite('tickets.atender'));
+        $this->assertFalse(Rol::Auditor->permite('tickets.supervisar'));
         $this->assertArrayNotHasKey('usuarios.administrar', Rol::Auditor->permisos());
         foreach (Rol::cases() as $rol) {
             $this->assertNotSame('', $rol->descripcion());

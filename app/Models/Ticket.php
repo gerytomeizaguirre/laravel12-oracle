@@ -66,6 +66,16 @@ class Ticket extends Model
         return $this->hasMany(AsignacionTicket::class);
     }
 
+    public function seguimientos(): HasMany
+    {
+        return $this->hasMany(SeguimientoTicket::class);
+    }
+
+    public function evidencias(): HasMany
+    {
+        return $this->hasMany(EvidenciaTicket::class);
+    }
+
     public function scopeVisiblePara(Builder $query, User $actor): void
     {
         if (! $actor->tienePermiso('tickets.consultar')) {

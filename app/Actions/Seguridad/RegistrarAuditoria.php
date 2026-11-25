@@ -46,7 +46,7 @@ class RegistrarAuditoria
             // M6.2: configuración de generación y ocurrencias.
             'supervisor_id', 'ejecutor_id', 'prioridad', 'plazo_dias', 'ocurrencia', 'operacion_id', 'motivos', 'motivo_revision'],
         'ticket' => ['codigo', 'tipo', 'titulo', 'descripcion', 'proceso_id', 'subarea_id', 'activo_id', 'prioridad',
-            'estado', 'responsable_id', 'asignacion', 'motivo'],
+            'estado', 'responsable_id', 'asignacion', 'motivo', 'seguimiento', 'evidencia'],
     ];
 
     /**
@@ -95,7 +95,7 @@ class RegistrarAuditoria
             'supervisor_id', 'ejecutor_id', 'prioridad', 'plazo_dias', 'ocurrencia_id', 'fecha_programada', 'estado_ocurrencia',
             'operacion_id', 'actividad_id', 'motivos', 'origen', 'lote'],
         'ticket' => ['codigo', 'tipo', 'proceso_id', 'subarea_id', 'activo_id', 'prioridad', 'estado',
-            'responsable_id', 'asignacion_id', 'version'],
+            'responsable_id', 'asignacion_id', 'seguimiento_id', 'evidencia_id', 'version'],
     ];
 
     /**

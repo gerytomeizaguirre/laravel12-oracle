@@ -11,6 +11,70 @@
         </section>
     </div>
     <section class="panel mt-6"><h2 class="mb-4 text-lg font-semibold">Historial de responsables</h2>@forelse($ticket->asignaciones as $asignacion)<p class="border-b py-2 text-sm">{{ $asignacion->created_at->timezone(\App\Models\Operacion::ZONA)->format('d/m/Y H:i') }} · {{ $asignacion->anterior?->name ?? 'Sin responsable' }} → {{ $asignacion->responsable->name }} · {{ $asignacion->asignadoPor->name }}@if($asignacion->motivo)<br>Motivo: {{ $asignacion->motivo }}@endif</p>@empty<p class="text-sm text-slate-500">Aún no hay asignaciones.</p>@endforelse</section>
-    <section class="panel mt-6"><h2 class="mb-4 text-lg font-semibold">Bitácora</h2>@foreach($eventos as $evento)<p class="border-b py-2 text-sm">{{ $evento->created_at }} · {{ $evento->accion }} · {{ $evento->actor ?? 'Sistema' }}</p>@endforeach</section>
-    <p class="mt-5 text-sm text-slate-600">Atención, evidencias, derivación y cierre estarán disponibles en M7.2–M7.4.</p>
+    @can('iniciarAtencion', $ticket)
+        <form class="panel mt-6" method="POST" action="{{ route('tickets.iniciar-atencion', $ticket) }}">
+            @csrf @method('PATCH')
+            <input type="hidden" name="version" value="{{ $ticket->version }}">
+            <h2 class="text-lg font-semibold">Iniciar atención</h2>
+            <p class="my-3 text-sm text-slate-600">Solo el operador responsable puede iniciar la atención. El cambio queda registrado en la línea de tiempo.</p>
+            <button class="boton" type="submit">Iniciar atención</button>
+        </form>
+    @endcan
+
+    @can('agregarSeguimiento', $ticket)
+        <form class="panel mt-6 space-y-4" method="POST" action="{{ route('tickets.seguimientos.store', $ticket) }}" enctype="multipart/form-data" data-envio-unico novalidate>
+            @csrf
+            <input type="hidden" name="version" value="{{ old('version', $ticket->version) }}">
+            <input type="hidden" name="token_envio" value="{{ old('token_envio', $tokenSeguimiento) }}">
+            <h2 class="text-lg font-semibold">Nuevo seguimiento</h2>
+            @error('acceso', 'seguimiento')<p role="alert" class="text-sm text-red-700">{{ $message }}</p>@enderror
+            @error('version', 'seguimiento')<p role="alert" class="text-sm text-red-700">{{ $message }}</p>@enderror
+            <div><label class="mb-1 block text-sm font-medium" for="seguimiento-tipo">Tipo de actuación</label>
+                <select class="campo" id="seguimiento-tipo" name="tipo" required @error('tipo', 'seguimiento') aria-invalid="true" aria-describedby="seguimiento-tipo-error" @enderror>
+                    @if(auth()->user()->rolDefinido() === \App\Enums\Rol::Operador)
+                        <option value="actuacion" @selected(old('tipo') === 'actuacion')>Actuación técnica</option>
+                        <option value="comentario" @selected(old('tipo') === 'comentario')>Comentario de seguimiento</option>
+                    @else
+                        <option value="observacion">Observación de supervisión</option>
+                    @endif
+                </select>
+                @error('tipo', 'seguimiento')<p id="seguimiento-tipo-error" class="text-sm text-red-700">{{ $message }}</p>@enderror
+            </div>
+            <div><label class="mb-1 block text-sm font-medium" for="seguimiento-nota">Nota</label>
+                <textarea class="campo" id="seguimiento-nota" name="nota" rows="4" maxlength="5000" required @error('nota', 'seguimiento') aria-invalid="true" aria-describedby="seguimiento-nota-error" @enderror>{{ old('nota') }}</textarea>
+                @error('nota', 'seguimiento')<p id="seguimiento-nota-error" class="text-sm text-red-700">{{ $message }}</p>@enderror
+            </div>
+            <div><label class="mb-1 block text-sm font-medium" for="seguimiento-archivo">Evidencia privada (opcional: JPG, PNG o PDF, máximo 10 MB)</label>
+                <input class="campo" id="seguimiento-archivo" name="archivo" type="file" accept=".jpg,.jpeg,.png,.pdf" @error('archivo', 'seguimiento') aria-invalid="true" aria-describedby="seguimiento-archivo-error" @enderror>
+                @error('archivo', 'seguimiento')<p id="seguimiento-archivo-error" class="text-sm text-red-700">{{ $message }}</p>@enderror
+            </div>
+            <button class="boton" type="submit">Registrar seguimiento</button>
+        </form>
+    @endcan
+
+    @php($etiquetas = ['ticket.creado' => 'Reporte registrado', 'ticket.clasificado' => 'Ticket clasificado',
+        'ticket.reclasificado' => 'Tipo reclasificado', 'ticket.prioridad_modificada' => 'Prioridad modificada',
+        'ticket.asignado' => 'Responsable asignado', 'ticket.reasignado' => 'Responsable reasignado'])
+    <section class="panel mt-6" id="linea-tiempo" aria-labelledby="titulo-linea-tiempo">
+        <h2 class="mb-4 text-lg font-semibold" id="titulo-linea-tiempo">Línea de tiempo</h2>
+        @foreach($linea as $item)
+            <article class="border-l-2 border-blue-200 py-3 pl-4 text-sm">
+                @if($item->seguimiento)
+                    @php($seguimiento = $item->seguimiento)
+                    <p class="font-semibold">{{ $seguimiento->tipo->etiqueta() }}
+                        @if($seguimiento->estado_nuevo) · {{ $seguimiento->estado_anterior?->etiqueta() }} → {{ $seguimiento->estado_nuevo->etiqueta() }}@endif
+                    </p>
+                    <p class="mt-1 whitespace-pre-wrap">{{ $seguimiento->nota }}</p>
+                    @if($seguimiento->evidencia)
+                        <a class="enlace mt-2 inline-block" href="{{ route('tickets.evidencias.show', [$ticket, $seguimiento, $seguimiento->evidencia]) }}">Descargar evidencia · {{ $seguimiento->evidencia->nombre_original }}</a>
+                    @endif
+                    <p class="mt-2 text-xs text-slate-500">{{ $seguimiento->autor->name }} · {{ $seguimiento->created_at->timezone(\App\Models\Operacion::ZONA)->format('d/m/Y H:i') }}</p>
+                @else
+                    <p class="font-semibold">{{ $etiquetas[$item->evento->accion] ?? $item->evento->accion }}</p>
+                    <p class="mt-1 text-xs text-slate-500">{{ $item->evento->actor ?? 'Sistema' }} · {{ \Carbon\Carbon::parse($item->evento->created_at)->timezone(\App\Models\Operacion::ZONA)->format('d/m/Y H:i') }}</p>
+                @endif
+            </article>
+        @endforeach
+    </section>
+    <p class="mt-5 text-sm text-slate-600">Resolución, derivación y cierre estarán disponibles en M7.3–M7.4.</p>
 </x-layouts.cuenta>

@@ -2,6 +2,7 @@
 
 namespace App\Policies;
 
+use App\Enums\EstadoTicket;
 use App\Enums\Rol;
 use App\Models\Ticket;
 use App\Models\User;
@@ -43,6 +44,34 @@ class TicketPolicy
     public function assign(User $actor, Ticket $ticket): bool
     {
         return $this->gestiona($actor, $ticket);
+    }
+
+    public function iniciarAtencion(User $actor, Ticket $ticket): bool
+    {
+        return $ticket->estado === EstadoTicket::Asignado
+            && $this->operadorResponsable($actor, $ticket);
+    }
+
+    public function agregarSeguimiento(User $actor, Ticket $ticket): bool
+    {
+        if ($ticket->estado !== EstadoTicket::EnAtencion || ! $ticket->proceso->activo) {
+            return false;
+        }
+        if ($this->operadorResponsable($actor, $ticket)) {
+            return true;
+        }
+
+        return $actor->tienePermiso('tickets.supervisar') && $this->gestiona($actor, $ticket);
+    }
+
+    private function operadorResponsable(User $actor, Ticket $ticket): bool
+    {
+        return $actor->tienePermiso('tickets.atender')
+            && $actor->rolDefinido() === Rol::Operador
+            && $ticket->proceso->activo
+            && (int) $ticket->responsable_id === $actor->id
+            && (int) $actor->area_id === (int) $ticket->proceso->area_id
+            && $ticket->proceso->tieneAccesoExplicito($actor);
     }
 
     private function gestiona(User $actor, Ticket $ticket): bool

@@ -104,7 +104,8 @@ class TicketController extends Controller
     {
         Gate::authorize('view', $ticket);
         $ticket->load(['proceso', 'subarea', 'activo', 'creadoPor', 'responsable', 'clasificadoPor',
-            'asignaciones.responsable', 'asignaciones.anterior', 'asignaciones.asignadoPor']);
+            'asignaciones.responsable', 'asignaciones.anterior', 'asignaciones.asignadoPor',
+            'seguimientos.autor', 'seguimientos.evidencia']);
         $actor = $request->user();
         $candidatos = $actor->can('assign', $ticket) ? User::query()->where('activo', true)->where('rol', Rol::Operador->value)
             ->where('area_id', $ticket->proceso->area_id)
@@ -112,10 +113,22 @@ class TicketController extends Controller
             ->orderBy('name')->get(['id', 'name']) : collect();
         $eventos = DB::table('eventos_auditoria as e')->leftJoin('users as u', 'u.id', '=', 'e.actor_id')
             ->where('e.entidad_tipo', 'ticket')->where('e.entidad_id', $ticket->id)
-            ->orderBy('e.id')->get(['e.accion', 'e.created_at', 'u.name as actor']);
+            ->orderBy('e.id')->get(['e.id', 'e.accion', 'e.valores', 'e.created_at', 'u.name as actor']);
+        $seguimientos = $ticket->seguimientos->keyBy('id');
+        $linea = $eventos->flatMap(function ($evento) use ($seguimientos) {
+            $id = json_decode($evento->valores ?? '{}', true)['seguimiento_id'] ?? null;
+            $seguimiento = $id ? $seguimientos->get($id) : null;
+            $soloSeguimiento = in_array($evento->accion, ['ticket.atencion_iniciada', 'ticket.seguimiento_registrado'], true);
+
+            return collect([
+                ...($soloSeguimiento ? [] : [(object) ['evento' => $evento, 'seguimiento' => null]]),
+                ...($seguimiento ? [(object) ['evento' => null, 'seguimiento' => $seguimiento]] : []),
+            ]);
+        })->values();
 
         return view('tickets.show', ['ticket' => $ticket, 'candidatos' => $candidatos,
-            'eventos' => $eventos, 'tipos' => TipoTicket::cases(), 'prioridades' => Prioridad::cases()]);
+            'linea' => $linea, 'tokenSeguimiento' => (string) Str::uuid(),
+            'tipos' => TipoTicket::cases(), 'prioridades' => Prioridad::cases()]);
     }
 
     public function clasificar(ClasificarTicketSolicitud $request, Ticket $ticket, ClasificarTicket $clasificar): RedirectResponse

@@ -36,6 +36,8 @@ enum Rol: string
         'tickets.consultar' => 'Consultar tickets del alcance autorizado',
         'tickets.registrar' => 'Reportar fallas o solicitudes en procesos autorizados',
         'tickets.gestionar' => 'Clasificar y asignar tickets del área y proceso autorizados',
+        'tickets.atender' => 'Iniciar atención y registrar actuaciones en tickets asignados',
+        'tickets.supervisar' => 'Registrar observaciones en tickets del área y proceso autorizados',
     ];
 
     public function etiqueta(): string
@@ -62,6 +64,8 @@ enum Rol: string
             'tickets.consultar' => true,
             'tickets.registrar' => $this !== self::Auditor,
             'tickets.gestionar' => $this === self::Administrador || $this === self::Supervisor,
+            'tickets.atender' => $this === self::Operador,
+            'tickets.supervisar' => $this === self::Administrador || $this === self::Supervisor,
             'usuarios.administrar', 'areas.administrar', 'procesos.administrar', 'activos.administrar',
             'catalogo.administrar' => $this === self::Administrador,
             'operaciones.gestionar', 'actividades.gestionar', 'recursos.gestionar',

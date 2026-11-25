@@ -5,6 +5,7 @@ namespace App\Actions\Tickets;
 use App\Actions\Seguridad\RegistrarAuditoria;
 use App\Enums\EstadoTicket;
 use App\Enums\Rol;
+use App\Enums\TipoSeguimientoTicket;
 use App\Models\Ticket;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
@@ -40,6 +41,7 @@ class AsignarTicket
                 throw ValidationException::withMessages(['motivo' => 'Explica la reasignación con al menos 10 caracteres.']);
             }
             $anterior = $ticket->responsable_id;
+            $estadoAnterior = $ticket->estado;
             $afectadas = Ticket::query()->whereKey($ticket->id)->where('version', $datos['version'])->update([
                 'responsable_id' => $responsable->id, 'estado' => EstadoTicket::Asignado->value,
                 'version' => $ticket->version + 1, 'updated_at' => now(),
@@ -53,11 +55,20 @@ class AsignarTicket
                 'asignado_por_id' => $actor->id, 'motivo' => $reasignacion ? trim($datos['motivo']) : null,
             ]);
             $ticket->refresh();
+            $cambioEstado = null;
+            if ($estadoAnterior === EstadoTicket::EnAtencion) {
+                $cambioEstado = $ticket->seguimientos()->forceCreate([
+                    'user_id' => $actor->id, 'tipo' => TipoSeguimientoTicket::Estado,
+                    'nota' => 'La reasignación devuelve el ticket a asignado; el nuevo responsable debe iniciar su atención.',
+                    'estado_anterior' => EstadoTicket::EnAtencion, 'estado_nuevo' => EstadoTicket::Asignado,
+                ]);
+            }
             $this->auditoria->registrarTicket($reasignacion ? 'ticket.reasignado' : 'ticket.asignado', $ticket, $actor,
                 ['responsable_id', 'estado', 'asignacion', ...($reasignacion ? ['motivo'] : [])], [
                     'responsable_id' => ['antes' => $anterior, 'despues' => $responsable->id],
-                    'estado' => ['antes' => EstadoTicket::PendienteAsignacion->value, 'despues' => $ticket->estado->value],
-                    'asignacion_id' => $asignacion->id, 'version' => $ticket->version,
+                    'estado' => ['antes' => $estadoAnterior->value, 'despues' => $ticket->estado->value],
+                    'asignacion_id' => $asignacion->id, 'seguimiento_id' => $cambioEstado?->id,
+                    'version' => $ticket->version,
                 ]);
 
             return $ticket;

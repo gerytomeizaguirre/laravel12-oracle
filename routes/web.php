@@ -25,6 +25,7 @@ use App\Http\Controllers\Procesos\ProcesoController;
 use App\Http\Controllers\Procesos\SubareaController;
 use App\Http\Controllers\Recursos\RecursoController;
 use App\Http\Controllers\Recursos\ReservaController;
+use App\Http\Controllers\Tickets\SeguimientoTicketController;
 use App\Http\Controllers\Tickets\TicketController;
 use App\Http\Controllers\Usuarios\UsuarioController;
 use App\Models\Actividad;
@@ -67,6 +68,13 @@ Route::middleware('cuenta.privada')->group(function () {
                 Route::get('/{ticket}', 'show')->whereNumber('ticket')->name('show');
                 Route::patch('/{ticket}/clasificar', 'clasificar')->whereNumber('ticket')->name('clasificar');
                 Route::patch('/{ticket}/asignar', 'asignar')->whereNumber('ticket')->name('asignar');
+            });
+        Route::middleware('can:viewAny,'.Ticket::class)->prefix('tickets')->name('tickets.')
+            ->controller(SeguimientoTicketController::class)->group(function () {
+                Route::patch('/{ticket}/iniciar-atencion', 'iniciar')->whereNumber('ticket')->name('iniciar-atencion');
+                Route::post('/{ticket}/seguimientos', 'store')->whereNumber('ticket')->middleware('throttle:seguimiento')->name('seguimientos.store');
+                Route::get('/{ticket}/seguimientos/{seguimiento}/evidencias/{evidencia}', 'descargar')
+                    ->whereNumber(['ticket', 'seguimiento', 'evidencia'])->name('evidencias.show');
             });
         Route::get('/mi-perfil', [PerfilController::class, 'edit'])->middleware('can:perfil.ver')->name('perfil.edit');
         Route::patch('/mi-perfil', [PerfilController::class, 'update'])->middleware(['can:perfil.actualizar', 'throttle:contrasenas'])->name('perfil.update');
