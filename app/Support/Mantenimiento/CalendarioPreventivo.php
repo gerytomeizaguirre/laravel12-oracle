@@ -7,10 +7,11 @@ use App\Enums\UnidadTiempo;
 use App\Models\Operacion;
 use App\Models\PlanMantenimiento;
 use Carbon\CarbonImmutable;
+use Carbon\CarbonInterface;
 
 /**
- * M6.1: reglas de periodicidad que un plan activo puede usar y fechas previstas para consulta. No programa nada
- * (M6.2) ni interpreta casos que dependen de D-08:
+ * M6.1/M6.2: reglas de periodicidad que un plan activo puede usar, serie de fechas del plan y fechas previstas para
+ * consulta. No crea registros (lo hace ProgramarMantenimiento) ni interpreta casos que dependen de D-08:
  *
  * - Por tiempo (días, semanas, meses, años): admitida. Las fechas se calculan desde la fecha de inicio con
  *   aritmética de calendario real (inicio + k·N meses/años), nunca 30 o 365 días fijos.
@@ -44,12 +45,61 @@ class CalendarioPreventivo
         return null;
     }
 
-    /** Próxima fecha prevista: en M6.1, sin ocurrencias generadas, es la fecha de inicio (solo por tiempo). */
-    public function proximaFecha(PlanMantenimiento $plan): ?CarbonImmutable
+    /**
+     * Próxima fecha prevista (solo por tiempo): la primera fecha de la serie del plan (inicio + k·N) posterior a la
+     * última ocurrencia resuelta (generada u omitida). Sin ocurrencias resueltas es la fecha de inicio. Así, editar
+     * el plan nunca vuelve a programar fechas ya resueltas, y una ocurrencia pendiente (bloqueada o vencida) no se
+     * salta: sigue siendo la próxima mientras su fecha pertenezca a la serie.
+     */
+    public function proximaFecha(PlanMantenimiento $plan, ?CarbonInterface $ultimaResuelta = null): ?CarbonImmutable
     {
-        return $plan->periodicidad === Periodicidad::Tiempo && $plan->fecha_inicio !== null
-            ? CarbonImmutable::parse($plan->fecha_inicio->format('Y-m-d'), Operacion::ZONA)->startOfDay()
-            : null;
+        if ($plan->periodicidad !== Periodicidad::Tiempo || $plan->fecha_inicio === null) {
+            return null;
+        }
+        $inicio = CarbonImmutable::parse($plan->fecha_inicio->format('Y-m-d'), Operacion::ZONA)->startOfDay();
+        if ($ultimaResuelta === null || $ultimaResuelta->format('Y-m-d') < $inicio->toDateString()) {
+            return $inicio;
+        }
+
+        return $this->siguienteDespuesDe($plan, CarbonImmutable::parse($ultimaResuelta->format('Y-m-d'), Operacion::ZONA)->startOfDay());
+    }
+
+    /** Primera fecha de la serie estrictamente posterior a $fecha; null si la periodicidad no es programable. */
+    public function siguienteDespuesDe(PlanMantenimiento $plan, CarbonImmutable $fecha): ?CarbonImmutable
+    {
+        if ($this->impedimento($plan) !== null) {
+            return null;
+        }
+        $inicio = CarbonImmutable::parse($plan->fecha_inicio->format('Y-m-d'), Operacion::ZONA)->startOfDay();
+        if ($fecha->lt($inicio)) {
+            return $inicio;
+        }
+        $n = (int) $plan->tiempo_intervalo;
+        // Estimación del índice k y ajuste exacto: la serie siempre se calcula desde el inicio, sin acumular.
+        $estimado = match ($plan->tiempo_unidad) {
+            UnidadTiempo::Dias => intdiv((int) $inicio->diffInDays($fecha), $n),
+            UnidadTiempo::Semanas => intdiv((int) $inicio->diffInDays($fecha), 7 * $n),
+            UnidadTiempo::Meses => intdiv((int) $inicio->diffInMonths($fecha), $n),
+            UnidadTiempo::Anios => intdiv((int) $inicio->diffInYears($fecha), $n),
+        };
+        $k = max(0, $estimado - 1);
+        while (! $this->enSerie($plan, $inicio, $k)->gt($fecha)) {
+            $k++;
+        }
+
+        return $this->enSerie($plan, $inicio, $k);
+    }
+
+    private function enSerie(PlanMantenimiento $plan, CarbonImmutable $inicio, int $k): CarbonImmutable
+    {
+        $n = (int) $plan->tiempo_intervalo;
+
+        return match ($plan->tiempo_unidad) {
+            UnidadTiempo::Dias => $inicio->addDays($k * $n),
+            UnidadTiempo::Semanas => $inicio->addWeeks($k * $n),
+            UnidadTiempo::Meses => $inicio->addMonthsNoOverflow($k * $n),
+            UnidadTiempo::Anios => $inicio->addYearsNoOverflow($k * $n),
+        };
     }
 
     /**

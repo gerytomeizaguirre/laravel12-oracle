@@ -2,13 +2,13 @@
     <div class="mb-7 flex flex-wrap items-end justify-between gap-4">
         <div><p class="mb-2 text-sm font-semibold text-blue-700">M6 · Mantenimientos</p>
             <h1 class="text-3xl font-bold tracking-tight">Planes de mantenimiento preventivo</h1>
-            <p class="mt-2 max-w-3xl text-sm text-slate-600">Qué se mantiene, con qué plantilla del catálogo, quién responde y cada cuánto. Los planes todavía no generan órdenes automáticamente: la programación llegará en M6.2.</p>
+            <p class="mt-2 max-w-3xl text-sm text-slate-600">Qué se mantiene, con qué plantilla del catálogo, quién responde y cada cuánto. El programador genera una orden en borrador por fecha programada; las fechas vencidas quedan pendientes de revisión.</p>
         </div>
         @can('create', App\Models\PlanMantenimiento::class)<a class="boton" href="{{ route('planes.create') }}">+ Nuevo plan</a>@endcan
     </div>
     <x-avisos />
-    <dl class="mb-6 grid gap-4 sm:grid-cols-3">
-        @foreach(['total' => 'Planes en tu alcance', 'activos' => 'Activos', 'inactivos' => 'Inactivos'] as $clave => $etiqueta)
+    <dl class="mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        @foreach(['total' => 'Planes en tu alcance', 'activos' => 'Activos', 'inactivos' => 'Inactivos', 'vencidas' => 'Ocurrencias vencidas por revisar'] as $clave => $etiqueta)
             <div class="panel"><dt class="text-xs font-semibold uppercase tracking-wide text-slate-500">{{ $etiqueta }}</dt><dd class="mt-2 text-3xl font-bold text-blue-900">{{ $contadores[$clave] }}</dd></div>
         @endforeach
     </dl>
@@ -60,7 +60,8 @@
                                 <span class="block text-xs text-slate-500">{{ $plan->activoIndividual ? 'Activo: '.$plan->activoIndividual->codigo.' · '.$plan->activoIndividual->nombre : ($plan->subarea ? 'Subárea: '.$plan->subarea->nombre : 'Todo el proceso') }}</span></td>
                             <td class="p-4"><span class="font-mono text-xs">{{ $plan->plantilla->codigo }}</span><span class="block text-xs text-slate-500">Versión {{ $plan->version->numero }}</span></td>
                             <td class="p-4">{{ $plan->descripcionPeriodicidad() }}</td>
-                            <td class="p-4">{{ $plan->proxima_fecha?->format('d/m/Y') ?? 'Sin fecha (no programable)' }}</td>
+                            <td class="p-4">{{ $plan->proxima_fecha?->format('d/m/Y') ?? 'Sin fecha (no programable)' }}
+                                @if($plan->vencidas_count > 0)<span class="mt-1 block text-xs font-semibold text-red-700">{{ $plan->vencidas_count }} vencida{{ $plan->vencidas_count === 1 ? '' : 's' }} por revisar</span>@endif</td>
                             <td class="p-4">@include('procesos.partials.estado', ['ficha' => $plan])</td>
                             <td class="p-4"><a href="{{ route('planes.show', $plan) }}" class="enlace" aria-label="Ver plan {{ $plan->codigo }}">Ver plan</a></td>
                         </tr>

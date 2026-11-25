@@ -145,7 +145,14 @@
         <div class="rounded-2xl border border-slate-100 bg-white p-5 shadow-sm">
             <dt class="text-xs font-semibold uppercase tracking-widest text-slate-500">Registro</dt>
             <dd class="mt-2 text-sm">{{ $operacion->created_at?->timezone($zona)->format('d/m/Y H:i') }}</dd>
-            <dd class="text-xs text-slate-500">Por {{ $operacion->creadoPor?->name ?? 'cuenta no disponible' }}</dd>
+            @if($preventiva = $operacion->ocurrenciaPreventiva)
+                {{-- M6.2: generada por el programador desde un plan (sin actor). El enlace respeta la política del plan. --}}
+                <dd class="text-xs text-slate-500" data-origen-preventivo>Generada por el programador preventivo · plan
+                    @can('view', $preventiva->plan)<a class="enlace" href="{{ route('planes.show', $preventiva->plan) }}">{{ $preventiva->plan->codigo }}</a>@else{{ $preventiva->plan->codigo }}@endcan
+                    · {{ $preventiva->fecha_programada->format('d/m/Y') }}</dd>
+            @else
+                <dd class="text-xs text-slate-500">Por {{ $operacion->creadoPor?->name ?? 'cuenta no disponible' }}</dd>
+            @endif
         </div>
     </dl>
 

@@ -2,8 +2,10 @@
 
 namespace Tests\Unit\Mantenimiento;
 
+use App\Models\Operacion;
 use App\Models\PlanMantenimiento;
 use App\Support\Mantenimiento\CalendarioPreventivo;
+use Carbon\CarbonImmutable;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
@@ -33,6 +35,29 @@ class CalendarioPreventivoTest extends TestCase
             'trimestres' => [3, 'meses', '2027-11-15', ['2027-11-15', '2028-02-15', '2028-05-15', '2028-08-15']],
             'años' => [1, 'anios', '2027-02-28', ['2027-02-28', '2028-02-28', '2029-02-28', '2030-02-28']],
         ];
+    }
+
+    public function test_serie_desde_el_inicio_y_proxima_tras_la_ultima_resuelta(): void
+    {
+        $calendario = new CalendarioPreventivo;
+        $mensual = $this->plan(['tiempo_intervalo' => 1, 'tiempo_unidad' => 'meses', 'fecha_inicio' => '2027-01-28']);
+        $siguiente = fn (PlanMantenimiento $plan, string $fecha) => $calendario->siguienteDespuesDe($plan, CarbonImmutable::parse($fecha, Operacion::ZONA))->toDateString();
+        // Siempre inicio + k·N: tras febrero (28) sigue marzo 28, sin deriva.
+        $this->assertSame('2027-03-28', $siguiente($mensual, '2027-02-28'));
+        $this->assertSame('2027-01-28', $siguiente($mensual, '2026-12-01'));
+        $this->assertSame('2028-02-28', $siguiente($mensual, '2028-01-28'));
+        $this->assertSame('2027-02-28', $siguiente($mensual, '2027-02-27'));
+        $quincenal = $this->plan(['tiempo_intervalo' => 2, 'tiempo_unidad' => 'semanas', 'fecha_inicio' => '2027-01-04']);
+        $this->assertSame('2027-03-01', $siguiente($quincenal, '2027-02-20'));
+        $diario = $this->plan(['tiempo_intervalo' => 10, 'tiempo_unidad' => 'dias', 'fecha_inicio' => '2027-01-01']);
+        $this->assertSame('2027-12-27', $siguiente($diario, '2027-12-26'));
+        $anual = $this->plan(['tiempo_intervalo' => 2, 'tiempo_unidad' => 'anios', 'fecha_inicio' => '2027-06-15']);
+        $this->assertSame('2031-06-15', $siguiente($anual, '2029-06-15'));
+
+        $this->assertSame('2027-01-28', $calendario->proximaFecha($mensual)->toDateString());
+        $this->assertSame('2027-04-28', $calendario->proximaFecha($mensual, CarbonImmutable::parse('2027-03-28'))->toDateString());
+        // Una fecha resuelta fuera de la serie (tras editar el plan) lleva a la siguiente de la nueva serie.
+        $this->assertSame('2027-04-28', $calendario->proximaFecha($mensual, CarbonImmutable::parse('2027-04-02'))->toDateString());
     }
 
     public function test_casos_no_admitidos_o_pendientes(): void

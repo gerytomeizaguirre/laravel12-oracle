@@ -4,11 +4,15 @@ namespace App\Http\Controllers\Mantenimiento;
 
 use App\Actions\Mantenimiento\CambiarEstadoPlan;
 use App\Actions\Mantenimiento\GuardarPlanMantenimiento;
+use App\Actions\Mantenimiento\OmitirOcurrencia;
+use App\Enums\EstadoOcurrencia;
 use App\Enums\Periodicidad;
 use App\Enums\UnidadTiempo;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Mantenimiento\GuardarPlanSolicitud;
 use App\Http\Requests\Mantenimiento\ListarPlanesSolicitud;
+use App\Http\Requests\Mantenimiento\OmitirOcurrenciaSolicitud;
+use App\Models\OcurrenciaMantenimiento;
 use App\Models\PlanMantenimiento;
 use App\Queries\Mantenimiento\HistorialPlan;
 use App\Queries\Mantenimiento\ListadoPlanes;
@@ -48,7 +52,7 @@ class PlanMantenimientoController extends Controller
         $plan = $guardar->ejecutar($request->user(), $request->validated());
 
         return redirect()->route('planes.show', $plan)->with('status', $plan->activo
-            ? "Plan {$plan->codigo} registrado y activo. La generación automática de órdenes corresponde a M6.2."
+            ? "Plan {$plan->codigo} registrado y activo. El programador generará sus órdenes en borrador cuando su configuración esté completa."
             : "Plan {$plan->codigo} registrado como inactivo.");
     }
 
@@ -56,13 +60,20 @@ class PlanMantenimientoController extends Controller
     {
         Gate::authorize('view', $plan);
         $plan->load(['proceso:id,codigo,nombre,area_id,activo', 'subarea:id,proceso_id,codigo,nombre,activo', 'activoIndividual:id,codigo,nombre,proceso_id,subarea_id,activo,estado_tecnico',
-            'plantilla:id,codigo,activo', 'plantilla.versionActual', 'version.criterios', 'responsable:id,name,cargo,activo,rol', 'creadoPor:id,name']);
+            'plantilla:id,codigo,activo', 'plantilla.versionActual', 'version.criterios', 'responsable:id,name,cargo,activo,rol', 'creadoPor:id,name', 'supervisor:id,name,cargo', 'ejecutor:id,name,cargo']);
 
         $impedimentos = $vigencia->impedimentos($plan);
+
+        // M6.2: ocurrencias con su orden; el enlace a la orden solo se muestra si OperacionPolicy permite verla.
+        $ocurrencias = $plan->ocurrencias()->with(['operacion:id,codigo,estado,area_id,proceso_id,supervisor_id', 'version:id,numero', 'revisadaPor:id,name'])
+            ->orderByDesc('fecha_programada')->paginate(10, ['*'], 'ocurrencias');
 
         return view('mantenimiento.planes.show', [
             'plan' => $plan,
             'impedimentos' => $impedimentos,
+            'faltantes' => $vigencia->faltantesGeneracion($plan),
+            'ocurrencias' => $ocurrencias,
+            'pendientes' => $plan->ocurrencias()->where('estado', EstadoOcurrencia::Vencida->value)->count(),
             // Con la próxima fecha ya vencida no se muestran fechas: serían mantenimientos retroactivos (D-08).
             'fechas' => isset($impedimentos['fecha_inicio']) ? [] : $calendario->fechasPrevistas($plan),
             'historial' => $request->user()->can('verHistorial', $plan) ? $historial->eventos($plan) : null,
@@ -72,7 +83,7 @@ class PlanMantenimientoController extends Controller
     public function edit(Request $request, PlanMantenimiento $plan, OpcionesPlan $opciones): View
     {
         Gate::authorize('update', $plan);
-        $plan->load(['plantilla.versionActual', 'version']);
+        $plan->load(['plantilla.versionActual', 'version', 'supervisor:id,name', 'ejecutor:id,name']);
 
         return view('mantenimiento.planes.formulario', ['plan' => $plan, ...$opciones->para($request->user(), $plan)]);
     }
@@ -88,7 +99,15 @@ class PlanMantenimientoController extends Controller
     {
         $cambiar->ejecutar($request->user(), $plan, true);
 
-        return redirect()->route('planes.show', $plan)->with('status', 'Plan activado. La programación automática se habilitará en M6.2.');
+        return redirect()->route('planes.show', $plan)->with('status', 'Plan activado. El programador generará sus órdenes en borrador dentro de la ventana de anticipación.');
+    }
+
+    /** M6.2: omitir con motivo una ocurrencia pendiente (vencida, bloqueada o fallida). */
+    public function omitir(OmitirOcurrenciaSolicitud $request, PlanMantenimiento $plan, OcurrenciaMantenimiento $ocurrencia, OmitirOcurrencia $omitir): RedirectResponse
+    {
+        $omitir->ejecutar($request->user(), $plan, $ocurrencia, $request->validated('motivo'));
+
+        return redirect()->route('planes.show', $plan)->with('status', 'Ocurrencia omitida con motivo. No se generó ninguna orden para esa fecha.');
     }
 
     public function desactivar(Request $request, PlanMantenimiento $plan, CambiarEstadoPlan $cambiar): RedirectResponse

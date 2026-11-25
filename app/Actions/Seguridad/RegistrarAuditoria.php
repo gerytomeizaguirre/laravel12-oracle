@@ -36,7 +36,9 @@ class RegistrarAuditoria
             'area_id', 'ubicacion', 'descripcion', 'reserva'],
         'plan_mantenimiento' => ['codigo', 'nombre', 'descripcion', 'proceso_id', 'subarea_id', 'activo_id', 'catalogo_actividad_id',
             'version_catalogo_actividad_id', 'responsable_id', 'periodicidad', 'tiempo_intervalo', 'tiempo_unidad', 'uso_intervalo',
-            'uso_unidad', 'combinacion', 'fecha_inicio', 'proxima_fecha', 'activo'],
+            'uso_unidad', 'combinacion', 'fecha_inicio', 'proxima_fecha', 'activo',
+            // M6.2: configuración de generación y ocurrencias.
+            'supervisor_id', 'ejecutor_id', 'prioridad', 'plazo_dias', 'ocurrencia', 'operacion_id', 'motivos', 'motivo_revision'],
     ];
 
     /**
@@ -74,7 +76,10 @@ class RegistrarAuditoria
         // Nombre y descripción del plan nunca se copian.
         'plan_mantenimiento' => ['codigo', 'activo', 'proceso_id', 'subarea_id', 'activo_id', 'catalogo_actividad_id',
             'version_catalogo_actividad_id', 'responsable_id', 'periodicidad', 'tiempo_intervalo', 'tiempo_unidad', 'uso_intervalo',
-            'uso_unidad', 'combinacion', 'fecha_inicio', 'proxima_fecha'],
+            'uso_unidad', 'combinacion', 'fecha_inicio', 'proxima_fecha',
+            // M6.2: IDs y claves estables (el motivo de revisión queda en la ocurrencia, no en la bitácora).
+            'supervisor_id', 'ejecutor_id', 'prioridad', 'plazo_dias', 'ocurrencia_id', 'fecha_programada', 'estado_ocurrencia',
+            'operacion_id', 'actividad_id', 'motivos', 'origen', 'lote'],
     ];
 
     /**
@@ -134,10 +139,13 @@ class RegistrarAuditoria
         $this->insertar($accion, 'catalogo_actividad', $plantilla->id, null, $actor->id, $campos, $valores);
     }
 
-    /** M6.1: evento sobre un plan de mantenimiento preventivo (alta, edición, activación o desactivación). */
-    public function registrarPlan(string $accion, PlanMantenimiento $plan, User $actor, array $campos = [], array $valores = []): void
+    /**
+     * M6.1: evento sobre un plan preventivo (alta, edición, activación o desactivación). M6.2: también sus
+     * ocurrencias; sin actor cuando las procesa el programador (sistema).
+     */
+    public function registrarPlan(string $accion, PlanMantenimiento $plan, ?User $actor, array $campos = [], array $valores = []): void
     {
-        $this->insertar($accion, 'plan_mantenimiento', $plan->id, null, $actor->id, $campos, $valores);
+        $this->insertar($accion, 'plan_mantenimiento', $plan->id, null, $actor?->id, $campos, $valores);
     }
 
     private function insertar(string $accion, string $tipo, ?int $entidadId, ?int $usuarioId, ?int $actorId, array $campos, array $valores): void

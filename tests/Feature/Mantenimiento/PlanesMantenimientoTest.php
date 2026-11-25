@@ -129,7 +129,7 @@ class PlanesMantenimientoTest extends TestCase
         $siguiente = CarbonImmutable::parse($this->inicio)->addMonthsNoOverflow(3)->format('d/m/Y');
         $this->actingAs($this->laura)->get(route('planes.show', $plan))->assertOk()
             ->assertSee(['PM-TAB-01', 'Cada 3 meses', 'TAB-01 · Tablero principal', 'INSP · versión 1', 'Fechas previstas (solo consulta)', $siguiente, 'Plan registrado'])
-            ->assertSee('no genera órdenes de trabajo');
+            ->assertSee('Nunca concede autorizaciones');
         // La plantilla aplicable solo al activo también es válida con ese activo.
         $this->crear(['codigo' => 'PM-TERMO', 'catalogo_actividad_id' => $this->termografia->id])->assertSessionHasNoErrors();
         // Sin activo, alcance de proceso o de subárea con plantilla de nivel proceso.

@@ -14,6 +14,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class Operacion extends Model
 {
@@ -106,6 +107,12 @@ class Operacion extends Model
     public function solicitudesAutorizacion(): HasMany
     {
         return $this->hasMany(SolicitudAutorizacion::class, 'operacion_id');
+    }
+
+    /** M6.2: ocurrencia preventiva que generó la orden (como máximo una, UNIQUE en la base). @return HasOne<OcurrenciaMantenimiento, $this> */
+    public function ocurrenciaPreventiva(): HasOne
+    {
+        return $this->hasOne(OcurrenciaMantenimiento::class, 'operacion_id');
     }
 
     /** M5.4: solicitudes de recepción técnica (conformidad), una por envío. @return HasMany<RecepcionOrden, $this> */

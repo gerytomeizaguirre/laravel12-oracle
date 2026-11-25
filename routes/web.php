@@ -192,6 +192,9 @@ Route::middleware('cuenta.privada')->group(function () {
                 Route::put('/{plan}', 'update')->name('update');
                 Route::patch('/{plan}/activar', 'activar')->name('activar');
                 Route::patch('/{plan}/desactivar', 'desactivar')->name('desactivar');
+                // M6.2: la ocurrencia se resuelve dentro de su plan (un ID ajeno responde 404).
+                Route::patch('/{plan}/ocurrencias/{ocurrencia}/omitir', 'omitir')->name('ocurrencias.omitir')
+                    ->whereNumber('ocurrencia')->scopeBindings();
             });
 
         // Operaciones: los cuatro roles consultan según su alcance; Administrador y Supervisor gestionan.

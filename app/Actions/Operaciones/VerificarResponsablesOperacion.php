@@ -17,15 +17,27 @@ class VerificarResponsablesOperacion
 {
     public function verificar(User $actor, int $areaId, int $supervisorId): void
     {
-        $area = Area::query()->whereKey($areaId)->lockForUpdate()->first();
-        if ($area === null || ! $area->activo) {
-            throw ValidationException::withMessages(['area_id' => 'Selecciona un área activa.']);
-        }
+        $this->areaActiva($areaId);
 
         if ($actor->rolDefinido() !== Rol::Administrador && ! $this->supervisa($actor->id, $areaId)) {
             throw ValidationException::withMessages(['area_id' => 'Solo puedes gestionar operaciones de tus áreas a cargo.']);
         }
 
+        $this->supervisorDelArea($areaId, $supervisorId);
+    }
+
+    /** Área existente y activa (bloqueada). M6.2 la usa sin actor para las órdenes generadas por el programador. */
+    public function areaActiva(int $areaId): void
+    {
+        $area = Area::query()->whereKey($areaId)->lockForUpdate()->first();
+        if ($area === null || ! $area->activo) {
+            throw ValidationException::withMessages(['area_id' => 'Selecciona un área activa.']);
+        }
+    }
+
+    /** Supervisor: cuenta activa con rol Supervisor asignada al área (filas bloqueadas). */
+    public function supervisorDelArea(int $areaId, int $supervisorId): void
+    {
         $supervisorValido = User::query()->whereKey($supervisorId)
             ->where('rol', Rol::Supervisor->value)->where('activo', true)
             ->lockForUpdate()->exists();

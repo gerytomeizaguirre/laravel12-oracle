@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\Area;
 use App\Models\User;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
@@ -59,6 +60,52 @@ class MigracionesM6Test extends TestCase
         $this->assertFalse(Schema::hasTable('planes_mantenimiento'));
         $this->assertTrue(Schema::hasTable('catalogo_actividades'));
         $this->assertSame(2, DB::table('catalogo_actividades')->count());
+    }
+
+    public function test_migracion_m62_unicidad_de_ocurrencias_y_reversion_protegida(): void
+    {
+        $this->artisan('migrate')->assertSuccessful();
+        $proceso = $this->proceso();
+        $plantilla = $this->plantilla('A');
+        $responsable = User::factory()->rol('operador')->create();
+        $planId = DB::table('planes_mantenimiento')->insertGetId(['codigo' => 'PM-1', 'nombre' => 'Plan', 'proceso_id' => $proceso->id,
+            'catalogo_actividad_id' => $plantilla->id, 'version_catalogo_actividad_id' => $plantilla->versionActual()->value('id'),
+            'responsable_id' => $responsable->id, 'periodicidad' => 'tiempo', 'tiempo_intervalo' => 1, 'tiempo_unidad' => 'meses', 'fecha_inicio' => '2027-01-10']);
+        $ordenes = fn () => DB::table('operaciones')->insertGetId(['nombre' => 'Orden', 'objetivo' => 'Objetivo', 'area_id' => Area::factory()->create()->id,
+            'supervisor_id' => User::factory()->rol('supervisor')->create()->id, 'prioridad' => 'media', 'fecha_inicio' => '2027-01-10', 'fecha_limite' => '2027-01-12', 'estado' => 'borrador']);
+        $orden = $ordenes();
+        $ocurrencia = fn (array $cambios = []) => $cambios + ['plan_mantenimiento_id' => $planId, 'fecha_programada' => '2027-01-10',
+            'estado' => 'generada', 'origen' => 'programador', 'operacion_id' => $orden];
+
+        DB::table('ocurrencias_mantenimiento')->insert($ocurrencia());
+        // Misma fecha del mismo plan, o la misma orden en otra ocurrencia: rechazadas por la base.
+        $this->assertLanza(fn () => DB::table('ocurrencias_mantenimiento')->insert($ocurrencia(['operacion_id' => $ordenes()])));
+        $this->assertLanza(fn () => DB::table('ocurrencias_mantenimiento')->insert($ocurrencia(['fecha_programada' => '2027-02-10'])));
+        $this->assertLanza(fn () => DB::table('ocurrencias_mantenimiento')->insert($ocurrencia(['fecha_programada' => '2027-03-10', 'operacion_id' => 999999])));
+        // Ni la orden ni el plan se borran con ocurrencias.
+        $this->assertLanza(fn () => DB::table('operaciones')->where('id', $orden)->delete());
+        $this->assertLanza(fn () => DB::table('planes_mantenimiento')->where('id', $planId)->delete());
+
+        $migracion = require base_path('database/migrations/2027_01_06_000001_programar_mantenimiento_preventivo.php');
+        try {
+            $migracion->down();
+            $this->fail('La reversión debía negarse con ocurrencias registradas.');
+        } catch (\RuntimeException) {
+            $this->assertTrue(Schema::hasTable('ocurrencias_mantenimiento'));
+        }
+        DB::table('ocurrencias_mantenimiento')->delete();
+        DB::table('planes_mantenimiento')->update(['plazo_dias' => 3]);
+        try {
+            $migracion->down();
+            $this->fail('La reversión debía negarse con configuración de generación registrada.');
+        } catch (\RuntimeException) {
+            $this->assertTrue(Schema::hasColumn('planes_mantenimiento', 'plazo_dias'));
+        }
+        DB::table('planes_mantenimiento')->update(['plazo_dias' => null]);
+        $this->artisan('migrate:rollback', ['--path' => 'database/migrations/2027_01_06_000001_programar_mantenimiento_preventivo.php'])->assertSuccessful();
+        $this->assertFalse(Schema::hasTable('ocurrencias_mantenimiento'));
+        $this->assertFalse(Schema::hasColumn('planes_mantenimiento', 'supervisor_id'));
+        $this->assertSame(1, DB::table('planes_mantenimiento')->count());
     }
 
     private function assertLanza(callable $operacion): void

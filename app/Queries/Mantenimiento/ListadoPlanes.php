@@ -2,7 +2,9 @@
 
 namespace App\Queries\Mantenimiento;
 
+use App\Enums\EstadoOcurrencia;
 use App\Models\Activo;
+use App\Models\OcurrenciaMantenimiento;
 use App\Models\PlanMantenimiento;
 use App\Models\Proceso;
 use App\Models\User;
@@ -19,6 +21,7 @@ class ListadoPlanes
         return PlanMantenimiento::query()->visiblePara($actor)
             ->with(['proceso:id,codigo,nombre,activo', 'subarea:id,codigo,nombre,activo', 'activoIndividual:id,codigo,nombre,activo',
                 'plantilla:id,codigo,activo', 'version:id,catalogo_actividad_id,numero,nombre', 'responsable:id,name,activo'])
+            ->withCount(['ocurrencias as vencidas_count' => fn (Builder $q) => $q->where('estado', EstadoOcurrencia::Vencida->value)])
             ->when(! empty($filtros['proceso_id']), fn (Builder $q) => $q->where('proceso_id', (int) $filtros['proceso_id']))
             ->when(! empty($filtros['activo_id']), fn (Builder $q) => $q->where('activo_id', (int) $filtros['activo_id']))
             ->when(($filtros['estado'] ?? null) === 'activo', fn (Builder $q) => $q->where('planes_mantenimiento.activo', true))
@@ -29,7 +32,7 @@ class ListadoPlanes
             ->orderByDesc('planes_mantenimiento.activo')->orderBy('planes_mantenimiento.codigo');
     }
 
-    /** @return array{total: int, activos: int, inactivos: int} */
+    /** @return array{total: int, activos: int, inactivos: int, vencidas: int} */
     public function contadores(User $actor): array
     {
         $fila = PlanMantenimiento::query()->visiblePara($actor)->toBase()
@@ -37,7 +40,10 @@ class ListadoPlanes
             ->selectRaw('coalesce(sum(case when planes_mantenimiento.activo = ? then 1 else 0 end), 0) as activos', [true])
             ->first();
 
-        return ['total' => (int) $fila->total, 'activos' => (int) $fila->activos, 'inactivos' => (int) $fila->total - (int) $fila->activos];
+        $vencidas = OcurrenciaMantenimiento::query()->where('estado', EstadoOcurrencia::Vencida->value)
+            ->whereIn('plan_mantenimiento_id', PlanMantenimiento::query()->visiblePara($actor)->select('planes_mantenimiento.id'))->count();
+
+        return ['total' => (int) $fila->total, 'activos' => (int) $fila->activos, 'inactivos' => (int) $fila->total - (int) $fila->activos, 'vencidas' => $vencidas];
     }
 
     /** @return array{procesos: Collection, activos: Collection} opciones de filtro visibles para la cuenta (incluida la historia). */

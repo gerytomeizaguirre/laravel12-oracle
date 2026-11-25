@@ -3,14 +3,18 @@
 namespace App\Actions\Mantenimiento;
 
 use App\Actions\Seguridad\RegistrarAuditoria;
+use App\Enums\EstadoOcurrencia;
+use App\Enums\Rol;
 use App\Models\Activo;
 use App\Models\CatalogoActividad;
+use App\Models\OcurrenciaMantenimiento;
 use App\Models\PlanMantenimiento;
 use App\Models\Proceso;
 use App\Models\Subarea;
 use App\Models\User;
 use App\Queries\Mantenimiento\VigenciaPlan;
 use App\Support\Mantenimiento\CalendarioPreventivo;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -24,13 +28,13 @@ use Illuminate\Validation\ValidationException;
  * - Una referencia nueva o cambiada debe estar vigente; una que el plan ya tenía puede conservarse aunque luego se
  *   desactivara (historia), pero un plan activo exige todas vigentes (VigenciaPlan).
  * - La versión de la plantilla queda fijada; cambia solo al elegir otra plantilla o al pedir la vigente.
- * - Editar un plan no toca órdenes ni actividades: M6.1 no las genera y M6.2 no deberá reescribir las existentes.
+ * - Editar un plan no toca órdenes ni actividades ya generadas (M6.2): son filas independientes de M5.
  */
 class GuardarPlanMantenimiento
 {
     private const VALORES_AUDITABLES = ['codigo', 'activo', 'proceso_id', 'subarea_id', 'activo_id', 'catalogo_actividad_id',
         'version_catalogo_actividad_id', 'responsable_id', 'periodicidad', 'tiempo_intervalo', 'tiempo_unidad', 'uso_intervalo',
-        'uso_unidad', 'combinacion', 'fecha_inicio', 'proxima_fecha'];
+        'uso_unidad', 'combinacion', 'fecha_inicio', 'proxima_fecha', 'supervisor_id', 'ejecutor_id', 'prioridad', 'plazo_dias'];
 
     public function __construct(
         private RegistrarAuditoria $auditoria,
@@ -112,8 +116,22 @@ class GuardarPlanMantenimiento
             throw ValidationException::withMessages(['responsable_id' => $motivo]);
         }
 
+        // M6.2: configuración de generación (opcional; sin ella el plan no genera órdenes). Se valida al asignarla o
+        // al cambiar de proceso, con las mismas reglas que las órdenes de M5 (área del proceso, M5.3).
+        $supervisorId = isset($v['supervisor_id']) ? (int) $v['supervisor_id'] : null;
+        $ejecutorId = isset($v['ejecutor_id']) ? (int) $v['ejecutor_id'] : null;
+        if ($supervisorId !== null && ($cambia('supervisor_id', $supervisorId) || $cambia('proceso_id', $procesoId))
+            && ($motivo = $this->motivoGeneracion('supervisor_id', $supervisorId, $proceso))) {
+            throw ValidationException::withMessages(['supervisor_id' => $motivo]);
+        }
+        if ($ejecutorId !== null && ($cambia('ejecutor_id', $ejecutorId) || $cambia('proceso_id', $procesoId))
+            && ($motivo = $this->motivoGeneracion('ejecutor_id', $ejecutorId, $proceso))) {
+            throw ValidationException::withMessages(['ejecutor_id' => $motivo]);
+        }
+
         $plan = $actual ?? new PlanMantenimiento;
         $antes = $plan->getAttributes();
+        $proximaAnterior = $actual?->proxima_fecha?->format('Y-m-d');
         $plan->forceFill([
             'nombre' => $v['nombre'], 'descripcion' => $v['descripcion'] ?? null,
             'proceso_id' => $procesoId, 'subarea_id' => $subareaId, 'activo_id' => $activo?->id,
@@ -123,12 +141,17 @@ class GuardarPlanMantenimiento
             'tiempo_intervalo' => isset($v['tiempo_intervalo']) ? (int) $v['tiempo_intervalo'] : null, 'tiempo_unidad' => $v['tiempo_unidad'] ?? null,
             'uso_intervalo' => isset($v['uso_intervalo']) ? (int) $v['uso_intervalo'] : null, 'uso_unidad' => $v['uso_unidad'] ?? null, 'combinacion' => $v['combinacion'] ?? null,
             'fecha_inicio' => $v['fecha_inicio'],
+            'supervisor_id' => $supervisorId, 'ejecutor_id' => $ejecutorId,
+            'prioridad' => $v['prioridad'] ?? null, 'plazo_dias' => isset($v['plazo_dias']) ? (int) $v['plazo_dias'] : null,
         ]);
         if (! $actual) {
             $plan->forceFill(['codigo' => $v['codigo'], 'activo' => (bool) $v['activo'], 'creado_por_id' => $actor->id]);
         }
-        // M6.1 no genera ocurrencias: la próxima fecha es la de inicio (por tiempo). M6.2 la mantendrá.
-        $plan->proxima_fecha = $this->calendario->proximaFecha($plan)?->format('Y-m-d');
+        // M6.2: primera fecha de la serie posterior a la última ocurrencia resuelta (generada u omitida). Editar el plan
+        // nunca vuelve a programar fechas ya resueltas ni toca las órdenes generadas.
+        $ultimaResuelta = $actual ? OcurrenciaMantenimiento::query()->where('plan_mantenimiento_id', $actual->id)
+            ->whereIn('estado', EstadoOcurrencia::valoresResueltos())->max('fecha_programada') : null;
+        $plan->proxima_fecha = $this->calendario->proximaFecha($plan, $ultimaResuelta ? CarbonImmutable::parse($ultimaResuelta) : null)?->format('Y-m-d');
 
         // Un plan activo (nuevo o existente) nunca queda con periodicidad inválida ni referencias no vigentes.
         if ($plan->activo && ($impedimentos = $this->vigencia->impedimentos($plan)) !== []) {
@@ -145,7 +168,47 @@ class GuardarPlanMantenimiento
             }
             $this->auditoria->registrarPlan($actual ? 'plan_mantenimiento.actualizado' : 'plan_mantenimiento.creado', $plan, $actor, $cambios, $valores);
         }
+        if ($actual && $proximaAnterior !== $plan->proxima_fecha?->format('Y-m-d')) {
+            $this->descartarFueraDeSerie($plan, $actor);
+        }
 
         return $plan;
+    }
+
+    /**
+     * Una ocurrencia bloqueada o fallida (sin orden) cuya fecha ya no es la próxima del plan tras un cambio de su
+     * serie queda descartada, con auditoría. Las vencidas no se tocan: siguen pendientes de revisión explícita.
+     */
+    private function descartarFueraDeSerie(PlanMantenimiento $plan, User $actor): void
+    {
+        $proxima = $plan->proxima_fecha?->format('Y-m-d');
+        $pendientes = OcurrenciaMantenimiento::query()->where('plan_mantenimiento_id', $plan->id)->whereNull('operacion_id')
+            ->whereIn('estado', [EstadoOcurrencia::Bloqueada->value, EstadoOcurrencia::Fallida->value])->lockForUpdate()->get();
+        foreach ($pendientes as $ocurrencia) {
+            if ($ocurrencia->fecha_programada->toDateString() === $proxima) {
+                continue;
+            }
+            $ocurrencia->forceFill(['estado' => EstadoOcurrencia::Descartada, 'motivos' => ['plan_modificado']])->save();
+            $this->auditoria->registrarPlan('plan_mantenimiento.ocurrencia_descartada', $plan, $actor, ['ocurrencia', 'motivos'], [
+                'ocurrencia_id' => $ocurrencia->id, 'fecha_programada' => $ocurrencia->fecha_programada->toDateString(),
+                'estado_ocurrencia' => EstadoOcurrencia::Descartada->value, 'motivos' => ['plan_modificado'], 'origen' => 'manual',
+            ]);
+        }
+    }
+
+    /** Supervisor a cargo del área del proceso con acceso a él, u Operador del área con acceso (M5.3). */
+    private function motivoGeneracion(string $campo, int $usuarioId, Proceso $proceso): ?string
+    {
+        if ($proceso->area_id === null) {
+            return 'El proceso no tiene un área responsable: las órdenes generadas la necesitan. Asígnala en Procesos antes de configurar la generación.';
+        }
+        $usuario = User::query()->lockForUpdate()->find($usuarioId);
+        $valido = $usuario && $usuario->activo && $usuario->tieneProcesoAsignado((int) $proceso->id) && ($campo === 'supervisor_id'
+            ? $usuario->rolDefinido() === Rol::Supervisor && $usuario->supervisaArea((int) $proceso->area_id)
+            : $usuario->rolDefinido() === Rol::Operador && (int) $usuario->area_id === (int) $proceso->area_id);
+
+        return $valido ? null : ($campo === 'supervisor_id'
+            ? 'El supervisor debe ser una cuenta activa con rol Supervisor, a cargo del área del proceso y con acceso a él.'
+            : 'El ejecutor debe ser un operador activo del área del proceso con acceso a él (regla de M5.3).');
     }
 }

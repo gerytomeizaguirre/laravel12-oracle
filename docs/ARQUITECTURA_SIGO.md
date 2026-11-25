@@ -23,7 +23,7 @@ Validación E2E realizada con Playwright en 127.0.0.1:8767 y SQLite temporal cuy
 
 **Producto:** Sistema Integral de Gestión de Operaciones, Mantenimiento y Proyectos.
 **Rama:** `feature/sigo-redisenio`. **Revisión documental:** 24/11/2026.
-**Estado:** once módulos adoptados. F1.1 (procesos/subáreas), F1.2 (nuevo M3, activos) y F1.3 (catálogo M4) fueron autorizadas por el usuario; D-01/D-02 confirmadas y D-03 confirmada en lo que define F1.2. Las decisiones de F1.3 (§12) están pendientes de validación. Las demás funcionalidades y la aplicación de migraciones sobre datos existentes requieren revisión separada. Las secciones 10, 11 y 12 actualizan los contratos de F1.1, F1.2 y F1.3 (la §17 describe M6.1, planes preventivos, pendiente de validación); las referencias a preparación documental describen F0.
+**Estado:** once módulos adoptados. F1.1 (procesos/subáreas), F1.2 (nuevo M3, activos) y F1.3 (catálogo M4) fueron autorizadas por el usuario; D-01/D-02 confirmadas y D-03 confirmada en lo que define F1.2. Las decisiones de F1.3 (§12) están pendientes de validación. Las demás funcionalidades y la aplicación de migraciones sobre datos existentes requieren revisión separada. Las secciones 10, 11 y 12 actualizan los contratos de F1.1, F1.2 y F1.3 (la §17 describe M6.1, planes preventivos, y la §18 M6.2, programación automática; ambas pendientes de validación); las referencias a preparación documental describen F0.
 
 Documentos relacionados: [requerimientos y decisiones](REQUERIMIENTOS_SIGO.md), [plan y fase F1](PLAN_DESARROLLO.md), [pantallas reales](MAPA_PANTALLAS.md), [convenciones](../AGENTS.md).
 
@@ -335,7 +335,7 @@ Pantalla de navegación (no es M0 ni un duodécimo módulo) en `/despacho`, dest
   - Historial: quien gestiona y el Auditor con acceso. No hay eliminación: sin ruta DELETE.
 - **Auditoría:** `plan_mantenimiento.creado`, `.actualizado`, `.activado` y `.desactivado`, con IDs, periodicidad, fechas y versión antes y después. Nombre y descripción nunca se copian.
 - **Órdenes existentes:** editar un plan no toca `operaciones` ni `actividades`. Todavía no existe ningún vínculo entre planes y órdenes.
-- **Pendiente para M6.2:**
+- **Pendiente para M6.2** (lo implementado y lo que sigue abierto se detalla en la §18; las afirmaciones «M6.1 no genera órdenes» de esta sección describen M6.1):
   - ocurrencias idempotentes con vínculo único a la orden, generadas desde M5 sin otro motor de agenda;
   - avance de `proxima_fecha` y decisión D-08 (días 29–31, omitidos y reprogramación);
   - planes por uso cuando existan lecturas;
@@ -344,3 +344,32 @@ Pantalla de navegación (no es M0 ni un duodécimo módulo) en `/despacho`, dest
   - copiar la versión fijada del plan a la actividad generada, sin cambios retroactivos en órdenes ya creadas;
   - avisar de planes afectados al retirar reglas o desactivar referencias;
   - ratificar responsables y permisos.
+
+## 18. Contrato implementado M6.2 (programación automática de mantenimiento), pendiente de validación
+
+M6.2 genera órdenes preventivas M5 en **borrador** desde los planes M6.1. Reutiliza `operaciones` → `actividades`; no existe un segundo sistema de órdenes ni de agenda.
+
+- **Ocurrencia (`ocurrencias_mantenimiento`, `OcurrenciaMantenimiento`):** plan, fecha programada (fecha civil), estado, orden vinculada, versión usada, motivos (claves estables, sin texto libre), origen, lote, intentos, primer/último intento, fecha de generación y revisión (quién, cuándo, motivo).
+  - Únicos en la base: (`plan_mantenimiento_id`, `fecha_programada`) y `operacion_id`. Claves foráneas sin cascada: ni el plan ni la orden se borran con ocurrencias.
+  - Estados (`EstadoOcurrencia`): `generada` y `omitida` (resueltas, definen la siguiente fecha); `bloqueada` y `fallida` (se reintentan); `vencida` (pendiente de revisión, nunca retroactiva); `descartada` (un cambio del plan sacó la fecha de su serie).
+- **Configuración de generación en el plan** (columnas nuevas, opcionales): `supervisor_id`, `ejecutor_id`, `prioridad`, `plazo_dias`. No se deducen ni se inventan.
+  - Área de la orden: la del proceso (debe existir y estar activa). Supervisor: Supervisor activo que tiene a cargo esa área y está asignado al proceso. Ejecutor: Operador activo del área del proceso y asignado (regla M5.3). Se validan al guardar y otra vez al generar.
+  - Falta cualquiera: la ocurrencia queda `bloqueada` con motivos, sin orden y sin avanzar la fecha. La ficha muestra «Configuración faltante».
+- **Generación (`GenerarOcurrencia`, una transacción por ocurrencia):** bloquea el plan; revalida proceso, subárea, activo, plantilla, versión fijada (perteneciente a la plantilla), aplicabilidad y responsables; crea la orden (`creado_por_id` nulo, transición y auditoría sin actor, «Programador automático (sistema)») y una actividad con la versión **fijada en el plan**, su nombre y descripción, y el ejecutor como responsable; vincula la ocurrencia y avanza `proxima_fecha` a la siguiente de la serie.
+  - Nunca crea solicitudes de autorización: la orden queda «sin solicitar» y sigue el flujo M5.3/M5.4. No se habilita el cierre definitivo.
+  - Plan sin activo individual: **una** orden por ocurrencia para el alcance (proceso/subárea), sin expansión por activo.
+  - Editar el plan no modifica órdenes ni actividades ya generadas. La próxima fecha se recalcula como la primera de la nueva serie posterior a la última ocurrencia resuelta; las bloqueadas/fallidas fuera de la nueva serie pasan a `descartada` con auditoría.
+- **Idempotencia y concurrencia:** no depende solo de `lockForUpdate`.
+  1. Los índices únicos rechazan una segunda ocurrencia u orden para la misma fecha (la violación se trata como `existente`).
+  2. Reclamo condicional de la fila (estado no resuelto y sin orden).
+  3. Avance condicional del plan (`WHERE proxima_fecha = valor leído`); si otro proceso lo cambió, `ConflictoProgramacion` revierte toda la transacción: no quedan órdenes huérfanas.
+  4. Errores de concurrencia del motor se cuentan como error controlado; cualquier otro error revierte, registra la ocurrencia como `fallida` en una transacción aparte y se reintenta en la siguiente ejecución.
+- **D-08 provisional (pendiente de ratificación institucional):**
+  - Solo periodicidad por tiempo con fechas inequívocas (inicio + k·N, calendario real). Mensual/anual desde los días 29–31 sigue bloqueada al guardar; uso y combinada se guardan pero no se programan.
+  - Ventana de anticipación de 14 días y máximo de 31 ocurrencias por plan y ejecución (`config/mantenimiento.php`, valores fijos sin variables de entorno).
+  - Sin generación retroactiva: una fecha anterior a hoy queda `vencida`, sin orden y sin avanzar. Solo un gestor del plan la resuelve con «Omitir con motivo» (10–500 caracteres; el motivo no se copia a la bitácora). También puede omitirse una bloqueada o fallida. Nunca se salta ni se adelanta una fecha en silencio.
+- **Comando y Scheduler:** `php artisan sigo:programar-mantenimiento [--plan=ID ...]` es manual y muestra planes examinados, generadas, existentes, bloqueadas, vencidas y errores controlados (código de salida de fallo si hay errores). El log solo contiene contadores, fecha y lote. `routes/console.php` registra la tarea diaria a las 05:30 (`Operacion::ZONA`) con `withoutOverlapping()`, condicionada a `mantenimiento.programacion_automatica`, que es `false`: no se ha activado cron ni Scheduler en ningún servidor.
+- **Interfaz y permisos:** la ficha del plan muestra configuración, próxima fecha, faltantes, avisos de vencidas, ocurrencias paginadas e historial de programación; el listado cuenta vencidas. El enlace a la orden solo aparece si el usuario puede verla (`OperacionPolicy::view`); si no, «Orden fuera de tu alcance». La orden muestra su origen preventivo con enlace al plan solo si puede verse. Omitir exige `mantenimiento.gestionar` sobre el plan y la ocurrencia del mismo plan (enlace con alcance).
+- **Auditoría:** `plan_mantenimiento.ocurrencia_generada`, `_bloqueada`, `_fallida`, `_vencida`, `_descartada` y `_omitida`, con fecha, estado, orden, motivos, origen y lote. Un reintento con los mismos motivos no duplica el evento.
+- **Migración `2027_01_06_000001_programar_mantenimiento_preventivo.php`:** aditiva. `down()` se niega si existen ocurrencias o configuración de generación en algún plan.
+- **Pendientes:** ratificar D-08 (días 29–31, ventana, recuperación de vencidas, descarte al editar), los campos de generación y quién puede omitir; planes por uso cuando existan lecturas (RF-019/RF-028); aviso de planes afectados al retirar reglas o desactivar referencias; activar el Scheduler en un servidor solo con autorización separada; validar la concurrencia en Percona (las pruebas usan SQLite y dos procesos locales).

@@ -10,7 +10,7 @@
     <a class="enlace text-sm" href="{{ $volver }}">{{ $editando ? 'Volver al plan' : 'Volver a los planes' }}</a>
     <h1 class="mb-2 mt-5 text-3xl font-bold">{{ $editando ? 'Editar plan '.$plan->codigo : 'Nuevo plan de mantenimiento preventivo' }}</h1>
     <p class="mb-6 max-w-3xl text-sm text-slate-600">
-        Define el alcance, la plantilla del catálogo, el responsable y la periodicidad. Guardar no genera órdenes: la programación automática corresponde a M6.2.
+        Define el alcance, la plantilla del catálogo, el responsable y la periodicidad. Guardar no genera órdenes: lo hace el programador para cada fecha programada, en borrador.
         @if($editando) Los cambios no modifican órdenes existentes. @endif
     </p>
     <x-avisos />
@@ -51,7 +51,7 @@
             <p class="-mt-3 text-xs text-slate-500 sm:col-span-2">Un activo individual o, sin activo, todo el proceso o una subárea. Con activo, la subárea es la del activo.</p>
             <div>
                 <label for="proceso_id" class="mb-2 block text-sm font-medium">Proceso</label>
-                <select id="proceso_id" name="proceso_id" class="campo" required data-filtra-subareas="subarea_id" data-filtra-activos="activo_id" data-filtra-por-proceso="catalogo_actividad_id responsable_id" {!! $error('proceso_id') !!}>
+                <select id="proceso_id" name="proceso_id" class="campo" required data-filtra-subareas="subarea_id" data-filtra-activos="activo_id" data-filtra-por-proceso="catalogo_actividad_id responsable_id supervisor_id ejecutor_id" {!! $error('proceso_id') !!}>
                     <option value="">Selecciona un proceso</option>
                     @foreach($procesos as $proceso)
                         <option value="{{ $proceso->id }}" @selected($seleccion('proceso_id') === (string) $proceso->id)>{{ $proceso->codigo }} · {{ $proceso->nombre }}{{ $proceso->activo ? '' : ' (inactivo; vínculo conservado)' }}</option>
@@ -115,6 +115,50 @@
                 @error('responsable_id')<p id="responsable_id-error" class="mt-2 text-sm text-red-700">{{ $message }}</p>@enderror
                 <p class="mt-2 text-xs text-slate-500">Supervisores u operadores activos con acceso vigente al proceso. Coordina el plan; no queda asignado automáticamente como ejecutor de las actividades.</p>
             </div>
+        </section>
+
+        <section class="panel grid gap-5 sm:grid-cols-2" aria-labelledby="generacion-titulo">
+            <h2 id="generacion-titulo" class="text-lg font-semibold sm:col-span-2">Generación de órdenes</h2>
+            <p class="-mt-3 text-xs text-slate-500 sm:col-span-2">Opcional al guardar. Sin estos datos el plan no genera órdenes: queda bloqueado y SIGO no los deduce. Cada orden se crea en borrador, con el área del proceso, y requiere planificación y autorización técnica como cualquier orden.</p>
+            <div>
+                <label for="supervisor_id" class="mb-2 block text-sm font-medium">Supervisor a cargo de las órdenes</label>
+                <select id="supervisor_id" name="supervisor_id" class="campo" {!! $error('supervisor_id') !!}>
+                    <option value="">Sin definir</option>
+                    @foreach($supervisores as $persona)
+                        <option value="{{ $persona->id }}" data-procesos="{{ $persona->procesos }}" @selected($seleccion('supervisor_id') === (string) $persona->id)>{{ $persona->name }}{{ $persona->cargo ? ' · '.$persona->cargo : '' }}</option>
+                    @endforeach
+                    @if($editando && $plan->supervisor_id && ! $supervisores->contains('id', $plan->supervisor_id))
+                        <option value="{{ $plan->supervisor_id }}" data-conserva-en="{{ $plan->proceso_id }}" @selected($seleccion('supervisor_id') === (string) $plan->supervisor_id)>{{ $plan->supervisor?->name }} (ya no cumple los requisitos)</option>
+                    @endif
+                </select>
+                @error('supervisor_id')<p id="supervisor_id-error" class="mt-2 text-sm text-red-700">{{ $message }}</p>@enderror
+                <p class="mt-2 text-xs text-slate-500">Supervisor activo a cargo del área del proceso y con acceso a él.</p>
+            </div>
+            <div>
+                <label for="ejecutor_id" class="mb-2 block text-sm font-medium">Operador ejecutor de la actividad</label>
+                <select id="ejecutor_id" name="ejecutor_id" class="campo" {!! $error('ejecutor_id') !!}>
+                    <option value="">Sin definir</option>
+                    @foreach($ejecutores as $persona)
+                        <option value="{{ $persona->id }}" data-procesos="{{ $persona->procesos }}" @selected($seleccion('ejecutor_id') === (string) $persona->id)>{{ $persona->name }}{{ $persona->cargo ? ' · '.$persona->cargo : '' }}</option>
+                    @endforeach
+                    @if($editando && $plan->ejecutor_id && ! $ejecutores->contains('id', $plan->ejecutor_id))
+                        <option value="{{ $plan->ejecutor_id }}" data-conserva-en="{{ $plan->proceso_id }}" @selected($seleccion('ejecutor_id') === (string) $plan->ejecutor_id)>{{ $plan->ejecutor?->name }} (ya no cumple los requisitos)</option>
+                    @endif
+                </select>
+                @error('ejecutor_id')<p id="ejecutor_id-error" class="mt-2 text-sm text-red-700">{{ $message }}</p>@enderror
+                <p class="mt-2 text-xs text-slate-500">Operador activo del área del proceso con acceso a él (regla de M5.3). Puede ser distinto del responsable del plan.</p>
+            </div>
+            <div>
+                <label for="prioridad" class="mb-2 block text-sm font-medium">Prioridad de las órdenes</label>
+                <select id="prioridad" name="prioridad" class="campo" {!! $error('prioridad') !!}>
+                    <option value="">Sin definir</option>
+                    @foreach(\App\Enums\Prioridad::cases() as $opcion)
+                        <option value="{{ $opcion->value }}" @selected(old('prioridad', $plan->prioridad?->value) === $opcion->value)>{{ $opcion->etiqueta() }}</option>
+                    @endforeach
+                </select>
+                @error('prioridad')<p id="prioridad-error" class="mt-2 text-sm text-red-700">{{ $message }}</p>@enderror
+            </div>
+            <x-campo name="plazo_dias" type="number" label="Plazo de ejecución (días tras la fecha programada)" :value="$plan->plazo_dias" min="0" max="365" step="1" inputmode="numeric" />
         </section>
 
         <fieldset class="panel grid gap-5 sm:grid-cols-2" data-periodicidad>

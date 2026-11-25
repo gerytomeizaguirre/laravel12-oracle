@@ -13,6 +13,7 @@ use App\Models\User;
 use App\Queries\Catalogo\ActividadesAplicables;
 use App\Support\Mantenimiento\CalendarioPreventivo;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\DB;
 
 /**
  * M6.1: condiciones para que un plan esté activo (y, en M6.2, para que pueda programarse). Se evalúan al activar,
@@ -57,10 +58,45 @@ class VigenciaPlan
         if ($motivo = $this->calendario->impedimento($plan)) {
             $motivos['periodicidad'] = $motivo;
         } elseif ($plan->proxima_fecha && $plan->proxima_fecha->format('Y-m-d') < CarbonImmutable::now(Operacion::ZONA)->format('Y-m-d')) {
-            $motivos['fecha_inicio'] = 'La próxima fecha prevista ya pasó. Ajusta la fecha de inicio: la recuperación de mantenimientos omitidos está pendiente de decisión (D-08).';
+            $motivos['fecha_inicio'] = 'La próxima fecha prevista ya pasó sin orden generada: queda pendiente de revisión y no se genera de forma retroactiva (D-08). Omite la ocurrencia vencida con motivo o, con el plan inactivo, ajusta la fecha de inicio.';
         }
 
         return $motivos;
+    }
+
+    /**
+     * M6.2: configuración necesaria para generar la orden de una ocurrencia, sin deducir nada: área responsable del
+     * proceso, supervisor a cargo, operador ejecutor (regla M5.3), prioridad y plazo. Vacío si está completa.
+     * Es una consulta de presentación; GenerarOcurrencia vuelve a validarlo con filas bloqueadas.
+     *
+     * @return array<string, string> clave => motivo
+     */
+    public function faltantesGeneracion(PlanMantenimiento $plan): array
+    {
+        $areaId = Proceso::query()->whereKey($plan->proceso_id)->value('area_id');
+        $areaActiva = $areaId !== null && (bool) DB::table('areas')->where('id', $areaId)->value('activo');
+        $faltan = [];
+        if (! $areaActiva) {
+            $faltan['area_id'] = 'El proceso no tiene un área responsable activa: las órdenes necesitan área y no se deduce ninguna.';
+        }
+        $supervisor = $plan->supervisor_id ? User::query()->find($plan->supervisor_id) : null;
+        if (! $supervisor || ! $supervisor->activo || $supervisor->rolDefinido() !== Rol::Supervisor
+            || ! $areaActiva || ! $supervisor->supervisaArea((int) $areaId) || ! $supervisor->tieneProcesoAsignado((int) $plan->proceso_id)) {
+            $faltan['supervisor_id'] = 'Indica un supervisor activo, a cargo del área del proceso y con acceso a él.';
+        }
+        $ejecutor = $plan->ejecutor_id ? User::query()->find($plan->ejecutor_id) : null;
+        if (! $ejecutor || ! $ejecutor->activo || $ejecutor->rolDefinido() !== Rol::Operador
+            || ! $areaActiva || (int) $ejecutor->area_id !== (int) $areaId || ! $ejecutor->tieneProcesoAsignado((int) $plan->proceso_id)) {
+            $faltan['ejecutor_id'] = 'Indica un operador ejecutor activo del área del proceso y con acceso a él (regla de M5.3).';
+        }
+        if ($plan->prioridad === null) {
+            $faltan['prioridad'] = 'Indica la prioridad de las órdenes generadas.';
+        }
+        if ($plan->plazo_dias === null) {
+            $faltan['plazo_dias'] = 'Indica el plazo de ejecución en días.';
+        }
+
+        return $faltan;
     }
 
     public function plantillaAplicable(CatalogoActividad $plantilla, Proceso $proceso, ?Subarea $subarea, ?Activo $activo): bool

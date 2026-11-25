@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Enums\CombinacionPeriodicidad;
 use App\Enums\Periodicidad;
+use App\Enums\Prioridad;
 use App\Enums\Rol;
 use App\Enums\UnidadTiempo;
 use App\Enums\UnidadUso;
@@ -11,11 +12,13 @@ use App\Models\Concerns\DescribePeriodicidad;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /**
  * M6.1 (RF-048): plan de mantenimiento preventivo. Vincula un alcance (proceso, subárea opcional, activo opcional),
  * una plantilla del catálogo con su versión fijada, un responsable y una periodicidad estructurada propia.
- * No genera ocurrencias ni órdenes (M6.2). Sin asignación masiva; nunca se elimina desde la aplicación.
+ * M6.2: configuración explícita de generación (supervisor, ejecutor, prioridad, plazo) y ocurrencias; las órdenes
+ * las crea el programador (ProgramarMantenimiento). Sin asignación masiva; nunca se elimina desde la aplicación.
  */
 class PlanMantenimiento extends Model
 {
@@ -37,7 +40,27 @@ class PlanMantenimiento extends Model
             'combinacion' => CombinacionPeriodicidad::class,
             'fecha_inicio' => 'date',
             'proxima_fecha' => 'date',
+            'prioridad' => Prioridad::class,
+            'plazo_dias' => 'integer',
         ];
+    }
+
+    /** @return BelongsTo<User, $this> M6.2: supervisor a cargo de las órdenes generadas. */
+    public function supervisor(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'supervisor_id');
+    }
+
+    /** @return BelongsTo<User, $this> M6.2: operador responsable de la actividad de cada orden generada. */
+    public function ejecutor(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'ejecutor_id');
+    }
+
+    /** @return HasMany<OcurrenciaMantenimiento, $this> */
+    public function ocurrencias(): HasMany
+    {
+        return $this->hasMany(OcurrenciaMantenimiento::class, 'plan_mantenimiento_id');
     }
 
     /** @return BelongsTo<Proceso, $this> */
