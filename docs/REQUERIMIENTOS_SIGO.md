@@ -426,3 +426,12 @@ RF-044/045: la recepción exige la intervención correctiva válida; la conformi
 Quedan pendientes la evidencia obligatoria propia del correctivo, el reporte por Operador antes de M7, el efecto sobre el estado técnico y las prioridades por criticidad (arquitectura §20).
 
 Evidencia: `tests/Feature/Mantenimiento/CorrectivosTest.php` y la prueba de migración M6.4 en `MigracionesM6Test`. La base persistente no se migró.
+
+## M7.1 — Tickets: registro, clasificación y asignación
+
+RF-056: implementado en M7.1 para falla o solicitud, con código único, proceso obligatorio, subárea y activo opcionales, solicitante y fecha del servidor. No se crea OT. El reporte no admite prioridad definitiva del solicitante; queda pendiente hasta el triage. UX-34 se implementa online, con validación de servidor y sin adjuntos ni funcionalidad offline.
+F1.4 ofrece un enlace «Reportar ticket» con contexto revalidado para quien tiene permiso; la bandeja también permite abrir el formulario.
+
+RF-057: implementado parcialmente en M7.1: Supervisor autorizado o Administrador clasifica tipo y prioridad; luego asigna un Operador activo del proceso y área. Hay historial de asignaciones y motivo de reasignación, control de versión contra doble decisión y auditoría sin textos libres. UX-33 ofrece bandeja, filtros y paginación; UX-35 ofrece detalle y controles de triage. Gravedad técnica y reglas de prioridad institucional quedan pendientes de D-07. La matriz de permisos es provisional: Administrador gestiona, Supervisor gestiona solo en área y proceso autorizados, Operador reporta y ve propios/asignados, Auditor solo consulta procesos asignados. El acceso explícito al proceso es obligatorio para los tres roles no administradores.
+
+RF-058–061 siguen pendientes: no hay derivación a correctivo/proyecto, atención, evidencias del ticket, resolución, verificación ni indicadores de respuesta. M7.1 no reemplaza `ControlIncidenciasOrden`; el cierre de M5 permanece bloqueado como no verificable hasta M7.4. La base SQLite persistente y Oracle no se migraron durante esta entrega.

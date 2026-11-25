@@ -33,6 +33,9 @@ enum Rol: string
         'recursos.gestionar' => 'Registrar recursos, reservar, entregar, liberar y cancelar reservas (Supervisor: en sus áreas a cargo)',
         'mantenimiento.consultar' => 'Consultar planes de mantenimiento preventivo de procesos con acceso explícito',
         'mantenimiento.gestionar' => 'Crear, editar, activar y desactivar planes preventivos (Supervisor: procesos asignados de sus áreas a cargo)',
+        'tickets.consultar' => 'Consultar tickets del alcance autorizado',
+        'tickets.registrar' => 'Reportar fallas o solicitudes en procesos autorizados',
+        'tickets.gestionar' => 'Clasificar y asignar tickets del área y proceso autorizados',
     ];
 
     public function etiqueta(): string
@@ -55,7 +58,10 @@ enum Rol: string
         return match ($permiso) {
             // El alcance concreto de cada rol se aplica en Area::scopeVisiblePara y Operacion::scopeVisiblePara.
             'perfil.ver', 'perfil.actualizar', 'perfil.contrasena', 'areas.consultar', 'operaciones.consultar', 'actividades.consultar',
-            'recursos.consultar', 'procesos.consultar', 'activos.consultar', 'catalogo.consultar', 'mantenimiento.consultar' => true,
+            'recursos.consultar', 'procesos.consultar', 'activos.consultar', 'catalogo.consultar', 'mantenimiento.consultar',
+            'tickets.consultar' => true,
+            'tickets.registrar' => $this !== self::Auditor,
+            'tickets.gestionar' => $this === self::Administrador || $this === self::Supervisor,
             'usuarios.administrar', 'areas.administrar', 'procesos.administrar', 'activos.administrar',
             'catalogo.administrar' => $this === self::Administrador,
             'operaciones.gestionar', 'actividades.gestionar', 'recursos.gestionar',

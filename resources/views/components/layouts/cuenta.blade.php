@@ -6,6 +6,7 @@
         ['grupo' => 'Gestión operativa', 'ruta' => 'correctivos.create', 'activa' => 'correctivos.*', 'texto' => 'Registrar correctivo', 'visible' => auth()->user()->can('create', \App\Models\Operacion::class)],
         ['grupo' => 'Gestión operativa', 'ruta' => 'actividades.index', 'activa' => 'actividades.*', 'texto' => 'Actividades y tareas', 'visible' => auth()->user()->can('viewAny', \App\Models\Actividad::class)],
         ['grupo' => 'Gestión operativa', 'ruta' => 'recursos.index', 'activa' => 'recursos.*', 'texto' => 'Recursos', 'visible' => auth()->user()->can('viewAny', \App\Models\Recurso::class)],
+        ['grupo' => 'Gestión operativa', 'ruta' => 'tickets.index', 'activa' => 'tickets.*', 'texto' => 'Tickets', 'visible' => auth()->user()->can('viewAny', \App\Models\Ticket::class)],
         ['grupo' => 'Activos y equipos', 'ruta' => 'activos.index', 'activa' => 'activos.*', 'texto' => 'Activos y equipos', 'visible' => auth()->user()->can('viewAny', \App\Models\Activo::class)],
         ['grupo' => 'Activos y equipos', 'ruta' => 'tipos-activo.index', 'activa' => 'tipos-activo.*', 'texto' => 'Tipos de activo', 'visible' => auth()->user()->can('viewAny', \App\Models\TipoActivo::class)],
         ['grupo' => 'Planificación', 'ruta' => 'catalogo.index', 'activa' => 'catalogo.*', 'texto' => 'Catálogo de actividades', 'visible' => auth()->user()->can('viewAny', \App\Models\CatalogoActividad::class)],

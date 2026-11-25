@@ -1,0 +1,134 @@
+<?php
+
+namespace App\Http\Controllers\Tickets;
+
+use App\Actions\Tickets\AsignarTicket;
+use App\Actions\Tickets\ClasificarTicket;
+use App\Actions\Tickets\RegistrarTicket;
+use App\Enums\EstadoTicket;
+use App\Enums\Prioridad;
+use App\Enums\Rol;
+use App\Enums\TipoTicket;
+use App\Http\Controllers\Controller;
+use App\Http\Requests\Tickets\AsignarTicketSolicitud;
+use App\Http\Requests\Tickets\ClasificarTicketSolicitud;
+use App\Http\Requests\Tickets\ListarTicketsSolicitud;
+use App\Http\Requests\Tickets\RegistrarTicketSolicitud;
+use App\Models\Activo;
+use App\Models\Proceso;
+use App\Models\Subarea;
+use App\Models\Ticket;
+use App\Models\User;
+use App\Queries\Despacho\ContextoDespacho;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Str;
+use Illuminate\View\View;
+
+class TicketController extends Controller
+{
+    public function index(ListarTicketsSolicitud $request): View
+    {
+        $f = $request->validated();
+        $actor = $request->user();
+        $consulta = Ticket::query()->visiblePara($actor)->with(['proceso:id,codigo,nombre', 'activo:id,codigo,nombre',
+            'creadoPor:id,name', 'responsable:id,name']);
+        if ($f['q'] ?? null) {
+            $q = addcslashes($f['q'], '%_\\');
+            $consulta->where(fn ($b) => $b->where('codigo', 'like', "%{$q}%")
+                ->orWhere('titulo', 'like', "%{$q}%"));
+        }
+        foreach (['proceso_id', 'tipo', 'prioridad', 'estado', 'responsable_id'] as $campo) {
+            if (isset($f[$campo])) {
+                $consulta->where($campo, $f[$campo]);
+            }
+        }
+        if (($f['vista'] ?? null) === 'mios') {
+            $consulta->where('creado_por_id', $actor->id);
+        }
+        if (($f['vista'] ?? null) === 'asignados') {
+            $consulta->where('responsable_id', $actor->id);
+        }
+
+        return view('tickets.index', [
+            'tickets' => $consulta->orderByDesc('id')->paginate(15)->withQueryString(),
+            'procesos' => Proceso::query()->visiblePara($actor)->orderBy('nombre')->get(['id', 'codigo', 'nombre']),
+            'filtros' => $f, 'tipos' => TipoTicket::cases(), 'prioridades' => Prioridad::cases(),
+            'estados' => EstadoTicket::cases(),
+        ]);
+    }
+
+    public function create(Request $request, ContextoDespacho $despacho): View
+    {
+        Gate::authorize('create', Ticket::class);
+        $actor = $request->user();
+        $valores = [];
+        $origen = null;
+        if ($request->query('desde') === 'despacho') {
+            $contexto = $despacho->resolver($actor, $request->session()->get(ContextoDespacho::SESION, []));
+            $origen = ['valido' => $contexto['proceso'] !== null];
+            if ($origen['valido']) {
+                $valores = array_filter([
+                    'proceso_id' => $contexto['proceso']->id,
+                    'subarea_id' => $contexto['subareaEfectiva']?->id,
+                    'activo_id' => $contexto['activo']?->id,
+                    'descripcion' => $contexto['descripcion'],
+                ]);
+            }
+        }
+
+        return view('tickets.crear', [
+            'procesos' => Proceso::query()->seleccionablesPara($actor)->orderBy('nombre')->get(['id', 'codigo', 'nombre']),
+            'subareas' => Subarea::query()->visiblePara($actor)->where('activo', true)
+                ->whereHas('proceso', fn ($q) => $q->seleccionablesPara($actor))
+                ->orderBy('nombre')->get(['id', 'codigo', 'nombre', 'proceso_id']),
+            'activos' => Activo::query()->visiblePara($actor)->where('activo', true)
+                ->whereHas('proceso', fn ($q) => $q->seleccionablesPara($actor))
+                ->where(fn ($q) => $q->whereNull('subarea_id')->orWhereHas('subarea', fn ($s) => $s->where('activo', true)))
+                ->orderBy('nombre')->get(['id', 'codigo', 'nombre', 'proceso_id', 'subarea_id']),
+            'tipos' => TipoTicket::cases(), 'token' => (string) Str::uuid(), 'valores' => $valores, 'origen' => $origen,
+        ]);
+    }
+
+    public function store(RegistrarTicketSolicitud $request, RegistrarTicket $registrar): RedirectResponse
+    {
+        $ticket = $registrar->ejecutar($request->user(), $request->validated());
+
+        return redirect()->route('tickets.show', $ticket)->with('status', $ticket->wasRecentlyCreated
+            ? 'Ticket registrado. Espera clasificación antes de asignarlo.' : 'Este formulario ya registró el ticket; no se creó un duplicado.');
+    }
+
+    public function show(Request $request, Ticket $ticket): View
+    {
+        Gate::authorize('view', $ticket);
+        $ticket->load(['proceso', 'subarea', 'activo', 'creadoPor', 'responsable', 'clasificadoPor',
+            'asignaciones.responsable', 'asignaciones.anterior', 'asignaciones.asignadoPor']);
+        $actor = $request->user();
+        $candidatos = $actor->can('assign', $ticket) ? User::query()->where('activo', true)->where('rol', Rol::Operador->value)
+            ->where('area_id', $ticket->proceso->area_id)
+            ->whereHas('procesos', fn ($q) => $q->where('procesos.id', $ticket->proceso_id)->where('proceso_usuario.activo', true))
+            ->orderBy('name')->get(['id', 'name']) : collect();
+        $eventos = DB::table('eventos_auditoria as e')->leftJoin('users as u', 'u.id', '=', 'e.actor_id')
+            ->where('e.entidad_tipo', 'ticket')->where('e.entidad_id', $ticket->id)
+            ->orderBy('e.id')->get(['e.accion', 'e.created_at', 'u.name as actor']);
+
+        return view('tickets.show', ['ticket' => $ticket, 'candidatos' => $candidatos,
+            'eventos' => $eventos, 'tipos' => TipoTicket::cases(), 'prioridades' => Prioridad::cases()]);
+    }
+
+    public function clasificar(ClasificarTicketSolicitud $request, Ticket $ticket, ClasificarTicket $clasificar): RedirectResponse
+    {
+        $clasificar->ejecutar($request->user(), $ticket, $request->validated());
+
+        return redirect()->route('tickets.show', $ticket)->with('status', 'Clasificación registrada.');
+    }
+
+    public function asignar(AsignarTicketSolicitud $request, Ticket $ticket, AsignarTicket $asignar): RedirectResponse
+    {
+        $asignar->ejecutar($request->user(), $ticket, $request->validated());
+
+        return redirect()->route('tickets.show', $ticket)->with('status', 'Responsable asignado.');
+    }
+}

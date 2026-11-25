@@ -7,6 +7,7 @@ use App\Models\CatalogoActividad;
 use App\Models\Operacion;
 use App\Models\Proceso;
 use App\Models\Subarea;
+use App\Models\Ticket;
 use App\Models\User;
 use App\Queries\Catalogo\ActividadesAplicables;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
@@ -232,6 +233,10 @@ class ContextoDespacho
             $registro[] = ['texto' => 'Registrar mantenimiento correctivo', 'url' => route('correctivos.create', ['desde' => 'despacho']),
                 'detalle' => 'Reporta una falla en este contexto y crea su orden en borrador al confirmar el formulario.'];
         }
+        if ($actor->can('create', Ticket::class)) {
+            $registro[] = ['texto' => 'Reportar ticket', 'url' => route('tickets.create', ['desde' => 'despacho']),
+                'detalle' => 'Abre un reporte de falla o solicitud con este contexto precargado; no crea una orden de trabajo.'];
+        }
         $disponibles = [];
         $agregar = function (bool $permitido, string $texto, string $detalle, string $url) use (&$disponibles) {
             if ($permitido) {
@@ -259,7 +264,6 @@ class ContextoDespacho
 
         return ['registro' => $registro, 'disponibles' => $disponibles, 'futuras' => [
             ['texto' => 'Planificar mantenimiento preventivo', 'modulo' => 'M6 — Mantenimientos'],
-            ['texto' => 'Reportar ticket', 'modulo' => 'M7 — Tickets e incidencias'],
             ['texto' => 'Crear proyecto', 'modulo' => 'M8 — Proyectos y contratos'],
             ['texto' => 'Consultar historial técnico completo', 'modulo' => 'M5/M6 — historial de trabajos'],
         ]];

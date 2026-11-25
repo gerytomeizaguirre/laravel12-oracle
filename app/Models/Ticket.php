@@ -1,0 +1,80 @@
+<?php
+
+namespace App\Models;
+
+use App\Enums\EstadoTicket;
+use App\Enums\Prioridad;
+use App\Enums\Rol;
+use App\Enums\TipoTicket;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+
+class Ticket extends Model
+{
+    protected $fillable = [];
+
+    protected static function booted(): void
+    {
+        static::updating(function (Ticket $ticket): void {
+            if ($ticket->isDirty(['codigo', 'creado_por_id', 'created_at', 'proceso_id', 'subarea_id', 'activo_id', 'descripcion', 'titulo'])) {
+                throw new \LogicException('El reporte original y el código del ticket son permanentes.');
+            }
+        });
+        static::deleting(fn () => throw new \LogicException('Los tickets se conservan para su historial.'));
+    }
+
+    protected function casts(): array
+    {
+        return ['tipo' => TipoTicket::class, 'estado' => EstadoTicket::class,
+            'prioridad' => Prioridad::class, 'clasificado_at' => 'datetime'];
+    }
+
+    public function proceso(): BelongsTo
+    {
+        return $this->belongsTo(Proceso::class);
+    }
+
+    public function subarea(): BelongsTo
+    {
+        return $this->belongsTo(Subarea::class);
+    }
+
+    public function activo(): BelongsTo
+    {
+        return $this->belongsTo(Activo::class);
+    }
+
+    public function creadoPor(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'creado_por_id');
+    }
+
+    public function responsable(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'responsable_id');
+    }
+
+    public function clasificadoPor(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'clasificado_por_id');
+    }
+
+    public function asignaciones(): HasMany
+    {
+        return $this->hasMany(AsignacionTicket::class);
+    }
+
+    public function scopeVisiblePara(Builder $query, User $actor): void
+    {
+        if (! $actor->tienePermiso('tickets.consultar')) {
+            $query->whereRaw('1 = 0');
+        } elseif ($actor->rolDefinido() !== Rol::Administrador) {
+            $query->whereHas('proceso', fn (Builder $p) => $p->visiblePara($actor));
+            if ($actor->rolDefinido() === Rol::Operador) {
+                $query->where(fn (Builder $q) => $q->where('creado_por_id', $actor->id)->orWhere('responsable_id', $actor->id));
+            }
+        }
+    }
+}

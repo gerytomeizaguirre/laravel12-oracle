@@ -88,6 +88,8 @@ class DespachoTest extends TestCase
         $accion = $this->get(route('despacho'))->assertOk()->assertSee(['Consultar proceso', 'Consultar actividad de catálogo', 'GENERAL · Actividad GENERAL', 'Próximamente',
             'Reportar ticket', 'Crear proyecto'])
             ->assertSee(route('procesos.show', $e['p']), false)->assertSee(route('catalogo.show', $e['plantillas']['GENERAL']), false);
+        $accion->assertSee(route('tickets.create', ['desde' => 'despacho']), false);
+        $this->get(route('tickets.create', ['desde' => 'despacho']))->assertOk()->assertSee('Contexto precargado');
         // M5.2: el operador no puede crear órdenes, así que la acción no se le ofrece (ni como futura).
         $accion->assertDontSee('Crear orden de trabajo');
         // M6.4: el correctivo ya está disponible, pero con la misma autorización que crear órdenes (el operador no la tiene).

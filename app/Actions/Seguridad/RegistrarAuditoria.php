@@ -11,6 +11,7 @@ use App\Models\PlanMantenimiento;
 use App\Models\Proceso;
 use App\Models\Recurso;
 use App\Models\Subarea;
+use App\Models\Ticket;
 use App\Models\TipoActivo;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
@@ -44,6 +45,8 @@ class RegistrarAuditoria
             'uso_unidad', 'combinacion', 'fecha_inicio', 'proxima_fecha', 'activo',
             // M6.2: configuración de generación y ocurrencias.
             'supervisor_id', 'ejecutor_id', 'prioridad', 'plazo_dias', 'ocurrencia', 'operacion_id', 'motivos', 'motivo_revision'],
+        'ticket' => ['codigo', 'tipo', 'titulo', 'descripcion', 'proceso_id', 'subarea_id', 'activo_id', 'prioridad',
+            'estado', 'responsable_id', 'asignacion', 'motivo'],
     ];
 
     /**
@@ -91,6 +94,8 @@ class RegistrarAuditoria
             // M6.2: IDs y claves estables (el motivo de revisión queda en la ocurrencia, no en la bitácora).
             'supervisor_id', 'ejecutor_id', 'prioridad', 'plazo_dias', 'ocurrencia_id', 'fecha_programada', 'estado_ocurrencia',
             'operacion_id', 'actividad_id', 'motivos', 'origen', 'lote'],
+        'ticket' => ['codigo', 'tipo', 'proceso_id', 'subarea_id', 'activo_id', 'prioridad', 'estado',
+            'responsable_id', 'asignacion_id', 'version'],
     ];
 
     /**
@@ -157,6 +162,11 @@ class RegistrarAuditoria
     public function registrarPlan(string $accion, PlanMantenimiento $plan, ?User $actor, array $campos = [], array $valores = []): void
     {
         $this->insertar($accion, 'plan_mantenimiento', $plan->id, null, $actor?->id, $campos, $valores);
+    }
+
+    public function registrarTicket(string $accion, Ticket $ticket, User $actor, array $campos = [], array $valores = []): void
+    {
+        $this->insertar($accion, 'ticket', $ticket->id, null, $actor->id, $campos, $valores);
     }
 
     private function insertar(string $accion, string $tipo, ?int $entidadId, ?int $usuarioId, ?int $actorId, array $campos, array $valores): void

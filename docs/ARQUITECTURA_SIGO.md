@@ -463,3 +463,17 @@ M6.4 completa M6 con el mantenimiento correctivo manual. Reutiliza el modelo cen
   - si el registro debe cambiar el estado técnico del activo (hoy no lo cambia);
   - prioridades y plazos por criticidad;
   - si un mismo reporte puede originar varias órdenes.
+
+## 21. M7.1 — Registro, clasificación y asignación de tickets
+
+M7.1 implementa RF-056 y el tramo de triage y asignación de RF-057. `tickets` es un expediente independiente de M5 y M6: registrar una falla o solicitud **no crea una orden**, una actividad ni un correctivo. El reporte conserva código público `TCK-` + ULID, solicitante y hora del servidor, proceso, subárea y activo opcionales, título y descripción. Su código, contexto y texto original no se editan desde la aplicación. El activo puede estar averiado, pero debe estar administrativamente activo y pertenecer al proceso; si tiene subárea y no se indica otra, el servidor la fija. Las claves compuestas protegen proceso–subárea y proceso–activo también en la base.
+El despacho F1.4 ofrece «Reportar ticket» a quien puede registrarlo y precarga el contexto revalidado desde la sesión; confirmar el formulario es la única escritura.
+
+El tipo inicial (`falla` o `solicitud`) procede del reporte y puede corregirse en la clasificación. La prioridad confirmada comienza nula; no hay asignación ni prioridad inventada. Secuencia: `pendiente_clasificacion` → clasificación con prioridad → `pendiente_asignacion` → primera asignación → `asignado`. Una nueva clasificación puede cambiar la prioridad, y una reasignación conserva cada responsable en `asignaciones_ticket` con actor, fecha y motivo obligatorio. No se implementan aún gravedad técnica, SLA, atención ni resolución: D-07 debe definir su semántica. Gravedad y prioridad no se confunden.
+
+**Permisos provisionales:** Administrador consulta y gestiona globalmente; Supervisor consulta procesos con asignación explícita y clasifica/asigna solo si además supervisa el área; Operador registra en procesos activos asignados y consulta únicamente tickets propios o asignados con acceso vigente al proceso; Auditor consulta procesos asignados sin escribir. El responsable asignable en M7.1 es un Operador activo del área y proceso, con asignación explícita vigente. Las rutas, consultas, formularios y acciones aplican la misma matriz en servidor. Su ratificación institucional sigue pendiente en D-02/D-07.
+Un proceso desactivado conserva sus tickets para consulta, pero no admite nuevas clasificaciones ni asignaciones hasta reactivarse.
+
+`token_envio` único evita duplicados del formulario. Las decisiones usan transacción, bloqueo de la fila de ticket, `version` enviada por el formulario y actualización condicional; una versión obsoleta exige recargar. El índice `(ticket_id, numero)` conserva el orden del historial de asignaciones. La auditoría registra actor, fecha, entidad, IDs, tipo, prioridad, estado y responsable; no copia título, descripción ni motivo de reasignación. La migración `2027_02_01_000001_crear_tickets_m71.php` es aditiva y se niega a revertir si hay tickets o asignaciones.
+
+**M7.2–M7.4:** adjuntos privados, notas, atención, derivación a correctivo o proyecto, resolución, verificación y eventual reapertura. `ordenes_correctivas.ticket_id` sigue nulo: M7.1 no crea ese vínculo. `IncidenciasNoDisponibles` permanece como control no verificable de M5; registrar tickets no demuestra que no haya incidencias pendientes y no habilita el cierre definitivo. M10 sigue pendiente.
