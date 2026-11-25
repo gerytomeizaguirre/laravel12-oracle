@@ -13,6 +13,7 @@ use App\Http\Controllers\Areas\AreaController;
 use App\Http\Controllers\Catalogo\AplicacionCatalogoController;
 use App\Http\Controllers\Catalogo\CatalogoActividadController;
 use App\Http\Controllers\Despacho\DespachoController;
+use App\Http\Controllers\Mantenimiento\IntervencionController;
 use App\Http\Controllers\Mantenimiento\PlanMantenimientoController;
 use App\Http\Controllers\Operaciones\AutorizacionOperacionController;
 use App\Http\Controllers\Operaciones\OperacionController;
@@ -220,6 +221,16 @@ Route::middleware('cuenta.privada')->group(function () {
             ->whereNumber(['operacion', 'recepcion'])->controller(RecepcionOperacionController::class)->group(function () {
                 Route::post('/{operacion}/recepciones', 'store')->name('store');
                 Route::patch('/{operacion}/recepciones/{recepcion}', 'decidir')->name('decidir');
+            });
+
+        // M6.3: intervención técnica (una por orden). OperacionPolicy::registrarIntervencion limita a quien ejecuta o
+        // dirige el trabajo, con la orden en ejecución; GuardarIntervencion revalida con la orden bloqueada.
+        Route::middleware('can:viewAny,'.Operacion::class)->prefix('operaciones')->name('operaciones.intervencion.')
+            ->whereNumber('operacion')->controller(IntervencionController::class)->group(function () {
+                Route::get('/{operacion}/intervencion/registrar', 'create')->name('create');
+                Route::post('/{operacion}/intervencion', 'store')->middleware('throttle:seguimiento')->name('store');
+                Route::get('/{operacion}/intervencion/corregir', 'edit')->name('edit');
+                Route::put('/{operacion}/intervencion', 'update')->middleware('throttle:seguimiento')->name('update');
             });
 
         // Actividades y tareas: los cuatro roles consultan según su alcance; Administrador y Supervisor

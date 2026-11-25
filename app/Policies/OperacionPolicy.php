@@ -2,9 +2,11 @@
 
 namespace App\Policies;
 
+use App\Enums\EstadoActividad;
 use App\Enums\EstadoOperacion;
 use App\Enums\Rol;
 use App\Models\Operacion;
+use App\Models\RevisionIntervencion;
 use App\Models\User;
 
 /**
@@ -94,6 +96,28 @@ class OperacionPolicy
     }
 
     /**
+     * M6.3 (regla provisional): registrar o corregir la intervención técnica de la orden. Solo durante la ejecución
+     * (antes de pedir la recepción o tras una devolución) y solo el Operador activo responsable de una actividad
+     * vigente de la orden, con acceso al proceso: quien ejecuta registra, el supervisor solicita la recepción y un
+     * aprobador distinto la decide. Supervisor, Administrador y Auditor no registran (ningún privilegio automático).
+     * La acción comprueba además la autorización técnica vigente con la orden bloqueada.
+     */
+    public function registrarIntervencion(User $actor, Operacion $operacion): bool
+    {
+        return $operacion->estado === EstadoOperacion::EnEjecucion && $this->participaEnIntervencion($actor, $operacion);
+    }
+
+    /** Participación en el trabajo sin depender del estado (la usa la petición para explicar en lugar de responder 403). */
+    public function participaEnIntervencion(User $actor, Operacion $operacion): bool
+    {
+        return (bool) $actor->activo
+            && $actor->rolDefinido() === Rol::Operador
+            && $actor->tienePermiso('actividades.ejecutar')
+            && $operacion->procesoAlAlcance($actor)
+            && $operacion->actividades()->where('estado', '!=', EstadoActividad::Cancelada->value)->where('responsable_id', $actor->id)->exists();
+    }
+
+    /**
      * M5.4: declarar la conformidad (regla provisional; D-07 pendiente de ratificación institucional). Reutiliza la
      * designación de aprobadores técnicos de M5.3 con la misma separación de funciones:
      * - cuenta activa con permiso operaciones.autorizar (ser Administrador no concede la conformidad);
@@ -119,7 +143,11 @@ class OperacionPolicy
             && $actor->esAprobadorDeArea((int) $operacion->area_id)
             && $operacion->procesoAlAlcance($actor)
             && (int) $operacion->supervisor_id !== $actor->id
-            && ! $operacion->actividades()->where('responsable_id', $actor->id)->exists();
+            && ! $operacion->actividades()->where('responsable_id', $actor->id)->exists()
+            // M6.3: quien registró o corrigió la intervención técnica no certifica ese trabajo, aunque luego deje
+            // de ser responsable de la actividad.
+            && ! RevisionIntervencion::query()->where('autor_id', $actor->id)
+                ->whereIn('intervencion_mantenimiento_id', $operacion->intervencion()->select('id'))->exists();
     }
 
     private function gestiona(User $actor, Operacion $operacion): bool

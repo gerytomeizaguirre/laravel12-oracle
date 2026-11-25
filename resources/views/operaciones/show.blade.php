@@ -171,6 +171,8 @@
 
             @include('operaciones.partials.recepcion', ['errors' => old('_formulario') === 'recepcion' ? $errors : new \Illuminate\Support\ViewErrorBag])
 
+            @include('operaciones.partials.intervencion')
+
             <section id="actividades" class="panel scroll-mt-6" aria-labelledby="actividades-titulo">
                 <div class="flex flex-wrap items-start justify-between gap-3">
                     <div>

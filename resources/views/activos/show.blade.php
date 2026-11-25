@@ -64,9 +64,6 @@
         <h3 class="mt-5 text-sm font-semibold text-slate-700">Especificaciones técnicas</h3>
         <p class="mt-2 whitespace-pre-line break-words text-sm leading-6">{{ $activo->especificaciones ?? 'Sin especificaciones registradas.' }}</p>
     </section>
-    <section class="panel mt-6" aria-labelledby="expediente-titulo">
-        <h2 id="expediente-titulo" class="text-lg font-semibold">Expediente técnico</h2>
-        <p class="mt-2 text-sm leading-6 text-slate-600">Este activo aún no tiene mantenimientos, tickets, documentos, lecturas ni costos registrados. Esas secciones se incorporarán a esta ficha cuando se implementen sus módulos.</p>
-    </section>
+    @include('activos.partials.historial-tecnico')
     @include('activos.partials.historial')
 </x-layouts.cuenta>

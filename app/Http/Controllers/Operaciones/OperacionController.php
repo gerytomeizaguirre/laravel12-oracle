@@ -23,6 +23,7 @@ use App\Http\Requests\Operaciones\GuardarOperacionSolicitud;
 use App\Http\Requests\Operaciones\ListarOperacionesSolicitud;
 use App\Models\Actividad;
 use App\Models\Area;
+use App\Models\Evidencia;
 use App\Models\Operacion;
 use App\Models\Tarea;
 use App\Models\User;
@@ -158,6 +159,12 @@ class OperacionController extends Controller
 
         return view('operaciones.show', [
             'operacion' => $operacion,
+            // M6.3: intervención técnica con sus revisiones; evidencias solo de actividades que la cuenta puede consultar.
+            'intervencion' => $operacion->intervencion()->with(['ejecutor:id,name', 'activo:id,codigo,nombre,activo,proceso_id',
+                'revisiones' => fn ($q) => $q->with('autor:id,name')->orderByDesc('numero')])->first(),
+            'evidenciasVisibles' => Evidencia::query()->whereIn('actividad_id', $operacion->actividades()->visiblePara($actor)->select('id'))
+                ->with('actividad:id,codigo')->orderBy('id')->get(['id', 'actividad_id', 'nombre_original', 'created_at']),
+            'puedeRegistrarIntervencion' => $actor->can('registrarIntervencion', $operacion),
             'resumenEjecucion' => $requisitos->resumen($operacion),
             'requisitosEjecucion' => $operacion->estado === EstadoOperacion::EnEjecucion ? $requisitos->ejecucion($operacion) : [],
             'requisitosCierre' => $requisitosCierre,

@@ -115,6 +115,18 @@ class Operacion extends Model
         return $this->hasOne(OcurrenciaMantenimiento::class, 'operacion_id');
     }
 
+    /** M6.3: última recepción técnica (mayor número), para listados. @return HasOne<RecepcionOrden, $this> */
+    public function ultimaRecepcion(): HasOne
+    {
+        return $this->hasOne(RecepcionOrden::class, 'operacion_id')->ofMany('numero', 'max');
+    }
+
+    /** M6.3: registro técnico de la intervención (como máximo uno, UNIQUE en la base). @return HasOne<IntervencionMantenimiento, $this> */
+    public function intervencion(): HasOne
+    {
+        return $this->hasOne(IntervencionMantenimiento::class, 'operacion_id');
+    }
+
     /** M5.4: solicitudes de recepción técnica (conformidad), una por envío. @return HasMany<RecepcionOrden, $this> */
     public function recepciones(): HasMany
     {

@@ -40,7 +40,7 @@ class ActivosTest extends TestCase
             $activo->modelo, $activo->numero_serie, $activo->creado_por_id]);
         $this->assertSame(EstadoTecnico::Operativo, $activo->estado_tecnico);
         $this->get(route('activos.show', $activo))->assertOk()
-            ->assertSee(['TAB-01', 'Tablero general', 'Instalaciones eléctricas', 'Sin subárea', 'No aplica o sin registrar', 'Expediente técnico', 'Activo registrado']);
+            ->assertSee(['TAB-01', 'Tablero general', 'Instalaciones eléctricas', 'Sin subárea', 'No aplica o sin registrar', 'Historial de mantenimiento', 'Activo registrado']);
         $this->assertDatabaseHas('eventos_auditoria', ['entidad_tipo' => 'activo', 'entidad_id' => $activo->id, 'accion' => 'activo.creado', 'actor_id' => $admin->id]);
     }
 

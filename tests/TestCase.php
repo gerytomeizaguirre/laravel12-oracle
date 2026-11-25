@@ -3,6 +3,7 @@
 namespace Tests;
 
 use Illuminate\Contracts\Console\Kernel;
+use Illuminate\Filesystem\Filesystem;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Bootstrap\LoadConfiguration;
 use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
@@ -21,7 +22,8 @@ abstract class TestCase extends BaseTestCase
             throw new \RuntimeException('El directorio de entorno de pruebas debe permanecer inexistente.');
         }
         $app->useEnvironmentPath($rutaEntorno);
-        $app->afterBootstrapping(LoadConfiguration::class, function (Application $app) {
+        $discos = self::discosTemporales();
+        $app->afterBootstrapping(LoadConfiguration::class, function (Application $app) use ($discos) {
             $app['config']->set([
                 'app.env' => 'testing', 'app.locale' => 'es',
                 'database.default' => 'sqlite',
@@ -34,6 +36,10 @@ abstract class TestCase extends BaseTestCase
                 'logging.default' => 'null',
                 'logging.channels.sigo_correo_local' => ['driver' => 'monolog', 'handler' => NullHandler::class],
                 'view.compiled' => storage_path('framework/testing/views'),
+                // Discos aislados: aunque una prueba olvide Storage::fake, nada se escribe en storage/ del proyecto.
+                'filesystems.disks.local.root' => $discos.'/local',
+                'filesystems.disks.privado.root' => $discos.'/privado',
+                'filesystems.disks.public.root' => $discos.'/public',
             ]);
         });
         $app->make(Kernel::class)->bootstrap();
@@ -43,5 +49,24 @@ abstract class TestCase extends BaseTestCase
         }
 
         return $app;
+    }
+
+    /**
+     * Carpeta temporal propia de este proceso de PHPUnit (fuera del proyecto). Al terminar se elimina solo esa
+     * carpeta, que nunca contiene archivos ajenos a las pruebas.
+     */
+    private static function discosTemporales(): string
+    {
+        static $ruta = null;
+        if ($ruta === null) {
+            $ruta = rtrim(sys_get_temp_dir(), '\\/').DIRECTORY_SEPARATOR.'sigo-pruebas-discos-'.getmypid();
+            register_shutdown_function(static function () use ($ruta): void {
+                if (is_dir($ruta) && str_contains(basename($ruta), 'sigo-pruebas-discos-')) {
+                    (new Filesystem)->deleteDirectory($ruta);
+                }
+            });
+        }
+
+        return $ruta;
     }
 }

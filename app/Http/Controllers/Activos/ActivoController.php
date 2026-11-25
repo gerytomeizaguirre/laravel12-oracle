@@ -11,6 +11,7 @@ use App\Http\Requests\Activos\ListarActivosSolicitud;
 use App\Models\Activo;
 use App\Queries\Activos\ListadoActivos;
 use App\Queries\Activos\OpcionesActivo;
+use App\Queries\Mantenimiento\HistorialTecnicoActivo;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -47,7 +48,7 @@ class ActivoController extends Controller
         return redirect()->route('activos.show', $activo)->with('status', 'Activo registrado.');
     }
 
-    public function show(Request $request, Activo $activo, ListadoActivos $listado): View
+    public function show(Request $request, Activo $activo, ListadoActivos $listado, HistorialTecnicoActivo $tecnico): View
     {
         Gate::authorize('view', $activo);
         $activo->load(['tipo:id,codigo,nombre,activo', 'proceso:id,codigo,nombre,activo', 'subarea:id,proceso_id,codigo,nombre,activo',
@@ -55,6 +56,8 @@ class ActivoController extends Controller
 
         return view('activos.show', [
             'activo' => $activo,
+            // M6.3: historial técnico con las órdenes, evidencias y planes que la cuenta puede consultar.
+            'tecnico' => $tecnico->consultar($activo, $request->user()),
             'historial' => $request->user()->can('verHistorial', $activo) ? $listado->historial($activo) : null,
         ]);
     }

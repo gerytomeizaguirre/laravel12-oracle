@@ -7,7 +7,9 @@ use App\Enums\EstadoOperacion;
 use App\Enums\EstadoRecepcion;
 use App\Enums\EstadoSolicitudAutorizacion;
 use App\Enums\Prioridad;
+use App\Enums\ResultadoIntervencion;
 use App\Enums\TipoAutorizacion;
+use App\Enums\TipoIntervencion;
 use App\Models\Activo;
 use App\Models\Area;
 use App\Models\Operacion;
@@ -29,6 +31,15 @@ class HistorialAuditoriaOperacion
         'operacion.recepcion_solicitada' => 'Recepción técnica solicitada',
         'operacion.recepcion_decidida' => 'Decisión de recepción técnica',
         'operacion.recepcion_anulada' => 'Recepción técnica anulada al cancelar',
+        'operacion.intervencion_registrada' => 'Intervención técnica registrada',
+        'operacion.intervencion_corregida' => 'Intervención técnica corregida',
+    ];
+
+    /** M6.3: nombres legibles de los campos de la intervención (los textos se consultan en la propia intervención). */
+    private const CAMPOS_INTERVENCION = [
+        'activo_id' => 'activo', 'tipo' => 'tipo', 'resultado' => 'resultado', 'inicio_real' => 'inicio real', 'fin_real' => 'finalización real',
+        'ejecutor_id' => 'responsable de ejecución', 'indisponibilidad_minutos' => 'indisponibilidad', 'diagnostico' => 'diagnóstico',
+        'trabajo_realizado' => 'trabajo realizado', 'observaciones' => 'observaciones', 'recomendaciones' => 'recomendaciones',
     ];
 
     private const CAMPOS = [
@@ -135,6 +146,26 @@ class HistorialAuditoriaOperacion
         }
         if (isset($v['recepcion_estado'])) {
             $partes[] = 'Resultado: '.(EstadoRecepcion::tryFrom((string) ($v['recepcion_estado']['despues'] ?? ''))?->etiqueta() ?? '—');
+        }
+        // M6.3: intervención (revisión, tipo y resultado; diagnóstico, trabajo y motivo quedan en la propia revisión).
+        if (isset($v['intervencion_revision'])) {
+            $registro = $evento->accion === 'operacion.intervencion_registrada';
+            $partes[] = 'Revisión '.($v['intervencion_revision']['despues'] ?? '—');
+            $texto = fn (string $clave, callable $etiqueta) => $registro
+                ? $etiqueta($v[$clave]['despues'] ?? null)
+                : $etiqueta($v[$clave]['antes'] ?? null).' → '.$etiqueta($v[$clave]['despues'] ?? null);
+            if (isset($v['tipo_intervencion'])) {
+                $partes[] = 'Tipo: '.$texto('tipo_intervencion', fn ($t) => TipoIntervencion::tryFrom((string) $t)?->etiqueta() ?? '—');
+            }
+            if (isset($v['resultado_intervencion'])) {
+                $partes[] = 'Resultado: '.$texto('resultado_intervencion', fn ($r) => ResultadoIntervencion::tryFrom((string) $r)?->etiqueta() ?? '—');
+            }
+            if (! $registro) {
+                $corregidos = array_intersect_key(self::CAMPOS_INTERVENCION, array_flip(json_decode((string) $evento->campos, true) ?: []));
+                if ($corregidos !== []) {
+                    $partes[] = 'Campos corregidos: '.implode(', ', $corregidos);
+                }
+            }
         }
         if ($evento->accion === 'operacion.actualizada') {
             $otros = array_intersect_key(self::CAMPOS, array_flip(json_decode((string) $evento->campos, true) ?: []));

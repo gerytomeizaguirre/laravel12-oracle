@@ -108,6 +108,45 @@ class MigracionesM6Test extends TestCase
         $this->assertSame(1, DB::table('planes_mantenimiento')->count());
     }
 
+    public function test_migracion_m63_una_intervencion_por_orden_revisiones_unicas_y_reversion_protegida(): void
+    {
+        $this->artisan('migrate')->assertSuccessful();
+        $operador = User::factory()->rol('operador')->create();
+        $nuevaOrden = fn () => DB::table('operaciones')->insertGetId(['nombre' => 'Orden', 'objetivo' => 'Objetivo', 'area_id' => Area::factory()->create()->id,
+            'supervisor_id' => User::factory()->rol('supervisor')->create()->id, 'prioridad' => 'media', 'fecha_inicio' => '2027-01-10',
+            'fecha_limite' => '2027-01-12', 'estado' => 'en_ejecucion']);
+        $orden = $nuevaOrden();
+        $contenido = ['tipo' => 'correctiva', 'resultado' => 'resuelta', 'inicio_real' => '2027-01-10 14:00:00', 'fin_real' => '2027-01-10 15:00:00',
+            'ejecutor_id' => $operador->id, 'diagnostico' => 'Diagnóstico', 'trabajo_realizado' => 'Trabajo'];
+        $intervencion = DB::table('intervenciones_mantenimiento')->insertGetId($contenido + ['operacion_id' => $orden,
+            'registrada_por_id' => $operador->id, 'actualizada_por_id' => $operador->id]);
+        DB::table('revisiones_intervencion')->insert($contenido + ['intervencion_mantenimiento_id' => $intervencion, 'numero' => 1, 'autor_id' => $operador->id]);
+
+        // Segunda intervención de la misma orden, revisión repetida, orden inexistente o borrados con historial: rechazados.
+        $this->assertLanza(fn () => DB::table('intervenciones_mantenimiento')->insert($contenido + ['operacion_id' => $orden,
+            'registrada_por_id' => $operador->id, 'actualizada_por_id' => $operador->id]));
+        $this->assertLanza(fn () => DB::table('revisiones_intervencion')->insert($contenido + ['intervencion_mantenimiento_id' => $intervencion, 'numero' => 1, 'autor_id' => $operador->id]));
+        $this->assertLanza(fn () => DB::table('intervenciones_mantenimiento')->insert($contenido + ['operacion_id' => 999999,
+            'registrada_por_id' => $operador->id, 'actualizada_por_id' => $operador->id]));
+        $this->assertLanza(fn () => DB::table('operaciones')->where('id', $orden)->delete());
+        $this->assertLanza(fn () => DB::table('intervenciones_mantenimiento')->where('id', $intervencion)->delete());
+        $this->assertLanza(fn () => DB::table('users')->where('id', $operador->id)->delete());
+
+        $migracion = require base_path('database/migrations/2027_01_13_000001_crear_intervenciones_mantenimiento.php');
+        try {
+            $migracion->down();
+            $this->fail('La reversión debía negarse con intervenciones registradas.');
+        } catch (\RuntimeException) {
+            $this->assertTrue(Schema::hasTable('revisiones_intervencion'));
+        }
+        DB::table('revisiones_intervencion')->delete();
+        DB::table('intervenciones_mantenimiento')->delete();
+        $this->artisan('migrate:rollback', ['--path' => 'database/migrations/2027_01_13_000001_crear_intervenciones_mantenimiento.php'])->assertSuccessful();
+        $this->assertFalse(Schema::hasTable('intervenciones_mantenimiento'));
+        $this->assertFalse(Schema::hasTable('revisiones_intervencion'));
+        $this->assertTrue(Schema::hasTable('ocurrencias_mantenimiento'));
+    }
+
     private function assertLanza(callable $operacion): void
     {
         try {

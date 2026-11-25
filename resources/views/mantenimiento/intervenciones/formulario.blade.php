@@ -1,0 +1,145 @@
+@php
+    $corrigiendo = $intervencion !== null;
+    $zona = App\Models\Operacion::ZONA;
+    $valor = fn (string $campo) => old($campo, $intervencion?->getRawOriginal($campo));
+    $instante = fn (string $campo) => old($campo, $intervencion?->{$campo}?->timezone($zona)->format('Y-m-d\TH:i'));
+    $enumerado = fn (string $campo) => (string) old($campo, $intervencion?->{$campo}?->value);
+    $error = fn (string $campo) => $errors->has($campo) ? 'aria-invalid=true aria-describedby='.$campo.'-error' : '';
+    $ejecutorPorDefecto = $ejecutores->count() === 1 ? (string) $ejecutores->first()->id
+        : ($ejecutores->contains('id', auth()->id()) ? (string) auth()->id() : '');
+    $ejecutor = (string) old('ejecutor_id', $intervencion?->ejecutor_id ?? $ejecutorPorDefecto);
+    $titulo = ($corrigiendo ? 'Corregir intervención · ' : 'Registrar intervención · ').$operacion->codigo;
+@endphp
+<x-layouts.cuenta :title="$titulo" seccion="Operaciones">
+    <a class="enlace text-sm" href="{{ route('operaciones.show', $operacion) }}#intervencion">Volver a la orden</a>
+    <h1 class="mb-2 mt-5 text-3xl font-bold">{{ $corrigiendo ? 'Corregir intervención' : 'Registrar intervención' }}</h1>
+    <p class="mb-2 font-mono text-sm text-blue-700">{{ $operacion->codigo }} · {{ $operacion->nombre }}</p>
+    <p class="mb-6 max-w-3xl text-sm text-slate-600">
+        Registro técnico del trabajo realizado. Los avances, tareas y evidencias siguen en las actividades de la orden y no se copian aquí.
+        La intervención forma parte del trabajo que certifica la recepción técnica; no autoriza ni cierra la orden.
+        @if($corrigiendo) Cada corrección exige un motivo y conserva la versión anterior. @endif
+    </p>
+    <x-avisos />
+    @error('intervencion')<p class="mb-5 rounded-xl bg-red-50 p-4 text-sm text-red-800" role="alert">{{ $message }}</p>@enderror
+
+    <form method="POST" action="{{ $corrigiendo ? route('operaciones.intervencion.update', $operacion) : route('operaciones.intervencion.store', $operacion) }}" class="space-y-6" novalidate>
+        @csrf
+        @if($corrigiendo)
+            @method('PUT')
+            <input type="hidden" name="revision" value="{{ old('revision', $intervencion->revision) }}">
+        @endif
+
+        <section class="panel grid gap-5 sm:grid-cols-2" aria-labelledby="origen-titulo">
+            <h2 id="origen-titulo" class="text-lg font-semibold sm:col-span-2">Origen y activo</h2>
+            <div>
+                <p class="mb-2 text-sm font-medium">Origen</p>
+                <p class="campo bg-slate-100">
+                    @if($preventiva && $operacion->ocurrenciaPreventiva)
+                        Plan preventivo {{ $operacion->ocurrenciaPreventiva->plan->codigo }} · {{ $operacion->ocurrenciaPreventiva->fecha_programada->format('d/m/Y') }}
+                    @else
+                        Sin plan preventivo (orden registrada manualmente)
+                    @endif
+                </p>
+            </div>
+            <div>
+                <label for="tipo" class="mb-2 block text-sm font-medium">Tipo de mantenimiento</label>
+                <select id="tipo" name="tipo" class="campo" required {!! $error('tipo') !!}>
+                    @if(count($tipos) > 1)<option value="">Selecciona el tipo</option>@endif
+                    @foreach($tipos as $tipo)
+                        <option value="{{ $tipo->value }}" @selected($enumerado('tipo') === $tipo->value || count($tipos) === 1)>{{ $tipo->etiqueta() }}</option>
+                    @endforeach
+                </select>
+                @error('tipo')<p id="tipo-error" class="mt-2 text-sm text-red-700">{{ $message }}</p>@enderror
+            </div>
+            <div class="sm:col-span-2">
+                @if($operacion->activo)
+                    <p class="mb-2 text-sm font-medium">Activo intervenido</p>
+                    <p class="campo bg-slate-100">{{ $operacion->activo->codigo }} · {{ $operacion->activo->nombre }}{{ $operacion->activo->activo ? '' : ' (inhabilitado)' }}</p>
+                    <p class="mt-2 text-xs text-slate-500">Es el activo de la orden: la intervención no puede vincularse a otro.</p>
+                    @error('activo_id')<p class="mt-2 text-sm text-red-700">{{ $message }}</p>@enderror
+                @else
+                    <label for="activo_id" class="mb-2 block text-sm font-medium">Activo intervenido (opcional)</label>
+                    <select id="activo_id" name="activo_id" class="campo" {!! $error('activo_id') !!} @disabled($activos->isEmpty())>
+                        <option value="">Sin activo individual (alcance de la orden)</option>
+                        @foreach($activos as $activo)
+                            <option value="{{ $activo->id }}" @selected((string) $valor('activo_id') === (string) $activo->id)>{{ $activo->codigo }} · {{ $activo->nombre }}{{ $activo->activo ? '' : ' (inhabilitado; vínculo conservado)' }}</option>
+                        @endforeach
+                    </select>
+                    <p class="mt-2 text-xs text-slate-500">La orden no fija un activo. Indica uno del mismo proceso{{ $operacion->subarea_id ? ' y subárea' : '' }} para que conste en su historial técnico.</p>
+                    @error('activo_id')<p id="activo_id-error" class="mt-2 text-sm text-red-700">{{ $message }}</p>@enderror
+                @endif
+            </div>
+        </section>
+
+        <section class="panel grid gap-5 sm:grid-cols-2" aria-labelledby="ejecucion-titulo">
+            <h2 id="ejecucion-titulo" class="text-lg font-semibold sm:col-span-2">Ejecución</h2>
+            <div class="sm:col-span-2">
+                <label for="ejecutor_id" class="mb-2 block text-sm font-medium">Responsable de ejecución</label>
+                <select id="ejecutor_id" name="ejecutor_id" class="campo" required {!! $error('ejecutor_id') !!}>
+                    <option value="">Selecciona un responsable</option>
+                    @foreach($ejecutores as $persona)
+                        <option value="{{ $persona->id }}" @selected($ejecutor === (string) $persona->id)>{{ $persona->name }}{{ $persona->cargo ? ' · '.$persona->cargo : '' }}{{ $persona->activo ? '' : ' (cuenta desactivada)' }}</option>
+                    @endforeach
+                </select>
+                <p class="mt-2 text-xs text-slate-500">Responsables de las actividades vigentes de la orden.</p>
+                @error('ejecutor_id')<p id="ejecutor_id-error" class="mt-2 text-sm text-red-700">{{ $message }}</p>@enderror
+            </div>
+            <div>
+                <label for="inicio_real" class="mb-2 block text-sm font-medium">Inicio real</label>
+                <input id="inicio_real" name="inicio_real" type="datetime-local" class="campo" required value="{{ $instante('inicio_real') }}" {!! $error('inicio_real') !!}>
+                @error('inicio_real')<p id="inicio_real-error" class="mt-2 text-sm text-red-700">{{ $message }}</p>@enderror
+            </div>
+            <div>
+                <label for="fin_real" class="mb-2 block text-sm font-medium">Finalización real</label>
+                <input id="fin_real" name="fin_real" type="datetime-local" class="campo" required value="{{ $instante('fin_real') }}" {!! $error('fin_real') !!}>
+                @error('fin_real')<p id="fin_real-error" class="mt-2 text-sm text-red-700">{{ $message }}</p>@enderror
+            </div>
+            <p class="-mt-3 text-xs text-slate-500 sm:col-span-2">Hora de Honduras (America/Tegucigalpa). No se registran trabajos futuros.</p>
+            <div>
+                <label for="indisponibilidad_minutos" class="mb-2 block text-sm font-medium">Tiempo de indisponibilidad en minutos (opcional)</label>
+                <input id="indisponibilidad_minutos" name="indisponibilidad_minutos" type="number" min="0" max="525600" step="1" inputmode="numeric" class="campo"
+                    value="{{ $valor('indisponibilidad_minutos') }}" aria-describedby="indisponibilidad-ayuda{{ $errors->has('indisponibilidad_minutos') ? ' indisponibilidad_minutos-error' : '' }}" @error('indisponibilidad_minutos') aria-invalid="true" @enderror>
+                <p id="indisponibilidad-ayuda" class="mt-2 text-xs text-slate-500">Déjalo vacío si no se conoce. No se calcula ni se estima.</p>
+                @error('indisponibilidad_minutos')<p id="indisponibilidad_minutos-error" class="mt-2 text-sm text-red-700">{{ $message }}</p>@enderror
+            </div>
+            <div>
+                <label for="resultado" class="mb-2 block text-sm font-medium">Resultado</label>
+                <select id="resultado" name="resultado" class="campo" required {!! $error('resultado') !!}>
+                    <option value="">Selecciona el resultado</option>
+                    @foreach(App\Enums\ResultadoIntervencion::cases() as $resultado)
+                        <option value="{{ $resultado->value }}" @selected($enumerado('resultado') === $resultado->value)>{{ $resultado->etiqueta() }}</option>
+                    @endforeach
+                </select>
+                <p class="mt-2 text-xs text-slate-500">No cambia el estado técnico del activo ni sustituye la recepción técnica.</p>
+                @error('resultado')<p id="resultado-error" class="mt-2 text-sm text-red-700">{{ $message }}</p>@enderror
+            </div>
+        </section>
+
+        <section class="panel grid gap-5" aria-labelledby="informe-titulo">
+            <h2 id="informe-titulo" class="text-lg font-semibold">Informe técnico</h2>
+            @foreach(['diagnostico' => ['Diagnóstico técnico', 5000, true], 'trabajo_realizado' => ['Trabajo realizado', 5000, true],
+                'observaciones' => ['Observaciones (opcional)', 2000, false], 'recomendaciones' => ['Recomendaciones (opcional)', 2000, false]] as $campo => [$etiqueta, $maximo, $requerido])
+                <div>
+                    <label for="{{ $campo }}" class="mb-2 block text-sm font-medium">{{ $etiqueta }}</label>
+                    <textarea id="{{ $campo }}" name="{{ $campo }}" rows="{{ $requerido ? 4 : 3 }}" maxlength="{{ $maximo }}" class="campo" @if($requerido) required @endif {!! $error($campo) !!}>{{ $valor($campo) }}</textarea>
+                    @error($campo)<p id="{{ $campo }}-error" class="mt-2 text-sm text-red-700">{{ $message }}</p>@enderror
+                </div>
+            @endforeach
+        </section>
+
+        @if($corrigiendo)
+            <section class="panel" aria-labelledby="motivo-titulo">
+                <h2 id="motivo-titulo" class="text-lg font-semibold">Motivo de la corrección</h2>
+                <p class="mt-1 text-xs text-slate-500">Revisión vigente: {{ $intervencion->revision }}. El motivo queda en el historial de la intervención; no se copia a la bitácora.</p>
+                <label for="motivo" class="sr-only">Motivo de la corrección</label>
+                <textarea id="motivo" name="motivo" rows="2" maxlength="500" class="campo mt-3" required {!! $error('motivo') !!}>{{ old('motivo') }}</textarea>
+                @error('motivo')<p id="motivo-error" class="mt-2 text-sm text-red-700">{{ $message }}</p>@enderror
+            </section>
+        @endif
+
+        <div class="flex flex-wrap gap-3">
+            <button type="submit" class="boton">{{ $corrigiendo ? 'Guardar corrección' : 'Registrar intervención' }}</button>
+            <a class="enlace self-center text-sm" href="{{ route('operaciones.show', $operacion) }}#intervencion">Cancelar</a>
+        </div>
+    </form>
+</x-layouts.cuenta>
