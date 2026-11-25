@@ -16,10 +16,11 @@ class CrearActividad
     public function __construct(
         private RegistrarAuditoria $auditoria,
         private ValidarAsignacionActividad $validar,
+        private ResolverPlantillaActividad $plantilla,
     ) {}
 
     /**
-     * @param  array{nombre: string, descripcion: string, responsable_id: int, prioridad: string, fecha_inicio: string, fecha_limite: string}  $datos
+     * @param  array{nombre: string, descripcion: string, responsable_id: int, prioridad: string, fecha_inicio: string, fecha_limite: string, catalogo_actividad_id?: ?int}  $datos
      * @param  list<string>  $tareas  títulos de la lista inicial; heredan las fechas de la actividad
      */
     public function ejecutar(User $actor, int $operacionId, array $datos, array $tareas = []): Actividad
@@ -31,8 +32,11 @@ class CrearActividad
 
             $this->validar->responsable($operacion, $datos['responsable_id']);
             $this->validar->fechasEnOperacion($operacion, $datos['fecha_inicio'], $datos['fecha_limite']);
+            // M5.1: plantilla opcional; sin ella la actividad es libre, como las anteriores.
+            $catalogo = ($datos['catalogo_actividad_id'] ?? null) === null ? []
+                : $this->plantilla->ejecutar($actor, $operacion, $datos['catalogo_actividad_id']);
 
-            $actividad = (new Actividad)->forceFill([
+            $actividad = (new Actividad)->forceFill($catalogo + [
                 'operacion_id' => $operacion->id,
                 'nombre' => $datos['nombre'],
                 'descripcion' => $datos['descripcion'],
@@ -65,11 +69,11 @@ class CrearActividad
             }
 
             $valores = ['tareas' => ['antes' => null, 'despues' => count($tareas)]];
-            foreach (['codigo', 'operacion_id', 'responsable_id', 'prioridad', 'fecha_inicio', 'fecha_limite', 'estado'] as $campo) {
+            foreach (['codigo', 'operacion_id', 'responsable_id', 'prioridad', 'fecha_inicio', 'fecha_limite', 'estado', ...array_keys($catalogo)] as $campo) {
                 $valores[$campo] = ['antes' => null, 'despues' => $actividad->getAttributes()[$campo]];
             }
             $this->auditoria->registrarActividad('actividad.creada', $actividad, $actor,
-                ['codigo', 'operacion_id', 'nombre', 'descripcion', 'responsable_id', 'prioridad', 'fecha_inicio', 'fecha_limite', 'estado', 'tareas'], $valores);
+                ['codigo', 'operacion_id', 'nombre', 'descripcion', 'responsable_id', 'prioridad', 'fecha_inicio', 'fecha_limite', 'estado', 'tareas', ...array_keys($catalogo)], $valores);
 
             return $actividad;
         });

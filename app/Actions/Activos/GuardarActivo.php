@@ -66,6 +66,13 @@ class GuardarActivo
                 throw ValidationException::withMessages(['proceso_id' => "Este activo tiene {$reglas} ".($reglas === 1 ? 'regla' : 'reglas')
                     .' del catálogo de actividades en su proceso actual. Retíralas antes de moverlo a otro proceso.']);
             }
+            // M5.1: las órdenes de trabajo registran el activo dentro de su proceso (clave compuesta en la base);
+            // moverlo alteraría ese historial.
+            $ordenes = DB::table('operaciones')->where('activo_id', $actual->id)->lockForUpdate()->pluck('id')->count();
+            if ($ordenes > 0) {
+                throw ValidationException::withMessages(['proceso_id' => "Este activo está asociado a {$ordenes} "
+                    .($ordenes === 1 ? 'orden de trabajo' : 'órdenes de trabajo').' en su proceso actual y no puede moverse a otro proceso.']);
+            }
         }
 
         if ($subareaId !== null) {

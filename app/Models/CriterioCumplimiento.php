@@ -15,6 +15,13 @@ class CriterioCumplimiento extends Model
 
     protected $fillable = [];
 
+    /** M5.1: forman parte de la versión inmutable que referencian las actividades ejecutadas. */
+    protected static function booted(): void
+    {
+        static::updating(fn () => throw new \LogicException('Los criterios de una versión del catálogo son inmutables.'));
+        static::deleting(fn () => throw new \LogicException('Los criterios de una versión del catálogo no se eliminan.'));
+    }
+
     protected function casts(): array
     {
         return ['orden' => 'integer', 'obligatorio' => 'boolean'];

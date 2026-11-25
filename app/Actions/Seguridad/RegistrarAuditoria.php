@@ -27,9 +27,10 @@ class RegistrarAuditoria
             'periodicidad', 'criterios', 'activo', 'aplicabilidad'],
         'usuario' => ['name', 'email', 'telefono', 'cargo', 'rol', 'activo', 'area_id'],
         'area' => ['codigo', 'nombre', 'descripcion', 'responsable_id', 'activo', 'supervisores'],
-        'operacion' => ['codigo', 'nombre', 'objetivo', 'descripcion', 'area_id', 'supervisor_id', 'prioridad', 'fecha_inicio', 'fecha_limite', 'estado'],
+        'operacion' => ['codigo', 'nombre', 'objetivo', 'descripcion', 'area_id', 'supervisor_id', 'prioridad', 'fecha_inicio', 'fecha_limite', 'estado',
+            'proceso_id', 'subarea_id', 'activo_id'],
         'actividad' => ['codigo', 'operacion_id', 'nombre', 'descripcion', 'responsable_id', 'prioridad', 'fecha_inicio', 'fecha_limite',
-            'estado', 'avance_manual', 'tareas', 'tarea', 'titulo', 'nota', 'evidencia'],
+            'estado', 'avance_manual', 'tareas', 'tarea', 'titulo', 'nota', 'evidencia', 'catalogo_actividad_id', 'version_catalogo_actividad_id'],
         'recurso' => ['codigo', 'nombre', 'categoria', 'tipo', 'marca_modelo', 'numero_serie', 'cantidad_total', 'unidad', 'estado',
             'area_id', 'ubicacion', 'descripcion', 'reserva'],
     ];
@@ -51,10 +52,11 @@ class RegistrarAuditoria
             'tipo_activo_id', 'activo_id', 'aplicacion_activa'],
         'usuario' => ['rol', 'activo', 'area_id'],
         'area' => ['codigo', 'activo', 'responsable_id', 'supervisores'],
-        'operacion' => ['codigo', 'area_id', 'supervisor_id', 'prioridad', 'fecha_inicio', 'fecha_limite', 'estado'],
+        // M5.1: contexto de la orden y plantilla/versión del catálogo solo como identificadores.
+        'operacion' => ['codigo', 'area_id', 'supervisor_id', 'prioridad', 'fecha_inicio', 'fecha_limite', 'estado', 'proceso_id', 'subarea_id', 'activo_id'],
         // Tareas, notas y evidencias se identifican por su id; títulos, contenidos y archivos nunca se copian.
         'actividad' => ['codigo', 'operacion_id', 'responsable_id', 'prioridad', 'fecha_inicio', 'fecha_limite', 'estado',
-            'avance_manual', 'tareas', 'tarea_id', 'tarea_estado', 'evidencia_id', 'reprogramacion_id'],
+            'avance_manual', 'tareas', 'tarea_id', 'tarea_estado', 'evidencia_id', 'reprogramacion_id', 'catalogo_actividad_id', 'version_catalogo_actividad_id'],
         // Reservas: identificadores, cantidades, período y estado; el motivo de cancelación nunca se copia.
         'recurso' => ['codigo', 'categoria', 'tipo', 'cantidad_total', 'estado', 'area_id',
             'reserva_id', 'reserva_estado', 'operacion_id', 'actividad_id', 'cantidad', 'inicio', 'fin'],

@@ -37,6 +37,10 @@ class GuardarActividadSolicitud extends FormRequest
             'operacion_id' => ['required', 'integer', Rule::exists('operaciones', 'id')],
             // Lista inicial opcional: una tarea por línea; heredan responsable y fechas de la actividad.
             'tareas' => ['nullable', 'string', 'max:6000'],
+            // M5.1: plantilla opcional; aplicabilidad y versión vigente se resuelven en ResolverPlantillaActividad.
+            'catalogo_actividad_id' => ['nullable', 'integer', 'min:1'],
+            // La versión la fija el servidor: nunca se acepta del formulario.
+            'version_catalogo_actividad_id' => ['prohibited'],
             ...$this->reglasComunes(),
         ];
     }
@@ -104,10 +108,12 @@ class GuardarActividadSolicitud extends FormRequest
         return array_values(array_filter(array_map('trim', preg_split('/\R/u', $texto) ?: []), fn (string $l) => $l !== ''));
     }
 
-    /** @return array{nombre: string, descripcion: string, responsable_id: int, prioridad: string, fecha_inicio: string, fecha_limite: string} */
+    /** @return array{nombre: string, descripcion: string, responsable_id: int, prioridad: string, fecha_inicio: string, fecha_limite: string, catalogo_actividad_id?: ?int} */
     public function datos(): array
     {
-        return [
+        $plantilla = $this->validated('catalogo_actividad_id');
+
+        return ($plantilla === null ? [] : ['catalogo_actividad_id' => (int) $plantilla]) + [
             'nombre' => $this->validated('nombre'),
             'descripcion' => $this->validated('descripcion'),
             'responsable_id' => (int) $this->validated('responsable_id'),

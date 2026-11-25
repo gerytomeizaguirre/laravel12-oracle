@@ -25,6 +25,16 @@ class Actividad extends Model
     /** Sin asignación masiva: las acciones usan forceFill con datos validados explícitos. */
     protected $fillable = [];
 
+    /** M5.1: la plantilla y la versión del catálogo se fijan al crear la actividad; cambiarlas alteraría su historial. */
+    protected static function booted(): void
+    {
+        static::updating(function (Actividad $actividad) {
+            if ($actividad->isDirty(['catalogo_actividad_id', 'version_catalogo_actividad_id'])) {
+                throw new \LogicException('La plantilla y la versión del catálogo de una actividad no se modifican después de crearla.');
+            }
+        });
+    }
+
     protected function casts(): array
     {
         return [
@@ -53,6 +63,23 @@ class Actividad extends Model
     public function creadoPor(): BelongsTo
     {
         return $this->belongsTo(User::class, 'creado_por_id');
+    }
+
+    /**
+     * M5.1: plantilla del catálogo y versión INMUTABLE vigente al crear la actividad. Editar después la
+     * plantilla publica otra versión y no altera esta ejecución. Anulables (actividades libres o anteriores).
+     *
+     * @return BelongsTo<CatalogoActividad, $this>
+     */
+    public function plantillaCatalogo(): BelongsTo
+    {
+        return $this->belongsTo(CatalogoActividad::class, 'catalogo_actividad_id');
+    }
+
+    /** @return BelongsTo<VersionCatalogoActividad, $this> */
+    public function versionCatalogo(): BelongsTo
+    {
+        return $this->belongsTo(VersionCatalogoActividad::class, 'version_catalogo_actividad_id');
     }
 
     /** @return HasMany<Tarea, $this> */

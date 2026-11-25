@@ -24,6 +24,13 @@ class VersionCatalogoActividad extends Model
     public const CAMPOS_DEFINICION = ['nombre', 'descripcion', 'objetivo', 'indicaciones', 'evidencia_requerida', 'evidencia_detalle',
         'periodicidad', 'tiempo_unidad', 'tiempo_intervalo', 'uso_unidad', 'uso_intervalo', 'combinacion'];
 
+    /** M5.1: las actividades ejecutadas referencian versiones; modificarlas o borrarlas alteraría su historial. */
+    protected static function booted(): void
+    {
+        static::updating(fn () => throw new \LogicException('Las versiones del catálogo son inmutables: edita la plantilla para publicar una nueva.'));
+        static::deleting(fn () => throw new \LogicException('Las versiones del catálogo no se eliminan.'));
+    }
+
     protected function casts(): array
     {
         return [

@@ -57,6 +57,29 @@ class Operacion extends Model
         return $this->belongsTo(User::class, 'creado_por_id');
     }
 
+    /**
+     * M5.1: contexto operativo de la orden (proceso → subárea opcional → activo opcional). Anulable para
+     * los registros anteriores; la coherencia la imponen ResolverContextoOperacion y claves compuestas.
+     *
+     * @return BelongsTo<Proceso, $this>
+     */
+    public function proceso(): BelongsTo
+    {
+        return $this->belongsTo(Proceso::class, 'proceso_id');
+    }
+
+    /** @return BelongsTo<Subarea, $this> */
+    public function subarea(): BelongsTo
+    {
+        return $this->belongsTo(Subarea::class, 'subarea_id');
+    }
+
+    /** @return BelongsTo<Activo, $this> */
+    public function activo(): BelongsTo
+    {
+        return $this->belongsTo(Activo::class, 'activo_id');
+    }
+
     /** @return HasMany<OperacionTransicion, $this> */
     public function transiciones(): HasMany
     {

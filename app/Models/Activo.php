@@ -6,6 +6,7 @@ use App\Enums\EstadoTecnico;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /**
  * Equipo o instalación individual. Pertenece a un proceso y, opcionalmente, a una subárea del mismo
@@ -20,6 +21,12 @@ class Activo extends Model
     protected function casts(): array
     {
         return ['activo' => 'boolean', 'estado_tecnico' => EstadoTecnico::class, 'fecha_puesta_servicio' => 'date'];
+    }
+
+    /** Órdenes de trabajo (operaciones) asociadas al activo (M5.1). */
+    public function operaciones(): HasMany
+    {
+        return $this->hasMany(Operacion::class, 'activo_id');
     }
 
     public function tipo(): BelongsTo

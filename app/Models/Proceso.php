@@ -28,6 +28,12 @@ class Proceso extends Model
         return $this->belongsTo(User::class, 'responsable_id');
     }
 
+    /** Órdenes de trabajo (operaciones) del proceso (M5.1). No afecta a la visibilidad de las operaciones. */
+    public function operaciones(): HasMany
+    {
+        return $this->hasMany(Operacion::class, 'proceso_id');
+    }
+
     public function subareas(): HasMany
     {
         return $this->hasMany(Subarea::class);

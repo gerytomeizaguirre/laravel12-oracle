@@ -49,6 +49,10 @@ class GuardarOperacionSolicitud extends FormRequest
             'prioridad' => ['required', 'string', Rule::enum(Prioridad::class)],
             'fecha_inicio' => ['required', 'date_format:Y-m-d'],
             'fecha_limite' => ['required', 'date_format:Y-m-d', 'after_or_equal:fecha_inicio'],
+            // M5.1: contexto opcional. Pertenencia, vigencia y alcance se validan con bloqueo en ResolverContextoOperacion.
+            'proceso_id' => ['nullable', 'integer', 'min:1'],
+            'subarea_id' => ['nullable', 'integer', 'min:1'],
+            'activo_id' => ['nullable', 'integer', 'min:1'],
             // Datos de control y conceptos fuera del MVP no se aceptan desde el formulario.
             'codigo' => ['prohibited'],
             'estado' => ['prohibited'],
@@ -74,10 +78,22 @@ class GuardarOperacionSolicitud extends FormRequest
         return $this->validated('accion') === 'planificar';
     }
 
-    /** @return array{nombre: string, objetivo: string, descripcion: ?string, area_id: ?int, supervisor_id: int, prioridad: string, fecha_inicio: string, fecha_limite: string} */
+    /**
+     * El contexto solo se incluye si la solicitud trae alguno de sus campos: así, editar desde el formulario
+     * actual (que no los envía) conserva el proceso, la subárea y el activo de la orden.
+     *
+     * @return array{nombre: string, objetivo: string, descripcion: ?string, area_id: ?int, supervisor_id: int, prioridad: string, fecha_inicio: string, fecha_limite: string, proceso_id?: ?int, subarea_id?: ?int, activo_id?: ?int}
+     */
     public function datos(): array
     {
-        return [
+        $contexto = [];
+        if ($this->exists('proceso_id') || $this->exists('subarea_id') || $this->exists('activo_id')) {
+            foreach (['proceso_id', 'subarea_id', 'activo_id'] as $campo) {
+                $contexto[$campo] = $this->validated($campo) === null ? null : (int) $this->validated($campo);
+            }
+        }
+
+        return $contexto + [
             'nombre' => $this->validated('nombre'),
             'objetivo' => $this->validated('objetivo'),
             'descripcion' => $this->validated('descripcion') ?: null,

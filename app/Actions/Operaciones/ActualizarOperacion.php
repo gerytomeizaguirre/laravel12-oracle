@@ -15,16 +15,20 @@ use Illuminate\Validation\ValidationException;
 class ActualizarOperacion
 {
     /** Cambios cuyo antes/después se audita: identificadores, prioridad y fechas; nunca textos libres. */
-    private const CON_VALORES = ['area_id', 'supervisor_id', 'prioridad', 'fecha_inicio', 'fecha_limite'];
+    private const CON_VALORES = ['area_id', 'supervisor_id', 'prioridad', 'fecha_inicio', 'fecha_limite', 'proceso_id', 'subarea_id', 'activo_id'];
 
     public function __construct(
         private RegistrarAuditoria $auditoria,
         private VerificarResponsablesOperacion $responsables,
         private ValidarReservasEnPeriodo $reservas,
+        private ResolverContextoOperacion $contexto,
     ) {}
 
     /**
-     * @param  array{nombre: string, objetivo: string, descripcion: ?string, area_id: ?int, supervisor_id: int, prioridad: string, fecha_inicio: string, fecha_limite: string}  $datos
+     * Si $datos no trae `proceso_id`, el contexto de la orden se conserva tal cual (compatibilidad con el
+     * formulario actual). Si lo trae, proceso, subárea y activo se tratan como una unidad.
+     *
+     * @param  array{nombre: string, objetivo: string, descripcion: ?string, area_id: ?int, supervisor_id: int, prioridad: string, fecha_inicio: string, fecha_limite: string, proceso_id?: ?int, subarea_id?: ?int, activo_id?: ?int}  $datos
      */
     public function ejecutar(User $actor, Operacion $operacion, array $datos, ?string $motivoReprogramacion = null): Operacion
     {
@@ -45,7 +49,11 @@ class ActualizarOperacion
                 $this->responsables->verificar($actor, $areaId, $datos['supervisor_id']);
             }
 
-            $operacion->forceFill([
+            $contexto = array_key_exists('proceso_id', $datos)
+                ? $this->contexto->ejecutar($actor, $datos['proceso_id'], $datos['subarea_id'] ?? null, $datos['activo_id'] ?? null, $operacion)
+                : [];
+
+            $operacion->forceFill($contexto + [
                 'nombre' => $datos['nombre'],
                 'objetivo' => $datos['objetivo'],
                 'descripcion' => $datos['descripcion'],

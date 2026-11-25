@@ -237,3 +237,14 @@ F1.4 **no tiene migraciones**: solo requiere F1.1–F1.3 instaladas. Tras inicia
 5. Con un usuario de otro rol asignado a un proceso: solo ve ese proceso y no ve los historiales (salvo Auditor). Revocar su acceso desde el Administrador y recargar: la selección se reinicia sin mostrar nombres.
 
 La selección se guarda solo en la sesión y no crea órdenes, mantenimientos, tickets, proyectos ni registros de auditoría. Rutas: `GET /despacho`, `POST /despacho` y `POST /despacho/reiniciar`.
+
+## Aplicar M5.1 y validar localmente, después de revisión
+
+**No se ejecutó sobre la base local.** La migración `database/migrations/2026_12_02_000001_vincular_ordenes_con_contexto_y_catalogo.php` solo añade columnas anulables a `operaciones` (proceso, subárea, activo) y `actividades` (plantilla y versión del catálogo), índices únicos compuestos en `subareas`, `activos` y `versiones_catalogo_actividad`, y sus claves foráneas. En SQLite, añadir claves foráneas reconstruye `operaciones` y `actividades` conservando filas e IDs (comprobado en memoria). Mismas precauciones: copia verificada, `--pretend` y nunca `fresh`, `refresh`, `db:wipe` ni rollback sobre datos poblados.
+
+```powershell
+& 'C:\php84\php.exe' artisan migrate --database=sqlite --path=database/migrations/2026_12_02_000001_vincular_ordenes_con_contexto_y_catalogo.php --pretend
+& 'C:\php84\php.exe' artisan migrate --database=sqlite --path=database/migrations/2026_12_02_000001_vincular_ordenes_con_contexto_y_catalogo.php
+```
+
+M5.1 no cambia pantallas: las órdenes y actividades existentes siguen funcionando sin contexto ni plantilla. Contrato en arquitectura §14.
