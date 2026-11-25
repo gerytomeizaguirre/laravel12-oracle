@@ -10,6 +10,7 @@ use App\Enums\OrigenCorrectivo;
 use App\Models\Operacion;
 use App\Models\OrdenCorrectiva;
 use App\Models\Proceso;
+use App\Models\Ticket;
 use App\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
@@ -23,7 +24,7 @@ use Illuminate\Validation\ValidationException;
  * 1. Orden M5 en borrador mediante CrearOperacion: mismas reglas de área a cargo, supervisor del área y del proceso,
  *    y contexto proceso → subárea → activo (ResolverContextoOperacion). El área es la del proceso: no se elige aparte.
  * 2. Actividad de diagnóstico y reparación del Operador ejecutor mediante CrearActividad (mismas reglas de responsable).
- * 3. Registro correctivo inmutable: falla reportada, instante del reporte, autor (la cuenta en sesión) y origen manual.
+ * 3. Registro correctivo inmutable: falla reportada, instante, solicitante original y origen manual o ticket.
  *
  * No exige plan ni ocurrencia preventiva, no planifica ni solicita autorizaciones: la orden sigue M5.3/M5.4.
  * Un reenvío del mismo formulario (token_envio de la orden) devuelve la orden ya creada sin duplicar nada.
@@ -40,17 +41,25 @@ class RegistrarMantenimientoCorrectivo
     /**
      * @param  array{titulo: string, falla_reportada: string, fecha_reporte: string, proceso_id: int, subarea_id: ?int, activo_id: ?int, supervisor_id: int, ejecutor_id: int, prioridad: string, fecha_inicio: string, fecha_limite: string}  $datos
      */
-    public function ejecutar(User $actor, array $datos, ?string $token = null): Operacion
+    public function ejecutar(User $actor, array $datos, ?string $token = null, ?Ticket $ticket = null): Operacion
     {
-        return $this->envio->ejecutar(Operacion::class, $actor, $token, fn () => DB::transaction(fn () => $this->registrar($actor, $datos, $token)));
+        return $this->envio->ejecutar(Operacion::class, $actor, $token, fn () => DB::transaction(fn () => $this->registrar($actor, $datos, $token, $ticket)));
     }
 
-    private function registrar(User $actor, array $datos, ?string $token): Operacion
+    private function registrar(User $actor, array $datos, ?string $token, ?Ticket $ticket): Operacion
     {
         Gate::forUser($actor)->authorize('create', Operacion::class);
 
+        if ($ticket && ((int) $datos['proceso_id'] !== (int) $ticket->proceso_id
+            || $datos['subarea_id'] !== $ticket->subarea_id || $datos['activo_id'] !== $ticket->activo_id
+            || $datos['falla_reportada'] !== $ticket->descripcion || $datos['titulo'] !== $ticket->titulo
+            || $datos['prioridad'] !== $ticket->prioridad?->value)) {
+            throw ValidationException::withMessages(['ticket' => 'El contexto de la orden debe coincidir con el ticket original.']);
+        }
+
         // Instante del reporte en la zona de presentación; se guarda en UTC. No se admiten reportes futuros.
-        $reporte = CarbonImmutable::createFromFormat('!Y-m-d\TH:i', $datos['fecha_reporte'], Operacion::ZONA)->utc();
+        $reporte = $ticket ? CarbonImmutable::instance($ticket->created_at)->utc()
+            : CarbonImmutable::createFromFormat('!Y-m-d\TH:i', $datos['fecha_reporte'], Operacion::ZONA)->utc();
         if ($reporte->greaterThan(CarbonImmutable::now()->addMinute())) {
             throw ValidationException::withMessages(['fecha_reporte' => 'La fecha del reporte no puede estar en el futuro.']);
         }
@@ -101,20 +110,21 @@ class RegistrarMantenimientoCorrectivo
 
         $correctivo = (new OrdenCorrectiva)->forceFill([
             'operacion_id' => $operacion->id,
-            'origen' => OrigenCorrectivo::Manual,
-            'ticket_id' => null,
+            'origen' => $ticket ? OrigenCorrectivo::Ticket : OrigenCorrectivo::Manual,
+            'ticket_id' => $ticket?->id,
             'falla_reportada' => $datos['falla_reportada'],
             'fecha_reporte' => $reporte,
-            'reportado_por_id' => $actor->id,
+            'reportado_por_id' => $ticket?->creado_por_id ?? $actor->id,
         ]);
         $correctivo->save();
 
         $this->auditoria->registrarOperacion('operacion.correctivo_registrado', $operacion, $actor, ['correctivo', 'falla_reportada'], [
             'orden_correctiva_id' => $correctivo->id,
-            'origen_correctivo' => OrigenCorrectivo::Manual->value,
+            'origen_correctivo' => $correctivo->origen->value,
             'fecha_reporte' => $reporte->format('Y-m-d H:i'),
-            'reportado_por_id' => $actor->id,
+            'reportado_por_id' => $correctivo->reportado_por_id,
             'actividad_id' => $actividad->id,
+            'ticket_id' => $ticket?->id,
         ]);
 
         return $operacion->setRelation('ordenCorrectiva', $correctivo);

@@ -20,6 +20,7 @@ use App\Models\Subarea;
 use App\Models\Ticket;
 use App\Models\User;
 use App\Queries\Despacho\ContextoDespacho;
+use App\Queries\Mantenimiento\OpcionesCorrectivo;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -100,13 +101,18 @@ class TicketController extends Controller
             ? 'Ticket registrado. Espera clasificación antes de asignarlo.' : 'Este formulario ya registró el ticket; no se creó un duplicado.');
     }
 
-    public function show(Request $request, Ticket $ticket): View
+    public function show(Request $request, Ticket $ticket, OpcionesCorrectivo $opcionesCorrectivo): View
     {
         Gate::authorize('view', $ticket);
         $ticket->load(['proceso', 'subarea', 'activo', 'creadoPor', 'responsable', 'clasificadoPor',
             'asignaciones.responsable', 'asignaciones.anterior', 'asignaciones.asignadoPor',
-            'seguimientos.autor', 'seguimientos.evidencia']);
+            'seguimientos.autor', 'seguimientos.evidencia', 'ordenCorrectiva.operacion']);
         $actor = $request->user();
+        $puedeDerivar = $ticket->ordenCorrectiva === null && $ticket->tipo === TipoTicket::Falla
+            && in_array($ticket->estado, [EstadoTicket::Asignado, EstadoTicket::EnAtencion], true)
+            && $actor->can('derivarCorrectivo', $ticket);
+        $supervisoresDerivacion = $puedeDerivar ? $opcionesCorrectivo->para($actor)['supervisores']
+            ->filter(fn ($persona) => in_array((string) $ticket->proceso_id, explode(',', $persona->procesos), true))->values() : collect();
         $candidatos = $actor->can('assign', $ticket) ? User::query()->where('activo', true)->where('rol', Rol::Operador->value)
             ->where('area_id', $ticket->proceso->area_id)
             ->whereHas('procesos', fn ($q) => $q->where('procesos.id', $ticket->proceso_id)->where('proceso_usuario.activo', true))
@@ -128,6 +134,7 @@ class TicketController extends Controller
 
         return view('tickets.show', ['ticket' => $ticket, 'candidatos' => $candidatos,
             'linea' => $linea, 'tokenSeguimiento' => (string) Str::uuid(),
+            'puedeDerivar' => $puedeDerivar, 'supervisoresDerivacion' => $supervisoresDerivacion,
             'tipos' => TipoTicket::cases(), 'prioridades' => Prioridad::cases()]);
     }
 

@@ -3,17 +3,18 @@
 namespace App\Enums;
 
 /**
- * M6.4: origen de una orden de mantenimiento correctivo. Hoy solo existe el reporte manual; M7 añadirá el origen
- * «ticket» con su referencia (ordenes_correctivas.ticket_id) cuando exista el módulo de incidencias.
+ * Origen del correctivo: reporte manual M6.4 o derivación explícita de ticket M7.3.
  */
 enum OrigenCorrectivo: string
 {
     case Manual = 'manual';
+    case Ticket = 'ticket';
 
     public function etiqueta(): string
     {
         return match ($this) {
             self::Manual => 'Reporte manual',
+            self::Ticket => 'Ticket',
         };
     }
 }

@@ -34,7 +34,14 @@
             {{-- M6.4: reporte de la falla que originó la orden (inmutable). El diagnóstico se registra en la intervención. --}}
             <div class="mt-5 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950" data-correctivo>
                 <p class="font-semibold">Mantenimiento correctivo · {{ $correctivo->origen->etiqueta() }}</p>
-                <p class="mt-1 text-xs">Falla reportada el {{ $correctivo->fecha_reporte->timezone($zona)->format('d/m/Y H:i') }} por {{ $correctivo->reportadoPor?->name ?? 'cuenta no disponible' }} · Sin ticket vinculado (la vinculación llegará con M7)</p>
+                <p class="mt-1 text-xs">Falla reportada el {{ $correctivo->fecha_reporte->timezone($zona)->format('d/m/Y H:i') }} por {{ $correctivo->reportadoPor?->name ?? 'cuenta no disponible' }}</p>
+                @if($correctivo->ticket)
+                    <p class="mt-2">Ticket de origen: {{ $correctivo->ticket->codigo }} · {{ $correctivo->ticket->tipo->etiqueta() }}
+                        @can('view', $correctivo->ticket)<a class="enlace" href="{{ route('tickets.show', $correctivo->ticket) }}">Ver ticket</a>@endcan
+                    </p>
+                @else
+                    <p class="mt-2">Sin ticket vinculado · Origen: reporte manual.</p>
+                @endif
                 <p class="mt-2 whitespace-pre-line break-words">{{ $correctivo->falla_reportada }}</p>
             </div>
         @endif

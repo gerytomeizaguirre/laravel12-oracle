@@ -415,7 +415,7 @@ RF-050 (parcial, sin M7): un Supervisor o Administrador con el área y el proces
 - proceso obligatorio, subárea y activo opcionales;
 - supervisor, ejecutor, prioridad y fechas.
 
-Se crea una orden M5 en borrador con una actividad de diagnóstico y reparación, sin plan ni autorización automática. El origen queda como `manual` y `ordenes_correctivas.ticket_id` queda reservado para vincular el ticket cuando exista M7; hoy nunca se rellena.
+Se crea una orden M5 en borrador con una actividad de diagnóstico y reparación, sin plan ni autorización automática. En este flujo el origen queda como `manual` y `ordenes_correctivas.ticket_id` permanece nulo; M7.3 añade por separado la derivación explícita desde un ticket.
 
 RF-051: la intervención de una orden correctiva es de tipo correctivo y exige la falla detectada, versionada con motivo, además del diagnóstico, el trabajo, el resultado, las fechas reales, el responsable y la indisponibilidad opcional. Las evidencias son privadas y se cargan en la actividad. El costo de RF-051 sigue pendiente de M10.
 
@@ -440,4 +440,10 @@ Al cierre de M7.1, RF-058–061 seguían pendientes: no había derivación a cor
 
 RF-059 queda implementado en su alcance M7.2: transición controlada de `asignado` a `en_atencion`, actuaciones del Operador responsable, observaciones del Supervisor/Administrador autorizado, historial de cambios y adjuntos privados JPG/PNG/PDF hasta 10 MB. El seguimiento y sus archivos conservan actor, fecha y vínculo al ticket; la descarga comprueba Policy e IDs relacionados. Un envío repetido no duplica la actuación y una versión obsoleta exige recargar. El reporte original y las asignaciones históricas de RF-056/057 se mantienen.
 
-Regla provisional D-07: el solicitante sin asignación no registra actuaciones; el Auditor solo lee; un Supervisor o Administrador observa pero no firma trabajo técnico. Reasignar durante la atención devuelve el ticket a `asignado` para que el nuevo responsable lo inicie. D-10 mantiene pendientes formatos adicionales, retención y reglas documentales institucionales. RF-058, RF-060 y RF-061 siguen pendientes de M7.3/M7.4. M7.2 no modifica `ControlIncidenciasOrden`; el cierre definitivo de M5 continúa bloqueado.
+Regla provisional D-07: el solicitante sin asignación no registra actuaciones; el Auditor solo lee; un Supervisor o Administrador observa pero no firma trabajo técnico. Reasignar durante la atención devuelve el ticket a `asignado` para que el nuevo responsable lo inicie. D-10 mantiene pendientes formatos adicionales, retención y reglas documentales institucionales. RF-058 queda parcial con M7.3; RF-060 y RF-061 siguen pendientes. M7.2 no modifica `ControlIncidenciasOrden`; el cierre definitivo de M5 continúa bloqueado.
+
+## M7.3 — Ticket de falla a mantenimiento correctivo
+
+RF-050 y RF-058 quedan implementados para la derivación **a correctivo**: un Supervisor del área y proceso autorizados, o Administrador con permisos expresos, genera una orden M5 en borrador desde un ticket de falla clasificado y asignado. Se conserva el reporte original, la prioridad confirmada y el solicitante; el responsable vigente del ticket pasa a ser ejecutor inicial de la actividad. El actor y fecha de derivación constan en seguimiento y auditoría. Una clave foránea y una restricción única garantizan a lo sumo un correctivo por ticket; transacción y versión evitan órdenes huérfanas y decisiones obsoletas. Las solicitudes no derivan sin reclasificación autorizada.
+
+Quedan pendientes la derivación a proyectos M8, la resolución y verificación M7.4, los indicadores RF-061 y la decisión D-07 sobre derivaciones múltiples y reglas institucionales. La orden sigue planificación, autorización técnica, ejecución y recepción M5/M6; crearla no resuelve el ticket ni habilita el cierre definitivo M5. El contrato de incidencias continúa no verificable hasta M7.4.

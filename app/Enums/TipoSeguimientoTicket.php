@@ -8,6 +8,7 @@ enum TipoSeguimientoTicket: string
     case Actuacion = 'actuacion';
     case Comentario = 'comentario';
     case Observacion = 'observacion';
+    case Derivacion = 'derivacion';
 
     public function etiqueta(): string
     {
@@ -16,6 +17,7 @@ enum TipoSeguimientoTicket: string
             self::Actuacion => 'Actuación técnica',
             self::Comentario => 'Comentario de seguimiento',
             self::Observacion => 'Observación de supervisión',
+            self::Derivacion => 'Derivación a mantenimiento correctivo',
         };
     }
 }

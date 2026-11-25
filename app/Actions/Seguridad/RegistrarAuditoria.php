@@ -79,7 +79,7 @@ class RegistrarAuditoria
             'intervencion_id', 'intervencion_revision', 'tipo_intervencion', 'resultado_intervencion', 'inicio_real', 'fin_real',
             'ejecutor_id', 'indisponibilidad_minutos', 'activo_intervenido_id',
             // M6.4: orden correctiva (id, origen, instante del reporte, autor y actividad creada); el texto de la falla no.
-            'orden_correctiva_id', 'origen_correctivo', 'fecha_reporte', 'reportado_por_id', 'actividad_id'],
+            'orden_correctiva_id', 'origen_correctivo', 'fecha_reporte', 'reportado_por_id', 'actividad_id', 'ticket_id'],
         // Tareas, notas y evidencias se identifican por su id; títulos, contenidos y archivos nunca se copian.
         'actividad' => ['codigo', 'operacion_id', 'responsable_id', 'prioridad', 'fecha_inicio', 'fecha_limite', 'estado',
             'avance_manual', 'tareas', 'tarea_id', 'tarea_estado', 'evidencia_id', 'reprogramacion_id', 'catalogo_actividad_id', 'version_catalogo_actividad_id'],
@@ -95,7 +95,7 @@ class RegistrarAuditoria
             'supervisor_id', 'ejecutor_id', 'prioridad', 'plazo_dias', 'ocurrencia_id', 'fecha_programada', 'estado_ocurrencia',
             'operacion_id', 'actividad_id', 'motivos', 'origen', 'lote'],
         'ticket' => ['codigo', 'tipo', 'proceso_id', 'subarea_id', 'activo_id', 'prioridad', 'estado',
-            'responsable_id', 'asignacion_id', 'seguimiento_id', 'evidencia_id', 'version'],
+            'responsable_id', 'asignacion_id', 'seguimiento_id', 'evidencia_id', 'orden_correctiva_id', 'operacion_id', 'version'],
     ];
 
     /**

@@ -72,7 +72,7 @@ class GuardarCorrectivoSolicitud extends FormRequest
             'area_id.prohibited' => 'El área responsable es la del proceso; no se elige en este formulario.',
             'reportado_por_id.prohibited' => 'El autor del reporte es la cuenta que lo registra.',
             'origen.prohibited' => 'El origen del correctivo lo fija el sistema.',
-            'ticket_id.prohibited' => 'La vinculación con tickets estará disponible con el módulo de incidencias (M7).',
+            'ticket_id.prohibited' => 'La vinculación con tickets se realiza desde la ficha del ticket, no desde el reporte manual.',
         ];
     }
 

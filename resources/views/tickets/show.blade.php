@@ -11,6 +11,38 @@
         </section>
     </div>
     <section class="panel mt-6"><h2 class="mb-4 text-lg font-semibold">Historial de responsables</h2>@forelse($ticket->asignaciones as $asignacion)<p class="border-b py-2 text-sm">{{ $asignacion->created_at->timezone(\App\Models\Operacion::ZONA)->format('d/m/Y H:i') }} · {{ $asignacion->anterior?->name ?? 'Sin responsable' }} → {{ $asignacion->responsable->name }} · {{ $asignacion->asignadoPor->name }}@if($asignacion->motivo)<br>Motivo: {{ $asignacion->motivo }}@endif</p>@empty<p class="text-sm text-slate-500">Aún no hay asignaciones.</p>@endforelse</section>
+    <section class="panel mt-6" id="derivacion" aria-labelledby="titulo-derivacion">
+        <h2 class="text-lg font-semibold" id="titulo-derivacion">Mantenimiento correctivo</h2>
+        @if($correctivo = $ticket->ordenCorrectiva)
+            <p class="mt-2 text-sm">Orden {{ $correctivo->operacion->codigo }} · {{ $correctivo->operacion->estado->etiqueta() }}. El ticket conserva su estado y la orden requiere planificación y autorización técnica.</p>
+            @php($derivacion = $ticket->seguimientos->first(fn ($seguimiento) => $seguimiento->tipo === \App\Enums\TipoSeguimientoTicket::Derivacion))
+            @if($derivacion)<p class="mt-2 text-sm text-slate-600">Derivada por {{ $derivacion->autor->name }} el {{ $derivacion->created_at->timezone(\App\Models\Operacion::ZONA)->format('d/m/Y H:i') }}.</p>@endif
+            @can('view', $correctivo->operacion)<a class="enlace mt-3 inline-block" href="{{ route('operaciones.show', $correctivo->operacion) }}">Ver orden correctiva</a>@endcan
+        @elseif($ticket->tipo === \App\Enums\TipoTicket::Falla)
+            <p class="mt-2 text-sm text-slate-600">Esta falla aún no tiene orden correctiva. La derivación requiere clasificación, asignación y autorización sobre el proceso.</p>
+            @if($puedeDerivar)
+                <form class="mt-4 grid gap-4 sm:grid-cols-2" method="POST" action="{{ route('tickets.derivar-correctivo', $ticket) }}" data-envio-unico novalidate>
+                    @csrf
+                    <input type="hidden" name="version" value="{{ $ticket->version }}">
+                    @error('ticket', 'derivacion')<p role="alert" class="text-sm text-red-700 sm:col-span-2">{{ $message }}</p>@enderror
+                    @error('version', 'derivacion')<p role="alert" class="text-sm text-red-700 sm:col-span-2">{{ $message }}</p>@enderror
+                    <div><label class="mb-1 block text-sm font-medium" for="derivar-supervisor">Supervisor de la orden</label>
+                        <select class="campo" id="derivar-supervisor" name="supervisor_id" required @error('supervisor_id', 'derivacion') aria-invalid="true" @enderror>
+                            <option value="">Selecciona</option>
+                            @foreach($supervisoresDerivacion as $persona)<option value="{{ $persona->id }}" @selected(old('supervisor_id', auth()->id()) == $persona->id)>{{ $persona->name }}</option>@endforeach
+                        </select>
+                        @error('supervisor_id', 'derivacion')<p role="alert" class="text-sm text-red-700">{{ $message }}</p>@enderror
+                    </div>
+                    <div class="text-sm text-slate-600">Ejecutor: {{ $ticket->responsable?->name }}. Prioridad: {{ $ticket->prioridad?->etiqueta() }}. El reporte original se conserva.</div>
+                    <div><label class="mb-1 block text-sm font-medium" for="derivar-inicio">Inicio previsto</label><input class="campo" id="derivar-inicio" name="fecha_inicio" type="date" value="{{ old('fecha_inicio', \App\Models\Operacion::hoy()) }}" required>@error('fecha_inicio', 'derivacion')<p role="alert" class="text-sm text-red-700">{{ $message }}</p>@enderror</div>
+                    <div><label class="mb-1 block text-sm font-medium" for="derivar-limite">Fecha límite</label><input class="campo" id="derivar-limite" name="fecha_limite" type="date" value="{{ old('fecha_limite', \App\Models\Operacion::hoy()) }}" required>@error('fecha_limite', 'derivacion')<p role="alert" class="text-sm text-red-700">{{ $message }}</p>@enderror</div>
+                    <div class="sm:col-span-2"><button class="boton" type="submit">Generar orden correctiva</button></div>
+                </form>
+            @endif
+        @else
+            <p class="mt-2 text-sm text-slate-600">Las solicitudes no generan órdenes correctivas. Un cambio de tipo requiere reclasificación autorizada.</p>
+        @endif
+    </section>
     @can('iniciarAtencion', $ticket)
         <form class="panel mt-6" method="POST" action="{{ route('tickets.iniciar-atencion', $ticket) }}">
             @csrf @method('PATCH')
@@ -76,5 +108,5 @@
             </article>
         @endforeach
     </section>
-    <p class="mt-5 text-sm text-slate-600">Resolución, derivación y cierre estarán disponibles en M7.3–M7.4.</p>
+    <p class="mt-5 text-sm text-slate-600">La derivación a proyectos, resolución y cierre del ticket siguen pendientes. La orden correctiva continúa el flujo M5.</p>
 </x-layouts.cuenta>

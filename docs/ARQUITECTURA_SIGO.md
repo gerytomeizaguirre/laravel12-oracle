@@ -454,7 +454,7 @@ M6.4 completa M6 con el mantenimiento correctivo manual. Reutiliza el modelo cen
 - **Historial del activo:** distingue entre preventivo programado (plan y fecha), correctivo (origen, fecha, autor y falla reportada) y orden general. Muestra el estado, la falla detectada, el diagnóstico, el resultado, las fechas, los responsables, las evidencias visibles y la recepción. Un correctivo sin activo individual conserva su alcance de proceso o subárea y no aparece en el historial de ningún activo.
 - **Migración `2027_01_20_000001_crear_ordenes_correctivas.php`:** aditiva (tabla nueva y `falla_detectada` en las intervenciones y sus revisiones). `down()` se niega si hay correctivos o fallas detectadas registradas.
 - **Dependencias futuras:**
-  - M7 creará el correctivo desde un ticket (RF-050): origen `ticket`, la clave foránea de `ticket_id` y la verificación real de incidencias para el cierre;
+  - M7.3 ya crea el correctivo desde un ticket (RF-050), con origen `ticket` y clave foránea de `ticket_id`; M7.4 verificará incidencias para el cierre;
   - M10 aportará costos, repuestos y cierre financiero;
   - RF-054 aportará las lecturas.
 - **Decisiones institucionales pendientes:**
@@ -476,7 +476,7 @@ Un proceso desactivado conserva sus tickets para consulta, pero no admite nuevas
 
 `token_envio` único evita duplicados del formulario. Las decisiones usan transacción, bloqueo de la fila de ticket, `version` enviada por el formulario y actualización condicional; una versión obsoleta exige recargar. El índice `(ticket_id, numero)` conserva el orden del historial de asignaciones. La auditoría registra actor, fecha, entidad, IDs, tipo, prioridad, estado y responsable; no copia título, descripción ni motivo de reasignación. La migración `2027_02_01_000001_crear_tickets_m71.php` es aditiva y se niega a revertir si hay tickets o asignaciones.
 
-**M7.2–M7.4:** M7.2 incorpora adjuntos privados, notas y atención, según la sección 22. La derivación a correctivo o proyecto, resolución, verificación y eventual reapertura quedan para M7.3–M7.4. `ordenes_correctivas.ticket_id` sigue nulo. `IncidenciasNoDisponibles` permanece como control no verificable de M5; registrar tickets no demuestra que no haya incidencias pendientes y no habilita el cierre definitivo. M10 sigue pendiente.
+**M7.2–M7.4:** M7.2 incorpora adjuntos privados, notas y atención, según la sección 22. M7.3 incorpora derivación explícita de fallas a correctivos, según la sección 23. La derivación a proyectos, resolución, verificación y eventual reapertura quedan pendientes. `IncidenciasNoDisponibles` permanece como control no verificable de M5; registrar tickets no demuestra que no haya incidencias pendientes y no habilita el cierre definitivo. M10 sigue pendiente.
 
 ## 22. M7.2 — Atención y seguimiento de tickets
 
@@ -488,4 +488,16 @@ Las actuaciones (`actuacion`, `comentario`) las registra únicamente el Operador
 
 Se reutilizan el disco `privado` y los límites de `Evidencia` (JPG, PNG o PDF hasta 10 MB); tipo real y extensión se validan. El archivo se escribe con UUID, fuera de la ruta pública, y se elimina si falla la transacción. La descarga exige `TicketPolicy::view`, verifica ticket y seguimiento en la consulta y responde con `nosniff` y `private, no-store`. La bitácora general guarda solo actor, evento e IDs; la nota permanece únicamente en el seguimiento autorizado. La ficha presenta reporte original, clasificación, asignaciones y línea de tiempo cronológica.
 
-D-07/D-10 quedan pendientes para reglas institucionales de comentarios del solicitante, plazos, tipos adicionales de adjuntos, retención y resolución. M7.3 incorporará derivaciones; M7.4 resolución y verificación. `IncidenciasNoDisponibles` sigue intacto: M7.2 no habilita el cierre de M5.
+D-07/D-10 quedan pendientes para reglas institucionales de comentarios del solicitante, plazos, tipos adicionales de adjuntos, retención y resolución. M7.3 incorpora derivación a correctivos; M7.4 queda para resolución y verificación. `IncidenciasNoDisponibles` sigue intacto: M7.2 no habilita el cierre de M5.
+
+## 23. M7.3 — Derivación de ticket de falla a correctivo
+
+Una falla clasificada, con prioridad y Operador asignado activo en el área y proceso, puede generar **una sola** orden correctiva. La derivación es una acción expresa del Supervisor que gestiona el proceso, o del Administrador si conserva los permisos de `TicketPolicy::derivarCorrectivo` y `OperacionPolicy::create`; consultar el ticket no basta. El servidor revalida proceso activo, subárea, activo y acceso vigente del ejecutor. Las solicitudes no derivan: requieren reclasificación autorizada. Un ticket ya vinculado conserva su tipo `falla`; cambios posteriores de prioridad no reescriben la orden.
+
+Se reutiliza `RegistrarMantenimientoCorrectivo`, que crea la operación central M5 en `borrador`, su actividad inicial y `ordenes_correctivas`. El origen es `ticket`; `ticket_id` identifica el expediente y la fecha y descripción de la falla proceden del reporte original. `reportado_por_id` conserva al solicitante original; el actor de derivación queda en el seguimiento y auditoría. El Supervisor de la orden y las fechas previstas se eligen al derivar; el ejecutor es el responsable vigente del ticket. La orden no recibe aprobación, ejecución ni recepción automáticas. El ticket tampoco se resuelve por derivarla.
+
+La migración `2027_02_20_000001_vincular_correctivos_con_tickets_m73.php` añade clave foránea y unicidad a la columna opcional existente `ordenes_correctivas.ticket_id`. Los reportes manuales siguen con valor nulo. La acción bloquea la fila, exige la versión presentada, avanza la versión de forma condicional y realiza todos los cambios en una transacción. El índice único decide ante dos derivaciones concurrentes: el reenvío recupera la misma orden y no duplica el seguimiento. Los conflictos de bloqueo dan un error controlado. La reversión se niega si existen vínculos; SQLite solo reconstruye la tabla si está vacía, porque no admite retirar la clave foránea por nombre.
+
+El seguimiento inmutable de tipo `derivacion` muestra actor, fecha y código de orden en la línea de tiempo. La auditoría general conserva solo identificadores, sin copiar el reporte completo. El ticket muestra la orden y su estado; el enlace depende de `OperacionPolicy::view`. La orden muestra el código y tipo del ticket; su enlace depende de `TicketPolicy::view`. Las actuaciones M7.2 permanecen intactas. Una reasignación posterior del ticket no altera retroactivamente el ejecutor de la orden.
+
+**Pendientes:** D-07 debe ratificar quién deriva, si se admitirán otras derivaciones y el tratamiento de nuevas fallas después de crear una orden. M8 definirá la relación con proyectos. M7.4 verificará recepción técnica, resolución y cierre del ticket e integrará `ControlIncidenciasOrden`; hasta entonces este contrato sigue no verificable y el cierre definitivo M5 bloqueado. Percona 8.4 requiere validación de concurrencia y migración en un entorno aislado antes de aplicarlas a datos existentes.

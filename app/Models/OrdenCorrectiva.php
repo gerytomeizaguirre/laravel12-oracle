@@ -44,4 +44,9 @@ class OrdenCorrectiva extends Model
     {
         return $this->belongsTo(User::class, 'reportado_por_id');
     }
+
+    public function ticket(): BelongsTo
+    {
+        return $this->belongsTo(Ticket::class);
+    }
 }

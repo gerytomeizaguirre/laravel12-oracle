@@ -10,6 +10,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class Ticket extends Model
 {
@@ -74,6 +75,11 @@ class Ticket extends Model
     public function evidencias(): HasMany
     {
         return $this->hasMany(EvidenciaTicket::class);
+    }
+
+    public function ordenCorrectiva(): HasOne
+    {
+        return $this->hasOne(OrdenCorrectiva::class);
     }
 
     public function scopeVisiblePara(Builder $query, User $actor): void

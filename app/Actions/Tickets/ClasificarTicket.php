@@ -23,6 +23,9 @@ class ClasificarTicket
                 throw ValidationException::withMessages(['version' => 'El ticket cambió mientras lo revisabas. Actualiza la página.']);
             }
             $anterior = ['tipo' => $ticket->tipo->value, 'prioridad' => $ticket->prioridad?->value, 'estado' => $ticket->estado->value];
+            if ($ticket->ordenCorrectiva()->exists() && $anterior['tipo'] !== $datos['tipo']) {
+                throw ValidationException::withMessages(['tipo' => 'Un ticket con orden correctiva vinculada conserva su clasificación de falla.']);
+            }
             $nuevoEstado = $ticket->estado === EstadoTicket::PendienteClasificacion
                 ? EstadoTicket::PendienteAsignacion : $ticket->estado;
             if ($anterior['tipo'] === $datos['tipo'] && $anterior['prioridad'] === $datos['prioridad'] && $nuevoEstado === $ticket->estado) {

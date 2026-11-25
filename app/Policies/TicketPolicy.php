@@ -4,6 +4,7 @@ namespace App\Policies;
 
 use App\Enums\EstadoTicket;
 use App\Enums\Rol;
+use App\Models\Operacion;
 use App\Models\Ticket;
 use App\Models\User;
 
@@ -44,6 +45,12 @@ class TicketPolicy
     public function assign(User $actor, Ticket $ticket): bool
     {
         return $this->gestiona($actor, $ticket);
+    }
+
+    public function derivarCorrectivo(User $actor, Ticket $ticket): bool
+    {
+        return $this->gestiona($actor, $ticket)
+            && $actor->can('create', Operacion::class);
     }
 
     public function iniciarAtencion(User $actor, Ticket $ticket): bool
