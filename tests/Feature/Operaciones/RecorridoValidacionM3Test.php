@@ -56,6 +56,10 @@ class RecorridoValidacionM3Test extends TestCase
         if ($estado === 'en_ejecucion' && $operacion->fresh()->estado === EstadoOperacion::Planificada) {
             $this->autorizarAlcanceVigente($operacion);
         }
+        // M5.4: pasar a revisión es solicitar la recepción técnica y exige el trabajo completado.
+        if ($estado === 'en_revision') {
+            $this->completarTrabajoAutorizado($operacion);
+        }
         $this->actingAs($this->supervisor)
             ->patch(route('operaciones.estado', $operacion), array_filter(['estado' => $estado, 'motivo' => $motivo]))
             ->assertRedirect(route('operaciones.show', $operacion))->assertSessionHasNoErrors();
@@ -95,9 +99,9 @@ class RecorridoValidacionM3Test extends TestCase
 
         $this->get(route('operaciones.show', $operacion))
             ->assertSee('Finalizar operación')->assertSee('disabled', false)
-            // M4 y M5 comprueban datos reales (sin reservas no bloquea); M6 sigue bloqueando hasta existir.
-            ->assertSee('Aún no puede finalizarse')->assertSee('Requiere al menos una actividad no cancelada; la operación no tiene actividades vigentes')
-            ->assertDontSee('(M4)')->assertDontSee('(M5)')->assertSee('(M6)')
+            // Actividades, recepción y reservas se comprueban con datos reales; M7 sigue bloqueando hasta existir.
+            ->assertSee('Aún no puede finalizarse')->assertSee('Requiere que un revisor autorizado decida la recepción n.º 1')
+            ->assertSee('(M7)')
             ->assertDontSee('value="finalizada"', false);
 
         // Ni siquiera enviando la petición directamente.

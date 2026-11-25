@@ -108,6 +108,12 @@ class Operacion extends Model
         return $this->hasMany(SolicitudAutorizacion::class, 'operacion_id');
     }
 
+    /** M5.4: solicitudes de recepción técnica (conformidad), una por envío. @return HasMany<RecepcionOrden, $this> */
+    public function recepciones(): HasMany
+    {
+        return $this->hasMany(RecepcionOrden::class, 'operacion_id');
+    }
+
     /** @return HasMany<Reserva, $this> */
     public function reservas(): HasMany
     {

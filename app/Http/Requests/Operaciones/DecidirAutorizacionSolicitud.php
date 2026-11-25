@@ -9,6 +9,11 @@ use Illuminate\Validation\Rule;
 /** Separación de funciones, vigencia de la solicitud y huella se validan en DecidirAutorizacion con filas bloqueadas. */
 class DecidirAutorizacionSolicitud extends FormRequest
 {
+    protected function prepareForValidation(): void
+    {
+        $this->merge(['_formulario' => 'autorizacion']);
+    }
+
     public function authorize(): bool
     {
         return $this->user()?->can('decidirAutorizacion', $this->route('operacion')) ?? false;

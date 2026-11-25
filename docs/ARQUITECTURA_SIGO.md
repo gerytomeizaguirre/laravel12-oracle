@@ -1,5 +1,26 @@
 # SIGO — Arquitectura consolidada de la reestructuración
 
+## Revisión M5.4 en curso — recepción técnica
+
+La autorización técnica permite ejecutar el alcance aprobado; la recepción certifica el trabajo presentado. Son registros y decisiones distintos. La solicitud bloquea la orden, verifica ejecución y conserva huella, resumen, solicitante y referencia a la autorización vigente. Un doble envío autorizado devuelve validación de recepción, sin duplicar filas.
+
+- **Conforme:** conserva la orden en revisión. No equivale a finalizar ni omite los controles de M7/M10.
+- **Devuelta:** exige motivo y devuelve la orden a ejecución mediante transición auditada. Un cambio de alcance exige nueva autorización técnica antes de ejecutar/reenviar.
+- **Rechazada:** exige motivo, conserva revisión y bloquea finalización. El responsable de gestión puede devolver a ejecución con motivo o cancelar; no sobrescribir la decisión anterior.
+- **D-07 provisional:** revisor designado como aprobador técnico del área, con alcance vigente, distinto del supervisor a cargo, responsables de actividades y solicitante de recepción. Ser Administrador no concede conformidad automáticamente. Ratificación institucional pendiente.
+- Cada reenvío conserva el historial anterior y su vínculo. Decisiones solo sobre la última recepción pendiente, con huella vigente y escritura condicional. El bloqueo de orden y recepción protege la transacción; conflictos de escritura generan un error controlado sin decisión ni auditoría parcial.
+- Órdenes históricas iniciadas antes de M5.3 pueden solicitar recepción sin inventar una autorización anterior. Las nuevas reglas no reescriben su historial.
+- Los errores de autorización y recepción se presentan solo en el formulario correspondiente; el origen lo fija el servidor antes de validar.
+- La migración `2026_12_23_000001_crear_recepciones_de_ordenes.php` añade únicamente la tabla de recepciones. Su reversión rechaza tablas con historial; no utilizar borrados para sortear esa protección.
+
+**Corrección complementaria implementada:** `ActividadPolicy::agregarEvidencia` separa la carga de archivos del permiso de notas. Para una actividad completada exige orden en ejecución, autorización técnica aprobada con huella vigente, alcance del actor, responsable asignado o gestor autorizado, ausencia de recepción pendiente y última transición revisión → ejecución con motivo. Esta transición puede proceder de una devolución o del retorno explícito permitido tras revisión. No basta con tener una devolución antigua si la última transición ya no habilita corrección.
+
+Se reutilizan el endpoint, Form Request, almacenamiento privado y auditoría de evidencias. La acción reautoriza después de bloquear orden y actividad; crea un archivo UUID nuevo y una fila con actor/fecha. No cambia estado, responsable, descripción, fechas ni versión de la actividad; no sobrescribe archivos anteriores. Las notas siguen sujetas a la política anterior. No se amplía la excepción histórica de M5.3: el complemento requiere aprobación vigente. Añadir evidencia no altera el alcance autorizado; sí cambia la huella de ejecución que debe comprobar la nueva recepción. No se crea otra actividad para suplir la evidencia faltante.
+
+Validación E2E realizada con Playwright en 127.0.0.1:8767 y SQLite temporal cuyo destino efectivo se comprobó mediante `PRAGMA database_list` antes de escribir. Recorrido: Administrador designa aprobador, Supervisor solicita autorización, revisor aprueba, Operador ejecuta, recepción devuelta, complemento, reenvío conforme, rechazo y retorno motivado. Se verificaron bloqueo de cierre, permisos de Auditor, validación de motivo, teclado y anchos 1440/390 px. Sin errores JavaScript ni HTTP 500. Artefactos locales ignorados: `storage/framework/testing/m54/resultado.json`, `escritorio.png` y `movil.png`.
+
+**Pendientes institucionales:** ratificación de D-07 e integración M7/M10; el cierre definitivo permanece bloqueado. La prueba de conflicto equivalente a M5.3 simula el bloqueo en memoria; no acredita concurrencia real entre procesos ni comportamiento de Percona.
+
 **Producto:** Sistema Integral de Gestión de Operaciones, Mantenimiento y Proyectos.
 **Rama:** `feature/sigo-redisenio`. **Revisión documental:** 24/11/2026.
 **Estado:** once módulos adoptados. F1.1 (procesos/subáreas), F1.2 (nuevo M3, activos) y F1.3 (catálogo M4) fueron autorizadas por el usuario; D-01/D-02 confirmadas y D-03 confirmada en lo que define F1.2. Las decisiones de F1.3 (§12) están pendientes de validación. Las demás funcionalidades y la aplicación de migraciones sobre datos existentes requieren revisión separada. Las secciones 10, 11 y 12 actualizan los contratos de F1.1, F1.2 y F1.3; las referencias a preparación documental describen F0.

@@ -41,6 +41,8 @@ class CicloDeVidaOperacionTest extends TestCase
         // M5.3: iniciar la ejecución exige una autorización técnica aprobada sobre el alcance vigente.
         $this->autorizarAlcanceVigente($this->operacion);
         $this->pasarA('en_ejecucion')->assertSessionHasNoErrors();
+        // M5.4: pasar a revisión es solicitar la recepción técnica y exige el trabajo completado.
+        $this->completarTrabajoAutorizado($this->operacion);
         $this->pasarA('en_revision')->assertSessionHasNoErrors();
         $this->pasarA('en_ejecucion', 'Faltan pruebas de aislamiento')->assertSessionHasNoErrors();
         $this->pasarA('en_revision')->assertSessionHasNoErrors()->assertSessionHas('status', fn ($s) => str_contains($s, 'En revisión'));

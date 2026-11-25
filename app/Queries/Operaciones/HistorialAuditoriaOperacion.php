@@ -4,6 +4,7 @@ namespace App\Queries\Operaciones;
 
 use App\Enums\EstadoAutorizacion;
 use App\Enums\EstadoOperacion;
+use App\Enums\EstadoRecepcion;
 use App\Enums\EstadoSolicitudAutorizacion;
 use App\Enums\Prioridad;
 use App\Enums\TipoAutorizacion;
@@ -25,6 +26,9 @@ class HistorialAuditoriaOperacion
         'operacion.estado_cambiado' => 'Cambio de estado',
         'operacion.autorizacion_solicitada' => 'Autorización solicitada',
         'operacion.autorizacion_decidida' => 'Decisión de autorización',
+        'operacion.recepcion_solicitada' => 'Recepción técnica solicitada',
+        'operacion.recepcion_decidida' => 'Decisión de recepción técnica',
+        'operacion.recepcion_anulada' => 'Recepción técnica anulada al cancelar',
     ];
 
     private const CAMPOS = [
@@ -124,6 +128,13 @@ class HistorialAuditoriaOperacion
         }
         if (isset($v['solicitud_estado'])) {
             $partes[] = 'Resultado: '.(EstadoSolicitudAutorizacion::tryFrom((string) ($v['solicitud_estado']['despues'] ?? ''))?->etiqueta() ?? '—');
+        }
+        // M5.4: recepciones técnicas (número y resultado; observaciones y motivos en la propia recepción).
+        if (isset($v['recepcion_numero'])) {
+            $partes[] = 'Recepción n.º '.$v['recepcion_numero'];
+        }
+        if (isset($v['recepcion_estado'])) {
+            $partes[] = 'Resultado: '.(EstadoRecepcion::tryFrom((string) ($v['recepcion_estado']['despues'] ?? ''))?->etiqueta() ?? '—');
         }
         if ($evento->accion === 'operacion.actualizada') {
             $otros = array_intersect_key(self::CAMPOS, array_flip(json_decode((string) $evento->campos, true) ?: []));

@@ -5,11 +5,11 @@ namespace App\Http\Controllers\Operaciones;
 use App\Actions\Operaciones\ActualizarOperacion;
 use App\Actions\Operaciones\CambiarEstadoOperacion;
 use App\Actions\Operaciones\CrearOperacion;
-use App\Actions\Operaciones\VerificarCierreOperacion;
 use App\Actions\Operaciones\VerificarPlanificacion;
 use App\Enums\EstadoActividad;
 use App\Enums\EstadoAutorizacion;
 use App\Enums\EstadoOperacion;
+use App\Enums\EstadoRecepcion;
 use App\Enums\EstadoReserva;
 use App\Enums\EstadoSolicitudAutorizacion;
 use App\Enums\EstadoTarea;
@@ -31,6 +31,8 @@ use App\Queries\Operaciones\AutorizacionOrden;
 use App\Queries\Operaciones\HistorialAuditoriaOperacion;
 use App\Queries\Operaciones\ListadoOperaciones;
 use App\Queries\Operaciones\OpcionesContextoOrden;
+use App\Queries\Operaciones\RequisitosOrden;
+use App\Support\Operaciones\RequisitoCierre;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
@@ -123,8 +125,8 @@ class OperacionController extends Controller
         return redirect()->route('operaciones.show', $operacion)->with('status', $mensaje);
     }
 
-    public function show(Request $request, Operacion $operacion, HistorialAuditoriaOperacion $historial, VerificarCierreOperacion $cierre,
-        AutorizacionOrden $autorizacion, VerificarPlanificacion $planificacion): View
+    public function show(Request $request, Operacion $operacion, HistorialAuditoriaOperacion $historial,
+        AutorizacionOrden $autorizacion, VerificarPlanificacion $planificacion, RequisitosOrden $requisitos): View
     {
         Gate::authorize('view', $operacion);
         $actor = $request->user();
@@ -145,8 +147,28 @@ class OperacionController extends Controller
         $puedeDecidir = $ultima?->estado === EstadoSolicitudAutorizacion::Pendiente && $estadoAutorizacion === EstadoAutorizacion::Pendiente
             && $actor->can('decidirAutorizacion', $operacion);
 
+        // M5.4: ejecución, recepción técnica y cierre. Las acciones vuelven a evaluar todo con la orden bloqueada.
+        $recepciones = $operacion->recepciones()->with(['solicitante:id,name', 'decisor:id,name'])->orderByDesc('numero')->get();
+        $ultimaRecepcion = $recepciones->first();
+        $recepcionPendiente = $ultimaRecepcion?->estado === EstadoRecepcion::Pendiente ? $ultimaRecepcion : null;
+        $iniciada = in_array($operacion->estado, [EstadoOperacion::EnEjecucion, EstadoOperacion::EnRevision, EstadoOperacion::Finalizada], true);
+        $requisitosCierre = $operacion->estado === EstadoOperacion::EnRevision ? $requisitos->cierreTecnico($operacion) : [];
+        $puedeDecidirRecepcion = $recepcionPendiente !== null && $actor->can('decidirRecepcion', $operacion);
+
         return view('operaciones.show', [
             'operacion' => $operacion,
+            'resumenEjecucion' => $requisitos->resumen($operacion),
+            'requisitosEjecucion' => $operacion->estado === EstadoOperacion::EnEjecucion ? $requisitos->ejecucion($operacion) : [],
+            'requisitosCierre' => $requisitosCierre,
+            'requisitoFinanciero' => $iniciada ? $requisitos->financiero($operacion) : null,
+            'recepciones' => $recepciones,
+            'recepcionPendiente' => $recepcionPendiente,
+            'conformidadVigente' => $requisitos->conformidadVigente($operacion, $ultimaRecepcion),
+            'puedeSolicitarRecepcion' => $actor->can('solicitarRecepcion', $operacion),
+            // Separación de funciones visible: quien solicitó la recepción no ve el formulario de decisión.
+            'puedeDecidirRecepcion' => $puedeDecidirRecepcion && (int) $recepcionPendiente->solicitada_por_id !== $actor->id,
+            'decideSuPropiaRecepcion' => $puedeDecidirRecepcion && (int) $recepcionPendiente->solicitada_por_id === $actor->id,
+            'revisoresDisponibles' => $recepcionPendiente !== null ? $this->revisoresElegibles($operacion, (int) $recepcionPendiente->solicitada_por_id) : null,
             'estadoAutorizacion' => $estadoAutorizacion,
             'solicitudes' => $solicitudes,
             'ultimaSolicitud' => $ultima,
@@ -178,7 +200,7 @@ class OperacionController extends Controller
                 ->with(['recurso:id,codigo,nombre,tipo,unidad,area_id', 'actividad:id,codigo'])
                 ->orderByRaw('case when estado in (?, ?) then 0 else 1 end', [EstadoReserva::EnUso->value, EstadoReserva::Reservada->value])
                 ->orderBy('inicio')->orderBy('id')->get(),
-            'bloqueosCierre' => $operacion->estado === EstadoOperacion::EnRevision ? $cierre->incumplimientos($operacion) : [],
+            'bloqueosCierre' => array_map(fn (RequisitoCierre $r) => $r->detalle, RequisitosOrden::incumplidos($requisitosCierre)),
             'transiciones' => $operacion->transiciones()->with('usuario:id,name')->latest('created_at')->latest('id')->get(),
             'reprogramaciones' => $operacion->reprogramaciones()->with('usuario:id,name')->latest('created_at')->latest('id')->get(),
             'historial' => $actor->can('verHistorial', $operacion) ? $historial->recientes($operacion, lector: $actor) : null,
@@ -220,6 +242,17 @@ class OperacionController extends Controller
 
         return redirect()->route('operaciones.show', $operacion)
             ->with('status', "La operación {$operacion->codigo} ahora está «{$operacion->estado->etiqueta()}».");
+    }
+
+    /**
+     * M5.4: revisores que podrían decidir la recepción pendiente (aprobadores designados del área que cumplen la
+     * separación de funciones). Solo se informa cuántos hay, para avisar si falta designar uno válido.
+     */
+    private function revisoresElegibles(Operacion $operacion, int $solicitante): int
+    {
+        return $operacion->area->aprobadores()->wherePivot('activo', true)->where('users.activo', true)
+            ->where('users.rol', Rol::Supervisor->value)->whereKeyNot($solicitante)->get(['users.id', 'users.rol', 'users.activo'])
+            ->filter(fn (User $revisor) => Gate::forUser($revisor)->allows('decidirRecepcion', $operacion))->count();
     }
 
     /** Áreas activas en las que la cuenta puede crear o mover operaciones. */

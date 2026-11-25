@@ -398,3 +398,12 @@ RF-030–033, 035 y 036 se implementan en `/despacho` (arquitectura §13). D-03 
 | RF-036 | Historial de cambios de activo y proceso para Administrador y Auditor; el historial técnico completo queda «Próximamente» (M5/M6) |
 
 Prueba nueva: `tests/Feature/Despacho/DespachoTest.php`.
+
+
+## M5.4 — Evidencia complementaria durante corrección autorizada
+
+RF-043/044/097/098/102: una actividad completada admite archivos complementarios únicamente con la orden en ejecución, aprobación técnica vigente, actor responsable o gestor autorizado en alcance, sin recepción pendiente y con última transición explícita revisión → ejecución con motivo. No reabre la actividad ni modifica su alcance, catálogo o archivos históricos. Se registran actor, fecha y actividad, con las validaciones JPG/PNG/PDF y almacenamiento privado existentes.
+
+RF-044: el reenvío evalúa las evidencias actuales y conserva decisiones previas. RF-045: una recepción conforme no habilita finalizar mientras M7/M10 no sean verificables. La política provisional D-07 requiere ratificación institucional, sin eliminar segregación de funciones.
+
+Evidencia: `RecepcionOrdenesTest` cubre complemento autorizado, denegaciones, estados, archivos inválidos, conservación de datos/archivos, aprobación vigente, reenvío y cierre bloqueado. Playwright verificó el recorrido completo de devolución/complemento/conformidad y rechazo, escritorio 1440 px, móvil 390 px, teclado y validación de motivos en una base temporal. No se migró la base persistente.

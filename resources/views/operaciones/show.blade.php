@@ -41,6 +41,11 @@
                         default => null,
                     })
                     @foreach($siguientes as $destino)
+                        {{-- M5.4: pasar a revisión es solicitar la recepción técnica, con sus requisitos y observaciones. --}}
+                        @if($destino === App\Enums\EstadoOperacion::EnRevision)
+                            <a href="#recepcion" class="boton">Solicitar recepción técnica</a>
+                            @continue
+                        @endif
                         @if($bloqueo = $bloqueoAutorizacion($destino))
                             <div class="max-w-md">
                                 <button type="button" disabled aria-describedby="bloqueo-{{ $destino->value }}" class="inline-flex min-h-12 cursor-not-allowed items-center rounded-lg bg-slate-200 px-5 py-3 text-sm font-semibold text-slate-500">{{ $operacion->estado->accionHacia($destino) }}</button>
@@ -55,6 +60,7 @@
                                 <div id="bloqueos-cierre" class="mt-2 text-xs leading-5 text-slate-600">
                                     <p class="font-semibold">Aún no puede finalizarse:</p>
                                     <ul class="list-disc pl-4">@foreach($bloqueosCierre as $bloqueo)<li>{{ ucfirst($bloqueo) }}</li>@endforeach</ul>
+                                    <a href="#recepcion" class="enlace">Ver requisitos de cierre</a>
                                 </div>
                             </div>
                             @continue
@@ -83,7 +89,8 @@
                                 @if(old('estado') === $destino->value && $errors->has('motivo'))
                                     <p id="{{ $campoMotivo }}-error" class="mt-2 text-sm text-red-700">{{ $errors->first('motivo') }}</p>
                                 @endif
-                                <p class="mt-2 text-xs text-slate-500">{{ $cancelar ? 'La operación quedará cancelada de forma definitiva y conservará su historial.' : 'La operación volverá a ejecución para completar el trabajo pendiente.' }}</p>
+                                <p class="mt-2 text-xs text-slate-500">{{ $cancelar ? 'La operación quedará cancelada de forma definitiva y conservará su historial.' : 'La operación volverá a ejecución para completar el trabajo pendiente.' }}
+                                    @if($recepcionPendiente) La recepción n.º {{ $recepcionPendiente->numero }}, pendiente, quedará anulada sin decisión. @endif</p>
                                 <button type="submit" class="mt-3 inline-flex min-h-11 cursor-pointer items-center rounded-lg px-4 py-2 text-sm font-semibold text-white {{ $cancelar ? 'bg-red-700 hover:bg-red-800' : 'bg-amber-700 hover:bg-amber-800' }} focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600">
                                     Confirmar: {{ mb_strtolower($operacion->estado->accionHacia($destino)) }}
                                 </button>
@@ -153,7 +160,9 @@
                 @endif
             </section>
 
-            @include('operaciones.partials.autorizacion')
+            @include('operaciones.partials.autorizacion', ['errors' => old('_formulario') === 'autorizacion' ? $errors : new \Illuminate\Support\ViewErrorBag])
+
+            @include('operaciones.partials.recepcion', ['errors' => old('_formulario') === 'recepcion' ? $errors : new \Illuminate\Support\ViewErrorBag])
 
             <section id="actividades" class="panel scroll-mt-6" aria-labelledby="actividades-titulo">
                 <div class="flex flex-wrap items-start justify-between gap-3">

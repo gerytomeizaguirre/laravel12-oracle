@@ -15,6 +15,7 @@ use App\Http\Controllers\Catalogo\CatalogoActividadController;
 use App\Http\Controllers\Despacho\DespachoController;
 use App\Http\Controllers\Operaciones\AutorizacionOperacionController;
 use App\Http\Controllers\Operaciones\OperacionController;
+use App\Http\Controllers\Operaciones\RecepcionOperacionController;
 use App\Http\Controllers\Perfil\PerfilController;
 use App\Http\Controllers\Procesos\AccesoProcesoController;
 use App\Http\Controllers\Procesos\ProcesoController;
@@ -193,6 +194,12 @@ Route::middleware('cuenta.privada')->group(function () {
             ->whereNumber(['operacion', 'solicitud'])->controller(AutorizacionOperacionController::class)->group(function () {
                 Route::post('/{operacion}/autorizaciones', 'store')->name('store');
                 Route::patch('/{operacion}/autorizaciones/{solicitud}', 'decidir')->name('decidir');
+            });
+        // M5.4: recepción técnica (conformidad). DecidirRecepcion busca la recepción dentro de su orden: un ID ajeno responde 404.
+        Route::middleware('can:viewAny,'.Operacion::class)->prefix('operaciones')->name('operaciones.recepciones.')
+            ->whereNumber(['operacion', 'recepcion'])->controller(RecepcionOperacionController::class)->group(function () {
+                Route::post('/{operacion}/recepciones', 'store')->name('store');
+                Route::patch('/{operacion}/recepciones/{recepcion}', 'decidir')->name('decidir');
             });
 
         // Actividades y tareas: los cuatro roles consultan según su alcance; Administrador y Supervisor

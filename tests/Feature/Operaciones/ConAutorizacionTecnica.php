@@ -2,8 +2,11 @@
 
 namespace Tests\Feature\Operaciones;
 
+use App\Enums\EstadoActividad;
 use App\Enums\EstadoSolicitudAutorizacion;
+use App\Enums\EstadoTarea;
 use App\Enums\TipoAutorizacion;
+use App\Models\Actividad;
 use App\Models\Operacion;
 use App\Models\SolicitudAutorizacion;
 use App\Models\User;
@@ -33,5 +36,26 @@ trait ConAutorizacionTecnica
             'decidida_por_id' => User::factory()->rol('supervisor')->create()->id,
             'decidida_at' => now(),
         ]);
+    }
+
+    /**
+     * M5.4: atajo para pruebas anteriores a M5.4 que pasan una orden a revisión. Completa sus actividades
+     * vigentes y tareas (o crea una actividad completada si no hay ninguna) y, si el alcance cambió, vuelve a
+     * registrar la autorización aprobada. La solicitud de recepción real se prueba en RecepcionOrdenesTest.
+     */
+    protected function completarTrabajoAutorizado(Operacion $operacion): void
+    {
+        $operacion = $operacion->fresh();
+        $vigentes = $operacion->actividades()->where('estado', '!=', EstadoActividad::Cancelada->value);
+        if (! $vigentes->exists()) {
+            Actividad::factory()->en($operacion, User::factory()->create())->create(['estado' => EstadoActividad::Completada]);
+        }
+        foreach ($operacion->actividades()->where('estado', '!=', EstadoActividad::Cancelada->value)->get() as $actividad) {
+            $actividad->tareas()->where('estado', EstadoTarea::Pendiente->value)->update(['estado' => EstadoTarea::Completada->value]);
+            $actividad->forceFill(['estado' => EstadoActividad::Completada])->save();
+        }
+        if (app(AutorizacionOrden::class)->impedimentoParaContinuar($operacion->fresh()) !== null) {
+            $this->autorizarAlcanceVigente($operacion);
+        }
     }
 }

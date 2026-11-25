@@ -60,19 +60,20 @@ class IntegracionReservasOperacionesTest extends TestCase
         $this->assertSame(0, DB::table('eventos_auditoria')->where('entidad_tipo', 'recurso')->count());
     }
 
-    public function test_el_cierre_exige_sin_reservas_pendientes_ni_recursos_en_uso_y_mantiene_m6(): void
+    public function test_el_cierre_exige_sin_reservas_pendientes_ni_recursos_en_uso_y_mantiene_m7(): void
     {
         $cierre = app(VerificarCierreOperacion::class);
         $this->actividadDe(EstadoActividad::Completada);
-        $this->assertSame(1, count($cierre->incumplimientos($this->operacion)));
+        // Recepción técnica (M5.4) e incidencias (M7) siguen pendientes.
+        $this->assertSame(2, count($cierre->incumplimientos($this->operacion)));
 
         $pendiente = $this->reserva($this->taladro, '2026-12-02 08:00', '2026-12-02 12:00');
         $enUso = $this->reserva($this->andamios, '2026-11-30 08:00', '2026-11-30 18:00', ['estado' => EstadoReserva::EnUso, 'activada_at' => now(), 'cantidad' => 3]);
         $motivos = $cierre->incumplimientos($this->operacion);
-        $this->assertCount(2, $motivos);
-        $this->assertStringContainsString('1 reserva sigue pendiente', $motivos[0]);
-        $this->assertStringContainsString('1 recurso sigue en uso', $motivos[0]);
-        $this->assertStringContainsString('(M6)', $motivos[1]);
+        $this->assertCount(3, $motivos);
+        $this->assertStringContainsString('1 reserva sigue pendiente', $motivos[1]);
+        $this->assertStringContainsString('1 recurso sigue en uso', $motivos[1]);
+        $this->assertStringContainsString('(M7)', $motivos[2]);
 
         $this->operacion->forceFill(['estado' => EstadoOperacion::EnRevision])->save();
         $this->actingAs($this->laura)->get(route('operaciones.show', $this->operacion))->assertSee('Requiere que no queden reservas pendientes ni recursos en uso');
@@ -81,8 +82,8 @@ class IntegracionReservasOperacionesTest extends TestCase
         $pendiente->forceFill(['estado' => EstadoReserva::Cancelada])->save();
         $enUso->forceFill(['estado' => EstadoReserva::Liberada])->save();
         $motivos = $cierre->incumplimientos($this->operacion);
-        $this->assertCount(1, $motivos);
-        $this->assertStringContainsString('(M6)', $motivos[0]);
+        $this->assertCount(2, $motivos);
+        $this->assertStringContainsString('(M7)', $motivos[1]);
     }
 
     public function test_reprogramar_la_operacion_no_deja_reservas_vigentes_fuera_de_su_periodo(): void

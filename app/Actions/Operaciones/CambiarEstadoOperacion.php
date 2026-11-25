@@ -6,7 +6,9 @@ use App\Actions\Actividades\CancelarActividadesDeOperacion;
 use App\Actions\Recursos\CancelarReservasPendientes;
 use App\Actions\Seguridad\RegistrarAuditoria;
 use App\Enums\EstadoOperacion;
+use App\Enums\EstadoRecepcion;
 use App\Models\Operacion;
+use App\Models\RecepcionOrden;
 use App\Models\User;
 use App\Queries\Operaciones\AutorizacionOrden;
 use Illuminate\Support\Facades\DB;
@@ -21,6 +23,7 @@ class CambiarEstadoOperacion
         private CancelarActividadesDeOperacion $actividades,
         private CancelarReservasPendientes $reservas,
         private AutorizacionOrden $autorizacion,
+        private SolicitarRecepcion $recepcion,
     ) {}
 
     public function ejecutar(User $actor, Operacion $operacion, EstadoOperacion $destino, ?string $motivo = null): Operacion
@@ -35,6 +38,17 @@ class CambiarEstadoOperacion
                 throw ValidationException::withMessages([
                     'estado' => "No se puede pasar de «{$origen->etiqueta()}» a «{$destino->etiqueta()}». Actualiza la página: la operación pudo cambiar.",
                 ]);
+            }
+
+            // M5.4: «en ejecución → en revisión» es la solicitud de recepción técnica; no existe otra vía que la eluda.
+            if ($destino === EstadoOperacion::EnRevision) {
+                try {
+                    $this->recepcion->ejecutar($actor, $operacion, null);
+                } catch (ValidationException $error) {
+                    throw ValidationException::withMessages(['estado' => collect($error->errors())->flatten()->first()]);
+                }
+
+                return $operacion->refresh();
             }
 
             $motivo = $origen->requiereMotivo($destino) ? trim((string) $motivo) : null;
@@ -54,6 +68,10 @@ class CambiarEstadoOperacion
 
             if ($destino === EstadoOperacion::Finalizada) {
                 $this->cierre->verificar($operacion);
+            }
+            // M5.4: devolver a ejecución o cancelar con una recepción pendiente la anula sin decisión de revisor.
+            if ($origen === EstadoOperacion::EnRevision && $destino !== EstadoOperacion::Finalizada) {
+                $this->anularRecepcionPendiente($actor, $operacion, (string) $motivo);
             }
             if ($destino === EstadoOperacion::Cancelada) {
                 // Orden de bloqueo fijo: operación → actividades → recursos → reservas.
@@ -82,5 +100,23 @@ class CambiarEstadoOperacion
 
             return $operacion;
         });
+    }
+
+    private function anularRecepcionPendiente(User $actor, Operacion $operacion, string $motivo): void
+    {
+        $pendiente = $operacion->recepciones()->where('estado', EstadoRecepcion::Pendiente->value)->lockForUpdate()->first();
+        if ($pendiente === null) {
+            return;
+        }
+        $afectadas = RecepcionOrden::query()->whereKey($pendiente->id)->where('estado', EstadoRecepcion::Pendiente->value)->whereNull('decidida_por_id')
+            ->toBase()->update(['estado' => EstadoRecepcion::Anulada->value, 'motivo_decision' => $motivo, 'updated_at' => now()]);
+        if ($afectadas !== 1) {
+            throw ValidationException::withMessages(['estado' => DecidirRecepcion::CONFLICTO]);
+        }
+        $this->auditoria->registrarOperacion('operacion.recepcion_anulada', $operacion, $actor, ['recepcion'], [
+            'recepcion_id' => $pendiente->id,
+            'recepcion_numero' => $pendiente->numero,
+            'recepcion_estado' => ['antes' => EstadoRecepcion::Pendiente->value, 'despues' => EstadoRecepcion::Anulada->value],
+        ]);
     }
 }

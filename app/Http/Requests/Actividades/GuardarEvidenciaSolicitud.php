@@ -12,7 +12,7 @@ class GuardarEvidenciaSolicitud extends FormRequest
 
     public function authorize(): bool
     {
-        return $this->user()?->can('agregarSeguimiento', $this->route('actividad')) ?? false;
+        return $this->user()?->can('agregarEvidencia', $this->route('actividad')) ?? false;
     }
 
     public function rules(): array

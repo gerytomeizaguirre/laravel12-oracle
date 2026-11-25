@@ -56,7 +56,7 @@
             @else
                 <form method="POST" action="{{ route('operaciones.autorizaciones.store', $operacion) }}" class="mt-3 max-w-xl"
                     data-confirmar="¿Enviar la versión actual del alcance de {{ $operacion->codigo }} a autorización? Si después cambia el alcance, deberá solicitarse de nuevo.">
-                    @csrf
+                    @csrf <input type="hidden" name="_formulario" value="autorizacion">
                     <input type="hidden" name="tipo" value="{{ App\Enums\TipoAutorizacion::Tecnica->value }}">
                     <label for="observaciones" class="mb-2 block text-sm font-medium">Observaciones para el aprobador (opcional)</label>
                     <textarea id="observaciones" name="observaciones" rows="3" maxlength="2000" class="campo"
@@ -74,7 +74,7 @@
             <h3 class="text-sm font-semibold">Decidir la solicitud n.º {{ $ultimaSolicitud->numero }}</h3>
             <form method="POST" action="{{ route('operaciones.autorizaciones.decidir', [$operacion, $ultimaSolicitud]) }}" class="mt-3 max-w-xl"
                 data-confirmar="¿Registrar la decisión sobre la solicitud n.º {{ $ultimaSolicitud->numero }}? Quedará en el historial y no podrá modificarse.">
-                @csrf @method('PATCH')
+                @csrf <input type="hidden" name="_formulario" value="autorizacion"> @method('PATCH')
                 <fieldset @if($errors->has('decision')) aria-describedby="decision-error" @endif>
                     <legend class="mb-2 text-sm font-medium">Decisión</legend>
                     <div class="grid gap-2 sm:grid-cols-3">

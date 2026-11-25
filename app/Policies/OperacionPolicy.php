@@ -2,6 +2,7 @@
 
 namespace App\Policies;
 
+use App\Enums\EstadoOperacion;
 use App\Enums\Rol;
 use App\Models\Operacion;
 use App\Models\User;
@@ -78,6 +79,41 @@ class OperacionPolicy
     public function decidirAutorizacion(User $actor, Operacion $operacion): bool
     {
         return ! $operacion->estado->terminal()
+            && $actor->tienePermiso('operaciones.autorizar')
+            && $actor->supervisaArea((int) $operacion->area_id)
+            && $actor->esAprobadorDeArea((int) $operacion->area_id)
+            && $operacion->procesoAlAlcance($actor)
+            && (int) $operacion->supervisor_id !== $actor->id
+            && ! $operacion->actividades()->where('responsable_id', $actor->id)->exists();
+    }
+
+    /** M5.4: solicitar la recepción técnica lo hace quien gestiona la orden en ejecución; la acción revisa los requisitos. */
+    public function solicitarRecepcion(User $actor, Operacion $operacion): bool
+    {
+        return $operacion->estado === EstadoOperacion::EnEjecucion && $this->gestiona($actor, $operacion);
+    }
+
+    /**
+     * M5.4: declarar la conformidad (regla provisional; D-07 pendiente de ratificación institucional). Reutiliza la
+     * designación de aprobadores técnicos de M5.3 con la misma separación de funciones:
+     * - cuenta activa con permiso operaciones.autorizar (ser Administrador no concede la conformidad);
+     * - aprobador designado vigente del área, que la sigue supervisando, y con acceso al proceso de la orden;
+     * - no es el supervisor a cargo ni responsable de una actividad de la orden (no certifica su propio trabajo).
+     * La separación respecto de quien solicitó la recepción se comprueba en DecidirRecepcion.
+     */
+    public function decidirRecepcion(User $actor, Operacion $operacion): bool
+    {
+        return $operacion->estado === EstadoOperacion::EnRevision && $this->revisarRecepcion($actor, $operacion);
+    }
+
+    /**
+     * Facultad de revisor sobre la orden, sin depender de su estado: la usa la petición, para que quien llega tarde
+     * a una recepción ya resuelta reciba una explicación en lugar de un 403. La acción exige además decidirRecepcion.
+     */
+    public function revisarRecepcion(User $actor, Operacion $operacion): bool
+    {
+        return ! $operacion->estado->terminal()
+            && (bool) $actor->activo
             && $actor->tienePermiso('operaciones.autorizar')
             && $actor->supervisaArea((int) $operacion->area_id)
             && $actor->esAprobadorDeArea((int) $operacion->area_id)

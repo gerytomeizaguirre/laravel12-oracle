@@ -96,10 +96,16 @@ class CambiarEstadoActividad
         $pendientes = $actividad->tareas()->where('estado', EstadoTarea::Pendiente->value)->count();
         $avance = $actividad->avance();
 
+        // M5.4 (RF-043): si la versión del catálogo exige evidencia, debe registrarse antes de completar (una actividad
+        // completada ya no admite evidencias).
+        $version = $actividad->versionCatalogo()->first(['id', 'evidencia_requerida', 'evidencia_detalle']);
+        $faltaEvidencia = $version?->evidencia_requerida === true && ! $actividad->evidencias()->exists();
+
         return array_values(array_filter([
             $this->impedimentosParaIniciar($actividad)[0] ?? null,
             $pendientes > 0 ? "tiene $pendientes ".($pendientes === 1 ? 'tarea pendiente' : 'tareas pendientes').'.' : null,
             $pendientes === 0 && $avance < 100 ? "el avance es $avance % y debe ser 100 %." : null,
+            $faltaEvidencia ? 'el catálogo exige registrar evidencia'.($version->evidencia_detalle ? " ({$version->evidencia_detalle})" : '').' y todavía no hay ninguna.' : null,
         ]));
     }
 

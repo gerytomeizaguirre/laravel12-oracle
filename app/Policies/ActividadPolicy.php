@@ -3,11 +3,13 @@
 namespace App\Policies;
 
 use App\Enums\EstadoActividad;
+use App\Enums\EstadoAutorizacion;
 use App\Enums\EstadoOperacion;
 use App\Enums\Rol;
 use App\Models\Actividad;
 use App\Models\Operacion;
 use App\Models\User;
+use App\Queries\Operaciones\AutorizacionOrden;
 
 /**
  * Matriz de ARQUITECTURA_SIGO.md: Administrador gestiona global; Supervisor crea, asigna y supervisa
@@ -104,6 +106,29 @@ class ActividadPolicy
     {
         return $this->editable($actividad)
             && ($this->ejecuta($actor, $actividad) || $this->gestiona($actor, $actividad->operacion));
+    }
+
+    /** Evidencia adicional sin reabrir ni modificar el alcance de una actividad completada. */
+    public function agregarEvidencia(User $actor, Actividad $actividad): bool
+    {
+        if ($actividad->estado !== EstadoActividad::Completada) {
+            return $this->agregarSeguimiento($actor, $actividad);
+        }
+        $orden = $actividad->operacion;
+        if ($orden->estado !== EstadoOperacion::EnEjecucion
+            || ! $orden->procesoAlAlcance($actor)
+            || ! ($this->ejecuta($actor, $actividad) || $this->gestiona($actor, $orden))
+            || app(AutorizacionOrden::class)->estado($orden) !== EstadoAutorizacion::Aprobada
+            || $orden->recepciones()->where('estado', 'pendiente')->exists()) {
+            return false;
+        }
+        // La última transición debe ser una corrección explícita desde revisión, con motivo.
+        $transicion = $orden->transiciones()->latest('id')->first();
+
+        return $transicion !== null
+            && $transicion->estado_anterior === EstadoOperacion::EnRevision
+            && $transicion->estado_nuevo === EstadoOperacion::EnEjecucion
+            && trim((string) $transicion->motivo) !== '';
     }
 
     /** Bitácora de la actividad: Auditor global; Administrador y Supervisor en su alcance de gestión. */

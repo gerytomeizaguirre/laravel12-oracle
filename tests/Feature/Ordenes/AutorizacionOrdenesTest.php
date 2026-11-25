@@ -163,6 +163,8 @@ class AutorizacionOrdenesTest extends TestCase
 
         $this->pasarA('en_ejecucion')->assertSessionHasNoErrors();
         $this->assertSame(EstadoOperacion::EnEjecucion, $this->operacion->fresh()->estado);
+        // M5.4: pasar a revisión solicita la recepción y exige el trabajo completado (el estado no altera la huella).
+        $this->tarea->forceFill(['estado' => EstadoActividad::Completada])->save();
         $this->pasarA('en_revision')->assertSessionHasNoErrors();
         $this->assertSame(EstadoOperacion::EnRevision, $this->operacion->fresh()->estado);
 
@@ -300,6 +302,7 @@ class AutorizacionOrdenesTest extends TestCase
         $this->solicitar($this->laura)->assertSessionHasNoErrors();
         $this->decidir($this->sofia, $this->ultima(), 'aprobada')->assertSessionHasNoErrors();
         $this->actingAs($this->pedro)->patch(route('actividades.avance', $this->tarea), ['avance' => 50])->assertSessionHasNoErrors();
+        $this->tarea->forceFill(['estado' => EstadoActividad::Completada])->save();
         $this->pasarA('en_revision')->assertSessionHasNoErrors();
     }
 
@@ -521,6 +524,7 @@ class AutorizacionOrdenesTest extends TestCase
     {
         $previa = Operacion::factory()->en($this->area, $this->laura)->estado(EstadoOperacion::EnEjecucion)->create();
         $this->actingAs($this->laura)->get(route('operaciones.show', $previa))->assertOk()->assertSee('Sin control de autorización');
+        Actividad::factory()->en($previa, $this->pedro)->create(['estado' => EstadoActividad::Completada]);
         $this->actingAs($this->laura)->patch(route('operaciones.estado', $previa), ['estado' => 'en_revision'])->assertSessionHasNoErrors();
         $this->assertSame(EstadoOperacion::EnRevision, $previa->fresh()->estado);
     }

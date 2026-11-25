@@ -28,7 +28,7 @@ class RegistrarAuditoria
         'usuario' => ['name', 'email', 'telefono', 'cargo', 'rol', 'activo', 'area_id'],
         'area' => ['codigo', 'nombre', 'descripcion', 'responsable_id', 'activo', 'supervisores', 'aprobadores'],
         'operacion' => ['codigo', 'nombre', 'objetivo', 'descripcion', 'area_id', 'supervisor_id', 'prioridad', 'fecha_inicio', 'fecha_limite', 'estado',
-            'proceso_id', 'subarea_id', 'activo_id', 'autorizacion'],
+            'proceso_id', 'subarea_id', 'activo_id', 'autorizacion', 'recepcion'],
         'actividad' => ['codigo', 'operacion_id', 'nombre', 'descripcion', 'responsable_id', 'prioridad', 'fecha_inicio', 'fecha_limite',
             'estado', 'avance_manual', 'tareas', 'tarea', 'titulo', 'nota', 'evidencia', 'catalogo_actividad_id', 'version_catalogo_actividad_id'],
         'recurso' => ['codigo', 'nombre', 'categoria', 'tipo', 'marca_modelo', 'numero_serie', 'cantidad_total', 'unidad', 'estado',
@@ -57,7 +57,9 @@ class RegistrarAuditoria
         // M5.3: solicitud (id, tipo, número) y estados de la solicitud y de la autorización; observaciones y
         // motivos nunca se copian (quedan en la propia solicitud).
         'operacion' => ['codigo', 'area_id', 'supervisor_id', 'prioridad', 'fecha_inicio', 'fecha_limite', 'estado', 'proceso_id', 'subarea_id', 'activo_id',
-            'solicitud_id', 'solicitud_tipo', 'solicitud_numero', 'solicitud_estado', 'autorizacion'],
+            'solicitud_id', 'solicitud_tipo', 'solicitud_numero', 'solicitud_estado', 'autorizacion',
+            // M5.4: recepción técnica (id, número y estado); observaciones y motivos quedan en la propia recepción.
+            'recepcion_id', 'recepcion_numero', 'recepcion_estado'],
         // Tareas, notas y evidencias se identifican por su id; títulos, contenidos y archivos nunca se copian.
         'actividad' => ['codigo', 'operacion_id', 'responsable_id', 'prioridad', 'fecha_inicio', 'fecha_limite', 'estado',
             'avance_manual', 'tareas', 'tarea_id', 'tarea_estado', 'evidencia_id', 'reprogramacion_id', 'catalogo_actividad_id', 'version_catalogo_actividad_id'],

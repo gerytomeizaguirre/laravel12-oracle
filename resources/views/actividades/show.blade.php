@@ -85,7 +85,7 @@
             </div>
         @elseif($actividad->estado->terminal())
             <p class="mt-6 border-t border-slate-100 pt-5 text-sm text-slate-500">
-                Actividad {{ mb_strtolower($actividad->estado->etiqueta()) }}: no admite cambios en sus datos, tareas, notas ni evidencias.
+                Actividad {{ mb_strtolower($actividad->estado->etiqueta()) }}: no admite cambios en sus datos, tareas ni notas. La evidencia complementaria requiere una corrección autorizada y no reabre la actividad.
             </p>
         @elseif($operacion->estado->terminal())
             <p class="mt-6 border-t border-slate-100 pt-5 text-sm text-slate-500">La operación está {{ mb_strtolower($operacion->estado->etiqueta()) }}: la actividad no admite cambios.</p>
@@ -308,7 +308,7 @@
                     <h2 id="evidencias-titulo" class="text-lg font-semibold">Evidencias</h2>
                     <p class="text-sm text-slate-500">{{ $evidencias->count() }} {{ $evidencias->count() === 1 ? 'archivo adjunto' : 'archivos adjuntos' }}</p>
                 </div>
-                @if($puedeSeguimiento)
+                @if($usuario->can('agregarEvidencia', $actividad))
                     @php($errorEvidencia = $errors->getBag('evidencia')->first('archivo'))
                     <form method="POST" action="{{ route('actividades.evidencias.store', $actividad) }}" enctype="multipart/form-data" class="mt-4 rounded-xl border border-dashed border-slate-300 bg-slate-50 p-4">
                         @csrf

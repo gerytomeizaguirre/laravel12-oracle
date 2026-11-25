@@ -51,7 +51,7 @@ class RegistrarSeguimientoActividad
         $tamano = (int) $archivo->getSize();
 
         // Se autoriza antes de escribir en disco; la transacción vuelve a comprobarlo con bloqueo.
-        Gate::forUser($actor)->authorize('agregarSeguimiento', $actividad);
+        Gate::forUser($actor)->authorize('agregarEvidencia', $actividad);
         if (Storage::disk(Evidencia::DISCO)->putFileAs(dirname($ruta), $archivo, basename($ruta)) === false) {
             throw new \RuntimeException('No se pudo guardar la evidencia.');
         }
@@ -59,7 +59,7 @@ class RegistrarSeguimientoActividad
         try {
             return DB::transaction(function () use ($actor, $actividad, $ruta, $nombre, $mime, $tamano) {
                 $actividad = ($this->bloquear)($actividad);
-                Gate::forUser($actor)->authorize('agregarSeguimiento', $actividad);
+                Gate::forUser($actor)->authorize('agregarEvidencia', $actividad);
 
                 $evidencia = $actividad->evidencias()->forceCreate([
                     'user_id' => $actor->id,

@@ -9,6 +9,11 @@ use Illuminate\Validation\Rule;
 /** Estado de la orden, planificación y solicitudes previas se validan en SolicitarAutorizacion con la fila bloqueada. */
 class SolicitarAutorizacionSolicitud extends FormRequest
 {
+    protected function prepareForValidation(): void
+    {
+        $this->merge(['_formulario' => 'autorizacion']);
+    }
+
     public function authorize(): bool
     {
         return $this->user()?->can('solicitarAutorizacion', $this->route('operacion')) ?? false;
