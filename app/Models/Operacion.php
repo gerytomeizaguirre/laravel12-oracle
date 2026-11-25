@@ -115,6 +115,12 @@ class Operacion extends Model
         return $this->hasOne(OcurrenciaMantenimiento::class, 'operacion_id');
     }
 
+    /** M6.4: necesidad correctiva que originó la orden (como máximo una, UNIQUE en la base). @return HasOne<OrdenCorrectiva, $this> */
+    public function ordenCorrectiva(): HasOne
+    {
+        return $this->hasOne(OrdenCorrectiva::class, 'operacion_id');
+    }
+
     /** M6.3: última recepción técnica (mayor número), para listados. @return HasOne<RecepcionOrden, $this> */
     public function ultimaRecepcion(): HasOne
     {

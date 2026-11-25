@@ -19,6 +19,7 @@ class OpcionesIntervencion
     public function consultar(Operacion $operacion, ?IntervencionMantenimiento $actual = null): array
     {
         $preventiva = $operacion->ocurrenciaPreventiva()->exists();
+        $correctiva = $operacion->ordenCorrectiva()->exists();
         $responsables = $operacion->actividades()->where('estado', '!=', EstadoActividad::Cancelada->value)->select('responsable_id');
         $activos = collect();
         if ($operacion->activo_id === null && $operacion->proceso_id !== null) {
@@ -30,7 +31,12 @@ class OpcionesIntervencion
 
         return [
             'preventiva' => $preventiva,
-            'tipos' => $preventiva ? [TipoIntervencion::Preventiva] : [TipoIntervencion::Correctiva, TipoIntervencion::Inspeccion],
+            'correctiva' => $correctiva,
+            'tipos' => match (true) {
+                $preventiva => [TipoIntervencion::Preventiva],
+                $correctiva => [TipoIntervencion::Correctiva],
+                default => [TipoIntervencion::Correctiva, TipoIntervencion::Inspeccion],
+            },
             'ejecutores' => User::query()->whereIn('id', $responsables)
                 ->where(fn ($q) => $q->where('activo', true)->when($actual?->ejecutor_id, fn ($q, $id) => $q->orWhere('id', $id)))
                 ->orderBy('name')->get(['id', 'name', 'cargo', 'activo']),

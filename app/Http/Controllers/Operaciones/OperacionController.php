@@ -133,7 +133,7 @@ class OperacionController extends Controller
         $actor = $request->user();
         $operacion->load(['area:id,codigo,nombre,activo', 'supervisor:id,name,cargo,activo', 'creadoPor:id,name',
             'proceso:id,codigo,nombre,activo', 'subarea:id,proceso_id,codigo,nombre,activo', 'activo:id,codigo,nombre,activo,estado_tecnico',
-            'ocurrenciaPreventiva:id,plan_mantenimiento_id,operacion_id,fecha_programada', 'ocurrenciaPreventiva.plan:id,codigo,proceso_id']);
+            'ocurrenciaPreventiva:id,plan_mantenimiento_id,operacion_id,fecha_programada', 'ocurrenciaPreventiva.plan:id,codigo,proceso_id', 'ordenCorrectiva.reportadoPor:id,name']);
 
         // M5.3: estado de autorización derivado de la última solicitud técnica y de la huella vigente.
         $solicitudes = $operacion->solicitudesAutorizacion()->with(['solicitante:id,name', 'decisor:id,name'])

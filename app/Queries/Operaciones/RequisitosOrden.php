@@ -110,39 +110,49 @@ class RequisitosOrden
             $this->tareas($resumen),
             $this->evidencias($resumen),
             $this->autorizacionVigente($operacion),
-            // M6.3: solo órdenes generadas por un plan preventivo (M6.2); las órdenes generales de M5 no la exigen.
-            $this->intervencionPreventiva($operacion),
+            // M6.3/M6.4: solo órdenes generadas por un plan preventivo (M6.2) o por una necesidad correctiva (M6.4);
+            // las órdenes generales de M5 no la exigen.
+            $this->intervencionObligatoria($operacion),
         ]));
     }
 
     /**
-     * M6.3: una orden preventiva necesita su intervención técnica válida antes de solicitar la recepción (y, por
-     * tanto, para cerrarse): de la misma orden y de su ocurrencia, preventiva, del activo de la orden, con los datos
-     * técnicos obligatorios y un responsable de ejecución que siga siendo responsable de una actividad vigente.
+     * M6.3/M6.4: una orden preventiva o correctiva necesita su intervención técnica válida antes de solicitar la
+     * recepción (y, por tanto, para cerrarse): de la misma orden, del tipo de su origen (preventiva de su ocurrencia;
+     * correctiva sin ocurrencia), del activo de la orden o de su alcance, con los datos técnicos obligatorios (en el
+     * correctivo, también la falla detectada) y un responsable de ejecución que siga a cargo de una actividad vigente.
+     * Tenerla registrada no declara la orden reparada: la conformidad la decide la recepción técnica (M5.4).
      */
-    private function intervencionPreventiva(Operacion $operacion): ?RequisitoCierre
+    private function intervencionObligatoria(Operacion $operacion): ?RequisitoCierre
     {
         $ocurrencia = $operacion->ocurrenciaPreventiva()->first(['id', 'operacion_id']);
-        if ($ocurrencia === null) {
+        $correctiva = $ocurrencia === null && $operacion->ordenCorrectiva()->exists();
+        if ($ocurrencia === null && ! $correctiva) {
             return null;
         }
         $etiqueta = 'Intervención técnica registrada';
         $intervencion = IntervencionMantenimiento::query()->where('operacion_id', $operacion->id)->first();
         if ($intervencion === null) {
-            return $this->pendiente('intervencion', $etiqueta, 'requiere registrar la intervención técnica (diagnóstico, trabajo realizado, resultado y fechas reales): las órdenes generadas por un plan preventivo la exigen antes de la recepción.');
+            return $this->pendiente('intervencion', $etiqueta, $correctiva
+                ? 'requiere registrar la intervención técnica (falla detectada, diagnóstico, trabajo realizado, resultado y fechas reales): las órdenes de mantenimiento correctivo la exigen antes de la recepción.'
+                : 'requiere registrar la intervención técnica (diagnóstico, trabajo realizado, resultado y fechas reales): las órdenes generadas por un plan preventivo la exigen antes de la recepción.');
         }
 
         $faltan = array_keys(array_filter([
+            'falla detectada' => $correctiva && trim((string) $intervencion->falla_detectada) === '',
             'diagnóstico' => trim((string) $intervencion->diagnostico) === '',
             'trabajo realizado' => trim((string) $intervencion->trabajo_realizado) === '',
             'resultado' => $intervencion->resultado === null,
             'fechas reales' => $intervencion->inicio_real === null || $intervencion->fin_real === null || $intervencion->fin_real->lessThan($intervencion->inicio_real),
         ]));
-        // Orden sin activo (plan de proceso o subárea): la intervención puede no tener activo; si indica uno, debe
-        // existir y pertenecer al proceso (y subárea, si la orden la fija). Nunca se inventa un activo.
+        // Orden sin activo (proceso o subárea): la intervención puede no tener activo; si indica uno, debe existir y
+        // pertenecer al proceso (y subárea, si la orden la fija). Nunca se inventa un activo.
         $activoFueraDeAlcance = $operacion->activo_id === null && $intervencion->activo_id !== null
             && ! Activo::query()->whereKey($intervencion->activo_id)->where('proceso_id', $operacion->proceso_id)
                 ->when($operacion->subarea_id !== null, fn ($q) => $q->where('subarea_id', $operacion->subarea_id))->exists();
+        $origenIncoherente = $correctiva
+            ? $intervencion->ocurrencia_mantenimiento_id !== null || $intervencion->tipo !== TipoIntervencion::Correctiva
+            : (int) $intervencion->ocurrencia_mantenimiento_id !== (int) $ocurrencia->id || $intervencion->tipo !== TipoIntervencion::Preventiva;
         $ejecutorVigente = $operacion->actividades()->where('estado', '!=', EstadoActividad::Cancelada->value)
             ->where('responsable_id', $intervencion->ejecutor_id)->exists();
 
@@ -151,12 +161,13 @@ class RequisitosOrden
                 'requiere corregir la intervención técnica: está asociada a otro activo y debe ser la del activo de la orden.'),
             $activoFueraDeAlcance => $this->pendiente('intervencion', $etiqueta,
                 'requiere corregir la intervención técnica: su activo no pertenece al proceso y la subárea de la orden.'),
-            (int) $intervencion->ocurrencia_mantenimiento_id !== (int) $ocurrencia->id || $intervencion->tipo !== TipoIntervencion::Preventiva => $this->pendiente('intervencion', $etiqueta,
-                'requiere corregir la intervención técnica: no corresponde a la ocurrencia preventiva de esta orden.'),
+            $origenIncoherente => $this->pendiente('intervencion', $etiqueta, $correctiva
+                ? 'requiere corregir la intervención técnica: debe ser correctiva y no corresponder a un plan preventivo.'
+                : 'requiere corregir la intervención técnica: no corresponde a la ocurrencia preventiva de esta orden.'),
             $faltan !== [] => $this->pendiente('intervencion', $etiqueta, 'requiere completar la intervención técnica; faltan: '.implode(', ', $faltan).'.'),
             ! $ejecutorVigente => $this->pendiente('intervencion', $etiqueta,
                 'requiere corregir la intervención técnica: su responsable de ejecución ya no es responsable de una actividad vigente.'),
-            default => $this->cumplido('intervencion', $etiqueta, "Intervención preventiva registrada (revisión {$intervencion->revision})."),
+            default => $this->cumplido('intervencion', $etiqueta, ($correctiva ? 'Intervención correctiva' : 'Intervención preventiva')." registrada (revisión {$intervencion->revision}). La conformidad la decide la recepción técnica."),
         };
     }
 

@@ -5,7 +5,7 @@
 {{-- M6.3 (RF-053): historial técnico del activo. Solo datos registrados y solo lo que la cuenta puede consultar. --}}
 <section id="historial-tecnico" class="panel mt-6 scroll-mt-6" aria-labelledby="historial-tecnico-titulo">
     <h2 id="historial-tecnico-titulo" class="text-lg font-semibold">Historial de mantenimiento</h2>
-    <p class="mt-1 text-sm text-slate-500">Órdenes de trabajo e intervenciones registradas sobre este activo, con su recepción técnica. Se muestran solo las órdenes de tu alcance. Tickets, lecturas, documentos y costos se incorporarán con sus módulos.</p>
+    <p class="mt-1 text-sm text-slate-500">Mantenimientos preventivos y correctivos, órdenes generales e intervenciones registradas sobre este activo, con su recepción técnica. Se muestran solo las órdenes de tu alcance. Tickets, lecturas, documentos y costos se incorporarán con sus módulos.</p>
 
     <h3 class="mt-6 text-sm font-semibold">Planes preventivos</h3>
     @if($planes->isEmpty())
@@ -45,17 +45,27 @@
                             </p>
                         </div>
                         <p class="mt-1 text-xs text-slate-500">
-                            {{ $orden->ocurrenciaPreventiva ? 'Preventiva · plan '.$orden->ocurrenciaPreventiva->plan->codigo.' · '.$orden->ocurrenciaPreventiva->fecha_programada->format('d/m/Y') : 'Sin plan preventivo' }}
+                            @if($orden->ocurrenciaPreventiva)
+                                <span class="font-semibold text-indigo-800" data-origen="preventivo">Preventivo programado</span> · plan {{ $orden->ocurrenciaPreventiva->plan->codigo }} · {{ $orden->ocurrenciaPreventiva->fecha_programada->format('d/m/Y') }}
+                            @elseif($orden->ordenCorrectiva)
+                                <span class="font-semibold text-amber-800" data-origen="correctivo">Correctivo · {{ mb_strtolower($orden->ordenCorrectiva->origen->etiqueta()) }}</span> · falla reportada el {{ $orden->ordenCorrectiva->fecha_reporte->timezone($zona)->format('d/m/Y H:i') }} por {{ $orden->ordenCorrectiva->reportadoPor?->name ?? 'cuenta no disponible' }}
+                            @else
+                                Orden general (sin plan ni reporte de falla)
+                            @endif
                             · Previsto {{ $orden->fecha_inicio->format('d/m/Y') }}–{{ $orden->fecha_limite->format('d/m/Y') }}
                             · Supervisor: {{ $orden->supervisor?->name ?? 'no disponible' }}
                             @if((int) $orden->activo_id !== $activo->id) · Orden del alcance; la intervención identifica este activo @endif
                         </p>
+                        @if($orden->ordenCorrectiva)
+                            <p class="mt-2 break-words"><span class="font-medium">Falla reportada:</span> {{ \Illuminate\Support\Str::limit($orden->ordenCorrectiva->falla_reportada, 300) }}</p>
+                        @endif
                         @if($intervencion)
                             <dl class="mt-3 grid gap-2 sm:grid-cols-3">
                                 <div><dt class="text-xs font-semibold text-slate-500">Intervención</dt><dd>{{ $intervencion->tipo->etiqueta() }} · {{ $intervencion->resultado->etiqueta() }}</dd></div>
                                 <div><dt class="text-xs font-semibold text-slate-500">Ejecución real</dt><dd>{{ $intervencion->inicio_real->timezone($zona)->format('d/m/Y H:i') }} – {{ $intervencion->fin_real->timezone($zona)->format('d/m/Y H:i') }}</dd></div>
                                 <div><dt class="text-xs font-semibold text-slate-500">Responsable</dt><dd>{{ $intervencion->ejecutor?->name ?? 'no disponible' }}</dd></div>
                             </dl>
+                            @if($intervencion->falla_detectada)<p class="mt-2 break-words"><span class="font-medium">Falla detectada:</span> {{ \Illuminate\Support\Str::limit($intervencion->falla_detectada, 300) }}</p>@endif
                             <p class="mt-2 break-words"><span class="font-medium">Diagnóstico:</span> {{ \Illuminate\Support\Str::limit($intervencion->diagnostico, 300) }}</p>
                             <p class="mt-1 break-words"><span class="font-medium">Trabajo realizado:</span> {{ \Illuminate\Support\Str::limit($intervencion->trabajo_realizado, 300) }}</p>
                             @if($intervencion->indisponibilidad_minutos !== null)<p class="mt-1 text-xs text-slate-600">Indisponibilidad registrada: {{ $intervencion->indisponibilidad_minutos }} min</p>@endif

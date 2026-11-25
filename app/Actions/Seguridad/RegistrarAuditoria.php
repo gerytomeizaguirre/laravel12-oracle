@@ -32,7 +32,9 @@ class RegistrarAuditoria
             'proceso_id', 'subarea_id', 'activo_id', 'autorizacion', 'recepcion',
             // M6.3: intervención técnica (nombres de campo; los textos nunca se copian).
             'intervencion', 'tipo', 'resultado', 'inicio_real', 'fin_real', 'ejecutor_id', 'indisponibilidad_minutos',
-            'diagnostico', 'trabajo_realizado', 'observaciones', 'recomendaciones'],
+            'diagnostico', 'trabajo_realizado', 'observaciones', 'recomendaciones',
+            // M6.4: correctivo (nombres de campo; la falla reportada y la detectada nunca se copian).
+            'correctivo', 'falla_reportada', 'falla_detectada'],
         'actividad' => ['codigo', 'operacion_id', 'nombre', 'descripcion', 'responsable_id', 'prioridad', 'fecha_inicio', 'fecha_limite',
             'estado', 'avance_manual', 'tareas', 'tarea', 'titulo', 'nota', 'evidencia', 'catalogo_actividad_id', 'version_catalogo_actividad_id'],
         'recurso' => ['codigo', 'nombre', 'categoria', 'tipo', 'marca_modelo', 'numero_serie', 'cantidad_total', 'unidad', 'estado',
@@ -72,7 +74,9 @@ class RegistrarAuditoria
             // M6.3: intervención (id, revisión, tipo, resultado, instantes, ejecutor, minutos y activo); diagnóstico,
             // trabajo, observaciones, recomendaciones y motivo de corrección quedan en la propia revisión.
             'intervencion_id', 'intervencion_revision', 'tipo_intervencion', 'resultado_intervencion', 'inicio_real', 'fin_real',
-            'ejecutor_id', 'indisponibilidad_minutos', 'activo_intervenido_id'],
+            'ejecutor_id', 'indisponibilidad_minutos', 'activo_intervenido_id',
+            // M6.4: orden correctiva (id, origen, instante del reporte, autor y actividad creada); el texto de la falla no.
+            'orden_correctiva_id', 'origen_correctivo', 'fecha_reporte', 'reportado_por_id', 'actividad_id'],
         // Tareas, notas y evidencias se identifican por su id; títulos, contenidos y archivos nunca se copian.
         'actividad' => ['codigo', 'operacion_id', 'responsable_id', 'prioridad', 'fecha_inicio', 'fecha_limite', 'estado',
             'avance_manual', 'tareas', 'tarea_id', 'tarea_estado', 'evidencia_id', 'reprogramacion_id', 'catalogo_actividad_id', 'version_catalogo_actividad_id'],

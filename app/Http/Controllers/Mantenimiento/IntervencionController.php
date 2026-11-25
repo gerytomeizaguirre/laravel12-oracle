@@ -22,7 +22,7 @@ class IntervencionController extends Controller
         }
 
         return view('mantenimiento.intervenciones.formulario', [
-            'operacion' => $operacion->load(['activo:id,codigo,nombre,activo', 'ocurrenciaPreventiva.plan:id,codigo']),
+            'operacion' => $operacion->load(['activo:id,codigo,nombre,activo', 'ocurrenciaPreventiva.plan:id,codigo', 'ordenCorrectiva']),
             'intervencion' => null,
             ...$opciones->consultar($operacion),
         ]);
@@ -44,7 +44,7 @@ class IntervencionController extends Controller
         }
 
         return view('mantenimiento.intervenciones.formulario', [
-            'operacion' => $operacion->load(['activo:id,codigo,nombre,activo', 'ocurrenciaPreventiva.plan:id,codigo']),
+            'operacion' => $operacion->load(['activo:id,codigo,nombre,activo', 'ocurrenciaPreventiva.plan:id,codigo', 'ordenCorrectiva']),
             'intervencion' => $intervencion,
             ...$opciones->consultar($operacion, $intervencion),
         ]);

@@ -17,7 +17,8 @@ use Illuminate\Support\Collection;
 /**
  * M6.3 (RF-053): historial técnico individual de un activo con datos realmente registrados.
  *
- * - Órdenes del activo (su activo_id) y órdenes sin activo cuya intervención lo identifica.
+ * - Órdenes del activo (su activo_id) y órdenes sin activo cuya intervención lo identifica; preventivas (M6.2),
+ *   correctivas (M6.4) y generales, diferenciadas por su origen.
  * - Solo las órdenes que la cuenta puede consultar (Operacion::visiblePara, mismo criterio que OperacionPolicy::view):
  *   un Operador ve las suyas; un Supervisor, las de sus áreas y procesos.
  * - Evidencias solo de actividades visibles (ActividadPolicy::view protege además la descarga).
@@ -33,6 +34,9 @@ class HistorialTecnicoActivo
             'intervencion' => fn ($q) => $q->with('ejecutor:id,name'),
             'ocurrenciaPreventiva:id,operacion_id,plan_mantenimiento_id,fecha_programada',
             'ocurrenciaPreventiva.plan:id,codigo',
+            // M6.4: reporte correctivo (origen, instante y falla reportada).
+            'ordenCorrectiva:id,operacion_id,origen,fecha_reporte,falla_reportada,reportado_por_id',
+            'ordenCorrectiva.reportadoPor:id,name',
             'supervisor:id,name',
             'ultimaRecepcion:recepciones_orden.id,recepciones_orden.operacion_id,numero,estado',
         ];

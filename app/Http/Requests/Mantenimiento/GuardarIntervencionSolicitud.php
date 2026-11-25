@@ -16,7 +16,7 @@ class GuardarIntervencionSolicitud extends FormRequest
 {
     protected function prepareForValidation(): void
     {
-        foreach (['activo_id', 'indisponibilidad_minutos', 'observaciones', 'recomendaciones'] as $campo) {
+        foreach (['activo_id', 'indisponibilidad_minutos', 'falla_detectada', 'observaciones', 'recomendaciones'] as $campo) {
             if ($this->input($campo) === '') {
                 $this->merge([$campo => null]);
             }
@@ -43,6 +43,8 @@ class GuardarIntervencionSolicitud extends FormRequest
             'inicio_real' => ['required', 'date_format:Y-m-d\TH:i'],
             'fin_real' => ['required', 'date_format:Y-m-d\TH:i'],
             'indisponibilidad_minutos' => ['nullable', 'integer', 'min:0', 'max:525600'],
+            // M6.4: obligatoria en órdenes correctivas (lo exige GuardarIntervencion, que conoce el origen).
+            'falla_detectada' => ['nullable', 'string', 'min:10', 'max:5000'],
             'diagnostico' => ['required', 'string', 'min:10', 'max:5000'],
             'trabajo_realizado' => ['required', 'string', 'min:10', 'max:5000'],
             'observaciones' => ['nullable', 'string', 'max:2000'],
@@ -65,6 +67,7 @@ class GuardarIntervencionSolicitud extends FormRequest
             'indisponibilidad_minutos.integer' => 'La indisponibilidad se indica en minutos enteros.',
             'indisponibilidad_minutos.min' => 'La indisponibilidad no puede ser negativa.',
             'indisponibilidad_minutos.max' => 'La indisponibilidad no puede superar un año (525 600 minutos).',
+            'falla_detectada.min' => 'Describe la falla detectada con al menos 10 caracteres.',
             'diagnostico.required' => 'Describe el diagnóstico técnico.',
             'diagnostico.min' => 'Describe el diagnóstico con al menos 10 caracteres.',
             'trabajo_realizado.required' => 'Describe el trabajo realizado.',
@@ -77,7 +80,7 @@ class GuardarIntervencionSolicitud extends FormRequest
 
     public function attributes(): array
     {
-        return ['diagnostico' => 'diagnóstico', 'trabajo_realizado' => 'trabajo realizado', 'observaciones' => 'observaciones',
+        return ['falla_detectada' => 'falla detectada', 'diagnostico' => 'diagnóstico', 'trabajo_realizado' => 'trabajo realizado', 'observaciones' => 'observaciones',
             'recomendaciones' => 'recomendaciones'];
     }
 }

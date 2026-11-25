@@ -6,6 +6,7 @@ use App\Enums\EstadoAutorizacion;
 use App\Enums\EstadoOperacion;
 use App\Enums\EstadoRecepcion;
 use App\Enums\EstadoSolicitudAutorizacion;
+use App\Enums\OrigenCorrectivo;
 use App\Enums\Prioridad;
 use App\Enums\ResultadoIntervencion;
 use App\Enums\TipoAutorizacion;
@@ -33,12 +34,13 @@ class HistorialAuditoriaOperacion
         'operacion.recepcion_anulada' => 'Recepción técnica anulada al cancelar',
         'operacion.intervencion_registrada' => 'Intervención técnica registrada',
         'operacion.intervencion_corregida' => 'Intervención técnica corregida',
+        'operacion.correctivo_registrado' => 'Mantenimiento correctivo registrado',
     ];
 
     /** M6.3: nombres legibles de los campos de la intervención (los textos se consultan en la propia intervención). */
     private const CAMPOS_INTERVENCION = [
         'activo_id' => 'activo', 'tipo' => 'tipo', 'resultado' => 'resultado', 'inicio_real' => 'inicio real', 'fin_real' => 'finalización real',
-        'ejecutor_id' => 'responsable de ejecución', 'indisponibilidad_minutos' => 'indisponibilidad', 'diagnostico' => 'diagnóstico',
+        'ejecutor_id' => 'responsable de ejecución', 'indisponibilidad_minutos' => 'indisponibilidad', 'falla_detectada' => 'falla detectada', 'diagnostico' => 'diagnóstico',
         'trabajo_realizado' => 'trabajo realizado', 'observaciones' => 'observaciones', 'recomendaciones' => 'recomendaciones',
     ];
 
@@ -165,6 +167,13 @@ class HistorialAuditoriaOperacion
                 if ($corregidos !== []) {
                     $partes[] = 'Campos corregidos: '.implode(', ', $corregidos);
                 }
+            }
+        }
+        // M6.4: reporte correctivo (origen e instante; el texto de la falla queda en el propio reporte).
+        if (isset($v['origen_correctivo'])) {
+            $partes[] = 'Origen: '.(OrigenCorrectivo::tryFrom((string) $v['origen_correctivo'])?->etiqueta() ?? '—');
+            if (isset($v['fecha_reporte'])) {
+                $partes[] = 'Falla reportada el '.Carbon::parse($v['fecha_reporte'], 'UTC')->timezone(Operacion::ZONA)->format('d/m/Y H:i');
             }
         }
         if ($evento->accion === 'operacion.actualizada') {

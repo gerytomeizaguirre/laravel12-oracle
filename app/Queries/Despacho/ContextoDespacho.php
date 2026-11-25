@@ -228,6 +228,9 @@ class ContextoDespacho
         if ($actor->can('create', Operacion::class)) {
             $registro[] = ['texto' => 'Crear orden de trabajo', 'url' => route('operaciones.create', ['desde' => 'despacho']),
                 'detalle' => 'Abre el formulario con este contexto precargado. La orden se registra solo cuando confirmes el formulario.'];
+            // M6.4: misma autorización que crear órdenes; el formulario correctivo revalida el contexto en el servidor.
+            $registro[] = ['texto' => 'Registrar mantenimiento correctivo', 'url' => route('correctivos.create', ['desde' => 'despacho']),
+                'detalle' => 'Reporta una falla en este contexto y crea su orden en borrador al confirmar el formulario.'];
         }
         $disponibles = [];
         $agregar = function (bool $permitido, string $texto, string $detalle, string $url) use (&$disponibles) {
@@ -256,7 +259,6 @@ class ContextoDespacho
 
         return ['registro' => $registro, 'disponibles' => $disponibles, 'futuras' => [
             ['texto' => 'Planificar mantenimiento preventivo', 'modulo' => 'M6 — Mantenimientos'],
-            ['texto' => 'Registrar mantenimiento correctivo', 'modulo' => 'M6 — Mantenimientos'],
             ['texto' => 'Reportar ticket', 'modulo' => 'M7 — Tickets e incidencias'],
             ['texto' => 'Crear proyecto', 'modulo' => 'M8 — Proyectos y contratos'],
             ['texto' => 'Consultar historial técnico completo', 'modulo' => 'M5/M6 — historial de trabajos'],

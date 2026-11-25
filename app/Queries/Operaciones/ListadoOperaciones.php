@@ -16,7 +16,7 @@ class ListadoOperaciones
 {
     public const POR_PAGINA = 15;
 
-    /** @param  array{q: ?string, estado: ?string, prioridad: ?string, area: ?int, supervisor: ?int, desde: ?string, hasta: ?string, atrasadas: bool, orden: string}  $filtros */
+    /** @param  array{q: ?string, estado: ?string, prioridad: ?string, area: ?int, supervisor: ?int, desde: ?string, hasta: ?string, atrasadas: bool, orden: string, origen?: ?string}  $filtros */
     public function consulta(User $usuario, array $filtros): Builder
     {
         $consulta = Operacion::query()->visiblePara($usuario);
@@ -37,7 +37,13 @@ class ListadoOperaciones
             // Rango de fechas: operaciones cuyo período [inicio, límite] se cruza con el rango indicado.
             ->when($filtros['desde'], fn (Builder $q, string $desde) => $q->where('operaciones.fecha_limite', '>=', $desde))
             ->when($filtros['hasta'], fn (Builder $q, string $hasta) => $q->where('operaciones.fecha_inicio', '<=', $hasta))
-            ->when($filtros['atrasadas'], fn (Builder $q) => $q->atrasadas());
+            ->when($filtros['atrasadas'], fn (Builder $q) => $q->atrasadas())
+            // M6.4: origen de mantenimiento (lista permitida validada en ListarOperacionesSolicitud).
+            ->when($filtros['origen'] ?? null, fn (Builder $q, string $origen) => match ($origen) {
+                'preventivo' => $q->whereHas('ocurrenciaPreventiva'),
+                'correctivo' => $q->whereHas('ordenCorrectiva'),
+                default => $q->whereDoesntHave('ocurrenciaPreventiva')->whereDoesntHave('ordenCorrectiva'),
+            });
 
         return $consulta;
     }
@@ -46,7 +52,7 @@ class ListadoOperaciones
     {
         $consulta = $this->consulta($usuario, $filtros)
             ->select(['id', 'codigo', 'nombre', 'objetivo', 'area_id', 'supervisor_id', 'prioridad', 'estado', 'fecha_inicio', 'fecha_limite', 'created_at'])
-            ->with(['area:id,codigo,nombre', 'supervisor:id,name']);
+            ->with(['area:id,codigo,nombre', 'supervisor:id,name', 'ordenCorrectiva:id,operacion_id,origen', 'ocurrenciaPreventiva:id,operacion_id']);
 
         match ($filtros['orden']) {
             'codigo' => $consulta->orderBy('codigo'),

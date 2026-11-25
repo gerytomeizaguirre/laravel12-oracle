@@ -3,6 +3,7 @@
     $enlaces = [
         ['grupo' => 'Inicio', 'ruta' => 'despacho', 'activa' => 'despacho*', 'texto' => '¿Qué va a trabajar hoy?', 'visible' => auth()->user()->can('viewAny', \App\Models\Proceso::class)],
         ['grupo' => 'Gestión operativa', 'ruta' => 'operaciones.index', 'activa' => 'operaciones.*', 'texto' => 'Operaciones', 'visible' => auth()->user()->can('viewAny', \App\Models\Operacion::class)],
+        ['grupo' => 'Gestión operativa', 'ruta' => 'correctivos.create', 'activa' => 'correctivos.*', 'texto' => 'Registrar correctivo', 'visible' => auth()->user()->can('create', \App\Models\Operacion::class)],
         ['grupo' => 'Gestión operativa', 'ruta' => 'actividades.index', 'activa' => 'actividades.*', 'texto' => 'Actividades y tareas', 'visible' => auth()->user()->can('viewAny', \App\Models\Actividad::class)],
         ['grupo' => 'Gestión operativa', 'ruta' => 'recursos.index', 'activa' => 'recursos.*', 'texto' => 'Recursos', 'visible' => auth()->user()->can('viewAny', \App\Models\Recurso::class)],
         ['grupo' => 'Activos y equipos', 'ruta' => 'activos.index', 'activa' => 'activos.*', 'texto' => 'Activos y equipos', 'visible' => auth()->user()->can('viewAny', \App\Models\Activo::class)],

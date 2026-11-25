@@ -12,6 +12,8 @@ class ListarOperacionesSolicitud extends FormRequest
 {
     public const ORDENES = ['recientes', 'codigo', 'nombre', 'fecha_limite', 'prioridad'];
 
+    public const ORIGENES = ['preventivo', 'correctivo', 'general'];
+
     protected $redirectRoute = 'operaciones.index';
 
     public function authorize(): bool
@@ -39,6 +41,8 @@ class ListarOperacionesSolicitud extends FormRequest
             'hasta' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:desde'],
             'atrasadas' => ['nullable', 'boolean'],
             'orden' => ['nullable', 'string', Rule::in(self::ORDENES)],
+            // M6.4: origen de mantenimiento de la orden.
+            'origen' => ['nullable', 'string', Rule::in(self::ORIGENES)],
             'page' => ['nullable', 'integer', 'min:1'],
         ];
     }
@@ -48,7 +52,7 @@ class ListarOperacionesSolicitud extends FormRequest
         return ['hasta.after_or_equal' => 'La fecha final del rango debe ser igual o posterior a la inicial.'];
     }
 
-    /** @return array{q: ?string, estado: ?string, prioridad: ?string, area: ?int, supervisor: ?int, desde: ?string, hasta: ?string, atrasadas: bool, orden: string} */
+    /** @return array{q: ?string, estado: ?string, prioridad: ?string, area: ?int, supervisor: ?int, desde: ?string, hasta: ?string, atrasadas: bool, orden: string, origen: ?string} */
     public function filtros(): array
     {
         return [
@@ -61,6 +65,7 @@ class ListarOperacionesSolicitud extends FormRequest
             'hasta' => $this->validated('hasta'),
             'atrasadas' => (bool) $this->validated('atrasadas'),
             'orden' => $this->validated('orden') ?? 'recientes',
+            'origen' => $this->validated('origen'),
         ];
     }
 }

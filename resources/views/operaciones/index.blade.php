@@ -7,7 +7,10 @@
             </h1>
         </div>
         @can('create', App\Models\Operacion::class)
-            <a href="{{ route('operaciones.create') }}" class="boton"><span aria-hidden="true" class="mr-2">+</span> Nueva operación</a>
+            <div class="flex flex-wrap gap-3">
+                <a href="{{ route('correctivos.create') }}" class="inline-flex min-h-12 items-center rounded-lg border border-slate-200 bg-white px-5 py-3 text-sm font-semibold hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600">Registrar falla (correctivo)</a>
+                <a href="{{ route('operaciones.create') }}" class="boton"><span aria-hidden="true" class="mr-2">+</span> Nueva operación</a>
+            </div>
         @endcan
     </div>
 
@@ -88,6 +91,15 @@
             @endif
         </fieldset>
         <div>
+            <label for="origen" class="mb-2 block text-sm font-medium">Origen</label>
+            <select id="origen" name="origen" class="campo">
+                <option value="">Todos los orígenes</option>
+                @foreach(['preventivo' => 'Preventivo programado', 'correctivo' => 'Correctivo', 'general' => 'Orden general'] as $valor => $texto)
+                    <option value="{{ $valor }}" @selected(($filtros['origen'] ?? null) === $valor)>{{ $texto }}</option>
+                @endforeach
+            </select>
+        </div>
+        <div>
             <label for="orden" class="mb-2 block text-sm font-medium">Ordenar por</label>
             <select id="orden" name="orden" class="campo">
                 @foreach(['recientes' => 'Más recientes', 'codigo' => 'Código', 'nombre' => 'Nombre', 'fecha_limite' => 'Fecha límite', 'prioridad' => 'Prioridad'] as $valor => $texto)
@@ -156,6 +168,7 @@
                                 <td class="max-w-xs px-5 py-4">
                                     <a href="{{ route('operaciones.show', $fila) }}" class="font-semibold hover:text-blue-700 hover:underline">{{ $fila->nombre }}</a>
                                     <p class="line-clamp-1 text-xs text-slate-500">{{ $fila->objetivo }}</p>
+                                    <x-operaciones.origen :operacion="$fila" class="mt-1" />
                                     @if($atrasada)<p class="mt-1 text-xs font-semibold text-red-700">Atrasada {{ $fila->diasDeAtraso() }} {{ $fila->diasDeAtraso() === 1 ? 'día' : 'días' }}</p>@endif
                                 </td>
                                 <td class="px-5 py-4"><span class="rounded-md bg-slate-100 px-2 py-1 text-xs font-medium" title="{{ $fila->area->codigo }}">{{ $fila->area->nombre }}</span></td>

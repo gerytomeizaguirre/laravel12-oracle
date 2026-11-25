@@ -23,7 +23,7 @@ Validación E2E realizada con Playwright en 127.0.0.1:8767 y SQLite temporal cuy
 
 **Producto:** Sistema Integral de Gestión de Operaciones, Mantenimiento y Proyectos.
 **Rama:** `feature/sigo-redisenio`. **Revisión documental:** 24/11/2026.
-**Estado:** once módulos adoptados. F1.1 (procesos/subáreas), F1.2 (nuevo M3, activos) y F1.3 (catálogo M4) fueron autorizadas por el usuario; D-01/D-02 confirmadas y D-03 confirmada en lo que define F1.2. Las decisiones de F1.3 (§12) están pendientes de validación. Las demás funcionalidades y la aplicación de migraciones sobre datos existentes requieren revisión separada. Las secciones 10, 11 y 12 actualizan los contratos de F1.1, F1.2 y F1.3 (la §17 describe M6.1, planes preventivos, la §18 M6.2, programación automática, y la §19 M6.3, intervenciones e historial técnico; todas pendientes de validación); las referencias a preparación documental describen F0.
+**Estado:** once módulos adoptados. F1.1 (procesos/subáreas), F1.2 (nuevo M3, activos) y F1.3 (catálogo M4) fueron autorizadas por el usuario; D-01/D-02 confirmadas y D-03 confirmada en lo que define F1.2. Las decisiones de F1.3 (§12) están pendientes de validación. Las demás funcionalidades y la aplicación de migraciones sobre datos existentes requieren revisión separada. Las secciones 10, 11 y 12 actualizan los contratos de F1.1, F1.2 y F1.3 (la §17 describe M6.1, planes preventivos, la §18 M6.2, programación automática, la §19 M6.3, intervenciones e historial técnico, y la §20 M6.4, mantenimiento correctivo; todas pendientes de validación); las referencias a preparación documental describen F0.
 
 Documentos relacionados: [requerimientos y decisiones](REQUERIMIENTOS_SIGO.md), [plan y fase F1](PLAN_DESARROLLO.md), [pantallas reales](MAPA_PANTALLAS.md), [convenciones](../AGENTS.md).
 
@@ -381,7 +381,7 @@ M6.3 añade el registro técnico de la intervención realizada en una orden M5 y
 - **Modelo:** `intervenciones_mantenimiento` (`IntervencionMantenimiento`) con la versión vigente y `revisiones_intervencion` (`RevisionIntervencion`, inmutable) con cada versión guardada.
   - Contenido: activo intervenido, tipo (`TipoIntervencion`: preventiva, correctiva, inspección), diagnóstico, trabajo realizado, resultado (`ResultadoIntervencion`: resuelta, parcial, sin resolver), inicio y fin reales (UTC; la interfaz usa `Operacion::ZONA`), responsable de ejecución, observaciones, recomendaciones e indisponibilidad en minutos (opcional, nunca estimada).
   - Una intervención por orden (UNIQUE `operacion_id`) y por ocurrencia; revisiones UNIQUE por número. Claves foráneas sin cascada: el registro se conserva aunque se desactiven el activo o el plan, y ni la orden, ni el activo, ni el plan, ni las cuentas implicadas pueden borrarse.
-- **Origen fijado por el servidor:** la ocurrencia y el plan se toman de la orden (M6.2); cualquier valor enviado en el formulario se ignora. Con ocurrencia, el tipo es preventivo; sin ella, solo correctiva o inspección.
+- **Origen fijado por el servidor:** la ocurrencia y el plan se toman de la orden (M6.2); cualquier valor enviado en el formulario se ignora. Con ocurrencia, el tipo es preventivo; con reporte correctivo (M6.4), correctivo; en las órdenes generales, correctiva o inspección.
 - **Activo:** si la orden tiene activo, la intervención es de ese activo (otro se rechaza). Si la orden es de proceso o subárea, puede identificar un activo del mismo proceso y subárea, habilitado (o el que ya tenía). Una orden de alcance registra una sola intervención: no se expande por activo.
 - **Quién y cuándo (`OperacionPolicy::registrarIntervencion`, `GuardarIntervencion`):**
   - Solo el Operador activo responsable de una actividad vigente, con acceso al proceso. Supervisor, Administrador y Auditor consultan, pero no registran ni corrigen (sin privilegio automático): quien ejecuta registra, el supervisor solicita la recepción y un aprobador distinto la decide.
@@ -406,3 +406,60 @@ M6.3 añade el registro técnico de la intervención realizada en una orden M5 y
 - **Pendientes:**
   - ratificar las decisiones provisionales anteriores (en particular, varios activos por orden de alcance y preventivas sin plan);
   - correctivo desde ticket (RF-050, M7), costos (M10) y lecturas (RF-019/RF-054).
+
+## 20. Contrato implementado M6.4 (mantenimiento correctivo), pendiente de validación
+
+M6.4 completa M6 con el mantenimiento correctivo manual. Reutiliza el modelo central de órdenes (M5), sus actividades, autorización técnica (M5.3) y recepción (M5.4), y la intervención técnica y el historial de M6.3. No hay un segundo sistema de órdenes, evidencias ni autorizaciones.
+
+- **Modelo:** `ordenes_correctivas` (`OrdenCorrectiva`), una por orden (UNIQUE `operacion_id`), con:
+  - falla reportada, instante del reporte (UTC) y autor (`reportado_por_id`, la cuenta en sesión, nunca del formulario);
+  - origen (`OrigenCorrectivo`: hoy solo `manual`) y `ticket_id`, una referencia reservada para M7: sin clave foránea porque la tabla de tickets no existe, y la aplicación nunca la rellena.
+  El reporte es inmutable (el modelo impide editarlo o borrarlo); sus claves foráneas no tienen cascada. Una orden es *preventiva* si tiene ocurrencia M6.2, *correctiva* si tiene `OrdenCorrectiva` y *general* en otro caso.
+- **Flujo correctivo manual (`RegistrarMantenimientoCorrectivo`, `/mantenimiento/correctivos/registrar`):**
+  1. El formulario pide el título y la descripción de la falla, la fecha y hora del reporte (no futura), el proceso (obligatorio), la subárea y el activo afectado (opcionales), el supervisor a cargo, el Operador ejecutor, la prioridad (enum existente) y las fechas previstas (el inicio no puede ser anterior al día del reporte).
+  2. En una transacción se crea la orden M5 **en borrador** mediante `CrearOperacion`, con las reglas de área a cargo, supervisor del área y del proceso y el contexto proceso → subárea → activo de `ResolverContextoOperacion`. El área es la del proceso: un proceso sin área no admite correctivos.
+  3. Se crea una actividad de diagnóstico y reparación del ejecutor mediante `CrearActividad`, con las reglas de responsable de M5. Después se registra el reporte correctivo. Cualquier rechazo revierte todo.
+  4. No se planifica ni se solicita autorización: la orden sigue el flujo de M5.3 completo (planificación, solicitud, decisión del aprobador designado e inicio). Un reenvío del mismo formulario (`token_envio` de la orden) devuelve la orden ya creada.
+  5. El despacho F1.4 ofrece «Registrar mantenimiento correctivo», con la misma autorización que crear órdenes. Precarga desde la sesión el proceso, la subárea, el activo y la descripción libre, y el formulario los revalida. El listado de operaciones filtra por origen (preventivo, correctivo, general) y marca el origen en el listado, el detalle y el historial.
+- **Diagnóstico y reparación (intervención M6.3):**
+  - en una orden correctiva el tipo de intervención es obligatoriamente *correctivo* y se exige la **falla detectada**, un campo nuevo y versionado que puede diferir de la reportada;
+  - diagnóstico, trabajo, resultado, fechas reales, ejecutor, observaciones, recomendaciones e indisponibilidad (opcional, nunca estimada) siguen las reglas de M6.3;
+  - las evidencias se cargan en la actividad (disco privado);
+  - el diagnóstico evoluciona mediante correcciones con motivo y revisiones inmutables;
+  - no hay costos ni repuestos.
+- **Recepción:** `RequisitosOrden` exige la intervención correctiva válida antes de solicitar la recepción:
+  - de la orden, de tipo correctivo y sin ocurrencia;
+  - del activo de la orden o de su alcance;
+  - con falla detectada, diagnóstico, trabajo, resultado y fechas coherentes;
+  - con un ejecutor vigente.
+  Las evidencias se exigen como en M5: las que pide el catálogo de cada actividad. Registrar la intervención no declara la orden reparada: la conformidad la decide un aprobador independiente (M5.4) y una devolución reabre la corrección. El cierre definitivo sigue bloqueado por M7 (incidencias no verificables) y M10.
+- **Diferencias con el preventivo:**
+
+  | | Preventivo (M6.1–M6.2) | Correctivo (M6.4) |
+  |---|---|---|
+  | Origen de la orden | El programador, desde un plan, sin actor | Un reporte manual de Supervisor o Administrador |
+  | Plan y ocurrencia | Plan obligatorio | Sin plan ni ocurrencia |
+  | Plantilla de la actividad | Versión fijada del catálogo | Actividad libre, sin plantilla |
+  | Tipo de intervención y datos exigidos | Preventiva, sin falla detectada | Correctiva, con falla detectada |
+
+  Comparten la orden M5, la autorización, la recepción, el bloqueo del cierre y el historial del activo.
+- **Seguridad:**
+  - registran correctivos quienes pueden crear órdenes (`OperacionPolicy::create`: Administrador o Supervisor con área activa), siempre en procesos con área a su cargo y acceso asignado;
+  - el Operador y el Auditor no registran: el Operador reportará mediante tickets M7;
+  - solo el Operador responsable registra la intervención;
+  - la separación entre ejecutor, supervisor solicitante y aprobador es la de M5.3, M5.4 y M6.3;
+  - proceso, subárea, activo, supervisor y ejecutor se validan en el servidor con filas bloqueadas, y un ID ajeno no da acceso;
+  - la consulta usa el alcance de `Operacion::visiblePara`.
+- **Auditoría:** `operacion.correctivo_registrado`, con el id del reporte, el origen, el instante, el autor y la actividad creada, además de `operacion.creada` y `actividad.creada`. Las correcciones registran `falla_detectada` entre los campos corregidos. Los textos de la falla reportada y de la detectada nunca se copian a la bitácora.
+- **Historial del activo:** distingue entre preventivo programado (plan y fecha), correctivo (origen, fecha, autor y falla reportada) y orden general. Muestra el estado, la falla detectada, el diagnóstico, el resultado, las fechas, los responsables, las evidencias visibles y la recepción. Un correctivo sin activo individual conserva su alcance de proceso o subárea y no aparece en el historial de ningún activo.
+- **Migración `2027_01_20_000001_crear_ordenes_correctivas.php`:** aditiva (tabla nueva y `falla_detectada` en las intervenciones y sus revisiones). `down()` se niega si hay correctivos o fallas detectadas registradas.
+- **Dependencias futuras:**
+  - M7 creará el correctivo desde un ticket (RF-050): origen `ticket`, la clave foránea de `ticket_id` y la verificación real de incidencias para el cierre;
+  - M10 aportará costos, repuestos y cierre financiero;
+  - RF-054 aportará las lecturas.
+- **Decisiones institucionales pendientes:**
+  - si un correctivo exige evidencia aunque el catálogo no la pida;
+  - si el Operador puede reportar fallas antes de M7;
+  - si el registro debe cambiar el estado técnico del activo (hoy no lo cambia);
+  - prioridades y plazos por criticidad;
+  - si un mismo reporte puede originar varias órdenes.

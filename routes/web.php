@@ -13,6 +13,7 @@ use App\Http\Controllers\Areas\AreaController;
 use App\Http\Controllers\Catalogo\AplicacionCatalogoController;
 use App\Http\Controllers\Catalogo\CatalogoActividadController;
 use App\Http\Controllers\Despacho\DespachoController;
+use App\Http\Controllers\Mantenimiento\CorrectivoController;
 use App\Http\Controllers\Mantenimiento\IntervencionController;
 use App\Http\Controllers\Mantenimiento\PlanMantenimientoController;
 use App\Http\Controllers\Operaciones\AutorizacionOperacionController;
@@ -198,6 +199,14 @@ Route::middleware('cuenta.privada')->group(function () {
                     ->whereNumber('ocurrencia')->scopeBindings();
             });
 
+        // M6.4: necesidad de mantenimiento correctivo → orden M5 en borrador. Registran quienes pueden crear órdenes
+        // (OperacionPolicy::create); la consulta y el ciclo de vida usan las rutas de operaciones.
+        Route::middleware('can:create,'.Operacion::class)->prefix('mantenimiento/correctivos')->name('correctivos.')
+            ->controller(CorrectivoController::class)->group(function () {
+                Route::get('/registrar', 'create')->name('create');
+                Route::post('/', 'store')->name('store');
+            });
+
         // Operaciones: los cuatro roles consultan según su alcance; Administrador y Supervisor gestionan.
         // OperacionPolicy y Operacion::scopeVisiblePara aplican el alcance en cada acción y consulta.
         Route::middleware('can:viewAny,'.Operacion::class)->prefix('operaciones')->name('operaciones.')
@@ -223,8 +232,8 @@ Route::middleware('cuenta.privada')->group(function () {
                 Route::patch('/{operacion}/recepciones/{recepcion}', 'decidir')->name('decidir');
             });
 
-        // M6.3: intervención técnica (una por orden). OperacionPolicy::registrarIntervencion limita a quien ejecuta o
-        // dirige el trabajo, con la orden en ejecución; GuardarIntervencion revalida con la orden bloqueada.
+        // M6.3: intervención técnica (una por orden). OperacionPolicy::registrarIntervencion limita al Operador responsable
+        // de una actividad, con la orden en ejecución; GuardarIntervencion revalida con la orden bloqueada.
         Route::middleware('can:viewAny,'.Operacion::class)->prefix('operaciones')->name('operaciones.intervencion.')
             ->whereNumber('operacion')->controller(IntervencionController::class)->group(function () {
                 Route::get('/{operacion}/intervencion/registrar', 'create')->name('create');

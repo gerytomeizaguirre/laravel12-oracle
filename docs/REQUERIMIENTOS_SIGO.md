@@ -407,3 +407,22 @@ RF-043/044/097/098/102: una actividad completada admite archivos complementarios
 RF-044: el reenvío evalúa las evidencias actuales y conserva decisiones previas. RF-045: una recepción conforme no habilita finalizar mientras M7/M10 no sean verificables. La política provisional D-07 requiere ratificación institucional, sin eliminar segregación de funciones.
 
 Evidencia: `RecepcionOrdenesTest` cubre complemento autorizado, denegaciones, estados, archivos inválidos, conservación de datos/archivos, aprobación vigente, reenvío y cierre bloqueado. Playwright verificó el recorrido completo de devolución/complemento/conformidad y rechazo, escritorio 1440 px, móvil 390 px, teclado y validación de motivos en una base temporal. No se migró la base persistente.
+
+## M6.4 — Mantenimiento correctivo manual (pendiente de validación)
+
+RF-050 (parcial, sin M7): un Supervisor o Administrador con el área y el proceso a su cargo registra una necesidad correctiva con:
+- falla reportada, fecha del reporte y autor de la sesión;
+- proceso obligatorio, subárea y activo opcionales;
+- supervisor, ejecutor, prioridad y fechas.
+
+Se crea una orden M5 en borrador con una actividad de diagnóstico y reparación, sin plan ni autorización automática. El origen queda como `manual` y `ordenes_correctivas.ticket_id` queda reservado para vincular el ticket cuando exista M7; hoy nunca se rellena.
+
+RF-051: la intervención de una orden correctiva es de tipo correctivo y exige la falla detectada, versionada con motivo, además del diagnóstico, el trabajo, el resultado, las fechas reales, el responsable y la indisponibilidad opcional. Las evidencias son privadas y se cargan en la actividad. El costo de RF-051 sigue pendiente de M10.
+
+RF-052/053: el listado de operaciones filtra por origen y el historial del activo distingue preventivo, correctivo y orden general, con la falla, el diagnóstico, el resultado, los responsables, las evidencias y la recepción. Sin activo individual, el correctivo no aparece en ningún historial de activo.
+
+RF-044/045: la recepción exige la intervención correctiva válida; la conformidad la decide un aprobador independiente y el cierre definitivo sigue bloqueado por M7/M10.
+
+Quedan pendientes la evidencia obligatoria propia del correctivo, el reporte por Operador antes de M7, el efecto sobre el estado técnico y las prioridades por criticidad (arquitectura §20).
+
+Evidencia: `tests/Feature/Mantenimiento/CorrectivosTest.php` y la prueba de migración M6.4 en `MigracionesM6Test`. La base persistente no se migró.

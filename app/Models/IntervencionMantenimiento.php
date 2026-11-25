@@ -22,7 +22,7 @@ class IntervencionMantenimiento extends Model
 
     /** Campos de contenido que se versionan y comparan al corregir. */
     public const CONTENIDO = ['activo_id', 'tipo', 'resultado', 'inicio_real', 'fin_real', 'ejecutor_id', 'indisponibilidad_minutos',
-        'diagnostico', 'trabajo_realizado', 'observaciones', 'recomendaciones'];
+        'falla_detectada', 'diagnostico', 'trabajo_realizado', 'observaciones', 'recomendaciones'];
 
     protected function casts(): array
     {

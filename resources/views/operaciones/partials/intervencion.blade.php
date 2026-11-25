@@ -9,7 +9,7 @@
         return trim(($h > 0 ? $h.' h ' : '').($m > 0 || $h === 0 ? $m.' min' : ''));
     };
     $etiquetasCampos = ['activo_id' => 'activo', 'tipo' => 'tipo', 'resultado' => 'resultado', 'inicio_real' => 'inicio real', 'fin_real' => 'finalización real',
-        'ejecutor_id' => 'responsable de ejecución', 'indisponibilidad_minutos' => 'indisponibilidad', 'diagnostico' => 'diagnóstico',
+        'ejecutor_id' => 'responsable de ejecución', 'indisponibilidad_minutos' => 'indisponibilidad', 'falla_detectada' => 'falla detectada', 'diagnostico' => 'diagnóstico',
         'trabajo_realizado' => 'trabajo realizado', 'observaciones' => 'observaciones', 'recomendaciones' => 'recomendaciones'];
 @endphp
 {{-- M6.3: registro técnico de la intervención. Reutiliza actividades, tareas y evidencias; no las duplica. --}}
@@ -28,6 +28,7 @@
         <p class="mt-4 rounded-xl bg-slate-50 p-4 text-sm text-slate-600" data-intervencion-vacia>
             Todavía no hay intervención registrada.
             @if($operacion->ocurrenciaPreventiva) Es obligatoria en esta orden preventiva para solicitar la recepción técnica. @endif
+            @if($operacion->ordenCorrectiva) Es obligatoria en esta orden correctiva para solicitar la recepción técnica, con la falla detectada. @endif
             @if($puedeRegistrarIntervencion)
                 Regístrala al terminar el trabajo, antes de solicitar la recepción técnica.
             @elseif($operacion->estado === App\Enums\EstadoOperacion::EnEjecucion)
@@ -57,7 +58,7 @@
             <div><dt class="text-xs font-semibold uppercase tracking-widest text-slate-500">Indisponibilidad</dt><dd class="mt-1">{{ $duracion($intervencion->indisponibilidad_minutos) }}</dd></div>
             <div class="sm:col-span-3"><dt class="text-xs font-semibold uppercase tracking-widest text-slate-500">Responsable de ejecución</dt><dd class="mt-1">{{ $intervencion->ejecutor?->name ?? 'Cuenta no disponible' }}</dd></div>
         </dl>
-        @foreach(['diagnostico' => 'Diagnóstico técnico', 'trabajo_realizado' => 'Trabajo realizado', 'observaciones' => 'Observaciones', 'recomendaciones' => 'Recomendaciones'] as $campo => $texto)
+        @foreach(['falla_detectada' => 'Falla detectada', 'diagnostico' => 'Diagnóstico técnico', 'trabajo_realizado' => 'Trabajo realizado', 'observaciones' => 'Observaciones', 'recomendaciones' => 'Recomendaciones'] as $campo => $texto)
             @if($intervencion->{$campo} !== null)
                 <h3 class="mt-5 text-sm font-semibold">{{ $texto }}</h3>
                 <p class="mt-1 whitespace-pre-line break-words text-sm leading-6 text-slate-700">{{ $intervencion->{$campo} }}</p>

@@ -147,6 +147,54 @@ class MigracionesM6Test extends TestCase
         $this->assertTrue(Schema::hasTable('ocurrencias_mantenimiento'));
     }
 
+    public function test_migracion_m64_un_correctivo_por_orden_falla_detectada_y_reversion_protegida(): void
+    {
+        $ruta = 'database/migrations/2027_01_20_000001_crear_ordenes_correctivas.php';
+        $this->artisan('migrate')->assertSuccessful();
+        $this->assertTrue(Schema::hasColumn('intervenciones_mantenimiento', 'falla_detectada'));
+        $this->assertTrue(Schema::hasColumn('revisiones_intervencion', 'falla_detectada'));
+        $autor = User::factory()->rol('supervisor')->create();
+        $orden = DB::table('operaciones')->insertGetId(['nombre' => 'Orden', 'objetivo' => 'Objetivo', 'area_id' => Area::factory()->create()->id,
+            'supervisor_id' => $autor->id, 'prioridad' => 'alta', 'fecha_inicio' => '2027-01-20', 'fecha_limite' => '2027-01-21', 'estado' => 'borrador']);
+        $correctivo = fn (array $cambios = []) => $cambios + ['operacion_id' => $orden, 'origen' => 'manual', 'falla_reportada' => 'No arranca',
+            'fecha_reporte' => '2027-01-20 14:00:00', 'reportado_por_id' => $autor->id];
+
+        DB::table('ordenes_correctivas')->insert($correctivo());
+        $this->assertNull(DB::table('ordenes_correctivas')->value('ticket_id'));
+        // Segundo correctivo de la misma orden, orden o autor inexistentes y borrados con historial: rechazados.
+        $this->assertLanza(fn () => DB::table('ordenes_correctivas')->insert($correctivo()));
+        $this->assertLanza(fn () => DB::table('ordenes_correctivas')->insert($correctivo(['operacion_id' => 999999])));
+        $this->assertLanza(fn () => DB::table('ordenes_correctivas')->insert($correctivo(['reportado_por_id' => 999999])));
+        $this->assertLanza(fn () => DB::table('operaciones')->where('id', $orden)->delete());
+        $this->assertLanza(fn () => DB::table('users')->where('id', $autor->id)->delete());
+
+        $migracion = require base_path($ruta);
+        try {
+            $migracion->down();
+            $this->fail('La reversión debía negarse con correctivos registrados.');
+        } catch (\RuntimeException) {
+            $this->assertTrue(Schema::hasTable('ordenes_correctivas'));
+        }
+        DB::table('ordenes_correctivas')->delete();
+        $operador = User::factory()->rol('operador')->create();
+        DB::table('operaciones')->where('id', $orden)->update(['estado' => 'en_ejecucion']);
+        $intervencion = DB::table('intervenciones_mantenimiento')->insertGetId(['operacion_id' => $orden, 'tipo' => 'correctiva', 'resultado' => 'resuelta',
+            'inicio_real' => '2027-01-20 15:00:00', 'fin_real' => '2027-01-20 16:00:00', 'ejecutor_id' => $operador->id, 'diagnostico' => 'Diagnóstico',
+            'trabajo_realizado' => 'Trabajo', 'falla_detectada' => 'Relé quemado', 'registrada_por_id' => $operador->id, 'actualizada_por_id' => $operador->id]);
+        try {
+            $migracion->down();
+            $this->fail('La reversión debía negarse con fallas detectadas registradas.');
+        } catch (\RuntimeException) {
+            $this->assertTrue(Schema::hasColumn('intervenciones_mantenimiento', 'falla_detectada'));
+        }
+        DB::table('intervenciones_mantenimiento')->where('id', $intervencion)->update(['falla_detectada' => null]);
+        $this->artisan('migrate:rollback', ['--path' => $ruta])->assertSuccessful();
+        $this->assertFalse(Schema::hasTable('ordenes_correctivas'));
+        $this->assertFalse(Schema::hasColumn('intervenciones_mantenimiento', 'falla_detectada'));
+        // La reversión conserva la intervención y la orden existentes.
+        $this->assertSame([1, 1], [DB::table('intervenciones_mantenimiento')->count(), DB::table('operaciones')->count()]);
+    }
+
     private function assertLanza(callable $operacion): void
     {
         try {

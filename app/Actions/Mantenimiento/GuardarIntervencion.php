@@ -11,6 +11,7 @@ use App\Models\Activo;
 use App\Models\IntervencionMantenimiento;
 use App\Models\OcurrenciaMantenimiento;
 use App\Models\Operacion;
+use App\Models\OrdenCorrectiva;
 use App\Models\User;
 use App\Queries\Operaciones\AutorizacionOrden;
 use Carbon\CarbonImmutable;
@@ -146,13 +147,22 @@ class GuardarIntervencion
             };
         }
 
-        // Tipo: preventiva si y solo si la orden procede de una ocurrencia preventiva (M6.2).
+        // Tipo: preventiva si y solo si la orden procede de una ocurrencia preventiva (M6.2); correctiva si y solo si
+        // procede de una necesidad correctiva (M6.4); en las órdenes generales, correctiva o inspección.
         $tipo = TipoIntervencion::from($datos['tipo']);
         $preventiva = OcurrenciaMantenimiento::query()->where('operacion_id', $operacion->id)->exists();
+        $correctiva = OrdenCorrectiva::query()->where('operacion_id', $operacion->id)->exists();
         if ($preventiva && $tipo !== TipoIntervencion::Preventiva) {
             $errores['tipo'] = 'La orden procede de un plan preventivo: la intervención es preventiva. Una falla encontrada se describe en el diagnóstico y las recomendaciones.';
+        } elseif ($correctiva && $tipo !== TipoIntervencion::Correctiva) {
+            $errores['tipo'] = 'La orden procede de un reporte de falla: la intervención es correctiva.';
         } elseif (! $preventiva && $tipo === TipoIntervencion::Preventiva) {
             $errores['tipo'] = 'Solo las órdenes generadas por un plan preventivo registran intervenciones preventivas. Elige correctiva o inspección.';
+        }
+        // M6.4: en un correctivo, la falla detectada es obligatoria (puede diferir de la reportada).
+        $fallaDetectada = isset($datos['falla_detectada']) && trim((string) $datos['falla_detectada']) !== '' ? trim((string) $datos['falla_detectada']) : null;
+        if ($correctiva && $fallaDetectada === null) {
+            $errores['falla_detectada'] = 'Describe la falla detectada: es obligatoria en las órdenes de mantenimiento correctivo.';
         }
 
         // Ejecutor: responsable de una actividad vigente; si cambia, con la cuenta activa.
@@ -191,6 +201,7 @@ class GuardarIntervencion
             'fin_real' => $fin,
             'ejecutor_id' => $ejecutorId,
             'indisponibilidad_minutos' => isset($datos['indisponibilidad_minutos']) ? (int) $datos['indisponibilidad_minutos'] : null,
+            'falla_detectada' => $fallaDetectada,
             'diagnostico' => trim((string) $datos['diagnostico']),
             'trabajo_realizado' => trim((string) $datos['trabajo_realizado']),
             'observaciones' => $texto($datos['observaciones'] ?? null),
@@ -218,7 +229,7 @@ class GuardarIntervencion
         }, $contenido);
     }
 
-    /** Bitácora de la orden: identificadores, claves y fechas; nunca diagnóstico, trabajo, observaciones ni motivo. */
+    /** Bitácora de la orden: identificadores, claves y fechas; nunca falla, diagnóstico, trabajo, observaciones ni motivo. */
     private function auditar(User $actor, Operacion $operacion, IntervencionMantenimiento $intervencion, array $cambiados, array $antes, bool $correccion): void
     {
         $despues = $this->comparable($intervencion->only(IntervencionMantenimiento::CONTENIDO));

@@ -36,6 +36,8 @@
                 <p class="campo bg-slate-100">
                     @if($preventiva && $operacion->ocurrenciaPreventiva)
                         Plan preventivo {{ $operacion->ocurrenciaPreventiva->plan->codigo }} · {{ $operacion->ocurrenciaPreventiva->fecha_programada->format('d/m/Y') }}
+                    @elseif($correctiva && $operacion->ordenCorrectiva)
+                        Correctivo · falla reportada el {{ $operacion->ordenCorrectiva->fecha_reporte->timezone($zona)->format('d/m/Y H:i') }}
                     @else
                         Sin plan preventivo (orden registrada manualmente)
                     @endif
@@ -117,7 +119,13 @@
 
         <section class="panel grid gap-5" aria-labelledby="informe-titulo">
             <h2 id="informe-titulo" class="text-lg font-semibold">Informe técnico</h2>
-            @foreach(['diagnostico' => ['Diagnóstico técnico', 5000, true], 'trabajo_realizado' => ['Trabajo realizado', 5000, true],
+            @if($correctiva && $operacion->ordenCorrectiva)
+                <div class="rounded-xl bg-amber-50 p-4 text-sm text-amber-950">
+                    <p class="font-semibold">Falla reportada</p>
+                    <p class="mt-1 whitespace-pre-line break-words">{{ $operacion->ordenCorrectiva->falla_reportada }}</p>
+                </div>
+            @endif
+            @foreach(['falla_detectada' => [$correctiva ? 'Falla detectada' : 'Falla detectada (opcional)', 5000, $correctiva], 'diagnostico' => ['Diagnóstico técnico', 5000, true], 'trabajo_realizado' => ['Trabajo realizado', 5000, true],
                 'observaciones' => ['Observaciones (opcional)', 2000, false], 'recomendaciones' => ['Recomendaciones (opcional)', 2000, false]] as $campo => [$etiqueta, $maximo, $requerido])
                 <div>
                     <label for="{{ $campo }}" class="mb-2 block text-sm font-medium">{{ $etiqueta }}</label>

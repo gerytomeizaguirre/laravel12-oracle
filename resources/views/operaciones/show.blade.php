@@ -20,6 +20,7 @@
                     <x-operaciones.estado :estado="$operacion->estado" />
                     <a href="#autorizacion" class="rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"><x-operaciones.autorizacion :estado="$estadoAutorizacion" /></a>
                     <x-operaciones.prioridad :prioridad="$operacion->prioridad" />
+                    <x-operaciones.origen :operacion="$operacion" />
                     @if($atrasada)<span class="rounded-full bg-red-600 px-3 py-1 text-xs font-semibold text-white">Atrasada</span>@endif
                     <span class="rounded-md bg-slate-100 px-2 py-1 text-xs font-medium text-slate-700">{{ $operacion->area->etiqueta() }}</span>
                 </div>
@@ -28,6 +29,15 @@
                 <a href="{{ route('operaciones.edit', $operacion) }}" class="boton">Editar operación</a>
             @endcan
         </div>
+
+        @if($correctivo = $operacion->ordenCorrectiva)
+            {{-- M6.4: reporte de la falla que originó la orden (inmutable). El diagnóstico se registra en la intervención. --}}
+            <div class="mt-5 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950" data-correctivo>
+                <p class="font-semibold">Mantenimiento correctivo · {{ $correctivo->origen->etiqueta() }}</p>
+                <p class="mt-1 text-xs">Falla reportada el {{ $correctivo->fecha_reporte->timezone($zona)->format('d/m/Y H:i') }} por {{ $correctivo->reportadoPor?->name ?? 'cuenta no disponible' }} · Sin ticket vinculado (la vinculación llegará con M7)</p>
+                <p class="mt-2 whitespace-pre-line break-words">{{ $correctivo->falla_reportada }}</p>
+            </div>
+        @endif
 
         @if($puedeCambiar)
             @php($siguientes = $operacion->estado->siguientes())
