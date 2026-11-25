@@ -265,3 +265,26 @@ Validación manual sugerida:
 4. Revocar la asignación del Supervisor al proceso: deja de ver y gestionar esa orden, pero conserva las órdenes sin proceso de su área.
 
 Antes de aplicar M5.2 sobre datos reales, revisar las órdenes con proceso cuyo supervisor no tenga asignado ese proceso (perdería el acceso) y las actividades cuyo responsable tampoco lo tenga. Contrato en arquitectura §15.
+
+## Aplicar M5.3 y validar localmente, después de revisión
+
+**No se ejecutó sobre la base local.** Requiere M5.2 aplicada. La migración `database/migrations/2026_12_16_000001_crear_autorizaciones_de_ordenes.php` solo crea `aprobadores_area` y `solicitudes_autorizacion`; no altera `operaciones` ni `actividades`. Su `down()` se detiene si las tablas tienen filas. Se probó sobre una copia temporal de SQLite con datos de M5.2: se conservaron las 27 tablas y sus 90 filas, sin errores de claves foráneas.
+
+```powershell
+& 'C:\php84\php.exe' artisan migrate --database=sqlite --path=database/migrations/2026_12_16_000001_crear_autorizaciones_de_ordenes.php --pretend
+& 'C:\php84\php.exe' artisan migrate --database=sqlite --path=database/migrations/2026_12_16_000001_crear_autorizaciones_de_ordenes.php
+```
+
+Efecto sobre órdenes existentes:
+- las órdenes en ejecución o en revisión sin solicitudes quedan «Sin control de autorización» y siguen funcionando como antes;
+- las órdenes planificadas necesitan una autorización técnica aprobada para iniciar.
+
+Después de aplicarla, designar aprobadores: el Administrador entra en la ficha del área y usa «Designar aprobador técnico» sobre un supervisor del área.
+
+Validación manual sugerida:
+1. Como Supervisor a cargo, planificar la orden (actividades con responsable dentro del período) y usar «Enviar a autorización». «Iniciar ejecución» queda deshabilitado con el motivo.
+2. Como otro Supervisor designado, con acceso al proceso, devolver con motivo. Corregir, reenviar y aprobar. La orden ya puede iniciar.
+3. Cambiar el período o una actividad tras aprobar: la autorización queda desactualizada y se bloquean el avance y el envío a revisión hasta reautorizar.
+4. Administrador, Auditor, Operador y el propio solicitante no ven el formulario de decisión; si lo envían a mano, el servidor lo rechaza.
+
+Contrato en arquitectura §16.

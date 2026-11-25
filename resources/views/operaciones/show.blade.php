@@ -18,6 +18,7 @@
                 <h1 id="operacion-nombre" class="mt-1 break-words text-3xl font-bold tracking-tight">{{ $operacion->nombre }}</h1>
                 <div class="mt-3 flex flex-wrap items-center gap-2">
                     <x-operaciones.estado :estado="$operacion->estado" />
+                    <a href="#autorizacion" class="rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"><x-operaciones.autorizacion :estado="$estadoAutorizacion" /></a>
                     <x-operaciones.prioridad :prioridad="$operacion->prioridad" />
                     @if($atrasada)<span class="rounded-full bg-red-600 px-3 py-1 text-xs font-semibold text-white">Atrasada</span>@endif
                     <span class="rounded-md bg-slate-100 px-2 py-1 text-xs font-medium text-slate-700">{{ $operacion->area->etiqueta() }}</span>
@@ -33,7 +34,20 @@
             <div class="mt-6 border-t border-slate-100 pt-5">
                 <h2 class="text-sm font-semibold">Acciones del ciclo de vida</h2>
                 <div class="mt-3 flex flex-wrap items-start gap-3">
+                    {{-- M5.3: transiciones bloqueadas por la autorización (el servidor vuelve a comprobarlo). --}}
+                    @php($bloqueoAutorizacion = fn ($destino) => match (true) {
+                        $destino === App\Enums\EstadoOperacion::EnEjecucion && $impedimentoInicio !== null => $impedimentoInicio,
+                        in_array($destino, [App\Enums\EstadoOperacion::EnEjecucion, App\Enums\EstadoOperacion::EnRevision, App\Enums\EstadoOperacion::Finalizada], true) => $impedimentoContinuar,
+                        default => null,
+                    })
                     @foreach($siguientes as $destino)
+                        @if($bloqueo = $bloqueoAutorizacion($destino))
+                            <div class="max-w-md">
+                                <button type="button" disabled aria-describedby="bloqueo-{{ $destino->value }}" class="inline-flex min-h-12 cursor-not-allowed items-center rounded-lg bg-slate-200 px-5 py-3 text-sm font-semibold text-slate-500">{{ $operacion->estado->accionHacia($destino) }}</button>
+                                <p id="bloqueo-{{ $destino->value }}" class="mt-2 text-xs leading-5 text-slate-600">{{ $bloqueo }} <a href="#autorizacion" class="enlace">Ver autorización</a></p>
+                            </div>
+                            @continue
+                        @endif
                         @continue($operacion->estado->requiereMotivo($destino))
                         @if($destino === App\Enums\EstadoOperacion::Finalizada && $bloqueosCierre !== [])
                             <div class="max-w-md">
@@ -53,7 +67,7 @@
                         </form>
                     @endforeach
                     @foreach($siguientes as $destino)
-                        @continue(! $operacion->estado->requiereMotivo($destino))
+                        @continue(! $operacion->estado->requiereMotivo($destino) || $bloqueoAutorizacion($destino) !== null)
                         @php($cancelar = $destino === App\Enums\EstadoOperacion::Cancelada)
                         <details class="group rounded-lg border {{ $cancelar ? 'border-red-200' : 'border-amber-200' }}" @if(old('estado') === $destino->value) open @endif>
                             <summary class="cursor-pointer list-none rounded-lg px-5 py-3 text-sm font-semibold {{ $cancelar ? 'bg-red-50 text-red-800 hover:bg-red-100' : 'bg-amber-50 text-amber-900 hover:bg-amber-100' }} focus-visible:outline-2 focus-visible:outline-blue-600">
@@ -138,6 +152,8 @@
                     <p class="mt-2 whitespace-pre-line break-words text-sm leading-6 text-slate-700">{{ $operacion->descripcion }}</p>
                 @endif
             </section>
+
+            @include('operaciones.partials.autorizacion')
 
             <section id="actividades" class="panel scroll-mt-6" aria-labelledby="actividades-titulo">
                 <div class="flex flex-wrap items-start justify-between gap-3">

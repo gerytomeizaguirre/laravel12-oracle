@@ -25,6 +25,8 @@ class HistorialAuditoriaUsuario
         'usuario.activado' => 'Cuenta activada',
         'usuario.desactivado' => 'Cuenta desactivada',
         'area.supervisor_retirado' => 'Retirado de la supervisión de un área',
+        'area.aprobador_designado' => 'Designado aprobador técnico de órdenes de un área',
+        'area.aprobador_revocado' => 'Revocada su designación como aprobador técnico de un área',
     ];
 
     private const CAMPOS = [

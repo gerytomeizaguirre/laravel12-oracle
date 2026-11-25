@@ -61,6 +61,31 @@ class OperacionPolicy
             || $this->gestiona($actor, $operacion);
     }
 
+    /** M5.3: enviar a autorización (o reenviar) lo hace quien gestiona la orden; la acción revisa estado y planificación. */
+    public function solicitarAutorizacion(User $actor, Operacion $operacion): bool
+    {
+        return ! $operacion->estado->terminal() && $this->gestiona($actor, $operacion);
+    }
+
+    /**
+     * M5.3: decidir una autorización técnica exige, todo a la vez (D-04 sigue pendiente; ninguna excepción definida):
+     * - permiso operaciones.autorizar (solo Supervisor: ser Administrador no aprueba automáticamente);
+     * - designación vigente como aprobador del área y seguir siendo su supervisor;
+     * - acceso al proceso de la orden (M5.2);
+     * - no ser el supervisor a cargo ni responsable de una actividad de la orden (no aprobar el propio trabajo).
+     * La separación respecto del solicitante se comprueba en DecidirAutorizacion, que conoce la solicitud.
+     */
+    public function decidirAutorizacion(User $actor, Operacion $operacion): bool
+    {
+        return ! $operacion->estado->terminal()
+            && $actor->tienePermiso('operaciones.autorizar')
+            && $actor->supervisaArea((int) $operacion->area_id)
+            && $actor->esAprobadorDeArea((int) $operacion->area_id)
+            && $operacion->procesoAlAlcance($actor)
+            && (int) $operacion->supervisor_id !== $actor->id
+            && ! $operacion->actividades()->where('responsable_id', $actor->id)->exists();
+    }
+
     private function gestiona(User $actor, Operacion $operacion): bool
     {
         return match ($actor->tienePermiso('operaciones.gestionar') ? $actor->rolDefinido() : null) {

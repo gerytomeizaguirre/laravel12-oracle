@@ -15,7 +15,7 @@ use Tests\TestCase;
  */
 class RecorridoValidacionM3Test extends TestCase
 {
-    use RefreshDatabase;
+    use ConAutorizacionTecnica, RefreshDatabase;
 
     private User $admin;
 
@@ -52,6 +52,10 @@ class RecorridoValidacionM3Test extends TestCase
 
     private function pasarA(Operacion $operacion, string $estado, ?string $motivo = null): void
     {
+        // M5.3: iniciar la ejecución exige una autorización técnica aprobada sobre el alcance vigente.
+        if ($estado === 'en_ejecucion' && $operacion->fresh()->estado === EstadoOperacion::Planificada) {
+            $this->autorizarAlcanceVigente($operacion);
+        }
         $this->actingAs($this->supervisor)
             ->patch(route('operaciones.estado', $operacion), array_filter(['estado' => $estado, 'motivo' => $motivo]))
             ->assertRedirect(route('operaciones.show', $operacion))->assertSessionHasNoErrors();

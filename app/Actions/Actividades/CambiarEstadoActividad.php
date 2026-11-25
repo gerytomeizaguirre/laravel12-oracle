@@ -9,6 +9,7 @@ use App\Enums\EstadoOperacion;
 use App\Enums\EstadoTarea;
 use App\Models\Actividad;
 use App\Models\User;
+use App\Queries\Operaciones\AutorizacionOrden;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
@@ -19,6 +20,7 @@ class CambiarEstadoActividad
         private RegistrarAuditoria $auditoria,
         private BloquearActividad $bloquear,
         private CancelarReservasPendientes $reservas,
+        private AutorizacionOrden $autorizacion,
     ) {}
 
     public function ejecutar(User $actor, Actividad $actividad, EstadoActividad $destino, ?string $motivo = null): Actividad
@@ -75,8 +77,13 @@ class CambiarEstadoActividad
     /** @return list<string> */
     public function impedimentosParaIniciar(Actividad $actividad): array
     {
-        return $actividad->operacion->estado === EstadoOperacion::EnEjecucion ? []
-            : ['la operación debe estar en ejecución (ahora está «'.$actividad->operacion->estado->etiqueta().'»).'];
+        if ($actividad->operacion->estado !== EstadoOperacion::EnEjecucion) {
+            return ['la operación debe estar en ejecución (ahora está «'.$actividad->operacion->estado->etiqueta().'»).'];
+        }
+        // M5.3: sin autorización vigente la orden no admite continuar el trabajo.
+        $impedimento = $this->autorizacion->impedimentoParaContinuar($actividad->operacion, null);
+
+        return $impedimento === null ? [] : [$impedimento];
     }
 
     /**

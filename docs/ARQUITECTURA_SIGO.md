@@ -243,3 +243,50 @@ Pantalla de navegación (no es M0 ni un duodécimo módulo) en `/despacho`, dest
 - **Ficha e historial:** la orden muestra proceso, subárea y activo, con marcas de inactivo o inhabilitado, enlazados según la Policy de cada uno. Cada actividad muestra la plantilla y su versión. El detalle de la actividad muestra la versión histórica y sus criterios.
 - **Reenvíos:** migración aditiva `2026_12_09_000001`, `token_envio` anulable y único en `operaciones` y `actividades`. Los formularios de alta llevan un UUID generado por el servidor. `RegistrarEnvioUnico` devuelve el registro ya creado ante un reenvío y resuelve la carrera de dos envíos simultáneos con el índice único. Un identificador de otra cuenta se rechaza sin revelar nada. No es dato de negocio ni se audita. Sin identificador, el alta se comporta como antes.
 - **Fuera de alcance:** aprobaciones presupuestarias, recepción conforme y cierre financiero (M5.3/M5.4), mantenimientos y tickets.
+
+## 16. Contrato implementado M5.3 (planificación y autorización de órdenes), pendiente de validación
+
+- **Estados separados:** el estado operativo (`operaciones.estado`) no cambia y no gana valores nuevos. El estado de autorización (`EstadoAutorizacion`) se deriva y no se guarda. Sale de la última solicitud técnica (`solicitudes_autorizacion`) y de la huella del alcance vigente:
+  - sin solicitudes: `sin_solicitar`, o `sin_control` si la orden ya estaba en ejecución, revisión o finalizada antes de M5.3;
+  - `pendiente`, `aprobada`, `devuelta`, `rechazada`;
+  - `desactualizada` cuando una solicitud pendiente o aprobada no coincide con la huella actual.
+- **Alcance autorizable (propuesta D-04):** la huella SHA-256 cubre:
+  - de la orden: nombre, objetivo, descripción, área, supervisor, proceso, subárea, activo y período;
+  - de sus actividades no canceladas: nombre, descripción, responsable, período y versión del catálogo.
+
+  Prioridad, estados, avance, tareas y reservas no forman parte de la huella. Las reservas se copian en `alcance.recursos` solo como recursos previstos informativos. Cada solicitud guarda la copia del alcance y su huella.
+- **Planificación (`VerificarPlanificacion`):** para enviar, la orden debe estar planificada, en ejecución o en revisión y cumplir todo esto:
+  - período coherente;
+  - área, proceso, subárea y activo habilitados;
+  - supervisor activo, a cargo del área y con el proceso asignado;
+  - al menos una actividad vigente dentro del período, con responsable que sea operador activo del área y con el proceso asignado.
+
+  Modalidad (D-06) y costo estimado (D-04/D-05) no se piden ni se guardan: no hay modelo financiero vigente y M10 no debe duplicarse.
+- **Solicitud (`SolicitarAutorizacion`):** quien gestiona la orden (Administrador, o Supervisor del área con acceso al proceso) envía la solicitud con observaciones opcionales. La numeración es por orden y tipo, con índice único. El sistema no deja solicitar:
+  - con una solicitud pendiente vigente;
+  - con la autorización vigente ya aprobada;
+  - en órdenes `sin_control`;
+  - tras un rechazo, si el alcance no cambió.
+
+  Una solicitud pendiente desactualizada pasa a `sustituida`. El reenvío guarda `reenvio_de_id`. El tipo `presupuestaria` está definido, pero `TipoAutorizacion::habilitada()` lo rechaza hasta D-04/D-05.
+- **Decisión (`DecidirAutorizacion`):** aprobar, devolver o rechazar. Devolver y rechazar exigen motivo. La solicitud se busca dentro de su orden: un ID ajeno responde 404. Solo se decide la última solicitud pendiente y vigente, una sola vez. Se guardan actor, fecha, resultado y motivo.
+- **Aprobadores:** «aprobador técnico» es una capacidad, no un rol (§7). Decidir exige todo a la vez:
+  - el permiso `operaciones.autorizar` (solo Supervisor; el Administrador no aprueba);
+  - una designación vigente en `aprobadores_area`, hecha por el Administrador;
+  - seguir supervisando el área;
+  - tener acceso al proceso de la orden;
+  - no ser el supervisor a cargo ni responsable de sus actividades;
+  - no haber enviado esa solicitud.
+
+  El Auditor solo consulta. Retirar a un supervisor del área (edición, cambio de rol o desactivación) revoca su designación. Ninguna excepción a la separación de funciones está definida.
+- **Bloqueo de ejecución (servidor):**
+  - `planificada → en_ejecucion` exige `aprobada`;
+  - reanudar, enviar a revisión, finalizar, registrar avance, iniciar actividades, completar tareas y entregar recursos exigen `aprobada` o `sin_control`.
+
+  Así, un cambio de alcance después de aprobar bloquea continuar hasta reautorizar. Ninguna política declara órdenes exentas (D-04): toda orden nueva requiere autorización técnica. Las órdenes planificadas antes de M5.3 también la requieren para iniciar.
+- **Concurrencia:** la orden se bloquea con `lockForUpdate` (serializa en InnoDB). Además, la decisión es una escritura condicional (`estado = pendiente` y sin decisor): aunque el motor no bloquee filas, una solicitud solo se decide una vez. Dos envíos simultáneos con el mismo número chocan con el índice único y el segundo recibe un error de validación. Si el motor señala un conflicto de concurrencia al decidir («database is locked» en SQLite con transacciones DEFERRED, interbloqueo o espera de bloqueo en InnoDB, SQLSTATE 40001), la transacción se revierte y quien pierde recibe un mensaje controlado («Esta solicitud ya fue procesada o está siendo modificada…»). Cualquier otro error de base de datos se propaga sin ocultarse. Validado con dos procesos sobre SQLite temporal; falta una prueba real en Percona.
+- **Huella independiente de la carga:** `AutorizacionOrden::alcance` y `VerificarPlanificacion` releen sus datos y no reutilizan relaciones cargadas con un subconjunto de columnas (la ficha de actividad o la de la orden).
+- **No bloqueado:** notas y evidencias (documentación, permitidas antes de M5.3 también en borrador), crear o editar tareas, liberar recursos y cancelar.
+- **Decisión pendiente D-04:** cancelar una actividad vigente modifica el alcance y exige reautorizar para seguir.- **Auditoría:** `operacion.autorizacion_solicitada` / `_decidida` y `area.aprobador_designado` / `_revocado`, con IDs, número, tipo y estados. Observaciones y motivos quedan en la solicitud, no en la bitácora.
+- **Migración:** `2026_12_16_000001` solo crea `aprobadores_area` y `solicitudes_autorizacion`. `down()` se niega a borrar si contienen filas.
+- **Fuera de alcance:** autorización presupuestaria, montos, moneda y umbrales, modalidad, recepción conforme y cierres técnico y financiero.

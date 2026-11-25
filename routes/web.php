@@ -8,10 +8,12 @@ use App\Http\Controllers\Actividades\SeguimientoActividadController;
 use App\Http\Controllers\Actividades\TareaController;
 use App\Http\Controllers\Activos\ActivoController;
 use App\Http\Controllers\Activos\TipoActivoController;
+use App\Http\Controllers\Areas\AprobadorAreaController;
 use App\Http\Controllers\Areas\AreaController;
 use App\Http\Controllers\Catalogo\AplicacionCatalogoController;
 use App\Http\Controllers\Catalogo\CatalogoActividadController;
 use App\Http\Controllers\Despacho\DespachoController;
+use App\Http\Controllers\Operaciones\AutorizacionOperacionController;
 use App\Http\Controllers\Operaciones\OperacionController;
 use App\Http\Controllers\Perfil\PerfilController;
 use App\Http\Controllers\Procesos\AccesoProcesoController;
@@ -88,6 +90,12 @@ Route::middleware('cuenta.privada')->group(function () {
                 Route::put('/{area}', 'update')->whereNumber('area')->name('update');
                 Route::patch('/{area}/activar', 'activar')->whereNumber('area')->name('activar');
                 Route::patch('/{area}/desactivar', 'desactivar')->whereNumber('area')->name('desactivar');
+            });
+        // M5.3: aprobadores técnicos de órdenes del área (capacidad designada por el Administrador).
+        Route::middleware('can:viewAny,'.Area::class)->prefix('areas')->name('areas.aprobadores.')
+            ->whereNumber(['area', 'usuario'])->controller(AprobadorAreaController::class)->group(function () {
+                Route::post('/{area}/aprobadores', 'store')->name('store');
+                Route::patch('/{area}/aprobadores/{usuario}/revocar', 'revocar')->name('revocar');
             });
 
         // F1.1: alcance explícito por proceso, independiente de áreas y de los módulos anteriores.
@@ -179,6 +187,12 @@ Route::middleware('cuenta.privada')->group(function () {
                 Route::get('/{operacion}/editar', 'edit')->whereNumber('operacion')->name('edit');
                 Route::put('/{operacion}', 'update')->whereNumber('operacion')->name('update');
                 Route::patch('/{operacion}/estado', 'cambiarEstado')->whereNumber('operacion')->name('estado');
+            });
+        // M5.3: solicitudes de autorización. DecidirAutorizacion busca la solicitud dentro de su orden: un ID ajeno responde 404.
+        Route::middleware('can:viewAny,'.Operacion::class)->prefix('operaciones')->name('operaciones.autorizaciones.')
+            ->whereNumber(['operacion', 'solicitud'])->controller(AutorizacionOperacionController::class)->group(function () {
+                Route::post('/{operacion}/autorizaciones', 'store')->name('store');
+                Route::patch('/{operacion}/autorizaciones/{solicitud}', 'decidir')->name('decidir');
             });
 
         // Actividades y tareas: los cuatro roles consultan según su alcance; Administrador y Supervisor

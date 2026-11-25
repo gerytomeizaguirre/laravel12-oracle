@@ -15,7 +15,7 @@ use Tests\TestCase;
 
 class CicloDeVidaOperacionTest extends TestCase
 {
-    use RefreshDatabase;
+    use ConAutorizacionTecnica, RefreshDatabase;
 
     private User $laura;
 
@@ -38,6 +38,8 @@ class CicloDeVidaOperacionTest extends TestCase
     public function test_recorrido_hasta_revision_con_historial_y_auditoria(): void
     {
         $this->pasarA('planificada')->assertRedirect(route('operaciones.show', $this->operacion))->assertSessionHasNoErrors();
+        // M5.3: iniciar la ejecución exige una autorización técnica aprobada sobre el alcance vigente.
+        $this->autorizarAlcanceVigente($this->operacion);
         $this->pasarA('en_ejecucion')->assertSessionHasNoErrors();
         $this->pasarA('en_revision')->assertSessionHasNoErrors();
         $this->pasarA('en_ejecucion', 'Faltan pruebas de aislamiento')->assertSessionHasNoErrors();

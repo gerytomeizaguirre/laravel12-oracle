@@ -58,4 +58,10 @@ class AreaPolicy
     {
         return $actor->tienePermiso('areas.administrar');
     }
+
+    /** M5.3: designar o revocar aprobadores técnicos de órdenes del área (D-02: el Administrador asigna capacidades). */
+    public function gestionarAprobadores(User $actor, Area $area): bool
+    {
+        return $actor->tienePermiso('areas.administrar');
+    }
 }

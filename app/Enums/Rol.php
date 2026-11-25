@@ -25,6 +25,7 @@ enum Rol: string
         'catalogo.administrar' => 'Administrar el catálogo de actividades, sus versiones, periodicidad y aplicabilidad',
         'operaciones.consultar' => 'Consultar las operaciones de su alcance',
         'operaciones.gestionar' => 'Crear, planificar y cerrar operaciones (Supervisor: en sus áreas a cargo)',
+        'operaciones.autorizar' => 'Decidir autorizaciones técnicas de órdenes, solo con designación explícita como aprobador del área',
         'actividades.consultar' => 'Consultar las actividades y tareas de su alcance',
         'actividades.gestionar' => 'Crear, asignar, editar y cancelar actividades y tareas (Supervisor: en sus áreas a cargo)',
         'actividades.ejecutar' => 'Actualizar avance, completar tareas y aportar notas y evidencias de sus actividades',
@@ -56,6 +57,9 @@ enum Rol: string
             'usuarios.administrar', 'areas.administrar', 'procesos.administrar', 'activos.administrar',
             'catalogo.administrar' => $this === self::Administrador,
             'operaciones.gestionar', 'actividades.gestionar', 'recursos.gestionar' => $this === self::Administrador || $this === self::Supervisor,
+            // M5.3: el permiso habilita la capacidad, pero solo se ejerce con designación explícita en el área
+            // (OperacionPolicy::decidirAutorizacion). Ser Administrador no concede aprobación (ARQUITECTURA §7).
+            'operaciones.autorizar' => $this === self::Supervisor,
             // El alcance (solo sus actividades) se aplica en ActividadPolicy.
             'actividades.ejecutar' => $this === self::Operador,
             default => false,

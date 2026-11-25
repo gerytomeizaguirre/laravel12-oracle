@@ -26,9 +26,9 @@ class RegistrarAuditoria
         'catalogo_actividad' => ['codigo', 'nombre', 'descripcion', 'objetivo', 'indicaciones', 'evidencia_requerida', 'evidencia_detalle',
             'periodicidad', 'criterios', 'activo', 'aplicabilidad'],
         'usuario' => ['name', 'email', 'telefono', 'cargo', 'rol', 'activo', 'area_id'],
-        'area' => ['codigo', 'nombre', 'descripcion', 'responsable_id', 'activo', 'supervisores'],
+        'area' => ['codigo', 'nombre', 'descripcion', 'responsable_id', 'activo', 'supervisores', 'aprobadores'],
         'operacion' => ['codigo', 'nombre', 'objetivo', 'descripcion', 'area_id', 'supervisor_id', 'prioridad', 'fecha_inicio', 'fecha_limite', 'estado',
-            'proceso_id', 'subarea_id', 'activo_id'],
+            'proceso_id', 'subarea_id', 'activo_id', 'autorizacion'],
         'actividad' => ['codigo', 'operacion_id', 'nombre', 'descripcion', 'responsable_id', 'prioridad', 'fecha_inicio', 'fecha_limite',
             'estado', 'avance_manual', 'tareas', 'tarea', 'titulo', 'nota', 'evidencia', 'catalogo_actividad_id', 'version_catalogo_actividad_id'],
         'recurso' => ['codigo', 'nombre', 'categoria', 'tipo', 'marca_modelo', 'numero_serie', 'cantidad_total', 'unidad', 'estado',
@@ -51,9 +51,13 @@ class RegistrarAuditoria
             'uso_intervalo', 'combinacion', 'evidencia_requerida', 'criterios', 'aplicacion_id', 'nivel', 'proceso_id', 'subarea_id',
             'tipo_activo_id', 'activo_id', 'aplicacion_activa'],
         'usuario' => ['rol', 'activo', 'area_id'],
-        'area' => ['codigo', 'activo', 'responsable_id', 'supervisores'],
+        // M5.3: designación de aprobadores como identificador y estado de la designación.
+        'area' => ['codigo', 'activo', 'responsable_id', 'supervisores', 'aprobador_id', 'aprobador_activo'],
         // M5.1: contexto de la orden y plantilla/versión del catálogo solo como identificadores.
-        'operacion' => ['codigo', 'area_id', 'supervisor_id', 'prioridad', 'fecha_inicio', 'fecha_limite', 'estado', 'proceso_id', 'subarea_id', 'activo_id'],
+        // M5.3: solicitud (id, tipo, número) y estados de la solicitud y de la autorización; observaciones y
+        // motivos nunca se copian (quedan en la propia solicitud).
+        'operacion' => ['codigo', 'area_id', 'supervisor_id', 'prioridad', 'fecha_inicio', 'fecha_limite', 'estado', 'proceso_id', 'subarea_id', 'activo_id',
+            'solicitud_id', 'solicitud_tipo', 'solicitud_numero', 'solicitud_estado', 'autorizacion'],
         // Tareas, notas y evidencias se identifican por su id; títulos, contenidos y archivos nunca se copian.
         'actividad' => ['codigo', 'operacion_id', 'responsable_id', 'prioridad', 'fecha_inicio', 'fecha_limite', 'estado',
             'avance_manual', 'tareas', 'tarea_id', 'tarea_estado', 'evidencia_id', 'reprogramacion_id', 'catalogo_actividad_id', 'version_catalogo_actividad_id'],

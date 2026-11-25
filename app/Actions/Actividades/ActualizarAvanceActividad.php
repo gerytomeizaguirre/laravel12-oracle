@@ -6,6 +6,7 @@ use App\Actions\Seguridad\RegistrarAuditoria;
 use App\Enums\EstadoOperacion;
 use App\Models\Actividad;
 use App\Models\User;
+use App\Queries\Operaciones\AutorizacionOrden;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
@@ -16,6 +17,7 @@ class ActualizarAvanceActividad
     public function __construct(
         private RegistrarAuditoria $auditoria,
         private BloquearActividad $bloquear,
+        private AutorizacionOrden $autorizacion,
     ) {}
 
     public function ejecutar(User $actor, Actividad $actividad, int $avance): Actividad
@@ -26,6 +28,9 @@ class ActualizarAvanceActividad
 
             if ($actividad->operacion->estado !== EstadoOperacion::EnEjecucion) {
                 throw ValidationException::withMessages(['avance' => 'La operación debe estar en ejecución para registrar avance.']);
+            }
+            if ($impedimento = $this->autorizacion->impedimentoParaContinuar($actividad->operacion, 'registrar avance')) {
+                throw ValidationException::withMessages(['avance' => $impedimento]);
             }
             if (! $actividad->usaAvanceManual()) {
                 throw ValidationException::withMessages(['avance' => 'Esta actividad tiene tareas: su avance se calcula con las tareas completadas.']);

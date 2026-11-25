@@ -98,6 +98,16 @@ class Operacion extends Model
         return $this->hasMany(Actividad::class, 'operacion_id');
     }
 
+    /**
+     * M5.3: solicitudes de autorización (todas las revisiones, con sus decisiones).
+     *
+     * @return HasMany<SolicitudAutorizacion, $this>
+     */
+    public function solicitudesAutorizacion(): HasMany
+    {
+        return $this->hasMany(SolicitudAutorizacion::class, 'operacion_id');
+    }
+
     /** @return HasMany<Reserva, $this> */
     public function reservas(): HasMany
     {

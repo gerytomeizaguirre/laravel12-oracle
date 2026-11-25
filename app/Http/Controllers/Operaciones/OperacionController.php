@@ -6,11 +6,16 @@ use App\Actions\Operaciones\ActualizarOperacion;
 use App\Actions\Operaciones\CambiarEstadoOperacion;
 use App\Actions\Operaciones\CrearOperacion;
 use App\Actions\Operaciones\VerificarCierreOperacion;
+use App\Actions\Operaciones\VerificarPlanificacion;
 use App\Enums\EstadoActividad;
+use App\Enums\EstadoAutorizacion;
 use App\Enums\EstadoOperacion;
 use App\Enums\EstadoReserva;
+use App\Enums\EstadoSolicitudAutorizacion;
+use App\Enums\EstadoTarea;
 use App\Enums\Prioridad;
 use App\Enums\Rol;
+use App\Enums\TipoAutorizacion;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Operaciones\ActualizarOperacionSolicitud;
 use App\Http\Requests\Operaciones\CambiarEstadoOperacionSolicitud;
@@ -19,8 +24,10 @@ use App\Http\Requests\Operaciones\ListarOperacionesSolicitud;
 use App\Models\Actividad;
 use App\Models\Area;
 use App\Models\Operacion;
+use App\Models\Tarea;
 use App\Models\User;
 use App\Queries\Despacho\ContextoDespacho;
+use App\Queries\Operaciones\AutorizacionOrden;
 use App\Queries\Operaciones\HistorialAuditoriaOperacion;
 use App\Queries\Operaciones\ListadoOperaciones;
 use App\Queries\Operaciones\OpcionesContextoOrden;
@@ -116,15 +123,45 @@ class OperacionController extends Controller
         return redirect()->route('operaciones.show', $operacion)->with('status', $mensaje);
     }
 
-    public function show(Request $request, Operacion $operacion, HistorialAuditoriaOperacion $historial, VerificarCierreOperacion $cierre): View
+    public function show(Request $request, Operacion $operacion, HistorialAuditoriaOperacion $historial, VerificarCierreOperacion $cierre,
+        AutorizacionOrden $autorizacion, VerificarPlanificacion $planificacion): View
     {
         Gate::authorize('view', $operacion);
         $actor = $request->user();
         $operacion->load(['area:id,codigo,nombre,activo', 'supervisor:id,name,cargo,activo', 'creadoPor:id,name',
             'proceso:id,codigo,nombre,activo', 'subarea:id,proceso_id,codigo,nombre,activo', 'activo:id,codigo,nombre,activo,estado_tecnico']);
 
+        // M5.3: estado de autorización derivado de la última solicitud técnica y de la huella vigente.
+        $solicitudes = $operacion->solicitudesAutorizacion()->with(['solicitante:id,name', 'decisor:id,name'])
+            ->orderByDesc('numero')->get();
+        $ultima = $solicitudes->first(fn ($s) => $s->tipo === TipoAutorizacion::Tecnica);
+        $huella = $autorizacion->huellaActual($operacion);
+        $estadoAutorizacion = $autorizacion->estado($operacion, $ultima, $huella);
+        // Tras un rechazo solo se vuelve a solicitar con el alcance modificado (lo exige también la acción).
+        $rechazoVigente = $estadoAutorizacion === EstadoAutorizacion::Rechazada && $ultima->huella === $huella;
+        $puedeSolicitar = $actor->can('solicitarAutorizacion', $operacion)
+            && in_array($operacion->estado, AutorizacionOrden::ESTADOS_SOLICITABLES, true) && ! $rechazoVigente
+            && in_array($estadoAutorizacion, [EstadoAutorizacion::SinSolicitar, EstadoAutorizacion::Devuelta, EstadoAutorizacion::Desactualizada, EstadoAutorizacion::Rechazada], true);
+        $puedeDecidir = $ultima?->estado === EstadoSolicitudAutorizacion::Pendiente && $estadoAutorizacion === EstadoAutorizacion::Pendiente
+            && $actor->can('decidirAutorizacion', $operacion);
+
         return view('operaciones.show', [
             'operacion' => $operacion,
+            'estadoAutorizacion' => $estadoAutorizacion,
+            'solicitudes' => $solicitudes,
+            'ultimaSolicitud' => $ultima,
+            'rechazoVigente' => $rechazoVigente,
+            'puedeSolicitar' => $puedeSolicitar,
+            'incumplimientosPlanificacion' => $puedeSolicitar ? $planificacion->incumplimientos($operacion) : [],
+            // Separación de funciones visible: quien envió la solicitud no ve el formulario de decisión.
+            'puedeDecidir' => $puedeDecidir && (int) $ultima->solicitada_por_id !== $actor->id,
+            'decideSuPropiaSolicitud' => $puedeDecidir && (int) $ultima->solicitada_por_id === $actor->id,
+            'impedimentoInicio' => $operacion->estado === EstadoOperacion::Planificada ? $autorizacion->impedimentoParaIniciar($operacion) : null,
+            'impedimentoContinuar' => in_array($operacion->estado, [EstadoOperacion::EnEjecucion, EstadoOperacion::EnRevision], true)
+                ? $autorizacion->impedimentoParaContinuar($operacion) : null,
+            'responsablesActividades' => $operacion->actividades()->where('estado', '!=', EstadoActividad::Cancelada->value)
+                ->with('responsable:id,name')->get(['id', 'responsable_id'])->pluck('responsable.name')->filter()->unique()->sort()->values(),
+            'tareasVigentes' => Tarea::query()->whereIn('actividad_id', $operacion->actividades()->select('id'))->where('estado', '!=', EstadoTarea::Cancelada->value)->count(),
             // M5.2: el contexto se muestra a quien puede consultar el proceso (también si está inactivo); al resto
             // solo se le indica que existe, sin nombres de procesos ajenos.
             'verContexto' => $operacion->proceso !== null && $actor->can('view', $operacion->proceso),

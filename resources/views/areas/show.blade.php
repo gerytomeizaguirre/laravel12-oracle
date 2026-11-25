@@ -124,22 +124,44 @@
             @endif
         </div>
 
-        <section class="panel min-w-0" aria-labelledby="supervisores-titulo">
+        <section id="aprobadores" class="panel min-w-0 scroll-mt-6" aria-labelledby="supervisores-titulo">
             <h2 id="supervisores-titulo" class="text-lg font-semibold">Supervisores a cargo</h2>
+            <p class="mt-1 text-xs text-slate-500">«Aprobador técnico» es una designación explícita para decidir autorizaciones de órdenes del área; no es un rol. Nadie aprueba sus propias solicitudes ni las órdenes que supervisa.</p>
             @if($supervisores->isEmpty())
                 <p class="mt-4 text-sm text-slate-500">No hay supervisores asignados.</p>
             @else
                 <ul class="mt-4 space-y-3">
                     @foreach($supervisores as $supervisor)
-                        <li class="flex items-center gap-3 rounded-xl bg-slate-50 p-3">
-                            <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-slate-900 text-xs font-bold text-white" aria-hidden="true">{{ $supervisor->iniciales() }}</span>
-                            <div class="min-w-0">
-                                <p class="truncate text-sm font-semibold">{{ $supervisor->name }}</p>
-                                <p class="text-xs text-slate-500">{{ $area->responsable_id === $supervisor->id ? 'Responsable' : 'Supervisor' }}{{ $supervisor->cargo ? ' · '.$supervisor->cargo : '' }}</p>
+                        @php($esAprobador = in_array($supervisor->id, $aprobadores, true))
+                        <li class="rounded-xl bg-slate-50 p-3">
+                            <div class="flex items-center gap-3">
+                                <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-slate-900 text-xs font-bold text-white" aria-hidden="true">{{ $supervisor->iniciales() }}</span>
+                                <div class="min-w-0">
+                                    <p class="truncate text-sm font-semibold">{{ $supervisor->name }}</p>
+                                    <p class="text-xs text-slate-500">{{ $area->responsable_id === $supervisor->id ? 'Responsable' : 'Supervisor' }}{{ $supervisor->cargo ? ' · '.$supervisor->cargo : '' }}</p>
+                                    @if($esAprobador)<p class="mt-1 text-xs font-semibold text-teal-800">Aprobador técnico de órdenes</p>@endif
+                                </div>
                             </div>
+                            @if($gestionaAprobadores && $supervisor->activo)
+                                @if($esAprobador)
+                                    <form method="POST" action="{{ route('areas.aprobadores.revocar', [$area, $supervisor]) }}" class="mt-3"
+                                        data-confirmar="¿Revocar a {{ $supervisor->name }} como aprobador técnico de {{ $area->codigo }}? La designación se conserva en el historial.">
+                                        @csrf @method('PATCH')
+                                        <button type="submit" class="inline-flex min-h-10 items-center rounded-lg border border-red-200 bg-white px-3 py-2 text-xs font-semibold text-red-800 hover:bg-red-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600">Revocar designación</button>
+                                    </form>
+                                @else
+                                    <form method="POST" action="{{ route('areas.aprobadores.store', $area) }}" class="mt-3"
+                                        data-confirmar="¿Designar a {{ $supervisor->name }} como aprobador técnico de órdenes de {{ $area->codigo }}?">
+                                        @csrf
+                                        <input type="hidden" name="user_id" value="{{ $supervisor->id }}">
+                                        <button type="submit" class="inline-flex min-h-10 items-center rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-800 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600">Designar aprobador técnico</button>
+                                    </form>
+                                @endif
+                            @endif
                         </li>
                     @endforeach
                 </ul>
+                @error('user_id')<p class="mt-3 text-sm text-red-700" role="alert">{{ $message }}</p>@enderror
             @endif
         </section>
     </div>

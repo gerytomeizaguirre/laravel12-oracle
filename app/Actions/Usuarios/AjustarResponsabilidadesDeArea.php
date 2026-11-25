@@ -2,6 +2,7 @@
 
 namespace App\Actions\Usuarios;
 
+use App\Actions\Areas\GestionarAprobadorArea;
 use App\Actions\Seguridad\RegistrarAuditoria;
 use App\Enums\Rol;
 use App\Models\Area;
@@ -14,7 +15,10 @@ use Illuminate\Validation\ValidationException;
  */
 class AjustarResponsabilidadesDeArea
 {
-    public function __construct(private RegistrarAuditoria $auditoria) {}
+    public function __construct(
+        private RegistrarAuditoria $auditoria,
+        private GestionarAprobadorArea $aprobadores,
+    ) {}
 
     public function aplicar(User $actor, User $usuario, string $rolNuevo, bool $activoNuevo, ?int $areaNueva, string $campo): void
     {
@@ -67,6 +71,7 @@ class AjustarResponsabilidadesDeArea
         foreach ($usuario->areasSupervisadas()->lockForUpdate()->get() as $area) {
             $antes = $area->supervisores()->orderBy('users.id')->pluck('users.id')->map(fn ($id) => (int) $id)->all();
             $area->supervisores()->detach($usuario->id);
+            $this->aprobadores->revocarPorRetiro($actor, $area, [$usuario->id]);
             $despues = array_values(array_diff($antes, [$usuario->id]));
             $valores = ['supervisores' => ['antes' => $antes, 'despues' => $despues]];
             $campos = ['supervisores'];

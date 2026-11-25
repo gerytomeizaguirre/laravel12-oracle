@@ -27,7 +27,8 @@ class RolTest extends TestCase
         // Cada permiso descrito lo concede al menos un rol (actividades.ejecutar es exclusivo del Operador).
         $concedidos = array_unique(array_merge(...array_map(fn (Rol $r) => array_keys($r->permisos()), Rol::cases())));
         $this->assertEqualsCanonicalizing(array_keys(Rol::PERMISOS), $concedidos);
-        $this->assertSame(array_values(array_diff(array_keys(Rol::PERMISOS), ['actividades.ejecutar'])), array_keys(Rol::Administrador->permisos()));
+        // M5.3: operaciones.autorizar es exclusivo del Supervisor (ser Administrador no concede aprobar).
+        $this->assertSame(array_values(array_diff(array_keys(Rol::PERMISOS), ['actividades.ejecutar', 'operaciones.autorizar'])), array_keys(Rol::Administrador->permisos()));
         $this->assertArrayNotHasKey('usuarios.administrar', Rol::Auditor->permisos());
         foreach (Rol::cases() as $rol) {
             $this->assertNotSame('', $rol->descripcion());
@@ -65,6 +66,13 @@ class RolTest extends TestCase
         foreach (Rol::cases() as $rol) {
             $this->assertTrue($rol->permite('recursos.consultar'));
             $this->assertSame(in_array($rol, [Rol::Administrador, Rol::Supervisor], true), $rol->permite('recursos.gestionar'));
+        }
+    }
+
+    public function test_solo_el_supervisor_tiene_la_capacidad_de_autorizar_ordenes(): void
+    {
+        foreach (Rol::cases() as $rol) {
+            $this->assertSame($rol === Rol::Supervisor, $rol->permite('operaciones.autorizar'));
         }
     }
 

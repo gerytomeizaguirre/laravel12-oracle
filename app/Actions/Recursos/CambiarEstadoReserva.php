@@ -9,6 +9,7 @@ use App\Models\Operacion;
 use App\Models\Recurso;
 use App\Models\Reserva;
 use App\Models\User;
+use App\Queries\Operaciones\AutorizacionOrden;
 use App\Queries\Recursos\OcupacionRecurso;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
@@ -24,6 +25,7 @@ class CambiarEstadoReserva
     public function __construct(
         private RegistrarAuditoria $auditoria,
         private OcupacionRecurso $ocupacion,
+        private AutorizacionOrden $autorizacion,
     ) {}
 
     /**
@@ -42,6 +44,9 @@ class CambiarEstadoReserva
 
             if ($reserva->operacion->estado !== EstadoOperacion::EnEjecucion) {
                 throw ValidationException::withMessages(['estado' => "La operación {$reserva->operacion->codigo} debe estar en ejecución para entregar el recurso."]);
+            }
+            if ($impedimento = $this->autorizacion->impedimentoParaContinuar($reserva->operacion, 'entregar el recurso')) {
+                throw ValidationException::withMessages(['estado' => $impedimento]);
             }
             if (! $recurso->estado->habilitado()) {
                 throw ValidationException::withMessages(['estado' => "El recurso está «{$recurso->estado->etiqueta()}»: no puede entregarse."]);

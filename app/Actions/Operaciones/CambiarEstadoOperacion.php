@@ -8,6 +8,7 @@ use App\Actions\Seguridad\RegistrarAuditoria;
 use App\Enums\EstadoOperacion;
 use App\Models\Operacion;
 use App\Models\User;
+use App\Queries\Operaciones\AutorizacionOrden;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
@@ -19,6 +20,7 @@ class CambiarEstadoOperacion
         private VerificarCierreOperacion $cierre,
         private CancelarActividadesDeOperacion $actividades,
         private CancelarReservasPendientes $reservas,
+        private AutorizacionOrden $autorizacion,
     ) {}
 
     public function ejecutar(User $actor, Operacion $operacion, EstadoOperacion $destino, ?string $motivo = null): Operacion
@@ -38,6 +40,16 @@ class CambiarEstadoOperacion
             $motivo = $origen->requiereMotivo($destino) ? trim((string) $motivo) : null;
             if ($origen->requiereMotivo($destino) && mb_strlen($motivo) < 5) {
                 throw ValidationException::withMessages(['motivo' => 'Indica el motivo del cambio (al menos 5 caracteres).']);
+            }
+
+            // M5.3 (RF-041): la autorización se valida aquí, en servidor, aunque se manipule la interfaz.
+            $impedimento = match (true) {
+                $origen === EstadoOperacion::Planificada && $destino === EstadoOperacion::EnEjecucion => $this->autorizacion->impedimentoParaIniciar($operacion),
+                in_array($destino, [EstadoOperacion::EnEjecucion, EstadoOperacion::EnRevision, EstadoOperacion::Finalizada], true) => $this->autorizacion->impedimentoParaContinuar($operacion, mb_strtolower($origen->accionHacia($destino))),
+                default => null,
+            };
+            if ($impedimento !== null) {
+                throw ValidationException::withMessages(['estado' => $impedimento]);
             }
 
             if ($destino === EstadoOperacion::Finalizada) {

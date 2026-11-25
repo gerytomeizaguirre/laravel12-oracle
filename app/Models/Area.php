@@ -43,6 +43,18 @@ class Area extends Model
         return $this->belongsToMany(User::class, 'area_supervisor')->withTimestamps();
     }
 
+    /**
+     * M5.3: designaciones de aprobadores técnicos de órdenes (vigentes y revocadas). La capacidad solo
+     * se ejerce si la cuenta sigue siendo supervisor activo del área (OperacionPolicy::decidirAutorizacion).
+     *
+     * @return BelongsToMany<User, $this>
+     */
+    public function aprobadores(): BelongsToMany
+    {
+        return $this->belongsToMany(User::class, 'aprobadores_area')
+            ->withPivot(['activo', 'designado_por_id', 'revocado_por_id', 'revocado_at'])->withTimestamps();
+    }
+
     /** @return HasMany<User, $this> */
     public function integrantes(): HasMany
     {

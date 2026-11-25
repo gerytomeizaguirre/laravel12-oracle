@@ -8,6 +8,7 @@ use App\Enums\EstadoTarea;
 use App\Models\Actividad;
 use App\Models\Tarea;
 use App\Models\User;
+use App\Queries\Operaciones\AutorizacionOrden;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
@@ -22,6 +23,7 @@ class GestionarTarea
         private RegistrarAuditoria $auditoria,
         private ValidarAsignacionActividad $validar,
         private BloquearActividad $bloquear,
+        private AutorizacionOrden $autorizacion,
     ) {}
 
     /** @param  array{titulo: string, fecha_inicio: string, fecha_limite: string}  $datos */
@@ -87,6 +89,9 @@ class GestionarTarea
             $this->exigirPendiente($tarea);
             if ($actividad->operacion->estado !== EstadoOperacion::EnEjecucion) {
                 throw ValidationException::withMessages(['tarea' => 'La operación debe estar en ejecución para completar tareas.']);
+            }
+            if ($impedimento = $this->autorizacion->impedimentoParaContinuar($actividad->operacion, 'completar tareas')) {
+                throw ValidationException::withMessages(['tarea' => $impedimento]);
             }
 
             return $this->cerrar($actor, $actividad, $tarea, EstadoTarea::Completada, null);

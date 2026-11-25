@@ -136,6 +136,12 @@ class User extends Authenticatable
         return $this->consultaProcesosAsignados()->where('proceso_id', $procesoId)->exists();
     }
 
+    /** M5.3: designación vigente como aprobador técnico de órdenes del área (capacidad, no rol). */
+    public function esAprobadorDeArea(int $areaId): bool
+    {
+        return DB::table('aprobadores_area')->where('area_id', $areaId)->where('user_id', $this->id)->where('activo', true)->exists();
+    }
+
     /** @return HasMany<Operacion, $this> */
     public function operacionesSupervisadas(): HasMany
     {

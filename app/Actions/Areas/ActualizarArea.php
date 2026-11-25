@@ -13,6 +13,7 @@ class ActualizarArea
     public function __construct(
         private RegistrarAuditoria $auditoria,
         private VerificarSupervisores $supervisores,
+        private GestionarAprobadorArea $aprobadores,
     ) {}
 
     /** @param  array{nombre: string, descripcion: ?string, responsable_id: ?int, supervisores: list<int>}  $datos */
@@ -40,6 +41,7 @@ class ActualizarArea
             if ($nuevos !== $anteriores) {
                 $this->impedirRetiroConOperaciones($area, array_values(array_diff($anteriores, $nuevos)));
                 $area->supervisores()->sync($nuevos);
+                $this->aprobadores->revocarPorRetiro($actor, $area, array_values(array_diff($anteriores, $nuevos)));
                 $campos[] = 'supervisores';
                 $valores['supervisores'] = ['antes' => $anteriores, 'despues' => $nuevos];
             }

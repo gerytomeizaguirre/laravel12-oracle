@@ -16,6 +16,8 @@ class HistorialAuditoriaArea
         'area.activada' => 'Área activada',
         'area.desactivada' => 'Área desactivada',
         'area.supervisor_retirado' => 'Supervisor retirado por cambio de rol o estado',
+        'area.aprobador_designado' => 'Aprobador técnico designado',
+        'area.aprobador_revocado' => 'Designación de aprobador técnico revocada',
     ];
 
     private const CAMPOS = [
@@ -41,6 +43,7 @@ class HistorialAuditoriaArea
                 ...array_values($v['responsable_id'] ?? []),
                 ...array_values($v['supervisores']['antes'] ?? []),
                 ...array_values($v['supervisores']['despues'] ?? []),
+                $v['aprobador_id'] ?? null,
             ];
         })->filter(fn ($id) => is_int($id))->unique()->values();
         $nombres = $ids->isEmpty() ? collect() : User::query()->whereKey($ids)->pluck('name', 'id');
@@ -73,6 +76,10 @@ class HistorialAuditoriaArea
             if ($retirados !== []) {
                 $partes[] = 'Supervisores retirados: '.collect($retirados)->map(fn ($id) => $nombres[$id] ?? "#$id")->implode(', ');
             }
+        }
+
+        if (isset($valores['aprobador_id'])) {
+            $partes[] = 'Supervisor: '.($nombres[$valores['aprobador_id']] ?? 'cuenta no disponible');
         }
 
         if ($evento->accion === 'area.actualizada') {

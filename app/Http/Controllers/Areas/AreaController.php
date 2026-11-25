@@ -17,6 +17,7 @@ use App\Queries\Areas\ListadoAreas;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\View\View;
 
@@ -76,6 +77,9 @@ class AreaController extends Controller
                     ->paginate(self::INTEGRANTES_POR_PAGINA, ['*'], 'integrantes')->withQueryString()
                 : null,
             'verContacto' => $verContacto,
+            // M5.3: designaciones vigentes de aprobadores técnicos (ids) y si la cuenta puede gestionarlas.
+            'aprobadores' => DB::table('aprobadores_area')->where('area_id', $area->id)->where('activo', true)->pluck('user_id')->map(fn ($id) => (int) $id)->all(),
+            'gestionaAprobadores' => $actor->can('gestionarAprobadores', $area),
             'historial' => $actor->can('verHistorial', $area) ? $historial->recientes($area) : null,
         ]);
     }
