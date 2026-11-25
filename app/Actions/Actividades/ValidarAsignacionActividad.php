@@ -26,6 +26,10 @@ class ValidarAsignacionActividad
         if ((int) $usuario->area_id !== (int) $operacion->area_id) {
             throw ValidationException::withMessages(['responsable_id' => 'El responsable debe pertenecer al área de la operación ('.$operacion->area->etiqueta().').']);
         }
+        // M5.2: en una orden con proceso, el operador debe estar asignado a ese proceso (F1.1: acceso explícito).
+        if ($operacion->proceso_id !== null && ! $usuario->tieneProcesoAsignado((int) $operacion->proceso_id)) {
+            throw ValidationException::withMessages(['responsable_id' => 'El responsable debe tener acceso asignado al proceso de la orden.']);
+        }
     }
 
     /** Las fechas de la actividad deben quedar dentro del período de su operación. */

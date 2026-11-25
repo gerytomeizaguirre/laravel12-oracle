@@ -8,38 +8,47 @@ document.querySelectorAll('form[data-confirmar]').forEach((form) => {
     });
 });
 
-// Formulario de operaciones: muestra solo los supervisores asignados al área elegida.
-// Es una ayuda visual; el servidor vuelve a validar la relación área-supervisor.
-document.querySelectorAll('select[data-filtra-supervisores]').forEach((area) => {
-    const supervisor = document.getElementById(area.dataset.filtraSupervisores);
-    const aviso = document.getElementById(`${area.dataset.filtraSupervisores}-sin-opciones`);
+// Formulario de operaciones: muestra solo los supervisores asignados al área elegida y, si la orden tiene
+// proceso (M5.2), con acceso vigente a ese proceso. Área y proceso fijos llegan como data-*. Es una ayuda
+// visual; el servidor vuelve a validar ambas relaciones.
+document.querySelectorAll('select[data-supervisor-orden]').forEach((supervisor) => {
+    const area = document.getElementById('area_id');
+    const proceso = document.getElementById('proceso_id');
+    const aviso = document.getElementById(`${supervisor.id}-sin-opciones`);
     const aplicar = () => {
+        const areaId = area ? area.value : (supervisor.dataset.areaFija || '');
+        const procesoId = proceso ? proceso.value : (supervisor.dataset.procesoFijo || '');
         let visibles = 0;
         Array.from(supervisor.options).forEach((opcion) => {
             if (!opcion.value) return;
-            const coincide = area.value !== '' && (opcion.dataset.areas || '').split(',').includes(area.value);
+            const coincide = areaId !== '' && (opcion.dataset.areas || '').split(',').includes(areaId)
+                && (procesoId === '' || (opcion.dataset.procesos || '').split(',').includes(procesoId));
             opcion.hidden = !coincide;
             opcion.disabled = !coincide;
             if (coincide) visibles += 1;
         });
         if (supervisor.selectedOptions[0]?.disabled) supervisor.value = '';
-        if (aviso) aviso.hidden = area.value === '' || visibles > 0;
+        if (aviso) aviso.hidden = areaId === '' || visibles > 0;
     };
-    area.addEventListener('change', aplicar);
+    area?.addEventListener('change', aplicar);
+    proceso?.addEventListener('change', aplicar);
     aplicar();
 });
 
-// Formulario de actividades: muestra solo los operadores del área de la operación elegida.
-// Es una ayuda visual; el servidor vuelve a validar el responsable con la operación bloqueada.
+// Formulario de actividades: muestra solo los operadores del área de la operación elegida y, si la orden
+// tiene proceso (M5.2), asignados a ese proceso. Es una ayuda visual; el servidor vuelve a validar el
+// responsable con la operación bloqueada.
 document.querySelectorAll('select[data-filtra-responsables]').forEach((operacion) => {
     const responsable = document.getElementById(operacion.dataset.filtraResponsables);
     const aviso = document.getElementById(`${operacion.dataset.filtraResponsables}-sin-opciones`);
     const aplicar = () => {
         const area = operacion.selectedOptions[0]?.dataset.area || '';
+        const proceso = operacion.selectedOptions[0]?.dataset.proceso || '';
         let visibles = 0;
         Array.from(responsable.options).forEach((opcion) => {
             if (!opcion.value) return;
-            const coincide = area !== '' && opcion.dataset.areas === area;
+            const coincide = area !== '' && opcion.dataset.areas === area
+                && (proceso === '' || (opcion.dataset.procesos || '').split(',').includes(proceso));
             opcion.hidden = !coincide;
             opcion.disabled = !coincide;
             if (coincide) visibles += 1;
@@ -183,6 +192,60 @@ document.querySelectorAll('[data-agregar-criterio]').forEach((boton) => {
         lista.dataset.siguiente = String(indice + 1);
         lista.insertAdjacentHTML('beforeend', plantilla.innerHTML.replaceAll('__INDICE__', String(indice)));
         lista.lastElementChild?.querySelector('input[type="text"]')?.focus();
+    });
+});
+
+// Órdenes M5.2: subáreas del proceso elegido y activos del proceso y la subárea. Cambiar el proceso reinicia
+// subárea y activo; elegir un activo con subárea la fija. Ayuda visual: ResolverContextoOperacion revalida todo.
+document.querySelectorAll('[data-contexto-orden]').forEach((grupo) => {
+    const proceso = grupo.querySelector('select[name="proceso_id"]');
+    const subarea = grupo.querySelector('select[name="subarea_id"]');
+    const activo = grupo.querySelector('select[name="activo_id"]');
+    const mostrar = (opcion, visible) => {
+        opcion.hidden = !visible;
+        opcion.disabled = !visible;
+    };
+    const filtrar = () => {
+        Array.from(subarea.options).forEach((opcion) => {
+            if (opcion.value) mostrar(opcion, proceso.value !== '' && opcion.dataset.proceso === proceso.value);
+        });
+        if (subarea.selectedOptions[0]?.disabled) subarea.value = '';
+        Array.from(activo.options).forEach((opcion) => {
+            if (opcion.value) {
+                mostrar(opcion, proceso.value !== '' && opcion.dataset.proceso === proceso.value
+                    && (subarea.value === '' || opcion.dataset.subarea === subarea.value));
+            }
+        });
+        if (activo.selectedOptions[0]?.disabled) activo.value = '';
+    };
+    proceso.addEventListener('change', () => {
+        subarea.value = '';
+        activo.value = '';
+        filtrar();
+    });
+    subarea.addEventListener('change', filtrar);
+    activo.addEventListener('change', () => {
+        const propia = activo.selectedOptions[0]?.dataset.subarea;
+        if (propia) subarea.value = propia;
+        filtrar();
+    });
+    filtrar();
+});
+
+// Altas de órdenes y actividades: ignora un segundo envío mientras el primero está en curso. El servidor
+// también descarta reenvíos con el identificador del formulario (token_envio).
+document.querySelectorAll('form[data-envio-unico]').forEach((form) => {
+    form.addEventListener('submit', (event) => {
+        if (form.dataset.enviando) {
+            event.preventDefault();
+            return;
+        }
+        form.dataset.enviando = '1';
+        form.setAttribute('aria-busy', 'true');
+    });
+    window.addEventListener('pageshow', () => {
+        delete form.dataset.enviando;
+        form.removeAttribute('aria-busy');
     });
 });
 

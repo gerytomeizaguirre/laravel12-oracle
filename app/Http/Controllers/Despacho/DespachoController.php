@@ -12,11 +12,12 @@ use Illuminate\View\View;
 
 /**
  * F1.4 «¿Qué va a trabajar hoy?». Navegación sin escrituras de negocio: el contexto elegido se guarda
- * en la sesión del usuario (POST → redirección) y se revalida completo en cada GET.
+ * en la sesión del usuario (POST → redirección) y se revalida completo en cada GET. Desde M5.2 la acción
+ * «Crear orden de trabajo» abre el formulario de operaciones, que relee y revalida este contexto.
  */
 class DespachoController extends Controller
 {
-    private const SESION = 'despacho.contexto';
+    private const SESION = ContextoDespacho::SESION;
 
     public function index(Request $request, ContextoDespacho $despacho): View
     {

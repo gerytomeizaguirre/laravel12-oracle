@@ -3,6 +3,7 @@
 namespace App\Actions\Operaciones;
 
 use App\Actions\Seguridad\RegistrarAuditoria;
+use App\Actions\Seguridad\RegistrarEnvioUnico;
 use App\Enums\EstadoOperacion;
 use App\Models\Operacion;
 use App\Models\User;
@@ -15,19 +16,31 @@ class CrearOperacion
         private VerificarResponsablesOperacion $responsables,
         private CambiarEstadoOperacion $cambiarEstado,
         private ResolverContextoOperacion $contexto,
+        private RegistrarEnvioUnico $envio,
     ) {}
 
     /**
+     * Con $token (M5.2), un reenvío del mismo formulario devuelve la orden ya creada sin duplicarla
+     * (`wasRecentlyCreated` = false).
+     *
      * @param  array{nombre: string, objetivo: string, descripcion: ?string, area_id: int, supervisor_id: int, prioridad: string, fecha_inicio: string, fecha_limite: string, proceso_id?: ?int, subarea_id?: ?int, activo_id?: ?int}  $datos
      */
-    public function ejecutar(User $actor, array $datos, bool $planificar = false): Operacion
+    public function ejecutar(User $actor, array $datos, bool $planificar = false, ?string $token = null): Operacion
     {
-        return DB::transaction(function () use ($actor, $datos, $planificar) {
+        return $this->envio->ejecutar(Operacion::class, $actor, $token, fn () => $this->crear($actor, $datos, $planificar, $token));
+    }
+
+    private function crear(User $actor, array $datos, bool $planificar, ?string $token): Operacion
+    {
+        return DB::transaction(function () use ($actor, $datos, $planificar, $token) {
             $this->responsables->verificar($actor, $datos['area_id'], $datos['supervisor_id']);
             // M5.1: contexto opcional (las órdenes sin proceso siguen siendo válidas, como las anteriores).
             $contexto = $this->contexto->ejecutar($actor, $datos['proceso_id'] ?? null, $datos['subarea_id'] ?? null, $datos['activo_id'] ?? null);
+            // M5.2: el supervisor a cargo debe poder consultar la orden de ese proceso.
+            $this->responsables->supervisorDelProceso($datos['supervisor_id'], $contexto['proceso_id']);
 
             $operacion = (new Operacion)->forceFill($contexto + [
+                'token_envio' => $token,
                 'nombre' => $datos['nombre'],
                 'objetivo' => $datos['objetivo'],
                 'descripcion' => $datos['descripcion'],

@@ -1,5 +1,16 @@
 <h2 id="paso-titulo" class="mt-1 text-xl font-semibold">¿Qué acción realizará?</h2>
-<p class="mt-1 text-sm text-slate-600">Acciones permitidas para tu rol en este contexto. Las de registro aún no están construidas y no crean datos.</p>
+<p class="mt-1 text-sm text-slate-600">Acciones permitidas para tu rol en este contexto. Elegir una acción no crea datos: los registros se confirman en su formulario.</p>
+
+@if($acciones['registro'] !== [])
+    <h3 class="mt-5 text-sm font-semibold uppercase tracking-wide text-slate-500">Registrar</h3>
+    <ul class="mt-3 grid gap-3 sm:grid-cols-2">
+        @foreach($acciones['registro'] as $accion)
+            <li><a href="{{ $accion['url'] }}" class="block h-full rounded-xl border border-blue-300 bg-blue-50 p-4 hover:border-blue-500 hover:bg-blue-100 focus-visible:outline-2 focus-visible:outline-blue-600">
+                <span class="block font-semibold text-blue-800">{{ $accion['texto'] }}</span>
+                <span class="mt-1 block break-words text-sm text-slate-600">{{ $accion['detalle'] }}</span></a></li>
+        @endforeach
+    </ul>
+@endif
 
 <h3 class="mt-5 text-sm font-semibold uppercase tracking-wide text-slate-500">Disponibles ahora</h3>
 <ul class="mt-3 grid gap-3 sm:grid-cols-2">

@@ -6,7 +6,7 @@
     <h1 class="text-3xl font-bold tracking-tight">Crear nueva actividad</h1>
     <p class="mb-7 mt-2 text-sm text-slate-500">Define el trabajo, el responsable, los plazos y la lista de tareas de una actividad de la operación.</p>
     <x-avisos />
-    <form method="POST" action="{{ route('actividades.store') }}">
+    <form method="POST" action="{{ route('actividades.store') }}" data-envio-unico>
         @csrf
         @include('actividades.partials.formulario')
     </form>

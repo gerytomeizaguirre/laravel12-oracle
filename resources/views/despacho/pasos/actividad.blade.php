@@ -32,7 +32,7 @@
         <div class="mt-3 rounded-xl border border-dashed border-slate-300 p-4 has-[:checked]:border-blue-600 has-[:checked]:bg-blue-50">
             <label class="flex cursor-pointer gap-3">
                 <input type="radio" name="seleccion" value="descripcion" class="mt-1" @checked($actual === 'descripcion') data-despacho-descripcion>
-                <span><span class="block font-semibold">Trabajo sin plantilla</span><span class="mt-1 block text-sm text-slate-600">Describe la actividad o el proyecto (no rutinario). El texto no se guarda en esta fase.</span></span>
+                <span><span class="block font-semibold">Trabajo sin plantilla</span><span class="mt-1 block text-sm text-slate-600">Describe la actividad o el proyecto (no rutinario). El texto solo se registra si lo confirmas en el formulario de la orden.</span></span>
             </label>
             <label for="descripcion" class="mb-1 mt-3 block text-sm font-medium">Descripción</label>
             <textarea id="descripcion" name="descripcion" rows="3" maxlength="500" class="campo" @error('descripcion') aria-invalid="true" aria-describedby="descripcion-error" @enderror>{{ old('descripcion', $contexto['descripcion']) }}</textarea>

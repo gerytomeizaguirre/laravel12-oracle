@@ -278,6 +278,31 @@
                 <p class="mt-4 whitespace-pre-line break-words text-sm leading-6 text-slate-700">{{ $actividad->descripcion }}</p>
             </section>
 
+            @if($actividad->versionCatalogo)
+                @php($version = $actividad->versionCatalogo)
+                <section class="panel" aria-labelledby="catalogo-titulo">
+                    <h2 id="catalogo-titulo" class="text-lg font-semibold">Actividad del catálogo</h2>
+                    <p class="mt-1 text-sm text-slate-500">Versión con la que se registró esta actividad. Los cambios posteriores del catálogo publican otra versión y no la alteran.</p>
+                    <p class="mt-4 text-sm">
+                        @can('view', $actividad->plantillaCatalogo)
+                            <a href="{{ route('catalogo.show', $actividad->plantillaCatalogo) }}" class="font-mono font-semibold text-blue-700 hover:underline">{{ $actividad->plantillaCatalogo->codigo }}</a>
+                        @else
+                            <span class="font-mono font-semibold">{{ $actividad->plantillaCatalogo->codigo }}</span>
+                        @endcan
+                        · versión {{ $version->numero }} · <span class="font-semibold">{{ $version->nombre }}</span>
+                        @unless($actividad->plantillaCatalogo->activo)<span class="ml-1 rounded-full bg-slate-200 px-2 py-0.5 text-xs font-semibold text-slate-700">Plantilla inactiva</span>@endunless
+                    </p>
+                    @if($version->criterios->isNotEmpty())
+                        <h3 class="mt-4 text-sm font-semibold">Criterios de cumplimiento (referencia)</h3>
+                        <ol class="mt-2 list-decimal space-y-1 pl-5 text-sm leading-6 text-slate-700">
+                            @foreach($version->criterios as $criterio)
+                                <li>{{ $criterio->descripcion }}@if($criterio->obligatorio)<span class="ml-1 text-xs font-semibold text-slate-600">(obligatorio)</span>@endif</li>
+                            @endforeach
+                        </ol>
+                    @endif
+                </section>
+            @endif
+
             <section id="evidencias" class="panel scroll-mt-6" aria-labelledby="evidencias-titulo">
                 <div class="flex flex-wrap items-baseline justify-between gap-2">
                     <h2 id="evidencias-titulo" class="text-lg font-semibold">Evidencias</h2>

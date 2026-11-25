@@ -49,6 +49,8 @@ class OrdenesTrabajoTest extends TestCase
         $this->subareaAjena = $this->subarea($this->ajeno, ['codigo' => 'SUB-SECRETA', 'nombre' => 'Subárea secreta']);
         $this->equipoAjeno = $this->activo($this->ajeno, $this->tipo([$this->ajeno]), ['codigo' => 'ACT-SECRETO', 'nombre' => 'Equipo secreto']);
         $this->proceso->usuarios()->attach($this->laura, ['activo' => true]);
+        // M5.2: en órdenes con proceso, el responsable de cada actividad debe tener asignado ese proceso.
+        $this->proceso->usuarios()->attach($this->pedro, ['activo' => true]);
     }
 
     private function datosOrden(array $cambios = []): array
@@ -273,7 +275,7 @@ class OrdenesTrabajoTest extends TestCase
     {
         $this->crear($this->laura, ['proceso_id' => $this->proceso->id]);
         $orden = $this->ultima();
-        // Asignado al proceso, pero de otra área: el alcance de operaciones sigue siendo por área (sin cambios en M5.1).
+        // Asignado al proceso, pero de otra área: el proceso nunca amplía el alcance por área (M5.2 lo restringe).
         $this->proceso->usuarios()->attach($this->otroSupervisor, ['activo' => true]);
         $this->actingAs($this->otroSupervisor)->get(route('operaciones.show', $orden))->assertForbidden();
         $this->actingAs($this->otroSupervisor)->get(route('operaciones.index'))->assertDontSee($orden->codigo);

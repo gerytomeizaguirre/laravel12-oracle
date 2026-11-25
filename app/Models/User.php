@@ -10,8 +10,10 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
+use Illuminate\Support\Facades\DB;
 
 class User extends Authenticatable
 {
@@ -118,6 +120,20 @@ class User extends Authenticatable
         }
 
         return $this->areasSupervisadas()->pluck('areas.id')->map(fn ($id) => (int) $id)->all();
+    }
+
+    /**
+     * Procesos con asignación explícita vigente (F1.1), estén o no activos: la inactivación conserva la
+     * consulta histórica. Subconsulta para whereIn; no aplica la excepción del Administrador.
+     */
+    public function consultaProcesosAsignados(): QueryBuilder
+    {
+        return DB::table('proceso_usuario')->select('proceso_id')->where('user_id', $this->id)->where('activo', true);
+    }
+
+    public function tieneProcesoAsignado(int $procesoId): bool
+    {
+        return $this->consultaProcesosAsignados()->where('proceso_id', $procesoId)->exists();
     }
 
     /** @return HasMany<Operacion, $this> */

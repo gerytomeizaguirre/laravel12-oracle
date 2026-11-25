@@ -7,7 +7,7 @@
         <p class="mt-2 max-w-3xl text-sm leading-6 text-slate-600">Registra los datos esenciales. Puedes guardarla como borrador o planificarla de inmediato; el estado inicial es siempre borrador.</p>
     </div>
     <x-avisos />
-    <form method="POST" action="{{ route('operaciones.store') }}" class="max-w-4xl">
+    <form method="POST" action="{{ route('operaciones.store') }}" class="max-w-4xl" data-envio-unico>
         @csrf
         @include('operaciones.partials.formulario')
     </form>

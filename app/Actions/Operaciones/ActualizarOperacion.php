@@ -52,6 +52,11 @@ class ActualizarOperacion
             $contexto = array_key_exists('proceso_id', $datos)
                 ? $this->contexto->ejecutar($actor, $datos['proceso_id'], $datos['subarea_id'] ?? null, $datos['activo_id'] ?? null, $operacion)
                 : [];
+            // M5.2: si cambia el supervisor o el proceso, el supervisor debe tener asignado el proceso resultante.
+            $procesoFinal = array_key_exists('proceso_id', $contexto) ? $contexto['proceso_id'] : ($operacion->proceso_id === null ? null : (int) $operacion->proceso_id);
+            if ($datos['supervisor_id'] !== (int) $operacion->supervisor_id || $procesoFinal !== ($operacion->proceso_id === null ? null : (int) $operacion->proceso_id)) {
+                $this->responsables->supervisorDelProceso($datos['supervisor_id'], $procesoFinal);
+            }
 
             $operacion->forceFill($contexto + [
                 'nombre' => $datos['nombre'],

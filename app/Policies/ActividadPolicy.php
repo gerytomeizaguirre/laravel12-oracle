@@ -27,8 +27,8 @@ class ActividadPolicy
     {
         return match ($actor->tienePermiso('actividades.consultar') ? $actor->rolDefinido() : null) {
             Rol::Administrador, Rol::Auditor => true,
-            Rol::Supervisor => $actor->supervisaArea((int) $actividad->operacion->area_id)
-                || (int) $actividad->operacion->supervisor_id === $actor->id,
+            Rol::Supervisor => ($actor->supervisaArea((int) $actividad->operacion->area_id)
+                || (int) $actividad->operacion->supervisor_id === $actor->id) && $actividad->operacion->procesoAlAlcance($actor),
             Rol::Operador => $actividad->esResponsable($actor),
             default => false,
         };
@@ -127,7 +127,7 @@ class ActividadPolicy
     {
         return match ($actor->tienePermiso('actividades.gestionar') ? $actor->rolDefinido() : null) {
             Rol::Administrador => true,
-            Rol::Supervisor => $actor->supervisaArea((int) $operacion->area_id),
+            Rol::Supervisor => $actor->supervisaArea((int) $operacion->area_id) && $operacion->procesoAlAlcance($actor),
             default => false,
         };
     }

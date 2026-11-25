@@ -162,6 +162,9 @@
                                 <div class="min-w-0">
                                     <a href="{{ route('actividades.show', $actividad) }}" class="font-mono text-xs font-semibold text-blue-700 hover:underline">{{ $actividad->codigo }}</a>
                                     <a href="{{ route('actividades.show', $actividad) }}" @class(['block truncate font-semibold hover:text-blue-700 hover:underline', 'text-slate-500 line-through' => $actividad->estado === App\Enums\EstadoActividad::Cancelada])>{{ $actividad->nombre }}</a>
+                                    @if($actividad->plantillaCatalogo)
+                                        <p class="text-xs text-slate-600">Catálogo: <span class="font-mono font-semibold">{{ $actividad->plantillaCatalogo->codigo }}</span> · versión {{ $actividad->versionCatalogo->numero }}</p>
+                                    @endif
                                     <p class="text-xs text-slate-500">
                                         {{ $actividad->responsable->name }} · {{ $actividad->fecha_inicio->format('d/m/Y') }} – {{ $actividad->fecha_limite->format('d/m/Y') }}
                                         @if($actividad->atrasada())<span class="font-semibold text-red-700"> · Atrasada</span>@endif
@@ -278,6 +281,56 @@
             @endif
         </div>
 
+        <div class="min-w-0 space-y-6">
+        <section class="panel min-w-0" aria-labelledby="contexto-titulo">
+            <h2 id="contexto-titulo" class="text-lg font-semibold">Contexto de trabajo</h2>
+            @if($operacion->proceso_id === null)
+                <p class="mt-3 text-sm text-slate-500">Orden sin contexto: no está asociada a un proceso, una subárea ni un activo.</p>
+            @elseif(! $verContexto)
+                <p class="mt-3 text-sm text-slate-500">La orden está asociada a un proceso que no tienes asignado; su contexto no se muestra.</p>
+            @else
+                <dl class="mt-4 space-y-3 text-sm">
+                    <div>
+                        <dt class="text-xs font-semibold uppercase tracking-widest text-slate-500">Proceso</dt>
+                        <dd class="mt-1 font-semibold"><a href="{{ route('procesos.show', $operacion->proceso) }}" class="hover:text-blue-700 hover:underline">{{ $operacion->proceso->codigo }} · {{ $operacion->proceso->nombre }}</a>
+                            @unless($operacion->proceso->activo)<span class="ml-1 rounded-full bg-slate-200 px-2 py-0.5 text-xs font-semibold text-slate-700">Inactivo</span>@endunless</dd>
+                    </div>
+                    <div>
+                        <dt class="text-xs font-semibold uppercase tracking-widest text-slate-500">Subárea</dt>
+                        <dd class="mt-1">
+                            @if($subarea = $operacion->subarea)
+                                @php($subarea->setRelation('proceso', $operacion->proceso))
+                                @can('view', $subarea)
+                                    <a href="{{ route('procesos.subareas.show', [$operacion->proceso, $subarea]) }}" class="hover:text-blue-700 hover:underline">{{ $subarea->codigo }} · {{ $subarea->nombre }}</a>
+                                @else
+                                    {{ $subarea->codigo }} · {{ $subarea->nombre }}
+                                @endcan
+                                @unless($subarea->activo)<span class="ml-1 rounded-full bg-slate-200 px-2 py-0.5 text-xs font-semibold text-slate-700">Inactiva</span>@endunless
+                            @else
+                                <span class="text-slate-500">Sin subárea</span>
+                            @endif
+                        </dd>
+                    </div>
+                    <div>
+                        <dt class="text-xs font-semibold uppercase tracking-widest text-slate-500">Activo</dt>
+                        <dd class="mt-1">
+                            @if($equipo = $operacion->activo)
+                                @can('view', $equipo)
+                                    <a href="{{ route('activos.show', $equipo) }}" class="hover:text-blue-700 hover:underline">{{ $equipo->codigo }} · {{ $equipo->nombre }}</a>
+                                @else
+                                    {{ $equipo->codigo }} · {{ $equipo->nombre }}
+                                @endcan
+                                @unless($equipo->activo)<span class="ml-1 rounded-full bg-slate-200 px-2 py-0.5 text-xs font-semibold text-slate-700">Inhabilitado</span>@endunless
+                                <span class="block text-xs text-slate-500">Estado técnico actual: {{ mb_strtolower($equipo->estado_tecnico->etiqueta()) }}</span>
+                            @else
+                                <span class="text-slate-500">Sin activo</span>
+                            @endif
+                        </dd>
+                    </div>
+                </dl>
+            @endif
+        </section>
+
         <section class="panel min-w-0" aria-labelledby="responsables-titulo">
             <h2 id="responsables-titulo" class="text-lg font-semibold">Responsables</h2>
             <ul class="mt-4 space-y-3">
@@ -299,5 +352,6 @@
                 @endif
             </ul>
         </section>
+        </div>
     </div>
 </x-layouts.cuenta>

@@ -4,6 +4,7 @@ namespace App\Queries\Despacho;
 
 use App\Models\Activo;
 use App\Models\CatalogoActividad;
+use App\Models\Operacion;
 use App\Models\Proceso;
 use App\Models\Subarea;
 use App\Models\User;
@@ -26,6 +27,9 @@ class ContextoDespacho
     public const PASOS = ['proceso', 'subarea', 'activo', 'actividad', 'accion'];
 
     public const SIN = 0;
+
+    /** Clave de sesión del recorrido; M5.2 la lee (y revalida) para precargar el alta de una orden. */
+    public const SESION = 'despacho.contexto';
 
     public function __construct(private ActividadesAplicables $aplicables) {}
 
@@ -211,13 +215,20 @@ class ContextoDespacho
     }
 
     /**
-     * Acciones del contexto. Las disponibles son consultas a pantallas existentes y solo aparecen si la
-     * política correspondiente las autoriza; las futuras se muestran deshabilitadas, sin destino.
+     * Acciones del contexto. Registro (M5.2): abre el formulario de alta con el contexto precargado, solo
+     * si la política de creación lo autoriza; nada se crea hasta confirmar ese formulario. Las disponibles
+     * son consultas a pantallas existentes y solo aparecen si la política correspondiente las autoriza; las
+     * futuras se muestran deshabilitadas, sin destino.
      *
-     * @return array{disponibles: list<array{texto: string, detalle: string, url: string}>, futuras: list<array{texto: string, modulo: string}>}
+     * @return array{registro: list<array{texto: string, detalle: string, url: string}>, disponibles: list<array{texto: string, detalle: string, url: string}>, futuras: list<array{texto: string, modulo: string}>}
      */
     public function acciones(User $actor, array $contexto): array
     {
+        $registro = [];
+        if ($actor->can('create', Operacion::class)) {
+            $registro[] = ['texto' => 'Crear orden de trabajo', 'url' => route('operaciones.create', ['desde' => 'despacho']),
+                'detalle' => 'Abre el formulario con este contexto precargado. La orden se registra solo cuando confirmes el formulario.'];
+        }
         $disponibles = [];
         $agregar = function (bool $permitido, string $texto, string $detalle, string $url) use (&$disponibles) {
             if ($permitido) {
@@ -243,11 +254,10 @@ class ContextoDespacho
         $agregar($actor->can('verHistorial', $proceso), 'Consultar historial de cambios del proceso', 'Registro de auditoría del proceso y sus subáreas.',
             route('procesos.show', $proceso).'#historial-titulo');
 
-        return ['disponibles' => $disponibles, 'futuras' => [
+        return ['registro' => $registro, 'disponibles' => $disponibles, 'futuras' => [
             ['texto' => 'Planificar mantenimiento preventivo', 'modulo' => 'M6 — Mantenimientos'],
             ['texto' => 'Registrar mantenimiento correctivo', 'modulo' => 'M6 — Mantenimientos'],
             ['texto' => 'Reportar ticket', 'modulo' => 'M7 — Tickets e incidencias'],
-            ['texto' => 'Crear orden de trabajo', 'modulo' => 'M5 — Órdenes de trabajo'],
             ['texto' => 'Crear proyecto', 'modulo' => 'M8 — Proyectos y contratos'],
             ['texto' => 'Consultar historial técnico completo', 'modulo' => 'M5/M6 — historial de trabajos'],
         ]];

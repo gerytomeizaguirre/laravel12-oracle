@@ -41,8 +41,15 @@ class GuardarActividadSolicitud extends FormRequest
             'catalogo_actividad_id' => ['nullable', 'integer', 'min:1'],
             // La versión la fija el servidor: nunca se acepta del formulario.
             'version_catalogo_actividad_id' => ['prohibited'],
+            // M5.2: identificador de envío generado al mostrar el formulario (evita duplicados por reenvío).
+            'token_envio' => ['nullable', 'uuid'],
             ...$this->reglasComunes(),
         ];
+    }
+
+    public function token(): ?string
+    {
+        return $this->validated('token_envio') ?: null;
     }
 
     /** @return array<string, list<mixed>> */

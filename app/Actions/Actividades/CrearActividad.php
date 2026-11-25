@@ -3,6 +3,7 @@
 namespace App\Actions\Actividades;
 
 use App\Actions\Seguridad\RegistrarAuditoria;
+use App\Actions\Seguridad\RegistrarEnvioUnico;
 use App\Enums\EstadoActividad;
 use App\Enums\EstadoTarea;
 use App\Models\Actividad;
@@ -17,15 +18,24 @@ class CrearActividad
         private RegistrarAuditoria $auditoria,
         private ValidarAsignacionActividad $validar,
         private ResolverPlantillaActividad $plantilla,
+        private RegistrarEnvioUnico $envio,
     ) {}
 
     /**
+     * Con $token (M5.2), un reenvío del mismo formulario devuelve la actividad ya creada sin duplicarla
+     * (`wasRecentlyCreated` = false).
+     *
      * @param  array{nombre: string, descripcion: string, responsable_id: int, prioridad: string, fecha_inicio: string, fecha_limite: string, catalogo_actividad_id?: ?int}  $datos
      * @param  list<string>  $tareas  títulos de la lista inicial; heredan las fechas de la actividad
      */
-    public function ejecutar(User $actor, int $operacionId, array $datos, array $tareas = []): Actividad
+    public function ejecutar(User $actor, int $operacionId, array $datos, array $tareas = [], ?string $token = null): Actividad
     {
-        return DB::transaction(function () use ($actor, $operacionId, $datos, $tareas) {
+        return $this->envio->ejecutar(Actividad::class, $actor, $token, fn () => $this->crear($actor, $operacionId, $datos, $tareas, $token));
+    }
+
+    private function crear(User $actor, int $operacionId, array $datos, array $tareas, ?string $token): Actividad
+    {
+        return DB::transaction(function () use ($actor, $operacionId, $datos, $tareas, $token) {
             $operacion = Operacion::query()->lockForUpdate()->findOrFail($operacionId);
             // Una operación ajena, terminal o en revisión no admite actividades, aunque se conozca su ID.
             Gate::forUser($actor)->authorize('create', [Actividad::class, $operacion]);
@@ -37,6 +47,7 @@ class CrearActividad
                 : $this->plantilla->ejecutar($actor, $operacion, $datos['catalogo_actividad_id']);
 
             $actividad = (new Actividad)->forceFill($catalogo + [
+                'token_envio' => $token,
                 'operacion_id' => $operacion->id,
                 'nombre' => $datos['nombre'],
                 'descripcion' => $datos['descripcion'],

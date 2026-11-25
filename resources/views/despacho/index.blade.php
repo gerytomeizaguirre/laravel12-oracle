@@ -6,7 +6,7 @@
         <div>
             <p class="mb-2 text-sm font-semibold text-blue-700">Navegación operativa</p>
             <h1 class="text-3xl font-bold tracking-tight">¿Qué va a trabajar hoy?</h1>
-            <p class="mt-2 max-w-3xl text-sm text-slate-600">Proceso → subárea (opcional) → activo (opcional) → actividad o descripción → acción. Solo se ofrecen procesos con acceso explícito vigente y elementos activos. Esta pantalla orienta el trabajo: no crea órdenes, mantenimientos, tickets ni proyectos.</p>
+            <p class="mt-2 max-w-3xl text-sm text-slate-600">Proceso → subárea (opcional) → activo (opcional) → actividad o descripción → acción. Solo se ofrecen procesos con acceso explícito vigente y elementos activos. Esta pantalla orienta el trabajo y no registra nada por sí misma: una orden de trabajo se crea solo al confirmar su formulario.</p>
         </div>
         @if($contexto['proceso'])
             <form method="POST" action="{{ route('despacho.reiniciar') }}" data-confirmar="¿Reiniciar la selección? Se borrarán todos los pasos elegidos.">

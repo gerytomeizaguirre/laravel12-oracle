@@ -41,6 +41,10 @@ class CrearReserva
             Gate::forUser($actor)->authorize('reservar', $recurso);
 
             $this->validarVinculos($recurso, $operacion, $actividad, $datos['actividad_id']);
+            // M5.2: una orden con proceso solo admite reservas de quien tiene asignado ese proceso (mismo mensaje: sin revelar la orden).
+            if (! $operacion->procesoAlAlcance($actor)) {
+                throw ValidationException::withMessages(['operacion_id' => 'Selecciona una operación del área custodio del recurso.']);
+            }
             $this->validarPeriodo($operacion, $actividad, $datos['inicio'], $datos['fin']);
             $this->validarCapacidad($recurso, $datos['cantidad'], $datos['inicio'], $datos['fin']);
 

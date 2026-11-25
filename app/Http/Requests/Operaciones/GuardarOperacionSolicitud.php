@@ -33,8 +33,23 @@ class GuardarOperacionSolicitud extends FormRequest
         return [
             'area_id' => ['required', 'integer', Rule::exists('areas', 'id')->where('activo', true)],
             'accion' => ['required', 'string', Rule::in(['borrador', 'planificar'])],
+            // M5.2: identificador de envío generado al mostrar el formulario (evita duplicados por reenvío).
+            'token_envio' => ['nullable', 'uuid'],
+            // M5.2: plantilla elegida en el despacho. Solo orienta la redirección al registro de la actividad,
+            // donde se vuelve a validar su aplicabilidad; nunca se guarda en la orden.
+            'plantilla_sugerida' => ['nullable', 'integer', 'min:1'],
             ...$this->reglasComunes(),
         ];
+    }
+
+    public function token(): ?string
+    {
+        return $this->validated('token_envio') ?: null;
+    }
+
+    public function plantillaSugerida(): ?int
+    {
+        return $this->validated('plantilla_sugerida') === null ? null : (int) $this->validated('plantilla_sugerida');
     }
 
     /** @return array<string, list<mixed>> */

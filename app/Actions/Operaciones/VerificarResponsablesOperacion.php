@@ -36,6 +36,24 @@ class VerificarResponsablesOperacion
         }
     }
 
+    /**
+     * M5.2: en una orden con proceso, el supervisor a cargo debe tener asignación vigente a ese proceso;
+     * si no, no podría consultar la orden que supervisa. No se asigna a nadie automáticamente.
+     */
+    public function supervisorDelProceso(int $supervisorId, ?int $procesoId): void
+    {
+        if ($procesoId === null) {
+            return;
+        }
+        $asignado = DB::table('proceso_usuario')->where('proceso_id', $procesoId)->where('user_id', $supervisorId)
+            ->where('activo', true)->lockForUpdate()->exists();
+        if (! $asignado) {
+            throw ValidationException::withMessages([
+                'supervisor_id' => 'El supervisor a cargo debe tener acceso asignado al proceso de la orden.',
+            ]);
+        }
+    }
+
     private function supervisa(int $usuarioId, int $areaId): bool
     {
         return DB::table('area_supervisor')->where('area_id', $areaId)->where('user_id', $usuarioId)->lockForUpdate()->exists();

@@ -9,6 +9,7 @@ use App\Models\User;
 /**
  * Matriz de ARQUITECTURA_SIGO.md: Administrador gestiona global; Supervisor crea, planifica y cierra
  * en sus áreas a cargo; Operador consulta las vinculadas a sus asignaciones; Auditor consulta global.
+ * M5.2: en órdenes con proceso, el Supervisor necesita además asignación vigente al proceso.
  */
 class OperacionPolicy
 {
@@ -22,7 +23,9 @@ class OperacionPolicy
     {
         return match ($actor->tienePermiso('operaciones.consultar') ? $actor->rolDefinido() : null) {
             Rol::Administrador, Rol::Auditor => true,
-            Rol::Supervisor => $actor->supervisaArea((int) $operacion->area_id) || (int) $operacion->supervisor_id === $actor->id,
+            // M5.2: con proceso, además, asignación explícita vigente a ese proceso.
+            Rol::Supervisor => ($actor->supervisaArea((int) $operacion->area_id) || (int) $operacion->supervisor_id === $actor->id)
+                && $operacion->procesoAlAlcance($actor),
             // Operador: solo operaciones con actividades de las que es o fue responsable; nunca toda su área.
             Rol::Operador => $operacion->actividades()->where('responsable_id', $actor->id)->exists(),
             default => false,
@@ -62,7 +65,7 @@ class OperacionPolicy
     {
         return match ($actor->tienePermiso('operaciones.gestionar') ? $actor->rolDefinido() : null) {
             Rol::Administrador => true,
-            Rol::Supervisor => $actor->supervisaArea((int) $operacion->area_id),
+            Rol::Supervisor => $actor->supervisaArea((int) $operacion->area_id) && $operacion->procesoAlAlcance($actor),
             default => false,
         };
     }

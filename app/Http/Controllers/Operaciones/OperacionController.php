@@ -16,15 +16,19 @@ use App\Http\Requests\Operaciones\ActualizarOperacionSolicitud;
 use App\Http\Requests\Operaciones\CambiarEstadoOperacionSolicitud;
 use App\Http\Requests\Operaciones\GuardarOperacionSolicitud;
 use App\Http\Requests\Operaciones\ListarOperacionesSolicitud;
+use App\Models\Actividad;
 use App\Models\Area;
 use App\Models\Operacion;
 use App\Models\User;
+use App\Queries\Despacho\ContextoDespacho;
 use App\Queries\Operaciones\HistorialAuditoriaOperacion;
 use App\Queries\Operaciones\ListadoOperaciones;
+use App\Queries\Operaciones\OpcionesContextoOrden;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Str;
 use Illuminate\View\View;
 
 class OperacionController extends Controller
@@ -45,45 +49,92 @@ class OperacionController extends Controller
         ]);
     }
 
-    public function create(Request $request): View
+    /**
+     * M5.2: con ?desde=despacho se precarga el contexto elegido en F1.4. Se relee de la sesión y se revalida
+     * completo (ContextoDespacho::resolver); la URL no lleva IDs. Nada se crea hasta confirmar el formulario.
+     */
+    public function create(Request $request, OpcionesContextoOrden $opciones, ContextoDespacho $despacho): View
     {
         Gate::authorize('create', Operacion::class);
         $actor = $request->user();
+        $areas = $this->areasGestionables($actor);
+        $operacion = (new Operacion)->forceFill([
+            'prioridad' => Prioridad::Media,
+            'supervisor_id' => $actor->rolDefinido() === Rol::Supervisor ? $actor->id : null,
+        ]);
+
+        $origen = null;
+        if ($request->query('desde') === 'despacho') {
+            $contexto = $despacho->resolver($actor, $request->session()->get(ContextoDespacho::SESION, []));
+            $origen = ['valido' => $contexto['proceso'] !== null, 'plantilla' => $contexto['plantilla'], 'descripcion' => $contexto['descripcion'] !== null];
+            if ($proceso = $contexto['proceso']) {
+                $version = $contexto['plantilla']?->versionActual;
+                $operacion->forceFill(array_filter([
+                    'proceso_id' => $proceso->id,
+                    'subarea_id' => $contexto['subareaEfectiva']?->id,
+                    'activo_id' => $contexto['activo']?->id,
+                    // Área del proceso solo si existe esa relación y la cuenta gestiona el área; nunca una arbitraria.
+                    'area_id' => $proceso->area_id !== null && $areas->contains('id', $proceso->area_id) ? $proceso->area_id : null,
+                    // Plantilla: sugiere nombre y objetivo de la versión vigente. Descripción libre: solo la descripción.
+                    'nombre' => $version ? mb_substr($version->nombre, 0, 150) : null,
+                    'objetivo' => $version?->objetivo ? mb_substr($version->objetivo, 0, 2000) : null,
+                    'descripcion' => $contexto['descripcion'],
+                ], fn ($valor) => $valor !== null));
+            }
+        }
 
         return view('operaciones.crear', [
-            'operacion' => (new Operacion)->forceFill([
-                'prioridad' => Prioridad::Media,
-                'supervisor_id' => $actor->rolDefinido() === Rol::Supervisor ? $actor->id : null,
-            ]),
-            'areas' => $this->areasGestionables($actor),
+            'operacion' => $operacion,
+            'areas' => $areas,
             'supervisores' => $this->supervisoresConAreas(),
             'prioridades' => Prioridad::cases(),
+            'contexto' => $opciones->para($actor),
+            'contextoEditable' => true,
+            'origen' => $origen,
+            'tokenEnvio' => (string) Str::uuid(),
         ]);
     }
 
     public function store(GuardarOperacionSolicitud $request, CrearOperacion $crear): RedirectResponse
     {
-        $operacion = $crear->ejecutar($request->user(), $request->datos(), $request->planificar());
+        $actor = $request->user();
+        $operacion = $crear->ejecutar($actor, $request->datos(), $request->planificar(), $request->token());
+        if (! $operacion->wasRecentlyCreated) {
+            return redirect()->route('operaciones.show', $operacion)
+                ->with('status', "La operación {$operacion->codigo} ya se había registrado con este formulario; no se creó un duplicado.");
+        }
 
-        return redirect()->route('operaciones.show', $operacion)->with('status', $request->planificar()
+        $mensaje = $request->planificar()
             ? "Operación {$operacion->codigo} registrada y planificada."
-            : "Operación {$operacion->codigo} guardada como borrador.");
+            : "Operación {$operacion->codigo} guardada como borrador.";
+        // Plantilla elegida en el despacho: se continúa en el formulario de actividades, que la revalida.
+        if ($request->plantillaSugerida() !== null && $operacion->proceso_id !== null && $actor->can('create', [Actividad::class, $operacion])) {
+            return redirect()->route('actividades.create', ['operacion' => $operacion->id, 'plantilla' => $request->plantillaSugerida()])
+                ->with('status', $mensaje.' Registra ahora la actividad del catálogo elegida en el despacho.');
+        }
+
+        return redirect()->route('operaciones.show', $operacion)->with('status', $mensaje);
     }
 
     public function show(Request $request, Operacion $operacion, HistorialAuditoriaOperacion $historial, VerificarCierreOperacion $cierre): View
     {
         Gate::authorize('view', $operacion);
         $actor = $request->user();
-        $operacion->load(['area:id,codigo,nombre,activo', 'supervisor:id,name,cargo,activo', 'creadoPor:id,name']);
+        $operacion->load(['area:id,codigo,nombre,activo', 'supervisor:id,name,cargo,activo', 'creadoPor:id,name',
+            'proceso:id,codigo,nombre,activo', 'subarea:id,proceso_id,codigo,nombre,activo', 'activo:id,codigo,nombre,activo,estado_tecnico']);
 
         return view('operaciones.show', [
             'operacion' => $operacion,
+            // M5.2: el contexto se muestra a quien puede consultar el proceso (también si está inactivo); al resto
+            // solo se le indica que existe, sin nombres de procesos ajenos.
+            'verContexto' => $operacion->proceso !== null && $actor->can('view', $operacion->proceso),
             // Avance sobre todas las actividades; la lista muestra solo las que la cuenta puede consultar.
             'avance' => $operacion->avance(),
             'actividadesVigentes' => $operacion->actividades()->where('estado', '!=', EstadoActividad::Cancelada->value)->count(),
             'actividades' => $operacion->actividades()->visiblePara($actor)->conAvance()
-                ->with('responsable:id,name')->orderBy('fecha_inicio')->orderBy('id')
-                ->get(['id', 'codigo', 'operacion_id', 'nombre', 'responsable_id', 'prioridad', 'estado', 'avance_manual', 'fecha_inicio', 'fecha_limite']),
+                ->with(['responsable:id,name', 'plantillaCatalogo:id,codigo', 'versionCatalogo:id,numero'])->orderBy('fecha_inicio')->orderBy('id')
+                ->get(['id', 'codigo', 'operacion_id', 'nombre', 'responsable_id', 'prioridad', 'estado', 'avance_manual', 'fecha_inicio', 'fecha_limite',
+                    'catalogo_actividad_id', 'version_catalogo_actividad_id']),
             // Motivos que impiden finalizar, para explicarlos junto al botón (la acción vuelve a comprobarlos).
             // Reservas de recursos visibles para la cuenta (M5); se gestionan desde el detalle del recurso.
             'reservas' => $operacion->reservas()->visiblePara($actor)
@@ -93,15 +144,18 @@ class OperacionController extends Controller
             'bloqueosCierre' => $operacion->estado === EstadoOperacion::EnRevision ? $cierre->incumplimientos($operacion) : [],
             'transiciones' => $operacion->transiciones()->with('usuario:id,name')->latest('created_at')->latest('id')->get(),
             'reprogramaciones' => $operacion->reprogramaciones()->with('usuario:id,name')->latest('created_at')->latest('id')->get(),
-            'historial' => $actor->can('verHistorial', $operacion) ? $historial->recientes($operacion) : null,
+            'historial' => $actor->can('verHistorial', $operacion) ? $historial->recientes($operacion, lector: $actor) : null,
         ]);
     }
 
-    public function edit(Request $request, Operacion $operacion): View
+    public function edit(Request $request, Operacion $operacion, OpcionesContextoOrden $opciones): View
     {
         Gate::authorize('update', $operacion);
         $actor = $request->user();
         $borrador = $operacion->estado === EstadoOperacion::Borrador;
+        $operacion->load(['proceso:id,codigo,nombre,area_id,activo', 'subarea:id,proceso_id,codigo,nombre,activo',
+            'activo:id,proceso_id,subarea_id,codigo,nombre,estado_tecnico,activo']);
+        $editable = $opciones->editable($operacion);
 
         return view('operaciones.editar', [
             'operacion' => $operacion,
@@ -109,6 +163,10 @@ class OperacionController extends Controller
             'areas' => $borrador ? $this->areasGestionables($actor) : collect([$operacion->area]),
             'supervisores' => $this->supervisoresConAreas($borrador ? null : (int) $operacion->area_id),
             'prioridades' => Prioridad::cases(),
+            // Si el contexto no es editable, el formulario no envía sus campos y la orden lo conserva.
+            'contexto' => $editable ? $opciones->para($actor, $operacion) : null,
+            'contextoEditable' => $editable,
+            'origen' => null,
         ]);
     }
 
@@ -135,12 +193,13 @@ class OperacionController extends Controller
             ->orderBy('codigo')->get(['id', 'codigo', 'nombre']);
     }
 
-    /** Supervisores activos con las áreas activas que tienen a cargo (para filtrar en el formulario). */
+    /** Supervisores activos con sus áreas activas a cargo y sus procesos asignados vigentes (para filtrar en el formulario). */
     private function supervisoresConAreas(?int $area = null): Collection
     {
         return User::query()->where('rol', Rol::Supervisor->value)->where('activo', true)
             ->whereHas('areasSupervisadas', fn ($q) => $q->where('areas.activo', true)->when($area, fn ($q) => $q->whereKey($area)))
-            ->with(['areasSupervisadas' => fn ($q) => $q->where('areas.activo', true)->select('areas.id')])
+            ->with(['areasSupervisadas' => fn ($q) => $q->where('areas.activo', true)->select('areas.id'),
+                'procesos' => fn ($q) => $q->wherePivot('activo', true)->select('procesos.id')])
             ->orderBy('name')->get(['id', 'name', 'cargo']);
     }
 }

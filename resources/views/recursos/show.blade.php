@@ -78,8 +78,12 @@
                                         <p class="font-mono text-xs font-semibold text-blue-700">{{ $reserva->codigo }}</p>
                                         <p class="mt-1 font-semibold">{{ $reserva->periodoLocal() }}</p>
                                         <p class="mt-1 text-sm text-slate-600">
-                                            <a href="{{ route('operaciones.show', $reserva->operacion) }}" class="enlace font-mono text-xs">{{ $reserva->operacion->codigo }}</a> · {{ Str::limit($reserva->operacion->nombre, 60) }}
-                                            @if($reserva->actividad)<br>Actividad <a href="{{ route('actividades.show', $reserva->actividad) }}" class="enlace font-mono text-xs">{{ $reserva->actividad->codigo }}</a> · {{ Str::limit($reserva->actividad->nombre, 50) }}@endif
+                                            @if(isset($ordenesVisibles[$reserva->operacion_id]))
+                                                <a href="{{ route('operaciones.show', $reserva->operacion) }}" class="enlace font-mono text-xs">{{ $reserva->operacion->codigo }}</a> · {{ Str::limit($reserva->operacion->nombre, 60) }}
+                                                @if($reserva->actividad)<br>Actividad <a href="{{ route('actividades.show', $reserva->actividad) }}" class="enlace font-mono text-xs">{{ $reserva->actividad->codigo }}</a> · {{ Str::limit($reserva->actividad->nombre, 50) }}@endif
+                                            @else
+                                                <span class="font-mono text-xs">{{ $reserva->operacion->codigo }}</span> · <span class="italic text-slate-500">Orden fuera de tu alcance: detalles no disponibles</span>
+                                            @endif
                                         </p>
                                         <p class="mt-1 text-xs text-slate-500">
                                             Cantidad: {{ $recurso->formatearCantidad($reserva->cantidad) }} · Reservó {{ $reserva->creadoPor?->name ?? 'cuenta no disponible' }}
@@ -153,7 +157,13 @@
                                 @foreach($historicas as $reserva)
                                     <tr class="align-top">
                                         <td class="py-3 pr-4 font-mono text-xs font-semibold">{{ $reserva->codigo }}<span class="block font-sans font-normal text-slate-500">{{ $recurso->formatearCantidad($reserva->cantidad) }}</span></td>
-                                        <td class="py-3 pr-4"><a href="{{ route('operaciones.show', $reserva->operacion) }}" class="enlace font-mono text-xs">{{ $reserva->operacion->codigo }}</a></td>
+                                        <td class="py-3 pr-4">
+                                            @if(isset($ordenesVisibles[$reserva->operacion_id]))
+                                                <a href="{{ route('operaciones.show', $reserva->operacion) }}" class="enlace font-mono text-xs">{{ $reserva->operacion->codigo }}</a>
+                                            @else
+                                                <span class="font-mono text-xs">{{ $reserva->operacion->codigo }}</span>
+                                            @endif
+                                        </td>
                                         <td class="py-3 pr-4 text-slate-700">{{ $reserva->periodoLocal() }}</td>
                                         <td class="py-3 pr-4 text-xs text-slate-600">
                                             @if($reserva->estado === App\Enums\EstadoReserva::Liberada)

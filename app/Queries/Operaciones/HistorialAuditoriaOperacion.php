@@ -4,8 +4,11 @@ namespace App\Queries\Operaciones;
 
 use App\Enums\EstadoOperacion;
 use App\Enums\Prioridad;
+use App\Models\Activo;
 use App\Models\Area;
 use App\Models\Operacion;
+use App\Models\Proceso;
+use App\Models\Subarea;
 use App\Models\User;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
@@ -23,8 +26,13 @@ class HistorialAuditoriaOperacion
         'nombre' => 'nombre', 'objetivo' => 'objetivo', 'descripcion' => 'descripción',
     ];
 
-    /** @return Collection<int, object{etiqueta: string, detalle: ?string, actor: ?string, fecha: Carbon}> */
-    public function recientes(Operacion $operacion, int $limite = 15): Collection
+    /**
+     * M5.2: con $lector, el contexto (proceso, subárea, activo) se resuelve solo para procesos que el lector
+     * puede consultar; si no, se indica sin nombres. Sin $lector no se muestra el contexto.
+     *
+     * @return Collection<int, object{etiqueta: string, detalle: ?string, actor: ?string, fecha: Carbon}>
+     */
+    public function recientes(Operacion $operacion, int $limite = 15, ?User $lector = null): Collection
     {
         $eventos = DB::table('eventos_auditoria as e')
             ->leftJoin('users as a', 'a.id', '=', 'e.actor_id')
@@ -39,16 +47,36 @@ class HistorialAuditoriaOperacion
         $idsAreas = $valores->flatMap(fn (array $v) => array_values($v['area_id'] ?? []))->filter(fn ($id) => is_int($id))->unique();
         $personas = $idsUsuarios->isEmpty() ? collect() : User::query()->whereKey($idsUsuarios)->pluck('name', 'id');
         $areas = $idsAreas->isEmpty() ? collect() : Area::query()->whereKey($idsAreas)->get(['id', 'codigo', 'nombre'])->mapWithKeys(fn (Area $a) => [$a->id => $a->etiqueta()]);
+        $contexto = $lector ? $this->contexto($valores, $lector) : null;
 
         return $eventos->map(fn (object $e) => (object) [
             'etiqueta' => self::ETIQUETAS[$e->accion] ?? $e->accion,
-            'detalle' => $this->detalle($e, $personas, $areas),
+            'detalle' => $this->detalle($e, $personas, $areas, $contexto),
             'actor' => $e->actor,
             'fecha' => Carbon::parse($e->created_at),
         ]);
     }
 
-    private function detalle(object $evento, Collection $personas, Collection $areas): ?string
+    /**
+     * Etiquetas del contexto citado en los eventos: código y nombre si el proceso es visible para el lector
+     * (aunque esté inactivo); en otro caso, un texto genérico sin nombres.
+     *
+     * @return array{proceso_id: array<int, string>, subarea_id: array<int, string>, activo_id: array<int, string>}
+     */
+    private function contexto(Collection $valores, User $lector): array
+    {
+        $ids = fn (string $campo) => $valores->flatMap(fn (array $v) => array_values($v[$campo] ?? []))->filter(fn ($id) => is_int($id))->unique()->all();
+        $visibles = Proceso::query()->visiblePara($lector)->pluck('id')->flip();
+        $etiquetar = fn ($fila, int $proceso) => isset($visibles[$proceso]) ? $fila->codigo.' · '.$fila->nombre : 'fuera de tu alcance';
+
+        return [
+            'proceso_id' => Proceso::query()->whereKey($ids('proceso_id'))->get(['id', 'codigo', 'nombre'])->mapWithKeys(fn ($p) => [$p->id => $etiquetar($p, $p->id)])->all(),
+            'subarea_id' => Subarea::query()->whereKey($ids('subarea_id'))->get(['id', 'proceso_id', 'codigo', 'nombre'])->mapWithKeys(fn ($s) => [$s->id => $etiquetar($s, (int) $s->proceso_id)])->all(),
+            'activo_id' => Activo::query()->whereKey($ids('activo_id'))->get(['id', 'proceso_id', 'codigo', 'nombre'])->mapWithKeys(fn ($a) => [$a->id => $etiquetar($a, (int) $a->proceso_id)])->all(),
+        ];
+    }
+
+    private function detalle(object $evento, Collection $personas, Collection $areas, ?array $contexto = null): ?string
     {
         $v = json_decode((string) $evento->valores, true) ?: [];
         $creada = $evento->accion === 'operacion.creada';
@@ -68,6 +96,13 @@ class HistorialAuditoriaOperacion
         }
         if (isset($v['prioridad'])) {
             $partes[] = 'Prioridad: '.$cambio('prioridad', fn ($p) => Prioridad::tryFrom((string) $p)?->etiqueta() ?? '—');
+        }
+        if ($contexto !== null) {
+            foreach (['proceso_id' => ['Proceso', 'sin proceso'], 'subarea_id' => ['Subárea', 'sin subárea'], 'activo_id' => ['Activo', 'sin activo']] as $campo => [$texto, $vacio]) {
+                if (array_key_exists($campo, $v)) {
+                    $partes[] = $texto.': '.$cambio($campo, fn ($id) => $id === null ? $vacio : ($contexto[$campo][$id] ?? 'no disponible'));
+                }
+            }
         }
         foreach (['fecha_inicio' => 'Inicio', 'fecha_limite' => 'Fecha límite'] as $campo => $texto) {
             if (isset($v[$campo])) {

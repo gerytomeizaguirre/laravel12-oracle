@@ -105,9 +105,30 @@ class Operacion extends Model
     }
 
     /**
+     * M5.2: una orden con proceso exige, además del alcance por área, asignación explícita vigente a ese
+     * proceso (F1.1). Las órdenes sin proceso conservan el alcance anterior. Administrador: todas.
+     * Restringe, nunca amplía: se combina con el alcance de cada rol.
+     */
+    public function procesoAlAlcance(User $usuario): bool
+    {
+        return $this->proceso_id === null || $usuario->rolDefinido() === Rol::Administrador
+            || $usuario->tieneProcesoAsignado((int) $this->proceso_id);
+    }
+
+    /** Equivalente en consulta de procesoAlAlcance. */
+    public function scopeConProcesoAlAlcance(Builder $consulta, User $usuario): void
+    {
+        if ($usuario->rolDefinido() !== Rol::Administrador) {
+            $consulta->where(fn (Builder $q) => $q->whereNull($this->qualifyColumn('proceso_id'))
+                ->orWhereIn($this->qualifyColumn('proceso_id'), $usuario->consultaProcesosAsignados()));
+        }
+    }
+
+    /**
      * Limita la consulta a lo que la cuenta puede ver (mismo criterio que OperacionPolicy::view).
-     * Administrador y Auditor: todas. Supervisor: las de sus áreas a cargo y las que supervisa o supervisó.
-     * Operador: solo las vinculadas a sus asignaciones (actividades de las que es o fue responsable).
+     * Administrador y Auditor: todas. Supervisor: las de sus áreas a cargo y las que supervisa o supervisó,
+     * y si tienen proceso, solo de procesos asignados (M5.2). Operador: solo las vinculadas a sus
+     * asignaciones (actividades de las que es o fue responsable).
      */
     public function scopeVisiblePara(Builder $consulta, User $usuario): void
     {
@@ -117,7 +138,7 @@ class Operacion extends Model
             Rol::Administrador, Rol::Auditor => null,
             Rol::Supervisor => $consulta->where(fn (Builder $q) => $q
                 ->whereIn($this->qualifyColumn('area_id'), $usuario->idsAreasSupervisadas() ?: [0])
-                ->orWhere($this->qualifyColumn('supervisor_id'), $usuario->id)),
+                ->orWhere($this->qualifyColumn('supervisor_id'), $usuario->id))->conProcesoAlAlcance($usuario),
             Rol::Operador => $consulta->whereIn($this->qualifyColumn('id'),
                 Actividad::query()->select('operacion_id')->where('responsable_id', $usuario->id)),
             default => $consulta->whereRaw('1 = 0'),

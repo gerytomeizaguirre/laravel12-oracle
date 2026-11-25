@@ -236,7 +236,7 @@ F1.4 **no tiene migraciones**: solo requiere F1.1–F1.3 instaladas. Tras inicia
 4. En el paso de acción, abrir las consultas disponibles; las acciones futuras aparecen deshabilitadas como «Próximamente».
 5. Con un usuario de otro rol asignado a un proceso: solo ve ese proceso y no ve los historiales (salvo Auditor). Revocar su acceso desde el Administrador y recargar: la selección se reinicia sin mostrar nombres.
 
-La selección se guarda solo en la sesión y no crea órdenes, mantenimientos, tickets, proyectos ni registros de auditoría. Rutas: `GET /despacho`, `POST /despacho` y `POST /despacho/reiniciar`.
+La selección se guarda solo en la sesión y no crea órdenes, mantenimientos, tickets, proyectos ni registros de auditoría (desde M5.2, la orden se crea solo al confirmar su formulario). Rutas: `GET /despacho`, `POST /despacho` y `POST /despacho/reiniciar`.
 
 ## Aplicar M5.1 y validar localmente, después de revisión
 
@@ -248,3 +248,20 @@ La selección se guarda solo en la sesión y no crea órdenes, mantenimientos, t
 ```
 
 M5.1 no cambia pantallas: las órdenes y actividades existentes siguen funcionando sin contexto ni plantilla. Contrato en arquitectura §14.
+
+## Aplicar M5.2 y validar localmente, después de revisión
+
+**No se ejecutó sobre la base local.** Requiere M5.1 aplicada. La migración `database/migrations/2026_12_09_000001_agregar_token_envio_a_ordenes_y_actividades.php` solo añade `token_envio` (anulable, con índice único) a `operaciones` y `actividades`. Los registros existentes quedan en NULL. Se aplican las mismas precauciones que en M5.1.
+
+```powershell
+& 'C:\php84\php.exe' artisan migrate --database=sqlite --path=database/migrations/2026_12_09_000001_agregar_token_envio_a_ordenes_y_actividades.php --pretend
+& 'C:\php84\php.exe' artisan migrate --database=sqlite --path=database/migrations/2026_12_09_000001_agregar_token_envio_a_ordenes_y_actividades.php
+```
+
+Validación manual sugerida:
+1. Como Supervisor asignado al proceso y a cargo de su área, recorrer el despacho hasta el paso de acción y abrir «Crear orden de trabajo». Revisar los datos precargados y guardar. Con plantilla, continuar en el registro de la actividad (criterios como referencia) y confirmar que la ficha muestra contexto, plantilla y versión.
+2. Repetir sin subárea ni activo y con descripción libre: se precarga solo la descripción.
+3. Como Operador o Auditor, la acción no aparece y `/operaciones/crear` responde 403.
+4. Revocar la asignación del Supervisor al proceso: deja de ver y gestionar esa orden, pero conserva las órdenes sin proceso de su área.
+
+Antes de aplicar M5.2 sobre datos reales, revisar las órdenes con proceso cuyo supervisor no tenga asignado ese proceso (perdería el acceso) y las actividades cuyo responsable tampoco lo tenga. Contrato en arquitectura §15.
