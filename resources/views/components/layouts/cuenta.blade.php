@@ -15,6 +15,8 @@
         ['grupo' => 'Organización', 'ruta' => 'areas.index', 'activa' => 'areas.*', 'texto' => 'Áreas y departamentos', 'visible' => auth()->user()->can('viewAny', \App\Models\Area::class)],
         ['grupo' => 'Organización', 'ruta' => 'procesos.index', 'activa' => 'procesos.*', 'texto' => 'Procesos y subáreas', 'visible' => auth()->user()->can('viewAny', \App\Models\Proceso::class)],
         ['grupo' => 'Administración', 'ruta' => 'usuarios.index', 'activa' => 'usuarios.*', 'texto' => 'Usuarios', 'visible' => auth()->user()->can('viewAny', \App\Models\User::class)],
+        ['grupo' => 'Contratación', 'ruta' => 'contratos.index', 'activa' => 'contratos.*', 'texto' => 'Contratos', 'visible' => auth()->user()->can('viewAny', \App\Models\Contrato::class)],
+        ['grupo' => 'Contratación', 'ruta' => 'proveedores.index', 'activa' => 'proveedores.*', 'texto' => 'Proveedores', 'visible' => auth()->user()->can('viewAny', \App\Models\Proveedor::class)],
         ['grupo' => 'Cuenta', 'ruta' => 'perfil.edit', 'activa' => 'perfil.*', 'texto' => 'Mi perfil', 'visible' => auth()->user()->can('perfil.ver')],
     ];
 @endphp

@@ -13,6 +13,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Proyectos\ActualizarProyectoSolicitud;
 use App\Http\Requests\Proyectos\GuardarProyectoSolicitud;
 use App\Http\Requests\Proyectos\ListarProyectosSolicitud;
+use App\Models\Contrato;
 use App\Models\Operacion;
 use App\Models\Proceso;
 use App\Models\Proyecto;
@@ -117,6 +118,9 @@ class ProyectoController extends Controller
             'proyecto' => $proyecto,
             'orden' => $proyecto->operacion,
             'preparacion' => $preparacion->requisitos($proyecto),
+            'contratos' => $actor->can('viewAny', Contrato::class)
+                ? $proyecto->contratos()->with('proveedores:id,codigo,razon_social')->orderByDesc('id')->get()
+                : null,
             'versiones' => $actor->can('verHistorial', $proyecto)
                 ? $proyecto->versiones()->with(['registradaPor:id,name', 'coordinador:id,name'])->orderByDesc('version')->get()
                 : null,

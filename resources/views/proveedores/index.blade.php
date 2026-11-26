@@ -1,0 +1,14 @@
+<x-layouts.cuenta title="Proveedores" seccion="Contratación">
+    <div class="mb-6 flex flex-wrap items-center justify-between gap-3"><h1 class="text-3xl font-bold">Proveedores y contratistas</h1>
+        @can('create', App\Models\Proveedor::class)<a class="boton" href="{{ route('proveedores.create') }}">Registrar proveedor</a>@endcan</div>
+    <x-avisos />
+    <form method="GET" class="panel mb-6 flex flex-wrap items-end gap-3">
+        <label class="text-sm">Buscar <input class="campo mt-1 block" name="q" value="{{ $filtros['q'] ?? '' }}" placeholder="Código o razón social"></label>
+        <label class="text-sm">Estado <select class="campo mt-1 block" name="activo"><option value="">Todos</option><option value="1" @selected(($filtros['activo'] ?? '') === '1')>Activos</option><option value="0" @selected(($filtros['activo'] ?? '') === '0')>Inactivos</option></select></label>
+        <button class="boton" type="submit">Filtrar</button>
+    </form>
+    <div class="panel overflow-x-auto"><table class="w-full text-left text-sm"><thead><tr class="border-b"><th class="p-2">Código</th><th class="p-2">Razón social</th><th class="p-2">Contacto</th><th class="p-2">Estado</th><th class="p-2">Registro</th></tr></thead><tbody>
+        @forelse($proveedores as $proveedor)<tr class="border-b"><td class="p-2"><a class="enlace" href="{{ route('proveedores.show', $proveedor) }}">{{ $proveedor->codigo }}</a></td><td class="p-2">{{ $proveedor->razon_social }}</td><td class="p-2">{{ $proveedor->contacto_comercial }}</td><td class="p-2">{{ $proveedor->activo ? 'Activo' : 'Inactivo' }}</td><td class="p-2">{{ $proveedor->created_at->format('d/m/Y') }}</td></tr>
+        @empty<tr><td colspan="5" class="p-4 text-slate-500">No hay proveedores para estos filtros.</td></tr>@endforelse
+    </tbody></table></div><div class="mt-4">{{ $proveedores->links() }}</div>
+</x-layouts.cuenta>

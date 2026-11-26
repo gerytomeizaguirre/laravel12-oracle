@@ -2,8 +2,6 @@
     $zona = App\Models\Operacion::ZONA;
     $listo = collect($preparacion)->every(fn ($r) => $r->cumplido());
     $pendientes = [
-        ['titulo' => 'Contratos', 'fase' => 'M8.2', 'texto' => 'Contratos, valores, plazos, partes y vigencias.'],
-        ['titulo' => 'Contratistas', 'fase' => 'M8.2', 'texto' => 'Catálogo de proveedores y contratistas con su documentación.'],
         ['titulo' => 'Hitos y entregables', 'fase' => 'M8.3', 'texto' => 'Cronograma, entregables, responsables y fechas.'],
         ['titulo' => 'Ejecutores', 'fase' => 'M8.3', 'texto' => 'Distribución del trabajo entre personal interno y ejecutores externos.'],
         ['titulo' => 'Conformidad', 'fase' => 'M8.4', 'texto' => 'Recepción, no conformidades, devoluciones y correcciones.'],
@@ -85,6 +83,15 @@
             </ul>
         </section>
     </div>
+
+    @if($contratos !== null)
+        <section class="panel mt-6" aria-labelledby="contratos-titulo">
+            <div class="flex flex-wrap items-center justify-between gap-3"><h2 id="contratos-titulo" class="text-lg font-semibold">Contratos y proveedores</h2>
+                @can('create', [App\Models\Contrato::class, $proyecto])<a class="boton" href="{{ route('contratos.create', $proyecto) }}">Registrar contrato</a>@endcan</div>
+            <ul class="mt-4 space-y-3 text-sm">@forelse($contratos as $contrato)<li class="rounded-xl border p-3"><a class="enlace font-semibold" href="{{ route('contratos.show', $contrato) }}">{{ $contrato->codigo }}</a> · {{ $contrato->objeto }}<br><span class="text-slate-600">{{ $contrato->proveedores->pluck('razon_social')->join(', ') }} · {{ $contrato->vigencia() }} · {{ $contrato->fecha_inicio->format('d/m/Y') }}–{{ $contrato->fecha_vencimiento->format('d/m/Y') }}</span></li>@empty<li class="text-slate-500">Este proyecto no tiene contratos registrados.</li>@endforelse</ul>
+            <p class="mt-4 text-xs text-slate-500">La documentación contractual no acredita por sí sola ejecutores externos. Garantías y conformidad corresponden a M8.4.</p>
+        </section>
+    @endif
 
     <section class="panel mt-6" aria-labelledby="pendientes-titulo">
         <h2 id="pendientes-titulo" class="text-lg font-semibold">Secciones pendientes de implementación</h2>

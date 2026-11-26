@@ -584,7 +584,7 @@ class ProyectosM81Test extends TestCase
         $proyecto = $this->proyecto(['modalidad' => 'mixta']);
         $requisitos = collect(app(ControlPreparacionProyecto::class)->requisitos($proyecto))->keyBy('clave');
         $this->assertSame(EstadoRequisito::Pendiente, $requisitos['personal_interno']->estado);
-        $this->assertSame(EstadoRequisito::NoVerificable, $requisitos['contratos']->estado);
+        $this->assertSame(EstadoRequisito::Pendiente, $requisitos['contratos']->estado);
         $this->assertSame(EstadoRequisito::NoVerificable, $requisitos['ejecutores_externos']->estado);
     }
 

@@ -6,9 +6,11 @@ use App\Models\Actividad;
 use App\Models\Activo;
 use App\Models\Area;
 use App\Models\CatalogoActividad;
+use App\Models\Contrato;
 use App\Models\Operacion;
 use App\Models\PlanMantenimiento;
 use App\Models\Proceso;
+use App\Models\Proveedor;
 use App\Models\Proyecto;
 use App\Models\Recurso;
 use App\Models\Subarea;
@@ -50,6 +52,8 @@ class RegistrarAuditoria
             'estado', 'responsable_id', 'asignacion', 'motivo', 'seguimiento', 'evidencia', 'resolucion', 'verificacion'],
         // M8.1: ficha del proyecto (nombres de campo; nombre, objetivo, alcance y motivo nunca se copian).
         'proyecto' => ['codigo', 'operacion_id', 'nombre', 'objetivo', 'alcance', 'modalidad', 'coordinador_id', 'fecha_inicio', 'fecha_limite', 'motivo', 'version'],
+        'proveedor' => ['codigo', 'razon_social', 'nombre_comercial', 'identificador_registral', 'contacto_comercial', 'correo', 'telefono', 'direccion', 'activo', 'version'],
+        'contrato' => ['codigo', 'proyecto_id', 'referencia', 'objeto', 'alcance', 'valor', 'moneda', 'fecha_inicio', 'fecha_vencimiento', 'fecha_formalizacion', 'estado', 'proveedores', 'documento', 'version'],
     ];
 
     /**
@@ -102,6 +106,8 @@ class RegistrarAuditoria
             'resolucion_id', 'verificacion_id', 'decision', 'version'],
         // M8.1: orden central, modalidad, coordinador, período y número de versión; textos libres no.
         'proyecto' => ['codigo', 'operacion_id', 'modalidad', 'coordinador_id', 'fecha_inicio', 'fecha_limite', 'version'],
+        'proveedor' => ['codigo', 'activo', 'version'],
+        'contrato' => ['codigo', 'proyecto_id', 'estado', 'version', 'documento_id'],
     ];
 
     /**
@@ -179,6 +185,16 @@ class RegistrarAuditoria
     public function registrarProyecto(string $accion, Proyecto $proyecto, User $actor, array $campos = [], array $valores = []): void
     {
         $this->insertar($accion, 'proyecto', $proyecto->id, null, $actor->id, $campos, $valores);
+    }
+
+    public function registrarProveedor(string $accion, Proveedor $proveedor, User $actor, array $campos = [], array $valores = []): void
+    {
+        $this->insertar($accion, 'proveedor', $proveedor->id, null, $actor->id, $campos, $valores);
+    }
+
+    public function registrarContrato(string $accion, Contrato $contrato, User $actor, array $campos = [], array $valores = []): void
+    {
+        $this->insertar($accion, 'contrato', $contrato->id, null, $actor->id, $campos, $valores);
     }
 
     private function insertar(string $accion, string $tipo, ?int $entidadId, ?int $usuarioId, ?int $actorId, array $campos, array $valores): void

@@ -59,6 +59,11 @@ class Proyecto extends Model
         return $this->hasMany(VersionProyecto::class);
     }
 
+    public function contratos(): HasMany
+    {
+        return $this->hasMany(Contrato::class);
+    }
+
     /**
      * Mismo criterio que ProyectoPolicy::view. Administrador y Auditor: todos. Supervisor: proyectos cuya orden es
      * de un área a su cargo, que supervisa o que coordina. Operador: solo los que coordina. En ambos casos, además,

@@ -23,6 +23,8 @@ use App\Http\Controllers\Perfil\PerfilController;
 use App\Http\Controllers\Procesos\AccesoProcesoController;
 use App\Http\Controllers\Procesos\ProcesoController;
 use App\Http\Controllers\Procesos\SubareaController;
+use App\Http\Controllers\Proyectos\ContratoController;
+use App\Http\Controllers\Proyectos\ProveedorController;
 use App\Http\Controllers\Proyectos\ProyectoController;
 use App\Http\Controllers\Recursos\RecursoController;
 use App\Http\Controllers\Recursos\ReservaController;
@@ -35,9 +37,11 @@ use App\Models\Actividad;
 use App\Models\Activo;
 use App\Models\Area;
 use App\Models\CatalogoActividad;
+use App\Models\Contrato;
 use App\Models\Operacion;
 use App\Models\PlanMantenimiento;
 use App\Models\Proceso;
+use App\Models\Proveedor;
 use App\Models\Proyecto;
 use App\Models\Recurso;
 use App\Models\Ticket;
@@ -236,6 +240,30 @@ Route::middleware('cuenta.privada')->group(function () {
             ->controller(CorrectivoController::class)->group(function () {
                 Route::get('/registrar', 'create')->name('create');
                 Route::post('/', 'store')->name('store');
+            });
+
+        // M8.2: catálogo institucional y contratos por proyecto; cada acción vuelve a comprobar su Policy.
+        Route::middleware('can:viewAny,'.Proveedor::class)->prefix('proveedores')->name('proveedores.')
+            ->controller(ProveedorController::class)->group(function () {
+                Route::get('/', 'index')->name('index');
+                Route::get('/registrar', 'create')->name('create');
+                Route::post('/', 'store')->middleware('throttle:seguimiento')->name('store');
+                Route::get('/{proveedor}', 'show')->whereNumber('proveedor')->name('show');
+                Route::get('/{proveedor}/editar', 'edit')->whereNumber('proveedor')->name('edit');
+                Route::put('/{proveedor}', 'update')->whereNumber('proveedor')->name('update');
+                Route::patch('/{proveedor}/desactivar', 'desactivar')->whereNumber('proveedor')->name('desactivar');
+            });
+        Route::middleware('can:viewAny,'.Contrato::class)->prefix('contratos')->name('contratos.')
+            ->controller(ContratoController::class)->group(function () {
+                Route::get('/', 'index')->name('index');
+                Route::get('/proyectos/{proyecto}/registrar', 'create')->whereNumber('proyecto')->name('create');
+                Route::post('/proyectos/{proyecto}', 'store')->whereNumber('proyecto')->middleware('throttle:seguimiento')->name('store');
+                Route::get('/{contrato}', 'show')->whereNumber('contrato')->name('show');
+                Route::get('/{contrato}/editar', 'edit')->whereNumber('contrato')->name('edit');
+                Route::put('/{contrato}', 'update')->whereNumber('contrato')->name('update');
+                Route::patch('/{contrato}/estado', 'estado')->whereNumber('contrato')->name('estado');
+                Route::post('/{contrato}/documentos', 'documento')->whereNumber('contrato')->middleware('throttle:seguimiento')->name('documentos.store');
+                Route::get('/{contrato}/documentos/{documento}', 'descargar')->whereNumber(['contrato', 'documento'])->name('documentos.descargar');
             });
 
         // M8.1: proyectos sobre una orden central de M5. ProyectoPolicy y Proyecto::scopeVisiblePara aplican el alcance;

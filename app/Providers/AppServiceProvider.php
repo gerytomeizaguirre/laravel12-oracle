@@ -26,7 +26,7 @@ class AppServiceProvider extends ServiceProvider
         // M7.4 comprueba únicamente tickets vinculados expresamente; M10 sigue sin aprobación financiera.
         $this->app->bind(ControlIncidenciasOrden::class, IncidenciasDeOrden::class);
         $this->app->bind(ControlFinancieroOrden::class, FinanzasNoDisponibles::class);
-        // M8.1: externa y mixta quedan no verificables hasta que M8.2/M8.3 registren contratos y asignaciones.
+        // M8.2 evalúa contratos; las asignaciones externas M8.3 siguen no verificables.
         $this->app->bind(ControlPreparacionProyecto::class, PreparacionModalidadProyecto::class);
     }
 

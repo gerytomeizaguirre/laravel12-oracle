@@ -4,6 +4,7 @@ namespace App\Queries\Proyectos;
 
 use App\Contracts\Proyectos\ControlPreparacionProyecto;
 use App\Enums\EstadoActividad;
+use App\Enums\EstadoContrato;
 use App\Enums\EstadoRequisito;
 use App\Enums\ModalidadProyecto;
 use App\Models\Actividad;
@@ -11,14 +12,7 @@ use App\Models\Operacion;
 use App\Models\Proyecto;
 use App\Support\Operaciones\RequisitoCierre;
 
-/**
- * M8.1: preparación de la modalidad con los datos que existen hoy.
- * - Personal institucional (interna y mixta): se comprueba con datos reales de M5, actividades vigentes de la orden
- *   central con responsable. La distribución por hitos llegará en M8.3.
- * - Contratistas y contratos (externa y mixta): M8.2 no existe, por lo que es «no verificable» y bloquea.
- * - Ejecutores externos asignados (externa y mixta): M8.3 no existe; «no verificable» y bloquea.
- * Nada se presenta como cumplido sin un registro que lo acredite.
- */
+/** Evaluación documental M8.2; las asignaciones M8.3 siguen bloqueando la ejecución. */
 class PreparacionModalidadProyecto implements ControlPreparacionProyecto
 {
     public function requisitos(Proyecto $proyecto): array
@@ -34,8 +28,22 @@ class PreparacionModalidadProyecto implements ControlPreparacionProyecto
                     : 'La orden central todavía no tiene actividades vigentes con responsable institucional (M5).');
         }
         if ($proyecto->modalidad->requiereEjecutoresExternos()) {
-            $requisitos[] = new RequisitoCierre('contratos', 'Contratistas y contratos vigentes (M8.2)', EstadoRequisito::NoVerificable,
-                'El catálogo de contratistas y los contratos se implementarán en M8.2. Declarar la modalidad no acredita un contrato.');
+            $contratos = $proyecto->contratos()->with('proveedores')->get();
+            $acreditado = $contratos->contains(function ($contrato) {
+                return $contrato->estado === EstadoContrato::Formalizado
+                    && $contrato->fecha_formalizacion !== null
+                    && $contrato->fecha_inicio->toDateString() <= Operacion::hoy()
+                    && $contrato->fecha_vencimiento->toDateString() >= Operacion::hoy()
+                    && $contrato->proveedores->isNotEmpty()
+                    && $contrato->proveedores->every(fn ($proveedor) => $proveedor->activo)
+                    && $contrato->documentos()->where('version_contrato', $contrato->version - 1)
+                        ->where('tipo', 'contrato')->exists();
+            });
+            $requisitos[] = new RequisitoCierre('contratos', 'Contratistas y contratos vigentes (M8.2)',
+                $acreditado ? EstadoRequisito::Cumplido : EstadoRequisito::Pendiente,
+                $acreditado
+                    ? 'Existe contrato formalizado, documentado y vigente con partes activas. No equivale a aprobación jurídica o financiera.'
+                    : 'Falta un contrato formalizado y documentado, con partes activas y vigencia actual.');
             $requisitos[] = new RequisitoCierre('ejecutores_externos', 'Ejecutores externos asignados (M8.3)', EstadoRequisito::NoVerificable,
                 'Las asignaciones de trabajo a ejecutores externos se implementarán en M8.3.');
         }

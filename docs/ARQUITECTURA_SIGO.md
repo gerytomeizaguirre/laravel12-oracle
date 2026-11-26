@@ -567,7 +567,7 @@ M7.4 completa el ciclo del ticket y sustituye `IncidenciasNoDisponibles` por un 
 
 ## 25. M8.1 — Registro de proyectos, alcance y modalidades de ejecución (pendiente de validación)
 
-Alcance: RF-062, RF-063, UX-36 y UX-37. RF-064–RF-071 quedan para M8.2–M8.5. No hay contratistas, contratos, entregables, gastos, pagos ni avance financiero.
+Alcance de M8.1: RF-062, RF-063, UX-36 y UX-37. RF-064 y RF-065 se implementan en M8.2; RF-066–RF-071 quedan para fases siguientes. No hay entregables, gastos, pagos ni avance financiero.
 
 - **Modelo.** `proyectos` es una ficha especializada sobre **una** orden central de M5 (`operacion_id` NOT NULL, UNIQUE, FK `restrictOnDelete`): una orden no puede tener dos proyectos y no se puede borrar una orden con proyecto.
   - En la orden viven proceso, subárea, activo, área (la del proceso), supervisor a cargo, prioridad, nombre, objetivo, período y estado operativo; no se duplican.
@@ -579,7 +579,7 @@ Alcance: RF-062, RF-063, UX-36 y UX-37. RF-064–RF-071 quedan para M8.2–M8.5.
   | Modalidad | Significado | Preparación para ejecutar (`ControlPreparacionProyecto`) |
   |---|---|---|
   | Interna | Trabajo previsto para personal institucional. | Personal institucional: actividades vigentes con responsable en la orden (dato real de M5). |
-  | Externa | Uno o varios proveedores o contratistas. | Contratos (M8.2) y ejecutores externos (M8.3): **no verificables**. |
+  | Externa | Uno o varios proveedores o contratistas. | Contratos (M8.2): evaluación documental real. Ejecutores externos (M8.3): **no verificables**. |
   | Mixta | Personal institucional y ejecutores externos. | Ambos grupos de requisitos; elegir «Mixta» no acredita ninguno. |
 
   `CambiarEstadoOperacion` consulta el contrato al pasar de *planificada* a *en ejecución*, después de la autorización técnica de M5: una orden de proyecto externo o mixto no inicia mientras M8.2/M8.3 no registren su implementación. La ficha muestra cada requisito con su estado real.
@@ -624,13 +624,13 @@ Alcance: RF-062, RF-063, UX-36 y UX-37. RF-064–RF-071 quedan para M8.2–M8.5.
 - **Pantallas.**
   - Bandeja (`/proyectos`): filtros por proceso, modalidad, estado y texto (lista cerrada), paginación de 15, estado real de la orden y sin cifras de avance.
   - Alta: proceso, subárea y activo dinámicos; coordinadores aptos por proceso; mensajes en español.
-  - Ficha: datos generales, orden central, preparación de la modalidad, historial de versiones y siete secciones marcadas «Pendiente» (contratos, contratistas, hitos y entregables, ejecutores, conformidad, garantías y seguimiento financiero), sin datos ficticios.
+  - Ficha: datos generales, orden central, preparación de la modalidad, contratos accesibles, historial de versiones y secciones futuras marcadas «Pendiente» (hitos, ejecutores, conformidad, garantías y seguimiento financiero), sin datos ficticios.
   - Edición: formulario aparte.
   - La ficha de la orden muestra «Orden central del proyecto …».
 - **Despacho.** «Crear proyecto» deja de ser una acción futura. Se ofrece con `create` sobre `Proyecto` y precarga proceso, subárea y activo desde la sesión revalidada (`ContextoDespacho::resolver`); la URL no lleva IDs y el servidor vuelve a validarlo todo al guardar.
 - **Controles M7/M10.** Una orden de proyecto no tiene relación de tickets modelada: `IncidenciasDeOrden` la deja no verificable con el detalle «Orden central del proyecto …: todavía no existe una relación verificable entre proyectos y tickets (se implementará en M8.5). No se presume que el proyecto carezca de incidencias.» `FinanzasNoDisponibles` no cambia y el cierre definitivo de M5 sigue bloqueado.
 - **Puntos de integración.**
-  - M8.2: contratistas, contratos y vigencias implementan `ControlPreparacionProyecto` y rellenan las secciones de contratos y contratistas.
+  - M8.2: proveedores, contratos y vigencias evalúan el requisito contractual de `ControlPreparacionProyecto`; M8.3 permanece no verificable.
   - M8.3: hitos, entregables, cronograma y asignaciones internas/externas sustituyen la comprobación de personal institucional por la distribución por hito.
   - M8.4: recepción, conformidad, devoluciones y garantías.
   - M8.5: relación con tickets (y su control de incidencias), seguimiento consolidado, avance físico y referencias a datos financieros reales de M10.
@@ -644,3 +644,14 @@ Alcance: RF-062, RF-063, UX-36 y UX-37. RF-064–RF-071 quedan para M8.2–M8.5.
   - si la modalidad interna exige más que responsables en M5.
 
   Percona 8.4 requiere validar concurrencia y migración en un entorno aislado.
+
+## 26. M8.2 — proveedores y contratos (RF-064/RF-065)
+
+- `proveedores` guarda empresas reales, código `PRV-NNNNNN`, razón social normalizada de coincidencia exacta, identificador registral opcional y contacto comercial. La clave normalizada evita duplicados exactos sin fusionar nombres parecidos. Se desactiva sin borrar contratos. `versiones_proveedor` conserva cada alta, modificación y desactivación.
+- `contratos` pertenece a un `proyecto` externo o mixto y no crea otra orden M5. Código `CTR-NNNNNN`, referencia única por proyecto, objeto, alcance, valor decimal y moneda ISO, fechas y estado administrativo. `contrato_partes` relaciona uno o varios proveedores; la parte institucional está implícita en el proyecto. No se inventan personas externas ni cuentas. `versiones_contrato` conserva cambios y motivos. El valor contractual no crea presupuesto, obligación, gasto o pago M10.
+- Estados: `borrador → formalizado → terminado/cancelado`. La formalización se registra expresamente con fecha, motivo y documento de tipo contrato de la versión vigente; comprueba proveedores activos y vencimiento. Es **registro documental administrativo**, no aprobación jurídica o financiera. La vigencia visible se calcula a partir de fechas reales y distingue “por iniciar”, “vigente” y “vencido” del estado formalizado. Editar un formalizado crea nueva versión en borrador; exige nuevo documento y nueva formalización. Las versiones y documentos anteriores permanecen.
+- `documentos_contrato` referencia contrato y versión, conserva tipo, autor, fecha, nombre original y ruta aleatoria en el disco `privado`. PDF, JPG y PNG hasta 10 MB. La descarga exige `ContratoPolicy::descargar`; no hay URL pública. Una escritura de base fallida retira el archivo nuevo. El documento histórico no se sobrescribe ni se elimina desde la aplicación.
+- `PreparacionModalidadProyecto` declara el requisito contractual **cumplido** solo si encuentra contrato formalizado, documentado, actualmente vigente y con partes activas. En otros casos queda **pendiente**. El requisito `ejecutores_externos` permanece **no verificable** hasta M8.3; por tanto, tener contrato jamás inicia la ejecución. Las autorizaciones M5, el control M7 y el bloqueo financiero M10 no cambian.
+- Permisos provisionales: Administrador crea y edita proveedores; Supervisor y Auditor consultan el catálogo, Operador no accede. Administrador y Supervisor registran/editan contratos únicamente si `ProyectoPolicy::update` autoriza el proyecto en borrador; Auditor consulta contratos y documentos de proyectos accesibles; Operador no tiene acceso contractual por defecto. Ningún rol aprueba jurídicamente o financieramente por su nombre. Formularios, acciones, listados y descarga revalidan alcance y cuenta activa.
+- La migración `2027_04_10_000001_crear_proveedores_contratos_m82.php` solo añade tablas con FK restrictivas, unicidad de códigos, referencias, versiones y tokens de envío. `down()` se niega cuando haya datos históricos. SQLite aislado valida estructura; queda pendiente verificar contención real y bloqueo concurrente en Percona 8.4.
+- D-06 pendiente: autoridad institucional de formalización y homologación, documentación mínima por tipo de contrato, reglas para proyectos internos con contratación excepcional, múltiples contratos obligatorios, monedas admitidas, aprobaciones económicas, plazos de alerta, manejo de modificaciones tras planificación y relación con ejecutores M8.3, garantías M8.4 y obligaciones M10. Hasta ratificación, la formalización es un registro documental y los permisos descritos son provisionales.

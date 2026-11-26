@@ -40,6 +40,10 @@ enum Rol: string
         'tickets.supervisar' => 'Registrar observaciones en tickets del área y proceso autorizados',
         'proyectos.consultar' => 'Consultar proyectos del alcance autorizado (Operador: solo los que coordina)',
         'proyectos.gestionar' => 'Registrar proyectos y editar su alcance mientras la orden central está en borrador (Supervisor: en sus áreas a cargo)',
+        'proveedores.consultar' => 'Consultar el catálogo institucional de proveedores',
+        'proveedores.gestionar' => 'Registrar y mantener proveedores institucionales',
+        'contratos.consultar' => 'Consultar contratos de proyectos dentro del alcance',
+        'contratos.gestionar' => 'Registrar y mantener contratos de proyectos autorizados',
     ];
 
     public function etiqueta(): string
@@ -65,13 +69,15 @@ enum Rol: string
             'recursos.consultar', 'procesos.consultar', 'activos.consultar', 'catalogo.consultar', 'mantenimiento.consultar',
             'tickets.consultar', 'proyectos.consultar' => true,
             'tickets.registrar' => $this !== self::Auditor,
+            'proveedores.consultar', 'contratos.consultar' => $this !== self::Operador,
+            'proveedores.gestionar' => $this === self::Administrador,
             'tickets.gestionar' => $this === self::Administrador || $this === self::Supervisor,
             'tickets.atender' => $this === self::Operador,
             'tickets.supervisar' => $this === self::Administrador || $this === self::Supervisor,
             'usuarios.administrar', 'areas.administrar', 'procesos.administrar', 'activos.administrar',
             'catalogo.administrar' => $this === self::Administrador,
             'operaciones.gestionar', 'actividades.gestionar', 'recursos.gestionar',
-            'mantenimiento.gestionar', 'proyectos.gestionar' => $this === self::Administrador || $this === self::Supervisor,
+            'mantenimiento.gestionar', 'proyectos.gestionar', 'contratos.gestionar' => $this === self::Administrador || $this === self::Supervisor,
             // M5.3: el permiso habilita la capacidad, pero solo se ejerce con designación explícita en el área
             // (OperacionPolicy::decidirAutorizacion). Ser Administrador no concede aprobación (ARQUITECTURA §7).
             'operaciones.autorizar' => $this === self::Supervisor,

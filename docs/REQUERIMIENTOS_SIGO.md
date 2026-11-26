@@ -494,7 +494,7 @@ RF-062, implementado: el proyecto se registra con nombre, objetivo y alcance sob
 
 RF-063, implementado: modalidad interna, externa o mixta como declaración inicial.
 - Externa y mixta pueden quedar en borrador sin contratistas.
-- La orden central no inicia la ejecución mientras contratos (M8.2) y ejecutores externos (M8.3) sean no verificables.
+- La orden central no inicia la ejecución mientras falte acreditación documental contractual (M8.2) o sigan no verificables los ejecutores externos (M8.3).
 - La interna exige actividades con responsable institucional en la orden.
 
 UX-36/UX-37, implementados: bandeja con filtros por proceso, modalidad, estado y texto, y paginación; formulario de alta con contexto dinámico y precarga desde el despacho; ficha y edición. No se muestran cifras de avance físico ni financiero.
@@ -503,8 +503,18 @@ Permisos provisionales: Administrador y Supervisor (áreas a cargo) registran y 
 
 Sin cambios en M7/M10: la orden de proyecto deja el control de incidencias no verificable, explicando que aún no hay relación verificable entre proyectos y tickets (M8.5), y `FinanzasNoDisponibles` mantiene bloqueado el cierre definitivo.
 
-Pendientes para M8.2–M8.5 y D-06:
-- contratistas, contratos, hitos, asignaciones, conformidad, garantías y avance;
+Pendientes para M8.3–M8.5 y D-06:
+- hitos, asignaciones, conformidad, garantías y avance;
 - ratificar permisos, fechas previstas distintas del período de la orden, varias órdenes por proyecto y reautorización de alcance.
 
 Evidencia: `tests/Feature/Proyectos/ProyectosM81Test.php` y `MigracionProyectosM81Test.php`. Se ajustó una prueba del despacho porque «Crear proyecto» dejó de ser una acción futura para el Operador. La base persistente no se migró.
+
+### M8.2 implementado — RF-064, RF-065, UX-39 y UX-40
+
+- RF-064: catálogo de proveedores con código único, razón social normalizada para coincidencias exactas, contacto comercial, identificador registral opcional, estado activo/inactivo, versiones y auditoría. La desactivación no borra contratos y excluye al proveedor de contratos nuevos.
+- RF-065: contrato explícito de proyecto externo o mixto, con referencia única por proyecto, varias partes externas mediante `contrato_partes`, valor decimal, moneda ISO, fechas, estado administrativo, historial y documentos privados. No crea presupuesto, gasto, pago ni otra orden.
+- UX-39: listado con búsqueda, filtro, paginación, alta, edición, desactivación y ficha histórica. UX-40: listado de contratos con filtros, ficha, partes, documentos, vigencia calculada y vínculo al proyecto.
+- La formalización requiere un acto de registro expreso y documento contractual de la versión actual; no constituye aprobación jurídica o financiera. Una edición vuelve a borrador y exige una nueva acreditación sin destruir archivos ni versiones anteriores.
+- `ControlPreparacionProyecto`: contrato vigente, documentado y con partes activas acredita solo el requisito **contractual**. Ejecutores externos M8.3 siguen no verificables y bloquean ejecución externa/mixta. Autorización M5, incidencias M7 y bloqueo financiero M10 permanecen.
+- Matriz provisional D-06: Administrador gestiona proveedores; Supervisor y Auditor los consultan; Operador no accede. Administrador y Supervisor gestionan contratos solo en proyectos que pueden editar mientras la orden está en borrador; Auditor consulta los de su alcance y descarga documentos autorizados; Operador no accede por defecto. No hay facultad automática de aprobación jurídica o económica.
+- Pendiente de ratificación: autoridad de formalización/homologación, documentos exigibles, excepciones de contratación en proyectos internos, cantidad de contratos requerida, monedas, modificación contractual tras planificación, ejecutores M8.3, garantías M8.4 y obligaciones M10. Percona exige prueba real de concurrencia antes de despliegue.
