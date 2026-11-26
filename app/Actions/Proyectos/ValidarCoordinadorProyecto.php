@@ -18,14 +18,21 @@ class ValidarCoordinadorProyecto
 
     public function exigir(int $coordinadorId, Operacion $operacion): void
     {
-        $usuario = User::query()->lockForUpdate()->find($coordinadorId);
-        $rol = $usuario?->rolDefinido();
-        $apto = $usuario !== null && $usuario->puedeAcceder() && in_array($rol, [Rol::Supervisor, Rol::Operador], true)
-            && $operacion->proceso_id !== null && $usuario->tieneProcesoAsignado((int) $operacion->proceso_id)
-            && ($rol === Rol::Supervisor ? $usuario->supervisaArea((int) $operacion->area_id) : (int) $usuario->area_id === (int) $operacion->area_id);
-
-        if (! $apto) {
+        if (! self::apto(User::query()->lockForUpdate()->find($coordinadorId), $operacion)) {
             throw ValidationException::withMessages(['coordinador_id' => self::MENSAJE]);
         }
+    }
+
+    /**
+     * Personal institucional con alcance sobre el trabajo de la orden. M8.3 aplica la misma regla a los ejecutores
+     * internos (una cuenta activa sin alcance no basta).
+     */
+    public static function apto(?User $usuario, Operacion $operacion): bool
+    {
+        $rol = $usuario?->rolDefinido();
+
+        return $usuario !== null && $usuario->puedeAcceder() && in_array($rol, [Rol::Supervisor, Rol::Operador], true)
+            && $operacion->proceso_id !== null && $usuario->tieneProcesoAsignado((int) $operacion->proceso_id)
+            && ($rol === Rol::Supervisor ? $usuario->supervisaArea((int) $operacion->area_id) : (int) $usuario->area_id === (int) $operacion->area_id);
     }
 }

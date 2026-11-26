@@ -4,8 +4,8 @@ namespace App\Http\Controllers\Proyectos;
 
 use App\Actions\Proyectos\ActualizarProyecto;
 use App\Actions\Proyectos\CrearProyecto;
-use App\Contracts\Proyectos\ControlPreparacionProyecto;
 use App\Enums\EstadoOperacion;
+use App\Enums\EstadoPlanificacion;
 use App\Enums\ModalidadProyecto;
 use App\Enums\Prioridad;
 use App\Enums\Rol;
@@ -19,6 +19,7 @@ use App\Models\Proceso;
 use App\Models\Proyecto;
 use App\Queries\Despacho\ContextoDespacho;
 use App\Queries\Proyectos\OpcionesProyecto;
+use App\Queries\Proyectos\PreparacionModalidadProyecto;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -107,17 +108,27 @@ class ProyectoController extends Controller
             "Proyecto {$proyecto->codigo} registrado con su orden central {$proyecto->operacion->codigo} en borrador. Planifícala y solicita la autorización técnica en la orden.");
     }
 
-    public function show(Request $request, Proyecto $proyecto, ControlPreparacionProyecto $preparacion): View
+    public function show(Request $request, Proyecto $proyecto, PreparacionModalidadProyecto $preparacion): View
     {
         $proyecto->load(['operacion.proceso:id,codigo,nombre', 'operacion.subarea:id,codigo,nombre', 'operacion.activo:id,codigo,nombre',
             'operacion.area:id,codigo,nombre', 'operacion.supervisor:id,name', 'coordinador:id,name,cargo', 'creadoPor:id,name']);
         Gate::authorize('view', $proyecto);
         $actor = $request->user();
+        // M8.3: cronograma vigente con sus ejecutores activos (las retiradas se consultan en la ficha de cada hito).
+        $hitos = $proyecto->hitos()->where('estado', EstadoPlanificacion::Planificado->value)->orderBy('orden')->orderBy('secuencia')
+            ->with(['entregables' => fn ($q) => $q->where('estado', EstadoPlanificacion::Planificado->value)->orderBy('secuencia'),
+                'entregables.actividad.responsable',
+                'entregables.asignaciones' => fn ($q) => $q->where('activa', true)->orderBy('id'),
+                'entregables.asignaciones.usuario', 'entregables.asignaciones.proveedor', 'entregables.asignaciones.contrato.proveedores'])->get();
+        $hitos->each(fn ($h) => $h->entregables->each->setRelation('hito', $h));
 
         return view('proyectos.show', [
             'proyecto' => $proyecto,
             'orden' => $proyecto->operacion,
             'preparacion' => $preparacion->requisitos($proyecto),
+            'hitos' => $hitos,
+            'cubiertos' => $hitos->flatMap->entregables->mapWithKeys(fn ($e) => [$e->id => $preparacion->cubierto($e, $proyecto->operacion)]),
+            'planifica' => $actor->can('planificar', $proyecto),
             'contratos' => $actor->can('viewAny', Contrato::class)
                 ? $proyecto->contratos()->with('proveedores:id,codigo,razon_social')->orderByDesc('id')->get()
                 : null,

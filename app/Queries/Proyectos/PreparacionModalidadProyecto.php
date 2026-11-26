@@ -2,50 +2,56 @@
 
 namespace App\Queries\Proyectos;
 
+use App\Actions\Proyectos\GestionAsignaciones;
+use App\Actions\Proyectos\ValidarCoordinadorProyecto;
 use App\Contracts\Proyectos\ControlPreparacionProyecto;
 use App\Enums\EstadoActividad;
-use App\Enums\EstadoContrato;
+use App\Enums\EstadoPlanificacion;
 use App\Enums\EstadoRequisito;
 use App\Enums\ModalidadProyecto;
-use App\Models\Actividad;
+use App\Enums\TipoEjecucion;
+use App\Models\AsignacionEjecutor;
+use App\Models\EntregableProyecto;
 use App\Models\Operacion;
 use App\Models\Proyecto;
 use App\Support\Operaciones\RequisitoCierre;
+use Illuminate\Support\Collection;
 
-/** Evaluación documental M8.2; las asignaciones M8.3 siguen bloqueando la ejecución. */
+/**
+ * M8.3: preparación del proyecto en tres grupos, con datos reales y estados actuales (una pérdida de vigencia o de
+ * alcance afecta la preparación de hoy sin borrar la asignación histórica).
+ *
+ * - Operativa (`cronograma`): hitos vigentes, cada uno con al menos un entregable vigente.
+ * - Contractual (`contratos`, externa/mixta): todo contrato usado por asignaciones externas activas está acreditado
+ *   (Contrato::acreditado); sin asignaciones, basta uno acreditado (regla M8.2).
+ * - Ejecutores (`personal_interno`, `ejecutores_externos`): cada entregable vigente de esa parte tiene un ejecutor válido
+ *   hoy. Interno: asignación interna activa o actividad M5 vinculada no cancelada, con responsable apto. Externo:
+ *   asignación con proveedor activo y parte del contrato, contrato acreditado cuya vigencia cubre la participación.
+ *
+ * Estados: Cumplido; Pendiente (se muestra «Bloqueado»: obligación concreta sin satisfacer o relación inválida);
+ * No verificable (faltan los datos para acreditarlo, p. ej. no hay entregables de esa parte). Una colección vacía nunca
+ * cuenta como cumplida. Cumplir todo solo retira el bloqueo M8: el inicio sigue exigiendo M5 (autorización técnica).
+ */
 class PreparacionModalidadProyecto implements ControlPreparacionProyecto
 {
     public function requisitos(Proyecto $proyecto): array
     {
-        $requisitos = [];
+        $proyecto->loadMissing('operacion');
+        $entregables = EntregableProyecto::query()->where('proyecto_id', $proyecto->id)
+            ->where('estado', EstadoPlanificacion::Planificado->value)
+            ->whereHas('hito', fn ($q) => $q->where('estado', EstadoPlanificacion::Planificado->value))
+            ->with(['hito', 'actividad.responsable', 'asignaciones' => fn ($q) => $q->where('activa', true)
+                ->with(['usuario', 'proveedor', 'contrato.proveedores'])])
+            ->orderBy('codigo')->get();
+
+        $requisitos = [$this->cronograma($proyecto, $entregables)];
         if ($proyecto->modalidad !== ModalidadProyecto::Externa) {
-            $internas = Actividad::query()->where('operacion_id', $proyecto->operacion_id)
-                ->where('estado', '!=', EstadoActividad::Cancelada->value)->whereNotNull('responsable_id')->count();
-            $requisitos[] = new RequisitoCierre('personal_interno', 'Personal institucional asignado',
-                $internas > 0 ? EstadoRequisito::Cumplido : EstadoRequisito::Pendiente,
-                $internas > 0
-                    ? "La orden central tiene {$internas} actividad(es) vigente(s) con responsable institucional (M5)."
-                    : 'La orden central todavía no tiene actividades vigentes con responsable institucional (M5).');
+            $requisitos[] = $this->internos($proyecto->operacion, $entregables->where('tipo_ejecucion', TipoEjecucion::Interna));
         }
         if ($proyecto->modalidad->requiereEjecutoresExternos()) {
-            $contratos = $proyecto->contratos()->with('proveedores')->get();
-            $acreditado = $contratos->contains(function ($contrato) {
-                return $contrato->estado === EstadoContrato::Formalizado
-                    && $contrato->fecha_formalizacion !== null
-                    && $contrato->fecha_inicio->toDateString() <= Operacion::hoy()
-                    && $contrato->fecha_vencimiento->toDateString() >= Operacion::hoy()
-                    && $contrato->proveedores->isNotEmpty()
-                    && $contrato->proveedores->every(fn ($proveedor) => $proveedor->activo)
-                    && $contrato->documentos()->where('version_contrato', $contrato->version - 1)
-                        ->where('tipo', 'contrato')->exists();
-            });
-            $requisitos[] = new RequisitoCierre('contratos', 'Contratistas y contratos vigentes (M8.2)',
-                $acreditado ? EstadoRequisito::Cumplido : EstadoRequisito::Pendiente,
-                $acreditado
-                    ? 'Existe contrato formalizado, documentado y vigente con partes activas. No equivale a aprobación jurídica o financiera.'
-                    : 'Falta un contrato formalizado y documentado, con partes activas y vigencia actual.');
-            $requisitos[] = new RequisitoCierre('ejecutores_externos', 'Ejecutores externos asignados (M8.3)', EstadoRequisito::NoVerificable,
-                'Las asignaciones de trabajo a ejecutores externos se implementarán en M8.3.');
+            $externos = $entregables->where('tipo_ejecucion', TipoEjecucion::Externa);
+            $requisitos[] = $this->contratos($proyecto, $externos);
+            $requisitos[] = $this->externos($externos);
         }
 
         return $requisitos;
@@ -57,12 +63,128 @@ class PreparacionModalidadProyecto implements ControlPreparacionProyecto
         if ($proyecto === null) {
             return null;
         }
-        $faltantes = array_filter($this->requisitos($proyecto), fn (RequisitoCierre $r) => ! $r->cumplido());
+        $faltantes = array_filter($this->requisitos($proyecto->setRelation('operacion', $operacion)), fn (RequisitoCierre $r) => ! $r->cumplido());
         if ($faltantes === []) {
             return null;
         }
 
         return "El proyecto {$proyecto->codigo} (modalidad ".mb_strtolower($proyecto->modalidad->etiqueta()).') no está listo para ejecutarse: '
-            .implode('; ', array_map(fn (RequisitoCierre $r) => $r->etiqueta.' — '.mb_strtolower($r->estado->etiqueta()), $faltantes)).'.';
+            .implode('; ', array_map(fn (RequisitoCierre $r) => $r->etiqueta.' — '.self::etiqueta($r->estado), $faltantes)).'.';
+    }
+
+    /** Etiqueta de M8 para cada estado: «Pendiente» significa bloqueado por una obligación concreta. */
+    public static function etiqueta(EstadoRequisito $estado): string
+    {
+        return match ($estado) {
+            EstadoRequisito::Cumplido => 'cumplido',
+            EstadoRequisito::Pendiente => 'bloqueado',
+            EstadoRequisito::NoVerificable => 'no verificable',
+        };
+    }
+
+    private function cronograma(Proyecto $proyecto, Collection $entregables): RequisitoCierre
+    {
+        $hitos = $proyecto->hitos()->where('estado', EstadoPlanificacion::Planificado->value)->orderBy('orden')->get(['id', 'codigo']);
+        if ($hitos->isEmpty()) {
+            return new RequisitoCierre('cronograma', 'Hitos y entregables planificados (M8.3)', EstadoRequisito::NoVerificable,
+                'No hay hitos planificados: no hay trabajo identificable con el que verificar la preparación.');
+        }
+        $sinEntregables = $hitos->reject(fn ($h) => $entregables->contains('hito_id', $h->id))->pluck('codigo');
+        if ($sinEntregables->isNotEmpty()) {
+            return new RequisitoCierre('cronograma', 'Hitos y entregables planificados (M8.3)', EstadoRequisito::Pendiente,
+                'Hitos sin entregables vigentes: '.$sinEntregables->join(', ').'.');
+        }
+
+        return new RequisitoCierre('cronograma', 'Hitos y entregables planificados (M8.3)', EstadoRequisito::Cumplido,
+            "{$hitos->count()} hito(s) con {$entregables->count()} entregable(s) vigentes dentro del período de la orden central. No indica avance.");
+    }
+
+    private function internos(Operacion $orden, Collection $entregables): RequisitoCierre
+    {
+        $etiqueta = 'Personal institucional asignado';
+        if ($entregables->isEmpty()) {
+            return new RequisitoCierre('personal_interno', $etiqueta, EstadoRequisito::NoVerificable,
+                'No hay entregables de ejecución interna planificados: no se puede acreditar la participación institucional.');
+        }
+        $sinEjecutor = $entregables->reject(fn (EntregableProyecto $e) => $this->cubiertoInternamente($e, $orden))->pluck('codigo');
+        if ($sinEjecutor->isNotEmpty()) {
+            return new RequisitoCierre('personal_interno', $etiqueta, EstadoRequisito::Pendiente,
+                'Entregables internos sin ejecutor institucional con alcance vigente: '.$sinEjecutor->join(', ').'.');
+        }
+
+        return new RequisitoCierre('personal_interno', $etiqueta, EstadoRequisito::Cumplido,
+            "Los {$entregables->count()} entregable(s) internos tienen un ejecutor institucional con alcance vigente (asignación M8.3 o responsable de la actividad M5 vinculada).");
+    }
+
+    /** ¿Tiene hoy el entregable un ejecutor válido de la parte que lo ejecuta? (mismo criterio que los requisitos). */
+    public function cubierto(EntregableProyecto $entregable, Operacion $orden): bool
+    {
+        return $entregable->tipo_ejecucion === TipoEjecucion::Interna
+            ? $this->cubiertoInternamente($entregable, $orden)
+            : $entregable->asignaciones->where('activa', true)->contains(fn (AsignacionEjecutor $a) => $this->externaValida($a, $entregable));
+    }
+
+    private function cubiertoInternamente(EntregableProyecto $entregable, Operacion $orden): bool
+    {
+        $porAsignacion = $entregable->asignaciones->where('activa', true)->contains(fn (AsignacionEjecutor $a) => $a->tipo === TipoEjecucion::Interna
+            && ValidarCoordinadorProyecto::apto($a->usuario, $orden));
+        $actividad = $entregable->actividad;
+        $porActividad = $actividad !== null && $actividad->estado !== EstadoActividad::Cancelada
+            && (int) $actividad->operacion_id === $orden->id && ValidarCoordinadorProyecto::apto($actividad->responsable, $orden);
+
+        return $porAsignacion || $porActividad;
+    }
+
+    private function contratos(Proyecto $proyecto, Collection $externos): RequisitoCierre
+    {
+        $etiqueta = 'Contratistas y contratos vigentes (M8.2)';
+        $usados = $externos->flatMap(fn (EntregableProyecto $e) => $e->asignaciones->where('activa', true)->pluck('contrato'))->filter()->unique('id');
+        if ($usados->isNotEmpty()) {
+            $noAcreditados = $usados->reject(fn ($contrato) => $contrato->acreditado())->pluck('codigo');
+
+            return $noAcreditados->isEmpty()
+                ? new RequisitoCierre('contratos', $etiqueta, EstadoRequisito::Cumplido,
+                    'Los contratos asignados están formalizados, documentados, vigentes y con partes activas. No equivale a aprobación jurídica o financiera.')
+                : new RequisitoCierre('contratos', $etiqueta, EstadoRequisito::Pendiente,
+                    'Contratos asignados sin acreditación documental vigente: '.$noAcreditados->join(', ').'.');
+        }
+        $acreditado = $proyecto->contratos()->with('proveedores')->get()->contains(fn ($contrato) => $contrato->acreditado());
+
+        return new RequisitoCierre('contratos', $etiqueta, $acreditado ? EstadoRequisito::Cumplido : EstadoRequisito::Pendiente,
+            $acreditado
+                ? 'Existe contrato formalizado, documentado y vigente con partes activas. No equivale a aprobación jurídica o financiera.'
+                : 'Falta un contrato formalizado y documentado, con partes activas y vigencia actual.');
+    }
+
+    private function externos(Collection $entregables): RequisitoCierre
+    {
+        $etiqueta = 'Ejecutores externos asignados (M8.3)';
+        if ($entregables->isEmpty()) {
+            return new RequisitoCierre('ejecutores_externos', $etiqueta, EstadoRequisito::NoVerificable,
+                'No hay entregables de ejecución externa planificados: un contrato sin trabajo asignado no acredita ejecutores.');
+        }
+        $sinEjecutor = $entregables->reject(fn (EntregableProyecto $e) => $e->asignaciones->where('activa', true)->contains(fn (AsignacionEjecutor $a) => $this->externaValida($a, $e)))
+            ->pluck('codigo');
+        if ($sinEjecutor->isNotEmpty()) {
+            return new RequisitoCierre('ejecutores_externos', $etiqueta, EstadoRequisito::Pendiente,
+                'Entregables externos sin proveedor válido (activo, parte de un contrato acreditado del proyecto cuya vigencia cubra la participación): '
+                .$sinEjecutor->join(', ').'.');
+        }
+
+        return new RequisitoCierre('ejecutores_externos', $etiqueta, EstadoRequisito::Cumplido,
+            "Los {$entregables->count()} entregable(s) externos tienen proveedor asignado mediante contrato acreditado del proyecto.");
+    }
+
+    private function externaValida(AsignacionEjecutor $asignacion, EntregableProyecto $entregable): bool
+    {
+        $contrato = $asignacion->contrato;
+        if ($asignacion->tipo !== TipoEjecucion::Externa || $contrato === null || $asignacion->proveedor === null
+            || ! $asignacion->proveedor->activo || ! $contrato->proveedores->contains('id', $asignacion->proveedor_id)) {
+            return false;
+        }
+        [$inicio, $fin] = GestionAsignaciones::periodo($entregable->hito, $entregable,
+            $asignacion->getAttributes()['fecha_inicio'], $asignacion->getAttributes()['fecha_fin']);
+
+        return $contrato->acreditado() && $contrato->cubre($inicio, $fin);
     }
 }

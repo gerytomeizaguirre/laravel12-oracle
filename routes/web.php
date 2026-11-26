@@ -23,7 +23,10 @@ use App\Http\Controllers\Perfil\PerfilController;
 use App\Http\Controllers\Procesos\AccesoProcesoController;
 use App\Http\Controllers\Procesos\ProcesoController;
 use App\Http\Controllers\Procesos\SubareaController;
+use App\Http\Controllers\Proyectos\AsignacionEjecutorController;
 use App\Http\Controllers\Proyectos\ContratoController;
+use App\Http\Controllers\Proyectos\EntregableController;
+use App\Http\Controllers\Proyectos\HitoController;
 use App\Http\Controllers\Proyectos\ProveedorController;
 use App\Http\Controllers\Proyectos\ProyectoController;
 use App\Http\Controllers\Recursos\RecursoController;
@@ -276,6 +279,30 @@ Route::middleware('cuenta.privada')->group(function () {
                 Route::get('/{proyecto}', 'show')->whereNumber('proyecto')->name('show');
                 Route::get('/{proyecto}/editar', 'edit')->whereNumber('proyecto')->name('edit');
                 Route::put('/{proyecto}', 'update')->whereNumber('proyecto')->name('update');
+            });
+        // M8.3: cronograma del proyecto. scopeBindings limita hito, entregable y asignación a su proyecto (un ID ajeno da
+        // 404) y can:planificar se comprueba antes de validar; las acciones lo reevalúan sobre filas bloqueadas.
+        Route::middleware('can:viewAny,'.Proyecto::class)->prefix('proyectos/{proyecto}')->whereNumber('proyecto')
+            ->name('proyectos.')->scopeBindings()->group(function () {
+                Route::controller(HitoController::class)->prefix('hitos')->name('hitos.')->group(function () {
+                    Route::get('/registrar', 'create')->name('create');
+                    Route::post('/', 'store')->middleware(['can:planificar,proyecto', 'throttle:seguimiento'])->name('store');
+                    Route::get('/{hito}', 'show')->whereNumber('hito')->name('show');
+                    Route::get('/{hito}/editar', 'edit')->whereNumber('hito')->name('edit');
+                    Route::put('/{hito}', 'update')->whereNumber('hito')->middleware('can:planificar,proyecto')->name('update');
+                    Route::patch('/{hito}/retirar', 'retirar')->whereNumber('hito')->middleware('can:planificar,proyecto')->name('retirar');
+                });
+                Route::controller(EntregableController::class)->name('entregables.')->group(function () {
+                    Route::get('/hitos/{hito}/entregables/registrar', 'create')->whereNumber('hito')->name('create');
+                    Route::post('/hitos/{hito}/entregables', 'store')->whereNumber('hito')->middleware(['can:planificar,proyecto', 'throttle:seguimiento'])->name('store');
+                    Route::get('/entregables/{entregable}/editar', 'edit')->whereNumber('entregable')->name('edit');
+                    Route::put('/entregables/{entregable}', 'update')->whereNumber('entregable')->middleware('can:planificar,proyecto')->name('update');
+                    Route::patch('/entregables/{entregable}/retirar', 'retirar')->whereNumber('entregable')->middleware('can:planificar,proyecto')->name('retirar');
+                });
+                Route::controller(AsignacionEjecutorController::class)->name('asignaciones.')->group(function () {
+                    Route::post('/entregables/{entregable}/asignaciones', 'store')->whereNumber('entregable')->middleware(['can:planificar,proyecto', 'throttle:seguimiento'])->name('store');
+                    Route::patch('/asignaciones/{asignacion}/retirar', 'retirar')->whereNumber('asignacion')->middleware('can:planificar,proyecto')->name('retirar');
+                });
             });
 
         // Operaciones: los cuatro roles consultan según su alcance; Administrador y Supervisor gestionan.

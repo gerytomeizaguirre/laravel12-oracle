@@ -13,7 +13,8 @@ use App\Models\User;
  * - Administrador: registra y edita proyectos; consulta todos. No aprueba nada por serlo (las autorizaciones son de M5).
  * - Supervisor: registra en procesos asignados de sus áreas a cargo; consulta los de sus áreas, los que supervisa
  *   y los que coordina (con asignación vigente al proceso); edita los de sus áreas a cargo.
- * - Operador: solo consulta los proyectos que coordina, con asignación vigente al proceso. No registra ni edita.
+ * - Operador: solo consulta los proyectos que coordina o en los que tiene una asignación interna activa (M8.3), con
+ *   asignación vigente al proceso. No registra, edita ni planifica.
  * - Auditor: consulta proyectos e historial; nunca modifica.
  *
  * Cada permiso se evalúa por sí mismo: poder ver la orden central no da acceso al proyecto, ni a la inversa.
@@ -33,8 +34,8 @@ class ProyectoPolicy
         return match ($actor->tienePermiso('proyectos.consultar') ? $actor->rolDefinido() : null) {
             Rol::Administrador, Rol::Auditor => true,
             Rol::Supervisor => ($actor->supervisaArea((int) $orden->area_id) || (int) $orden->supervisor_id === $actor->id
-                || (int) $proyecto->coordinador_id === $actor->id) && $orden->procesoAlAlcance($actor),
-            Rol::Operador => (int) $proyecto->coordinador_id === $actor->id && $orden->procesoAlAlcance($actor),
+                || (int) $proyecto->coordinador_id === $actor->id || $proyecto->tieneEjecutorInterno($actor)) && $orden->procesoAlAlcance($actor),
+            Rol::Operador => ((int) $proyecto->coordinador_id === $actor->id || $proyecto->tieneEjecutorInterno($actor)) && $orden->procesoAlAlcance($actor),
             default => false,
         };
     }
@@ -52,6 +53,15 @@ class ProyectoPolicy
     public function update(User $actor, Proyecto $proyecto): bool
     {
         return $proyecto->operacion->estado === EstadoOperacion::Borrador && $this->gestiona($actor, $proyecto);
+    }
+
+    /**
+     * M8.3: planificar hitos, entregables y asignaciones. Mismas condiciones que editar la ficha: orden central en
+     * borrador y gestión del proyecto. Después de planificar no hay cambios silenciosos, tampoco para el Administrador.
+     */
+    public function planificar(User $actor, Proyecto $proyecto): bool
+    {
+        return $this->update($actor, $proyecto);
     }
 
     /** Historial de versiones y de auditoría del proyecto. */

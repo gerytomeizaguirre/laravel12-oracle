@@ -55,6 +55,33 @@ class Contrato extends Model
         return $this->hasMany(DocumentoContrato::class);
     }
 
+    /**
+     * Regla provisional M8.2 de acreditación documental: formalizado con fecha, vigente hoy, con partes todas activas y
+     * documento de tipo contrato de la versión formalizada (la formalización publica la versión siguiente).
+     */
+    public function acreditado(): bool
+    {
+        $hoy = Operacion::hoy();
+        $proveedores = $this->relationLoaded('proveedores') ? $this->proveedores : $this->proveedores()->get();
+
+        return $this->estado === EstadoContrato::Formalizado && $this->fecha_formalizacion !== null
+            && $this->fecha_inicio->toDateString() <= $hoy && $this->fecha_vencimiento->toDateString() >= $hoy
+            && $proveedores->isNotEmpty() && $proveedores->every(fn (Proveedor $proveedor) => $proveedor->activo)
+            && $this->documentos()->where('version_contrato', $this->version - 1)->where('tipo', 'contrato')->exists();
+    }
+
+    /** M8.3: un contrato terminado o cancelado no admite asignaciones nuevas; en borrador sí (se planifica antes de firmar). */
+    public function admiteAsignaciones(): bool
+    {
+        return in_array($this->estado, [EstadoContrato::Borrador, EstadoContrato::Formalizado], true);
+    }
+
+    /** ¿Cubre la vigencia registrada el período [inicio, fin]? */
+    public function cubre(string $inicio, string $fin): bool
+    {
+        return $this->fecha_inicio->toDateString() <= $inicio && $this->fecha_vencimiento->toDateString() >= $fin;
+    }
+
     public function vigencia(): string
     {
         if ($this->estado !== EstadoContrato::Formalizado) {

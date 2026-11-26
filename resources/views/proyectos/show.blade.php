@@ -1,9 +1,9 @@
 @php
     $zona = App\Models\Operacion::ZONA;
+    $etiquetaEstado = fn ($estado) => App\Queries\Proyectos\PreparacionModalidadProyecto::etiqueta($estado);
+    $grupos = ['cronograma' => 'Operativa', 'contratos' => 'Contractual', 'personal_interno' => 'Ejecutores', 'ejecutores_externos' => 'Ejecutores'];
     $listo = collect($preparacion)->every(fn ($r) => $r->cumplido());
     $pendientes = [
-        ['titulo' => 'Hitos y entregables', 'fase' => 'M8.3', 'texto' => 'Cronograma, entregables, responsables y fechas.'],
-        ['titulo' => 'Ejecutores', 'fase' => 'M8.3', 'texto' => 'Distribución del trabajo entre personal interno y ejecutores externos.'],
         ['titulo' => 'Conformidad', 'fase' => 'M8.4', 'texto' => 'Recepción, no conformidades, devoluciones y correcciones.'],
         ['titulo' => 'Garantías', 'fase' => 'M8.4', 'texto' => 'Vigencia, cobertura y documentos de las garantías contractuales.'],
         ['titulo' => 'Seguimiento financiero', 'fase' => 'M8.5 / M10', 'texto' => 'Referencias a presupuesto, gastos y pagos reales registrados en M10.'],
@@ -71,18 +71,20 @@
 
             <h3 class="mt-6 font-semibold">Preparación de la modalidad</h3>
             <p class="mt-1 text-sm {{ $listo ? 'text-teal-800' : 'text-amber-900' }}" data-preparacion="{{ $listo ? 'lista' : 'no-lista' }}">
-                {{ $listo ? 'Los requisitos verificables de la modalidad están cumplidos.' : 'La orden central no podrá iniciar la ejecución mientras falten estos requisitos.' }}
+                {{ $listo ? 'Los requisitos de M8 están cumplidos. Esto solo retira el bloqueo de M8: el inicio sigue exigiendo la autorización técnica y los requisitos de M5.' : 'La orden central no podrá iniciar la ejecución mientras falten estos requisitos.' }}
             </p>
             <ul class="mt-3 space-y-2 text-sm">
                 @foreach($preparacion as $requisito)
                     <li class="flex items-start gap-3" data-requisito="{{ $requisito->clave }}">
-                        <span class="mt-0.5 inline-flex shrink-0 rounded-full px-2 py-0.5 text-xs font-semibold ring-1 ring-inset {{ $requisito->estado->clases() }}"><span aria-hidden="true">{{ $requisito->estado->simbolo() }}</span>&nbsp;{{ $requisito->estado->etiqueta() }}</span>
-                        <span><span class="font-medium">{{ $requisito->etiqueta }}</span><br><span class="text-slate-600">{{ $requisito->detalle }}</span></span>
+                        <span class="mt-0.5 inline-flex shrink-0 rounded-full px-2 py-0.5 text-xs font-semibold ring-1 ring-inset {{ $requisito->estado->clases() }}"><span aria-hidden="true">{{ $requisito->estado->simbolo() }}</span>&nbsp;{{ ucfirst($etiquetaEstado($requisito->estado)) }}</span>
+                        <span><span class="text-xs uppercase tracking-wide text-slate-500">{{ $grupos[$requisito->clave] ?? 'General' }}</span><br><span class="font-medium">{{ $requisito->etiqueta }}</span><br><span class="text-slate-600">{{ $requisito->detalle }}</span></span>
                     </li>
                 @endforeach
             </ul>
         </section>
     </div>
+
+    @include('proyectos.partials.cronograma')
 
     @if($contratos !== null)
         <section class="panel mt-6" aria-labelledby="contratos-titulo">

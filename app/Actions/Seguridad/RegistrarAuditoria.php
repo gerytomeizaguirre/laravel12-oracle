@@ -54,6 +54,10 @@ class RegistrarAuditoria
         'proyecto' => ['codigo', 'operacion_id', 'nombre', 'objetivo', 'alcance', 'modalidad', 'coordinador_id', 'fecha_inicio', 'fecha_limite', 'motivo', 'version'],
         'proveedor' => ['codigo', 'razon_social', 'nombre_comercial', 'identificador_registral', 'contacto_comercial', 'correo', 'telefono', 'direccion', 'activo', 'version'],
         'contrato' => ['codigo', 'proyecto_id', 'referencia', 'objeto', 'alcance', 'valor', 'moneda', 'fecha_inicio', 'fecha_vencimiento', 'fecha_formalizacion', 'estado', 'proveedores', 'documento', 'version'],
+        // M8.3: cronograma (nombres de campo; textos libres, responsabilidad y motivos nunca se copian).
+        'hito' => ['codigo', 'nombre', 'descripcion', 'resultado_esperado', 'fecha_inicio', 'fecha_fin', 'orden', 'estado', 'motivo', 'version'],
+        'entregable' => ['codigo', 'hito_id', 'nombre', 'descripcion', 'criterio_aceptacion', 'fecha_comprometida', 'tipo_ejecucion', 'actividad_id', 'estado', 'motivo', 'version'],
+        'asignacion_ejecutor' => ['entregable_id', 'tipo', 'usuario_id', 'proveedor_id', 'contrato_id', 'responsabilidad', 'fecha_inicio', 'fecha_fin', 'activa', 'motivo', 'version'],
     ];
 
     /**
@@ -108,6 +112,9 @@ class RegistrarAuditoria
         'proyecto' => ['codigo', 'operacion_id', 'modalidad', 'coordinador_id', 'fecha_inicio', 'fecha_limite', 'version'],
         'proveedor' => ['codigo', 'activo', 'version'],
         'contrato' => ['codigo', 'proyecto_id', 'estado', 'version', 'documento_id'],
+        'hito' => ['proyecto_id', 'version'],
+        'entregable' => ['proyecto_id', 'version'],
+        'asignacion_ejecutor' => ['proyecto_id', 'version', 'entregable_id', 'tipo', 'usuario_id', 'proveedor_id', 'contrato_id', 'activa'],
     ];
 
     /**
@@ -195,6 +202,12 @@ class RegistrarAuditoria
     public function registrarContrato(string $accion, Contrato $contrato, User $actor, array $campos = [], array $valores = []): void
     {
         $this->insertar($accion, 'contrato', $contrato->id, null, $actor->id, $campos, $valores);
+    }
+
+    /** M8.3: alta, edición o retiro de un hito, un entregable o una asignación de ejecutor. */
+    public function registrarCronograma(string $accion, string $tipo, int $entidadId, User $actor, array $campos = [], array $valores = []): void
+    {
+        $this->insertar($accion, $tipo, $entidadId, null, $actor->id, $campos, $valores);
     }
 
     private function insertar(string $accion, string $tipo, ?int $entidadId, ?int $usuarioId, ?int $actorId, array $campos, array $valores): void

@@ -4,7 +4,9 @@ namespace App\Actions\Proyectos;
 
 use App\Actions\Operaciones\ActualizarOperacion;
 use App\Actions\Seguridad\RegistrarAuditoria;
+use App\Enums\EstadoPlanificacion;
 use App\Enums\ModalidadProyecto;
+use App\Enums\TipoEjecucion;
 use App\Models\Operacion;
 use App\Models\Proyecto;
 use App\Models\User;
@@ -69,6 +71,7 @@ class ActualizarProyecto
             if (array_intersect($cambiosFicha, ['alcance', 'modalidad']) !== [] && mb_strlen((string) $motivo) < 5) {
                 throw ValidationException::withMessages(['motivo' => 'Indica el motivo del cambio de alcance o modalidad (al menos 5 caracteres).']);
             }
+            $this->cronogramaCompatible($proyecto, $datos, $cambiosOrden, $cambiosFicha);
             // El coordinador resultante se revalida en toda edición efectiva contra el contexto final de la orden (que este
             // formulario no cambia): una cuenta desactivada o sin alcance vigente se rechaza y no se sustituye automáticamente.
             if ($datos['coordinador_id'] !== null) {
@@ -120,5 +123,29 @@ class ActualizarProyecto
 
             return $proyecto->setRelation('operacion', $operacion);
         });
+    }
+
+    /**
+     * M8.3: el período de la orden debe seguir conteniendo los hitos vigentes, y la modalidad debe admitir la parte que
+     * ejecuta cada entregable vigente (cambiar a interna con entregables externos exige retirarlos antes).
+     */
+    private function cronogramaCompatible(Proyecto $proyecto, array $datos, array $cambiosOrden, array $cambiosFicha): void
+    {
+        if (array_intersect($cambiosOrden, ['fecha_inicio', 'fecha_limite']) !== []) {
+            $fuera = $proyecto->hitos()->where('estado', EstadoPlanificacion::Planificado->value)
+                ->where(fn ($q) => $q->where('fecha_inicio', '<', $datos['fecha_inicio'])->orWhere('fecha_fin', '>', $datos['fecha_limite']))
+                ->orderBy('orden')->pluck('codigo');
+            if ($fuera->isNotEmpty()) {
+                throw ValidationException::withMessages(['fecha_inicio' => 'El nuevo período dejaría fuera los hitos '.$fuera->join(', ').'. Ajusta primero sus fechas.']);
+            }
+        }
+        if (in_array('modalidad', $cambiosFicha, true)) {
+            $admitidos = array_map(fn (TipoEjecucion $t) => $t->value, TipoEjecucion::paraModalidad(ModalidadProyecto::from($datos['modalidad'])));
+            $incompatibles = $proyecto->entregables()->where('estado', EstadoPlanificacion::Planificado->value)
+                ->whereNotIn('tipo_ejecucion', $admitidos)->orderBy('codigo')->pluck('codigo');
+            if ($incompatibles->isNotEmpty()) {
+                throw ValidationException::withMessages(['modalidad' => 'La nueva modalidad no admite la parte que ejecuta los entregables '.$incompatibles->join(', ').'. Retíralos o cambia su tipo de ejecución antes.']);
+            }
+        }
     }
 }

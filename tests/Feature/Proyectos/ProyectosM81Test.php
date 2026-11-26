@@ -573,6 +573,15 @@ class ProyectosM81Test extends TestCase
     {
         $proyecto = $this->proyecto();
         $this->actingAs($this->laura)->get(route('proyectos.show', $proyecto))->assertSee('data-preparacion="no-lista"', false);
+        // M8.3: la modalidad interna se acredita con trabajo identificable (hito y entregable) y su ejecutor institucional.
+        $this->post(route('proyectos.hitos.store', $proyecto), ['nombre' => 'Sustitución', 'resultado_esperado' => 'Interruptores sustituidos y probados.',
+            'fecha_inicio' => '2027-04-10', 'fecha_fin' => '2027-05-30', 'token_envio' => (string) Str::uuid()])->assertSessionHasNoErrors();
+        $hito = $proyecto->hitos()->sole();
+        $this->post(route('proyectos.entregables.store', [$proyecto, $hito]), ['nombre' => 'Protocolo de pruebas', 'descripcion' => 'Protocolo firmado de pruebas eléctricas.',
+            'criterio_aceptacion' => 'Mediciones dentro de tolerancia documentada.', 'fecha_comprometida' => '2027-05-20', 'tipo_ejecucion' => 'interna',
+            'token_envio' => (string) Str::uuid()])->assertSessionHasNoErrors();
+        $this->post(route('proyectos.asignaciones.store', [$proyecto, $proyecto->entregables()->sole()]), ['tipo' => 'interna', 'usuario_id' => $this->pedro->id,
+            'responsabilidad' => 'Ejecutar las pruebas', 'token_envio' => (string) Str::uuid()])->assertSessionHasNoErrors();
         $orden = $this->ordenPlanificadaAutorizada($proyecto);
         $this->actingAs($this->laura)->get(route('proyectos.show', $proyecto))->assertSee('data-preparacion="lista"', false);
         $this->actingAs($this->laura)->patch(route('operaciones.estado', $orden), ['estado' => 'en_ejecucion'])->assertSessionHasNoErrors();
@@ -583,7 +592,9 @@ class ProyectosM81Test extends TestCase
     {
         $proyecto = $this->proyecto(['modalidad' => 'mixta']);
         $requisitos = collect(app(ControlPreparacionProyecto::class)->requisitos($proyecto))->keyBy('clave');
-        $this->assertSame(EstadoRequisito::Pendiente, $requisitos['personal_interno']->estado);
+        // M8.3: sin hitos ni entregables, ninguna participación es verificable.
+        $this->assertSame(EstadoRequisito::NoVerificable, $requisitos['cronograma']->estado);
+        $this->assertSame(EstadoRequisito::NoVerificable, $requisitos['personal_interno']->estado);
         $this->assertSame(EstadoRequisito::Pendiente, $requisitos['contratos']->estado);
         $this->assertSame(EstadoRequisito::NoVerificable, $requisitos['ejecutores_externos']->estado);
     }

@@ -8,8 +8,11 @@ use App\Support\Operaciones\RequisitoCierre;
 
 /**
  * M8.1 (RF-063): punto de integración que decide si la modalidad declarada de un proyecto está lista para ejecutarse.
- * M8.2 (contratistas, contratos y vigencias) y M8.3 (hitos y asignaciones internas/externas) deberán registrar su
- * implementación. Declarar «Externa» o «Mixta» no acredita ejecutores: sin esos módulos el requisito queda no verificable.
+ * M8.2 evalúa la preparación contractual; M8.3, la operativa (hitos y entregables) y la de ejecutores internos y
+ * externos. Declarar «Externa» o «Mixta» no acredita nada. Que todo quede cumplido solo retira el bloqueo de M8: el
+ * inicio sigue sujeto a la autorización técnica y demás requisitos de M5.
+ *
+ * Claves: cronograma, personal_interno (interna/mixta), contratos y ejecutores_externos (externa/mixta).
  */
 interface ControlPreparacionProyecto
 {

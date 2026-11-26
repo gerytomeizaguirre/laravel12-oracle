@@ -64,9 +64,38 @@ class Proyecto extends Model
         return $this->hasMany(Contrato::class);
     }
 
+    /** M8.3: cronograma del proyecto. */
+    public function hitos(): HasMany
+    {
+        return $this->hasMany(HitoProyecto::class);
+    }
+
+    public function entregables(): HasMany
+    {
+        return $this->hasMany(EntregableProyecto::class);
+    }
+
+    public function asignaciones(): HasMany
+    {
+        return $this->hasMany(AsignacionEjecutor::class);
+    }
+
+    /** Rutas anidadas (scopeBindings): {hito}, {entregable} y {asignacion} se resuelven solo dentro de este proyecto. */
+    protected function childRouteBindingRelationshipName($childType): string
+    {
+        return $childType === 'asignacion' ? 'asignaciones' : parent::childRouteBindingRelationshipName($childType);
+    }
+
+    /** M8.3: ¿tiene el usuario una asignación interna activa en este proyecto? */
+    public function tieneEjecutorInterno(User $usuario): bool
+    {
+        return $this->asignaciones()->where('usuario_id', $usuario->id)->where('activa', true)->exists();
+    }
+
     /**
      * Mismo criterio que ProyectoPolicy::view. Administrador y Auditor: todos. Supervisor: proyectos cuya orden es
-     * de un área a su cargo, que supervisa o que coordina. Operador: solo los que coordina. En ambos casos, además,
+     * de un área a su cargo, que supervisa o que coordina. Operador: solo los que coordina. M8.3: ambos también los que
+     * ejecutan con una asignación interna activa (la asignación queda en la historia aunque luego se retire). En ambos casos, además,
      * con asignación vigente al proceso de la orden. Ver la orden no da acceso al proyecto, ni a la inversa.
      *
      * @param  Builder<Proyecto>  $consulta
@@ -75,6 +104,7 @@ class Proyecto extends Model
     {
         $rol = $usuario->tienePermiso('proyectos.consultar') ? $usuario->rolDefinido() : null;
         $alcance = fn (Builder $orden) => $orden->conProcesoAlAlcance($usuario);
+        $asignado = fn (Builder $a) => $a->where('asignaciones_ejecutor.usuario_id', $usuario->id)->where('asignaciones_ejecutor.activa', true);
 
         match ($rol) {
             Rol::Administrador, Rol::Auditor => null,
@@ -82,9 +112,11 @@ class Proyecto extends Model
                 ->whereHas('operacion', fn (Builder $o) => $o->where(fn (Builder $w) => $w
                     ->whereIn('operaciones.area_id', $usuario->idsAreasSupervisadas() ?: [0])
                     ->orWhere('operaciones.supervisor_id', $usuario->id)))
-                ->orWhere($this->qualifyColumn('coordinador_id'), $usuario->id))
+                ->orWhere($this->qualifyColumn('coordinador_id'), $usuario->id)
+                ->orWhereHas('asignaciones', $asignado))
                 ->whereHas('operacion', $alcance),
-            Rol::Operador => $consulta->where($this->qualifyColumn('coordinador_id'), $usuario->id)->whereHas('operacion', $alcance),
+            Rol::Operador => $consulta->where(fn (Builder $q) => $q->where($this->qualifyColumn('coordinador_id'), $usuario->id)
+                ->orWhereHas('asignaciones', $asignado))->whereHas('operacion', $alcance),
             default => $consulta->whereRaw('1 = 0'),
         };
     }
