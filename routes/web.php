@@ -26,9 +26,11 @@ use App\Http\Controllers\Procesos\SubareaController;
 use App\Http\Controllers\Proyectos\AsignacionEjecutorController;
 use App\Http\Controllers\Proyectos\ContratoController;
 use App\Http\Controllers\Proyectos\EntregableController;
+use App\Http\Controllers\Proyectos\GarantiaController;
 use App\Http\Controllers\Proyectos\HitoController;
 use App\Http\Controllers\Proyectos\ProveedorController;
 use App\Http\Controllers\Proyectos\ProyectoController;
+use App\Http\Controllers\Proyectos\RecepcionEntregableController;
 use App\Http\Controllers\Recursos\RecursoController;
 use App\Http\Controllers\Recursos\ReservaController;
 use App\Http\Controllers\Tickets\DerivacionTicketController;
@@ -268,6 +270,16 @@ Route::middleware('cuenta.privada')->group(function () {
                 Route::post('/{contrato}/documentos', 'documento')->whereNumber('contrato')->middleware('throttle:seguimiento')->name('documentos.store');
                 Route::get('/{contrato}/documentos/{documento}', 'descargar')->whereNumber(['contrato', 'documento'])->name('documentos.descargar');
             });
+        Route::middleware('can:viewAny,'.Contrato::class)->prefix('contratos/{contrato}/garantias')->name('contratos.garantias.')
+            ->whereNumber('contrato')->scopeBindings()->controller(GarantiaController::class)->group(function () {
+                Route::get('/registrar', 'create')->name('create');
+                Route::post('/', 'store')->middleware('throttle:seguimiento')->name('store');
+                Route::get('/{garantia}', 'show')->whereNumber('garantia')->name('show');
+                Route::get('/{garantia}/editar', 'edit')->whereNumber('garantia')->name('edit');
+                Route::put('/{garantia}', 'update')->whereNumber('garantia')->name('update');
+                Route::post('/{garantia}/documentos', 'documento')->whereNumber('garantia')->middleware('throttle:seguimiento')->name('documentos.store');
+                Route::get('/{garantia}/documentos/{documento}', 'descargar')->whereNumber(['garantia', 'documento'])->name('documentos.descargar');
+            });
 
         // M8.1: proyectos sobre una orden central de M5. ProyectoPolicy y Proyecto::scopeVisiblePara aplican el alcance;
         // alta y edición reautorizan en la acción con filas bloqueadas.
@@ -299,6 +311,14 @@ Route::middleware('cuenta.privada')->group(function () {
                     Route::put('/entregables/{entregable}', 'update')->whereNumber('entregable')->middleware('can:planificar,proyecto')->name('update');
                     Route::patch('/entregables/{entregable}/retirar', 'retirar')->whereNumber('entregable')->middleware('can:planificar,proyecto')->name('retirar');
                 });
+                Route::controller(RecepcionEntregableController::class)->prefix('entregables/{entregable}')
+                    ->whereNumber('entregable')->name('entregables.')->group(function () {
+                        Route::get('/', 'show')->name('show');
+                        Route::post('/presentaciones', 'presentar')->middleware('throttle:seguimiento')->name('presentaciones.store');
+                        Route::patch('/presentaciones/{presentacion}/decision', 'decidir')->whereNumber('presentacion')->middleware('throttle:seguimiento')->name('presentaciones.decidir');
+                        Route::get('/presentaciones/{presentacion}/evidencias/{evidencia}', 'descargar')
+                            ->whereNumber(['presentacion', 'evidencia'])->name('evidencias.descargar');
+                    });
                 Route::controller(AsignacionEjecutorController::class)->name('asignaciones.')->group(function () {
                     Route::post('/entregables/{entregable}/asignaciones', 'store')->whereNumber('entregable')->middleware(['can:planificar,proyecto', 'throttle:seguimiento'])->name('store');
                     Route::patch('/asignaciones/{asignacion}/retirar', 'retirar')->whereNumber('asignacion')->middleware('can:planificar,proyecto')->name('retirar');

@@ -5,6 +5,7 @@ namespace App\Queries\Operaciones;
 use App\Actions\Recursos\BloquearReservas;
 use App\Contracts\Operaciones\ControlFinancieroOrden;
 use App\Contracts\Operaciones\ControlIncidenciasOrden;
+use App\Contracts\Proyectos\ControlConformidadEntregables;
 use App\Enums\EstadoActividad;
 use App\Enums\EstadoRecepcion;
 use App\Enums\EstadoRequisito;
@@ -43,6 +44,7 @@ class RequisitosOrden
         private ControlIncidenciasOrden $incidencias,
         private ControlFinancieroOrden $finanzas,
         private ConformidadOrden $conformidad,
+        private ControlConformidadEntregables $entregablesProyecto,
     ) {}
 
     /**
@@ -98,6 +100,7 @@ class RequisitosOrden
             // M6.3/M6.4: solo órdenes generadas por un plan preventivo (M6.2) o por una necesidad correctiva (M6.4);
             // las órdenes generales de M5 no la exigen.
             $this->intervencionObligatoria($operacion),
+            $this->entregablesProyecto->requisito($operacion),
         ]));
     }
 

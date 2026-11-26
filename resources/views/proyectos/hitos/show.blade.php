@@ -72,7 +72,7 @@
                     <div><dt class="text-slate-500">Criterio de aceptación</dt><dd class="mt-1 whitespace-pre-line break-words">{{ $entregable->criterio_aceptacion }}</dd></div>
                     <div><dt class="text-slate-500">Fecha comprometida</dt><dd class="mt-1 font-medium">{{ $entregable->fecha_comprometida->format('d/m/Y') }}</dd></div>
                     <div><dt class="text-slate-500">Actividad M5 vinculada</dt><dd class="mt-1">{{ $entregable->actividad ? $entregable->actividad->codigo.' · '.$entregable->actividad->nombre.' — '.($entregable->actividad->responsable?->name ?? 'sin responsable') : 'Ninguna' }}</dd></div>
-                    <div class="lg:col-span-2"><dt class="text-slate-500">Conformidad</dt><dd class="mt-1 text-slate-600">Pendiente de M8.4: presentación, verificación independiente, aceptación, rechazo o devolución. Un entregable no se declara aceptado en esta fase.</dd></div>
+                    <div class="lg:col-span-2"><dt class="text-slate-500">Recepción del entregable</dt><dd class="mt-1"><a class="enlace" href="{{ route('proyectos.entregables.show', [$proyecto, $entregable]) }}">Consultar presentaciones, evidencias y decisiones</a></dd></div>
                 </dl>
 
                 <h4 class="mt-5 font-semibold">Ejecutores asignados</h4>

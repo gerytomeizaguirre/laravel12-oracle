@@ -4,8 +4,6 @@
     $grupos = ['cronograma' => 'Operativa', 'contratos' => 'Contractual', 'personal_interno' => 'Ejecutores', 'ejecutores_externos' => 'Ejecutores'];
     $listo = collect($preparacion)->every(fn ($r) => $r->cumplido());
     $pendientes = [
-        ['titulo' => 'Conformidad', 'fase' => 'M8.4', 'texto' => 'Recepción, no conformidades, devoluciones y correcciones.'],
-        ['titulo' => 'Garantías', 'fase' => 'M8.4', 'texto' => 'Vigencia, cobertura y documentos de las garantías contractuales.'],
         ['titulo' => 'Seguimiento financiero', 'fase' => 'M8.5 / M10', 'texto' => 'Referencias a presupuesto, gastos y pagos reales registrados en M10.'],
     ];
 @endphp
@@ -85,6 +83,26 @@
     </div>
 
     @include('proyectos.partials.cronograma')
+
+    {{-- M8.4 (RF-069): conteo real por estado de recepción de los entregables vigentes. No es avance físico ni financiero. --}}
+    <section class="panel mt-6" aria-labelledby="recepcion-entregables" data-resumen-recepcion>
+        <h2 id="recepcion-entregables" class="text-lg font-semibold">Recepción de entregables</h2>
+        <dl class="mt-3 grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
+            @foreach(App\Enums\EstadoRecepcionEntregable::cases() as $estadoRecepcion)
+                <div class="rounded-xl border border-slate-200 p-3" data-recepcion="{{ $estadoRecepcion->value }}">
+                    <dt class="text-slate-600">{{ $estadoRecepcion->plural() }}</dt>
+                    <dd class="text-xl font-semibold">{{ $conteosRecepcion[$estadoRecepcion->value] }}</dd>
+                </div>
+            @endforeach
+        </dl>
+        @if($requisitoEntregables)
+            <p class="mt-3 text-sm" data-requisito-entregables="{{ $requisitoEntregables->estado->value }}">
+                <span class="font-medium">Requisito M8 para la recepción técnica global:</span>
+                {{ ucfirst($etiquetaEstado($requisitoEntregables->estado)) }} — {{ $requisitoEntregables->detalle }}
+            </p>
+        @endif
+        <p class="mt-2 text-xs text-slate-600">Cada conformidad es una verificación independiente de un entregable. Que todos sean conformes solo cumple el requisito M8: la recepción técnica global sigue siendo una decisión de M5 y el cierre conserva los controles de incidencias (M7) y finanzas (M10). No es avance financiero.</p>
+    </section>
 
     @if($contratos !== null)
         <section class="panel mt-6" aria-labelledby="contratos-titulo">

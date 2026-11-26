@@ -668,7 +668,7 @@ class CronogramaM83Test extends TestCase
         $hito = $this->hito($proyecto);
         $this->get(route('proyectos.entregables.create', [$proyecto, $hito]))->assertOk()->assertSee('Criterio de aceptación')->assertSee('Ejecución externa');
         $this->entregable($proyecto, $hito);
-        $this->get(route('proyectos.hitos.show', [$proyecto, $hito]))->assertOk()->assertSee('Pendiente de M8.4')
+        $this->get(route('proyectos.hitos.show', [$proyecto, $hito]))->assertOk()->assertSee('Consultar presentaciones, evidencias y decisiones')
             ->assertSee('Asignar ejecutor institucional')->assertSee('Pedro Ruiz')->assertSee('Sin ejecutor válido');
         $this->get(route('proyectos.entregables.edit', [$proyecto, EntregableProyecto::query()->sole()]))->assertOk();
         $this->get(route('proyectos.hitos.edit', [$proyecto, $hito]))->assertOk()->assertSee('Guardar versión 2');

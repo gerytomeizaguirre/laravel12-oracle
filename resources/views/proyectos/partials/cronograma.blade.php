@@ -1,4 +1,4 @@
-{{-- M8.3 (UX-38): cronograma vigente con entregables, ejecutores activos y alertas de planificación incompleta. Sin porcentajes. --}}
+{{-- M8.3 (UX-38): cronograma vigente con entregables, ejecutores activos y alertas de planificación incompleta. M8.4: estado de recepción y enlace a la ficha de cada entregable. Sin porcentajes. --}}
 @php
     $alertas = collect($preparacion)->reject(fn ($r) => $r->cumplido())->whereIn('clave', ['cronograma', 'personal_interno', 'ejecutores_externos']);
 @endphp
@@ -6,7 +6,7 @@
     <div class="flex flex-wrap items-center justify-between gap-3">
         <div>
             <h2 id="cronograma-titulo" class="text-lg font-semibold">Cronograma, entregables y ejecutores</h2>
-            <p class="mt-1 text-sm text-slate-600">Hitos ordenados con sus fechas previstas, entregables y responsables. La conformidad de entregables se registrará en M8.4.</p>
+            <p class="mt-1 text-sm text-slate-600">Hitos ordenados con sus fechas previstas, entregables, responsables y estado de recepción. Presentaciones, evidencias y decisiones se consultan en la ficha de cada entregable.</p>
         </div>
         @if($planifica)
             <a href="{{ route('proyectos.hitos.create', $proyecto) }}" class="boton">Registrar hito</a>
@@ -38,7 +38,7 @@
                             @foreach($hito->entregables as $entregable)
                                 <li class="flex flex-wrap items-start justify-between gap-2 border-t border-slate-100 pt-2" data-entregable="{{ $entregable->codigo }}">
                                     <div class="min-w-0">
-                                        <p><span class="font-mono text-xs text-blue-700">{{ $entregable->codigo }}</span> <span class="font-medium">{{ $entregable->nombre }}</span> · {{ $entregable->fecha_comprometida->format('d/m/Y') }}</p>
+                                        <p><span class="font-mono text-xs text-blue-700">{{ $entregable->codigo }}</span> <a class="enlace font-medium" href="{{ route('proyectos.entregables.show', [$proyecto, $entregable]) }}">{{ $entregable->nombre }}</a> · {{ $entregable->fecha_comprometida->format('d/m/Y') }}</p>
                                         <p class="text-slate-600">
                                             <span class="font-medium">{{ $entregable->tipo_ejecucion === App\Enums\TipoEjecucion::Interna ? 'Interno' : 'Externo' }}:</span>
                                             @php($responsables = $entregable->asignaciones->map->ejecutor())
@@ -48,9 +48,13 @@
                                             {{ $responsables->isEmpty() ? 'sin responsable asignado' : $responsables->join(', ') }}
                                         </p>
                                     </div>
+                                    <div class="flex shrink-0 flex-wrap gap-2">
+                                    @php($recepcionEstado = $estadosRecepcion[$entregable->id] ?? App\Enums\EstadoRecepcionEntregable::Pendiente)
+                                    <span class="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-semibold text-slate-700 ring-1 ring-inset ring-slate-200" data-recepcion-entregable="{{ $recepcionEstado->value }}">{{ $recepcionEstado->etiqueta() }}</span>
                                     <span @class(['shrink-0 rounded-full px-2 py-0.5 text-xs font-semibold ring-1 ring-inset', 'bg-teal-50 text-teal-800 ring-teal-200' => $cubiertos[$entregable->id], 'bg-amber-50 text-amber-900 ring-amber-200' => ! $cubiertos[$entregable->id]])>
                                         <span aria-hidden="true">{{ $cubiertos[$entregable->id] ? '✓' : '!' }}</span> {{ $cubiertos[$entregable->id] ? 'Ejecutor válido' : 'Sin ejecutor válido' }}
                                     </span>
+                                    </div>
                                 </li>
                             @endforeach
                         </ul>

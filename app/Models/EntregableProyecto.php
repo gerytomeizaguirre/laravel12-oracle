@@ -58,6 +58,16 @@ class EntregableProyecto extends Model
         return $this->hasMany(AsignacionEjecutor::class, 'entregable_id');
     }
 
+    public function presentaciones(): HasMany
+    {
+        return $this->hasMany(PresentacionEntregable::class, 'entregable_id');
+    }
+
+    protected function childRouteBindingRelationshipName($childType): string
+    {
+        return $childType === 'presentacion' ? 'presentaciones' : parent::childRouteBindingRelationshipName($childType);
+    }
+
     public function vigente(): bool
     {
         return $this->estado === EstadoPlanificacion::Planificado;

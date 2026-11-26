@@ -2,6 +2,7 @@
 
 namespace App\Queries\Operaciones;
 
+use App\Contracts\Proyectos\ControlConformidadEntregables;
 use App\Enums\EstadoOperacion;
 use App\Enums\EstadoRecepcion;
 use App\Models\Actividad;
@@ -13,6 +14,8 @@ use App\Models\Tarea;
 /** Misma huella usada por la recepción M5 y por la vigencia del ticket M7. */
 class ConformidadOrden
 {
+    public function __construct(private ControlConformidadEntregables $entregablesProyecto) {}
+
     public function huellaEjecucion(Operacion $operacion): string
     {
         $ids = $operacion->actividades()->pluck('id');
@@ -26,6 +29,10 @@ class ConformidadOrden
         $intervencion = $operacion->intervencion()->first(['id', 'revision']);
         if ($intervencion !== null) {
             $datos['intervencion'] = [(int) $intervencion->id, (int) $intervencion->revision];
+        }
+        $entregables = $this->entregablesProyecto->huella($operacion);
+        if ($entregables !== null) {
+            $datos['entregables_proyecto'] = $entregables;
         }
 
         return hash('sha256', json_encode($datos, JSON_THROW_ON_ERROR));

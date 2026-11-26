@@ -55,6 +55,11 @@ class Contrato extends Model
         return $this->hasMany(DocumentoContrato::class);
     }
 
+    public function garantias(): HasMany
+    {
+        return $this->hasMany(GarantiaContrato::class);
+    }
+
     /**
      * Regla provisional M8.2 de acreditación documental: formalizado con fecha, vigente hoy, con partes todas activas y
      * documento de tipo contrato de la versión formalizada (la formalización publica la versión siguiente).

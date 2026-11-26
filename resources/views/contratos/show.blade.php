@@ -10,5 +10,27 @@
         @can('documentar', $contrato)<form class="mt-5 space-y-3" method="POST" action="{{ route('contratos.documentos.store', $contrato) }}" enctype="multipart/form-data">@csrf<input type="hidden" name="version" value="{{ $contrato->version }}"><input type="hidden" name="token_envio" value="{{ (string) Illuminate\Support\Str::uuid() }}"><label class="block text-sm">Tipo<select class="campo mt-1 block" name="tipo"><option value="contrato">Contrato</option><option value="anexo">Anexo</option><option value="acta">Acta</option><option value="modificacion">Modificación</option><option value="comercial">Documento comercial</option></select></label><label class="block text-sm">Archivo PDF, JPG o PNG (máximo 10 MB)<input class="mt-1 block" type="file" name="archivo" accept=".pdf,.jpg,.jpeg,.png" required></label>@error('archivo')<p role="alert" class="text-sm text-red-700">{{ $message }}</p>@enderror @error('version')<p role="alert" class="text-sm text-red-700">{{ $message }}</p>@enderror<button class="boton" type="submit">Adjuntar documento</button></form>@endcan
     </section>
     @can('update', $contrato)<section class="panel mt-6"><h2 class="text-xl font-semibold">Estado contractual</h2><form class="mt-4 space-y-3" method="POST" action="{{ route('contratos.estado', $contrato) }}">@csrf @method('PATCH')<input type="hidden" name="version" value="{{ $contrato->version }}"><label class="block text-sm">Decisión<select class="campo mt-1 block" name="estado">@if($contrato->estado === App\Enums\EstadoContrato::Borrador)<option value="formalizado">Registrar formalización</option>@else<option value="terminado">Terminado</option><option value="cancelado">Cancelado</option>@endif</select></label>@if($contrato->estado === App\Enums\EstadoContrato::Borrador)<label class="block text-sm">Fecha de formalización<input class="campo mt-1 block" type="date" name="fecha_formalizacion"></label>@endif<label class="block text-sm">Motivo<textarea class="campo mt-1 block w-full" name="motivo" required>{{ old('motivo') }}</textarea></label>@error('estado')<p role="alert" class="text-red-700">{{ $message }}</p>@enderror<button class="boton" type="submit">Registrar decisión</button></form></section>@endcan
-    <section class="panel mt-6"><h2 class="text-xl font-semibold">Historial contractual</h2><ol class="mt-3 space-y-2 text-sm">@foreach($contrato->versiones as $version)<li>Versión {{ $version->version }} · {{ $version->created_at }} · {{ $version->motivo ?? 'Registro inicial' }}</li>@endforeach</ol><p class="mt-4 text-sm text-slate-500">Garantías: pendiente de M8.4.</p></section>
+    {{-- M8.4 (RF-070): garantías documentales del contrato. La obligación de constituirlas depende de la política institucional. --}}
+    <section class="panel mt-6" aria-labelledby="garantias-titulo" data-garantias>
+        <div class="flex flex-wrap items-center justify-between gap-3">
+            <h2 id="garantias-titulo" class="text-xl font-semibold">Garantías contractuales</h2>
+            @can('create', [App\Models\GarantiaContrato::class, $contrato])<a class="boton" href="{{ route('contratos.garantias.create', $contrato) }}">Registrar garantía</a>@endcan
+        </div>
+        <ul class="mt-3 space-y-2 text-sm">
+            @forelse($contrato->garantias as $garantia)
+                @php($vigenciaGarantia = $garantia->vigencia())
+                <li data-garantia="{{ $garantia->codigo }}">
+                    <a class="enlace font-medium" href="{{ route('contratos.garantias.show', [$contrato, $garantia]) }}">{{ $garantia->codigo }}</a> · {{ $garantia->tipo }}
+                    · {{ $garantia->fecha_inicio->format('d/m/Y') }} – {{ $garantia->fecha_vencimiento->format('d/m/Y') }}
+                    · <span class="font-semibold" data-vigencia-garantia="{{ $vigenciaGarantia->value }}">{{ $vigenciaGarantia->etiqueta() }}</span>
+                    · {{ $garantia->documentos_count }} documento(s) · versión {{ $garantia->version }}
+                    <span class="block text-slate-600">{{ \Illuminate\Support\Str::limit($garantia->cobertura, 160) }}</span>
+                </li>
+            @empty
+                <li class="text-slate-500">Sin garantías registradas. Que el contrato deba tenerlas depende de la política institucional, no de este registro.</li>
+            @endforelse
+        </ul>
+        <p class="mt-3 text-xs text-slate-500">Registro documental: no es pago, retención, gasto ni obligación liquidada (M10).</p>
+    </section>
+    <section class="panel mt-6"><h2 class="text-xl font-semibold">Historial contractual</h2><ol class="mt-3 space-y-2 text-sm">@foreach($contrato->versiones as $version)<li>Versión {{ $version->version }} · {{ $version->created_at }} · {{ $version->motivo ?? 'Registro inicial' }}</li>@endforeach</ol></section>
 </x-layouts.cuenta>

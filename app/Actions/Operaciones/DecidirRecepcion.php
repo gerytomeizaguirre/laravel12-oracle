@@ -3,6 +3,7 @@
 namespace App\Actions\Operaciones;
 
 use App\Actions\Seguridad\RegistrarAuditoria;
+use App\Contracts\Proyectos\ControlConformidadEntregables;
 use App\Enums\EstadoOperacion;
 use App\Enums\EstadoRecepcion;
 use App\Models\Operacion;
@@ -23,6 +24,8 @@ use PDOException;
  * - Rechazada: la orden queda en revisión sin poder finalizarse; el supervisor decide devolverla a ejecución o
  *   cancelarla. No invalida la autorización técnica.
  * Se decide una sola vez, sobre la última recepción pendiente y con el trabajo sin cambios desde la solicitud.
+ * M8.4: en una orden de proyecto, «conforme» exige además que el requisito de entregables (ControlConformidadEntregables)
+ * esté cumplido en el momento de decidir; devolver o rechazar no lo exige. La recepción nunca certifica entregables.
  */
 class DecidirRecepcion
 {
@@ -33,6 +36,7 @@ class DecidirRecepcion
     public function __construct(
         private RequisitosOrden $requisitos,
         private RegistrarAuditoria $auditoria,
+        private ControlConformidadEntregables $entregablesProyecto,
     ) {}
 
     public function ejecutar(User $actor, Operacion $operacion, RecepcionOrden $recepcion, EstadoRecepcion $decision, ?string $motivo): RecepcionOrden
@@ -74,6 +78,12 @@ class DecidirRecepcion
                 throw ValidationException::withMessages(['decision' => "La recepción n.º {$recepcion->numero} ya no está pendiente. Actualiza la página."]);
             }
             Gate::forUser($actor)->authorize('decidirRecepcion', $operacion);
+            if ($decision === EstadoRecepcion::Conforme) {
+                $requisitoProyecto = $this->entregablesProyecto->requisito($operacion);
+                if ($requisitoProyecto !== null && ! $requisitoProyecto->cumplido()) {
+                    throw ValidationException::withMessages(['decision' => 'No puede declararse conforme la recepción global: '.$requisitoProyecto->detalle]);
+                }
+            }
             $huella = $this->requisitos->huellaEjecucion($operacion);
             if ($recepcion->huella !== $huella) {
                 throw ValidationException::withMessages(['decision' => 'El trabajo cambió después de solicitar la recepción: no puede decidirse sobre un estado anterior. Debe solicitarse de nuevo.']);

@@ -7,6 +7,7 @@ use App\Models\Activo;
 use App\Models\Area;
 use App\Models\CatalogoActividad;
 use App\Models\Contrato;
+use App\Models\GarantiaContrato;
 use App\Models\Operacion;
 use App\Models\PlanMantenimiento;
 use App\Models\Proceso;
@@ -56,8 +57,10 @@ class RegistrarAuditoria
         'contrato' => ['codigo', 'proyecto_id', 'referencia', 'objeto', 'alcance', 'valor', 'moneda', 'fecha_inicio', 'fecha_vencimiento', 'fecha_formalizacion', 'estado', 'proveedores', 'documento', 'version'],
         // M8.3: cronograma (nombres de campo; textos libres, responsabilidad y motivos nunca se copian).
         'hito' => ['codigo', 'nombre', 'descripcion', 'resultado_esperado', 'fecha_inicio', 'fecha_fin', 'orden', 'estado', 'motivo', 'version'],
-        'entregable' => ['codigo', 'hito_id', 'nombre', 'descripcion', 'criterio_aceptacion', 'fecha_comprometida', 'tipo_ejecucion', 'actividad_id', 'estado', 'motivo', 'version'],
+        'entregable' => ['codigo', 'hito_id', 'nombre', 'descripcion', 'criterio_aceptacion', 'fecha_comprometida', 'tipo_ejecucion', 'actividad_id', 'estado', 'motivo', 'version', 'presentacion', 'decision'],
         'asignacion_ejecutor' => ['entregable_id', 'tipo', 'usuario_id', 'proveedor_id', 'contrato_id', 'responsabilidad', 'fecha_inicio', 'fecha_fin', 'activa', 'motivo', 'version'],
+        // M8.4: garantías contractuales (nombres de campo; coberturas, condiciones y motivos nunca se copian).
+        'garantia' => ['codigo', 'contrato_id', 'tipo', 'cobertura', 'condiciones', 'fecha_inicio', 'fecha_vencimiento', 'motivo', 'version', 'documento'],
     ];
 
     /**
@@ -113,8 +116,9 @@ class RegistrarAuditoria
         'proveedor' => ['codigo', 'activo', 'version'],
         'contrato' => ['codigo', 'proyecto_id', 'estado', 'version', 'documento_id'],
         'hito' => ['proyecto_id', 'version'],
-        'entregable' => ['proyecto_id', 'version'],
+        'entregable' => ['proyecto_id', 'version', 'presentacion_id', 'decision_id', 'decision', 'evidencia_id'],
         'asignacion_ejecutor' => ['proyecto_id', 'version', 'entregable_id', 'tipo', 'usuario_id', 'proveedor_id', 'contrato_id', 'activa'],
+        'garantia' => ['contrato_id', 'version', 'documento_id'],
     ];
 
     /**
@@ -202,6 +206,11 @@ class RegistrarAuditoria
     public function registrarContrato(string $accion, Contrato $contrato, User $actor, array $campos = [], array $valores = []): void
     {
         $this->insertar($accion, 'contrato', $contrato->id, null, $actor->id, $campos, $valores);
+    }
+
+    public function registrarGarantia(string $accion, GarantiaContrato $garantia, User $actor, array $campos = [], array $valores = []): void
+    {
+        $this->insertar($accion, 'garantia', $garantia->id, null, $actor->id, $campos, $valores);
     }
 
     /** M8.3: alta, edición o retiro de un hito, un entregable o una asignación de ejecutor. */

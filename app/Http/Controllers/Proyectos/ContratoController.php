@@ -78,7 +78,8 @@ class ContratoController extends Controller
     public function show(Contrato $contrato): View
     {
         Gate::authorize('view', $contrato);
-        $contrato->load(['proyecto.operacion', 'proveedores', 'documentos', 'versiones' => fn ($q) => $q->orderByDesc('version')]);
+        $contrato->load(['proyecto.operacion', 'proveedores', 'documentos', 'garantias' => fn ($q) => $q->withCount('documentos')->orderByDesc('id'),
+            'versiones' => fn ($q) => $q->orderByDesc('version')]);
 
         return view('contratos.show', compact('contrato'));
     }

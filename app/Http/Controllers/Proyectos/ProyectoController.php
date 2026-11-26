@@ -18,6 +18,7 @@ use App\Models\Operacion;
 use App\Models\Proceso;
 use App\Models\Proyecto;
 use App\Queries\Despacho\ContextoDespacho;
+use App\Queries\Proyectos\ConformidadEntregablesProyecto;
 use App\Queries\Proyectos\OpcionesProyecto;
 use App\Queries\Proyectos\PreparacionModalidadProyecto;
 use Illuminate\Database\Eloquent\Builder;
@@ -108,7 +109,7 @@ class ProyectoController extends Controller
             "Proyecto {$proyecto->codigo} registrado con su orden central {$proyecto->operacion->codigo} en borrador. Planifícala y solicita la autorización técnica en la orden.");
     }
 
-    public function show(Request $request, Proyecto $proyecto, PreparacionModalidadProyecto $preparacion): View
+    public function show(Request $request, Proyecto $proyecto, PreparacionModalidadProyecto $preparacion, ConformidadEntregablesProyecto $conformidad): View
     {
         $proyecto->load(['operacion.proceso:id,codigo,nombre', 'operacion.subarea:id,codigo,nombre', 'operacion.activo:id,codigo,nombre',
             'operacion.area:id,codigo,nombre', 'operacion.supervisor:id,name', 'coordinador:id,name,cargo', 'creadoPor:id,name']);
@@ -121,9 +122,16 @@ class ProyectoController extends Controller
                 'entregables.asignaciones' => fn ($q) => $q->where('activa', true)->orderBy('id'),
                 'entregables.asignaciones.usuario', 'entregables.asignaciones.proveedor', 'entregables.asignaciones.contrato.proveedores'])->get();
         $hitos->each(fn ($h) => $h->entregables->each->setRelation('hito', $h));
+        // M8.4: estado de recepción de cada entregable vigente (derivado de su última presentación) y resumen por estado.
+        $recepcion = $conformidad->vigentes($proyecto);
+        $estadosRecepcion = $recepcion->mapWithKeys(fn ($e) => [$e->id => $conformidad->estado($e)]);
+        $conteosRecepcion = $conformidad->resumen($proyecto);
 
         return view('proyectos.show', [
             'proyecto' => $proyecto,
+            'conteosRecepcion' => $conteosRecepcion,
+            'estadosRecepcion' => $estadosRecepcion,
+            'requisitoEntregables' => $conformidad->requisito($proyecto->operacion),
             'orden' => $proyecto->operacion,
             'preparacion' => $preparacion->requisitos($proyecto),
             'hitos' => $hitos,

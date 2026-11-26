@@ -2,6 +2,8 @@
 
 namespace App\Models;
 
+use App\Enums\EstadoActividad;
+use App\Enums\EstadoPlanificacion;
 use App\Enums\ModalidadProyecto;
 use App\Enums\Rol;
 use Illuminate\Database\Eloquent\Builder;
@@ -89,7 +91,10 @@ class Proyecto extends Model
     /** M8.3: ¿tiene el usuario una asignación interna activa en este proyecto? */
     public function tieneEjecutorInterno(User $usuario): bool
     {
-        return $this->asignaciones()->where('usuario_id', $usuario->id)->where('activa', true)->exists();
+        return $this->asignaciones()->where('usuario_id', $usuario->id)->where('activa', true)->exists()
+            || $this->entregables()->where('estado', EstadoPlanificacion::Planificado->value)
+                ->whereHas('actividad', fn (Builder $actividad) => $actividad->where('responsable_id', $usuario->id)
+                    ->where('estado', '!=', EstadoActividad::Cancelada->value))->exists();
     }
 
     /**
@@ -113,10 +118,16 @@ class Proyecto extends Model
                     ->whereIn('operaciones.area_id', $usuario->idsAreasSupervisadas() ?: [0])
                     ->orWhere('operaciones.supervisor_id', $usuario->id)))
                 ->orWhere($this->qualifyColumn('coordinador_id'), $usuario->id)
-                ->orWhereHas('asignaciones', $asignado))
+                ->orWhereHas('asignaciones', $asignado)
+                ->orWhereHas('entregables', fn (Builder $e) => $e->where('estado', EstadoPlanificacion::Planificado->value)
+                    ->whereHas('actividad', fn (Builder $a) => $a->where('responsable_id', $usuario->id)
+                        ->where('estado', '!=', EstadoActividad::Cancelada->value))))
                 ->whereHas('operacion', $alcance),
             Rol::Operador => $consulta->where(fn (Builder $q) => $q->where($this->qualifyColumn('coordinador_id'), $usuario->id)
-                ->orWhereHas('asignaciones', $asignado))->whereHas('operacion', $alcance),
+                ->orWhereHas('asignaciones', $asignado)
+                ->orWhereHas('entregables', fn (Builder $e) => $e->where('estado', EstadoPlanificacion::Planificado->value)
+                    ->whereHas('actividad', fn (Builder $a) => $a->where('responsable_id', $usuario->id)
+                        ->where('estado', '!=', EstadoActividad::Cancelada->value))))->whereHas('operacion', $alcance),
             default => $consulta->whereRaw('1 = 0'),
         };
     }
