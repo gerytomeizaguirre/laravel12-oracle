@@ -5,6 +5,7 @@ namespace App\Policies;
 use App\Enums\EstadoTicket;
 use App\Enums\Rol;
 use App\Models\Operacion;
+use App\Models\Proyecto;
 use App\Models\Ticket;
 use App\Models\User;
 
@@ -51,6 +52,14 @@ class TicketPolicy
     {
         return $this->gestiona($actor, $ticket)
             && $actor->can('create', Operacion::class);
+    }
+
+    public function vincularProyecto(User $actor, Ticket $ticket, Proyecto $proyecto): bool
+    {
+        return $this->gestiona($actor, $ticket)
+            && $actor->can('view', $proyecto)
+            && $actor->can('create', Proyecto::class)
+            && $actor->can('view', $ticket);
     }
 
     public function iniciarAtencion(User $actor, Ticket $ticket): bool

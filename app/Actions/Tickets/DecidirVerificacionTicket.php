@@ -57,8 +57,10 @@ class DecidirVerificacionTicket
                 }
                 // La orden vinculada se bloquea como en las decisiones de recepción M5.4: la conformidad técnica no
                 // puede cambiar entre la comprobación y el cierre del ticket.
-                if ($ticket->ordenCorrectiva !== null) {
-                    Operacion::query()->whereKey($ticket->ordenCorrectiva->operacion_id)->lockForUpdate()->first(['id']);
+                $ordenVinculadaId = $ticket->ordenCorrectiva?->operacion_id
+                    ?? $ticket->proyectoVigente?->proyecto?->operacion_id;
+                if ($ordenVinculadaId !== null) {
+                    Operacion::query()->whereKey($ordenVinculadaId)->lockForUpdate()->first(['id']);
                 }
                 $tecnico = $this->vigencia->requisitoTecnico($ticket);
                 if ($decision === DecisionVerificacionTicket::Conforme && $tecnico['estado'] !== EstadoRequisito::Cumplido) {

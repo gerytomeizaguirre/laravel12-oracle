@@ -11,7 +11,9 @@ use App\Enums\EstadoRequisito;
 use App\Enums\ModalidadProyecto;
 use App\Enums\TipoEjecucion;
 use App\Models\AsignacionEjecutor;
+use App\Models\Contrato;
 use App\Models\EntregableProyecto;
+use App\Models\HitoProyecto;
 use App\Models\Operacion;
 use App\Models\Proyecto;
 use App\Support\Operaciones\RequisitoCierre;
@@ -37,20 +39,76 @@ class PreparacionModalidadProyecto implements ControlPreparacionProyecto
     public function requisitos(Proyecto $proyecto): array
     {
         $proyecto->loadMissing('operacion');
-        $entregables = EntregableProyecto::query()->where('proyecto_id', $proyecto->id)
+
+        return $this->evaluar($proyecto, $this->entregables([$proyecto->id]),
+            $proyecto->hitos()->where('estado', EstadoPlanificacion::Planificado->value)->orderBy('orden')->get(['id', 'proyecto_id', 'codigo']),
+            fn () => $proyecto->contratos()->with('proveedores')->get());
+    }
+
+    /**
+     * M8.5: los mismos requisitos para una página de la bandeja, con entregables, hitos y contratos cargados en bloque
+     * (una consulta por colección para toda la página, no por proyecto). Requiere la orden central cargada.
+     *
+     * @param  Collection<int, Proyecto>  $proyectos
+     * @return array<int, list<RequisitoCierre>> requisitos por id de proyecto
+     */
+    public function paraProyectos(Collection $proyectos): array
+    {
+        $ids = $proyectos->pluck('id')->all();
+        if ($ids === []) {
+            return [];
+        }
+        $entregables = $this->entregables($ids)->groupBy('proyecto_id');
+        $hitos = HitoProyecto::query()->whereIn('proyecto_id', $ids)->where('estado', EstadoPlanificacion::Planificado->value)
+            ->orderBy('orden')->get(['id', 'proyecto_id', 'codigo'])->groupBy('proyecto_id');
+        $externas = $proyectos->filter(fn (Proyecto $p) => $p->modalidad->requiereEjecutoresExternos())->pluck('id')->all();
+        $contratos = Contrato::query()->whereIn('proyecto_id', $externas)->with('proveedores')->get()->groupBy('proyecto_id');
+
+        return $proyectos->mapWithKeys(fn (Proyecto $p) => [$p->id => $this->evaluar($p, $entregables->get($p->id, collect()),
+            $hitos->get($p->id, collect()), fn () => $contratos->get($p->id, collect()))])->all();
+    }
+
+    /**
+     * Estado global de preparación, común a la bandeja y a la ficha: cumplido solo si todos los requisitos lo están;
+     * bloqueado si alguno tiene una obligación concreta sin satisfacer; no verificable en otro caso. No es un porcentaje
+     * ni la autorización técnica M5.
+     *
+     * @param  list<RequisitoCierre>  $requisitos
+     * @return array{estado: EstadoRequisito, etiqueta: string, faltantes: list<RequisitoCierre>}
+     */
+    public static function resumen(array $requisitos): array
+    {
+        $faltantes = array_values(array_filter($requisitos, fn (RequisitoCierre $r) => ! $r->cumplido()));
+        $estado = match (true) {
+            $requisitos !== [] && $faltantes === [] => EstadoRequisito::Cumplido,
+            collect($faltantes)->contains(fn (RequisitoCierre $r) => $r->estado === EstadoRequisito::Pendiente) => EstadoRequisito::Pendiente,
+            default => EstadoRequisito::NoVerificable,
+        };
+
+        return ['estado' => $estado, 'etiqueta' => self::etiqueta($estado), 'faltantes' => $faltantes];
+    }
+
+    /** @param  list<int>  $ids */
+    private function entregables(array $ids): Collection
+    {
+        return EntregableProyecto::query()->whereIn('proyecto_id', $ids)
             ->where('estado', EstadoPlanificacion::Planificado->value)
             ->whereHas('hito', fn ($q) => $q->where('estado', EstadoPlanificacion::Planificado->value))
             ->with(['hito', 'actividad.responsable', 'asignaciones' => fn ($q) => $q->where('activa', true)
                 ->with(['usuario', 'proveedor', 'contrato.proveedores'])])
             ->orderBy('codigo')->get();
+    }
 
-        $requisitos = [$this->cronograma($proyecto, $entregables)];
+    /** @return list<RequisitoCierre> */
+    private function evaluar(Proyecto $proyecto, Collection $entregables, Collection $hitos, callable $contratos): array
+    {
+        $requisitos = [$this->cronograma($hitos, $entregables)];
         if ($proyecto->modalidad !== ModalidadProyecto::Externa) {
             $requisitos[] = $this->internos($proyecto->operacion, $entregables->where('tipo_ejecucion', TipoEjecucion::Interna));
         }
         if ($proyecto->modalidad->requiereEjecutoresExternos()) {
             $externos = $entregables->where('tipo_ejecucion', TipoEjecucion::Externa);
-            $requisitos[] = $this->contratos($proyecto, $externos);
+            $requisitos[] = $this->contratos($contratos, $externos);
             $requisitos[] = $this->externos($externos);
         }
 
@@ -82,9 +140,8 @@ class PreparacionModalidadProyecto implements ControlPreparacionProyecto
         };
     }
 
-    private function cronograma(Proyecto $proyecto, Collection $entregables): RequisitoCierre
+    private function cronograma(Collection $hitos, Collection $entregables): RequisitoCierre
     {
-        $hitos = $proyecto->hitos()->where('estado', EstadoPlanificacion::Planificado->value)->orderBy('orden')->get(['id', 'codigo']);
         if ($hitos->isEmpty()) {
             return new RequisitoCierre('cronograma', 'Hitos y entregables planificados (M8.3)', EstadoRequisito::NoVerificable,
                 'No hay hitos planificados: no hay trabajo identificable con el que verificar la preparación.');
@@ -135,7 +192,8 @@ class PreparacionModalidadProyecto implements ControlPreparacionProyecto
         return $porAsignacion || $porActividad;
     }
 
-    private function contratos(Proyecto $proyecto, Collection $externos): RequisitoCierre
+    /** @param  callable(): Collection  $contratos  contratos del proyecto con sus proveedores (solo se cargan si hacen falta) */
+    private function contratos(callable $contratos, Collection $externos): RequisitoCierre
     {
         $etiqueta = 'Contratistas y contratos vigentes (M8.2)';
         $usados = $externos->flatMap(fn (EntregableProyecto $e) => $e->asignaciones->where('activa', true)->pluck('contrato'))->filter()->unique('id');
@@ -148,7 +206,7 @@ class PreparacionModalidadProyecto implements ControlPreparacionProyecto
                 : new RequisitoCierre('contratos', $etiqueta, EstadoRequisito::Pendiente,
                     'Contratos asignados sin acreditación documental vigente: '.$noAcreditados->join(', ').'.');
         }
-        $acreditado = $proyecto->contratos()->with('proveedores')->get()->contains(fn ($contrato) => $contrato->acreditado());
+        $acreditado = $contratos()->contains(fn ($contrato) => $contrato->acreditado());
 
         return new RequisitoCierre('contratos', $etiqueta, $acreditado ? EstadoRequisito::Cumplido : EstadoRequisito::Pendiente,
             $acreditado

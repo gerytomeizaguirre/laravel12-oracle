@@ -1,4 +1,4 @@
-{{-- M8.3 (UX-38): cronograma vigente con entregables, ejecutores activos y alertas de planificación incompleta. M8.4: estado de recepción y enlace a la ficha de cada entregable. Sin porcentajes. --}}
+{{-- M8.3/M8.4: cronograma vigente, ejecutores, recepción y enlaces a cada entregable. M8.5 presenta el cumplimiento uniforme en la ficha consolidada. --}}
 @php
     $alertas = collect($preparacion)->reject(fn ($r) => $r->cumplido())->whereIn('clave', ['cronograma', 'personal_interno', 'ejecutores_externos']);
 @endphp

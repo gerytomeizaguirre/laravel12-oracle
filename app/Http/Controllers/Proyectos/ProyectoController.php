@@ -4,8 +4,11 @@ namespace App\Http\Controllers\Proyectos;
 
 use App\Actions\Proyectos\ActualizarProyecto;
 use App\Actions\Proyectos\CrearProyecto;
+use App\Contracts\Operaciones\ControlIncidenciasOrden;
+use App\Contracts\Proyectos\IndicadoresFinancierosProyecto;
 use App\Enums\EstadoOperacion;
 use App\Enums\EstadoPlanificacion;
+use App\Enums\EstadoRequisito;
 use App\Enums\ModalidadProyecto;
 use App\Enums\Prioridad;
 use App\Enums\Rol;
@@ -17,10 +20,13 @@ use App\Models\Contrato;
 use App\Models\Operacion;
 use App\Models\Proceso;
 use App\Models\Proyecto;
+use App\Models\VinculoTicketProyecto;
 use App\Queries\Despacho\ContextoDespacho;
 use App\Queries\Proyectos\ConformidadEntregablesProyecto;
+use App\Queries\Proyectos\IndicadoresEntregablesProyecto;
 use App\Queries\Proyectos\OpcionesProyecto;
 use App\Queries\Proyectos\PreparacionModalidadProyecto;
+use App\Queries\Tickets\VigenciaResolucionTicket;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -34,12 +40,14 @@ use Illuminate\View\View;
  */
 class ProyectoController extends Controller
 {
-    public function index(ListarProyectosSolicitud $request): View
+    public function index(ListarProyectosSolicitud $request, IndicadoresEntregablesProyecto $indicadores,
+        VigenciaResolucionTicket $vigencia, PreparacionModalidadProyecto $preparacion): View
     {
         $f = $request->validated();
         $actor = $request->user();
         $consulta = Proyecto::query()->visiblePara($actor)->with([
-            'operacion:id,codigo,nombre,proceso_id,supervisor_id,estado,fecha_inicio,fecha_limite',
+            // area_id y proceso_id: la preparación evalúa la aptitud de los ejecutores contra el alcance de la orden.
+            'operacion:id,codigo,nombre,area_id,proceso_id,supervisor_id,estado,fecha_inicio,fecha_limite',
             'operacion.proceso:id,codigo,nombre', 'operacion.supervisor:id,name', 'coordinador:id,name',
         ]);
         if ($f['q'] ?? null) {
@@ -57,8 +65,19 @@ class ProyectoController extends Controller
             $consulta->whereHas('operacion', fn (Builder $o) => $o->where('operaciones.estado', $f['estado']));
         }
 
+        $proyectos = $consulta->orderByDesc('proyectos.id')->paginate(15)->withQueryString();
+        $ids = $proyectos->getCollection()->pluck('id');
+        $ticketsVisibles = VinculoTicketProyecto::query()->whereIn('proyecto_id', $ids)->whereNotNull('ticket_activo_id')
+            ->whereHas('ticket', fn ($q) => $q->visiblePara($actor))->with('ticket')->get();
+
         return view('proyectos.index', [
-            'proyectos' => $consulta->orderByDesc('proyectos.id')->paginate(15)->withQueryString(),
+            'proyectos' => $proyectos,
+            'indicadores' => $indicadores->paraProyectos($proyectos->getCollection()),
+            // M8.5: preparación real de la modalidad, calculada solo para la página ya filtrada y con el mismo algoritmo que la ficha.
+            'preparacion' => array_map(fn (array $requisitos) => PreparacionModalidadProyecto::resumen($requisitos),
+                $preparacion->paraProyectos($proyectos->getCollection())),
+            'incidenciasAbiertas' => $ticketsVisibles->filter(fn ($v) => $vigencia->cierreVigente($v->ticket)['estado'] !== EstadoRequisito::Cumplido)
+                ->groupBy('proyecto_id')->map->count(),
             'procesos' => Proceso::query()->visiblePara($actor)->orderBy('codigo')->get(['id', 'codigo', 'nombre']),
             'filtros' => $f, 'modalidades' => ModalidadProyecto::cases(), 'estados' => EstadoOperacion::cases(),
         ]);
@@ -109,7 +128,10 @@ class ProyectoController extends Controller
             "Proyecto {$proyecto->codigo} registrado con su orden central {$proyecto->operacion->codigo} en borrador. Planifícala y solicita la autorización técnica en la orden.");
     }
 
-    public function show(Request $request, Proyecto $proyecto, PreparacionModalidadProyecto $preparacion, ConformidadEntregablesProyecto $conformidad): View
+    public function show(Request $request, Proyecto $proyecto, PreparacionModalidadProyecto $preparacion,
+        ConformidadEntregablesProyecto $conformidad, IndicadoresEntregablesProyecto $indicadores,
+        IndicadoresFinancierosProyecto $finanzas, VigenciaResolucionTicket $vigencia,
+        ControlIncidenciasOrden $incidencias): View
     {
         $proyecto->load(['operacion.proceso:id,codigo,nombre', 'operacion.subarea:id,codigo,nombre', 'operacion.activo:id,codigo,nombre',
             'operacion.area:id,codigo,nombre', 'operacion.supervisor:id,name', 'coordinador:id,name,cargo', 'creadoPor:id,name']);
@@ -126,19 +148,42 @@ class ProyectoController extends Controller
         $recepcion = $conformidad->vigentes($proyecto);
         $estadosRecepcion = $recepcion->mapWithKeys(fn ($e) => [$e->id => $conformidad->estado($e)]);
         $conteosRecepcion = $conformidad->resumen($proyecto);
+        $vinculosVisibles = $proyecto->vinculosTicket()->whereNotNull('ticket_activo_id')
+            ->whereHas('ticket', fn ($q) => $q->visiblePara($actor))
+            ->with(['ticket.responsable:id,name', 'vinculadoPor:id,name'])->orderBy('id')->get();
+        $indicador = $indicadores->paraProyectos(collect([$proyecto]))[$proyecto->id];
+        $requisitosPreparacion = $preparacion->requisitos($proyecto);
+        $porHito = [];
+        foreach ($hitos as $hito) {
+            $resumen = ['total' => $hito->entregables->count(), 'pendiente' => 0, 'presentado' => 0,
+                'devuelto' => 0, 'conforme' => 0, 'porcentaje' => null];
+            foreach ($hito->entregables as $entregable) {
+                $resumen[$estadosRecepcion[$entregable->id]->value]++;
+            }
+            $resumen['porcentaje'] = $resumen['total'] ? round($resumen['conforme'] * 100 / $resumen['total'], 1) : null;
+            $resumen['situacion'] = $hito->fecha_inicio->format('Y-m-d') > Operacion::hoy() ? 'próximo'
+                : ($hito->fecha_fin->format('Y-m-d') < Operacion::hoy() ? 'vencido' : 'dentro del plazo');
+            $porHito[$hito->id] = $resumen;
+        }
 
         return view('proyectos.show', [
             'proyecto' => $proyecto,
             'conteosRecepcion' => $conteosRecepcion,
+            'indicadorEntregables' => $indicador, 'indicadoresHito' => $porHito,
+            'indicadorFinanciero' => $finanzas->para($proyecto),
+            'requisitoIncidencias' => $incidencias->requisito($proyecto->operacion),
+            'vinculosVisibles' => $vinculosVisibles,
+            'incidenciasPendientes' => $vinculosVisibles->filter(fn ($v) => $vigencia->cierreVigente($v->ticket)['estado'] !== EstadoRequisito::Cumplido)->count(),
             'estadosRecepcion' => $estadosRecepcion,
             'requisitoEntregables' => $conformidad->requisito($proyecto->operacion),
             'orden' => $proyecto->operacion,
-            'preparacion' => $preparacion->requisitos($proyecto),
+            'preparacion' => $requisitosPreparacion,
+            'resumenPreparacion' => PreparacionModalidadProyecto::resumen($requisitosPreparacion),
             'hitos' => $hitos,
             'cubiertos' => $hitos->flatMap->entregables->mapWithKeys(fn ($e) => [$e->id => $preparacion->cubierto($e, $proyecto->operacion)]),
             'planifica' => $actor->can('planificar', $proyecto),
             'contratos' => $actor->can('viewAny', Contrato::class)
-                ? $proyecto->contratos()->with('proveedores:id,codigo,razon_social')->orderByDesc('id')->get()
+                ? $proyecto->contratos()->with(['proveedores:id,codigo,razon_social', 'garantias'])->orderByDesc('id')->get()
                 : null,
             'versiones' => $actor->can('verHistorial', $proyecto)
                 ? $proyecto->versiones()->with(['registradaPor:id,name', 'coordinador:id,name'])->orderByDesc('version')->get()

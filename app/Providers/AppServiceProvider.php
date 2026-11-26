@@ -6,10 +6,12 @@ use App\Contracts\Operaciones\ControlFinancieroOrden;
 use App\Contracts\Operaciones\ControlIncidenciasOrden;
 use App\Contracts\Proyectos\ControlConformidadEntregables;
 use App\Contracts\Proyectos\ControlPreparacionProyecto;
+use App\Contracts\Proyectos\IndicadoresFinancierosProyecto;
 use App\Models\User;
 use App\Queries\Operaciones\FinanzasNoDisponibles;
 use App\Queries\Operaciones\IncidenciasDeOrden;
 use App\Queries\Proyectos\ConformidadEntregablesProyecto;
+use App\Queries\Proyectos\FinanzasProyectoNoDisponibles;
 use App\Queries\Proyectos\PreparacionModalidadProyecto;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
@@ -32,6 +34,7 @@ class AppServiceProvider extends ServiceProvider
         $this->app->bind(ControlPreparacionProyecto::class, PreparacionModalidadProyecto::class);
         // M8.4: conformidad individual de entregables como requisito de la recepción técnica global M5 (no la decide).
         $this->app->bind(ControlConformidadEntregables::class, ConformidadEntregablesProyecto::class);
+        $this->app->bind(IndicadoresFinancierosProyecto::class, FinanzasProyectoNoDisponibles::class);
     }
 
     /**

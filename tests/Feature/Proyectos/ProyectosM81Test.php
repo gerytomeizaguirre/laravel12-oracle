@@ -428,11 +428,11 @@ class ProyectosM81Test extends TestCase
         $this->get(route('proyectos.index', ['page' => 2]))->assertViewHas('proyectos', fn ($p) => $p->count() === 2);
     }
 
-    public function test_listado_sin_cifras_financieras_inventadas(): void
+    public function test_listado_muestra_avance_de_entregables_no_disponible_sin_cifras_financieras(): void
     {
         $this->proyecto();
         $this->actingAs($this->laura)->get(route('proyectos.index'))->assertOk()
-            ->assertDontSee('L.')->assertDontSee('%')->assertSee('no se calculan cifras sin registros');
+            ->assertDontSee('L.')->assertSee('No disponible')->assertSee('Avance financiero no disponible');
     }
 
     // 18–21, 24: edición, auditoría y concurrencia.
@@ -599,12 +599,12 @@ class ProyectosM81Test extends TestCase
         $this->assertSame(EstadoRequisito::NoVerificable, $requisitos['ejecutores_externos']->estado);
     }
 
-    public function test_orden_de_proyecto_conserva_incidencias_no_verificables_y_m10_sin_cierre(): void
+    public function test_orden_de_proyecto_comprueba_ausencia_de_incidencias_y_m10_impide_cierre(): void
     {
         $proyecto = $this->proyecto();
         $orden = $proyecto->operacion;
         $requisitos = collect(app(RequisitosOrden::class)->cierreTecnico($orden, false))->keyBy('clave');
-        $this->assertSame(EstadoRequisito::NoVerificable, $requisitos['incidencias']->estado);
+        $this->assertSame(EstadoRequisito::Cumplido, $requisitos['incidencias']->estado);
         $this->assertSame(EstadoRequisito::NoVerificable, app(RequisitosOrden::class)->financiero($orden)->estado);
 
         // Aunque el trabajo se complete, la orden central no puede finalizarse mientras M10 no acredite el cierre.
@@ -850,17 +850,16 @@ class ProyectosM81Test extends TestCase
             ->assertSee('El contexto de un proyecto queda fijo desde su registro.');
     }
 
-    public function test_mensaje_de_incidencias_no_verificables_para_orden_de_proyecto(): void
+    public function test_mensaje_de_consulta_completa_de_incidencias_para_orden_de_proyecto(): void
     {
         $proyecto = $this->proyecto();
         $incidencias = collect(app(RequisitosOrden::class)->cierreTecnico($proyecto->operacion, false))->keyBy('clave')['incidencias'];
-        $this->assertSame(EstadoRequisito::NoVerificable, $incidencias->estado);
-        $this->assertStringContainsString("Orden central del proyecto {$proyecto->codigo}: todavía no existe una relación verificable entre proyectos y tickets", $incidencias->detalle);
-        $this->assertStringContainsString('No se presume que el proyecto carezca de incidencias.', $incidencias->detalle);
+        $this->assertSame(EstadoRequisito::Cumplido, $incidencias->estado);
+        $this->assertStringContainsString("Consulta completa de asociaciones activas del proyecto {$proyecto->codigo}", $incidencias->detalle);
         $this->assertStringNotContainsString('general o preventiva', $incidencias->detalle);
         // La ficha de la orden muestra los requisitos de cierre a partir de la revisión.
         $proyecto->operacion->forceFill(['estado' => EstadoOperacion::EnRevision])->save();
-        $this->actingAs($this->laura)->get(route('operaciones.show', $proyecto->operacion))->assertSee('todavía no existe una relación verificable entre proyectos y tickets');
+        $this->actingAs($this->laura)->get(route('operaciones.show', $proyecto->operacion))->assertSee('Consulta completa de asociaciones activas');
     }
 
     private function ordenPlanificadaAutorizada(Proyecto $proyecto): Operacion

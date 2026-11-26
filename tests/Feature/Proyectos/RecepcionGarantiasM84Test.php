@@ -900,7 +900,8 @@ class RecepcionGarantiasM84Test extends TestCase
         $this->assertSame(['pendiente' => 1, 'presentado' => 1, 'devuelto' => 0, 'conforme' => 1], app(ConformidadEntregablesProyecto::class)->resumen($proyecto));
         $html = $this->actingAs($this->laura)->get(route('proyectos.show', $proyecto))->assertOk()
             ->assertSee('data-recepcion-entregable="conforme"', false)->assertSee('data-recepcion-entregable="presentado"', false)->getContent();
-        $this->assertDoesNotMatchRegularExpression('/\d+\s?%/', strip_tags($html));
+        $this->assertStringContainsString('33,3 %', strip_tags($html));
+        $this->assertStringContainsString('Avance financiero no disponible', strip_tags($html));
     }
 
     // ---------------------------------------------------------------- Garantías

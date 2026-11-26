@@ -4,7 +4,7 @@
     $grupos = ['cronograma' => 'Operativa', 'contratos' => 'Contractual', 'personal_interno' => 'Ejecutores', 'ejecutores_externos' => 'Ejecutores'];
     $listo = collect($preparacion)->every(fn ($r) => $r->cumplido());
     $pendientes = [
-        ['titulo' => 'Seguimiento financiero', 'fase' => 'M8.5 / M10', 'texto' => 'Referencias a presupuesto, gastos y pagos reales registrados en M10.'],
+        ['titulo' => 'Seguimiento financiero', 'fase' => 'M10', 'texto' => 'Presupuesto, gastos y pagos reales cuando M10 aporte datos verificados.'],
     ];
 @endphp
 <x-layouts.cuenta :title="$proyecto->codigo.' · '.$orden->nombre" seccion="Proyectos">
@@ -67,7 +67,9 @@
                 <p class="mt-4 text-xs text-slate-500">Tu acceso al proyecto no incluye la ficha de la orden central.</p>
             @endcan
 
-            <h3 class="mt-6 font-semibold">Preparación de la modalidad</h3>
+            <h3 class="mt-6 flex flex-wrap items-center gap-2 font-semibold">Preparación de la modalidad
+                <span class="inline-flex rounded-full px-2 py-0.5 text-xs font-semibold ring-1 ring-inset {{ $resumenPreparacion['estado']->clases() }}" data-estado-preparacion="{{ $resumenPreparacion['estado']->value }}"><span aria-hidden="true">{{ $resumenPreparacion['estado']->simbolo() }}</span>&nbsp;{{ ucfirst($resumenPreparacion['etiqueta']) }}</span>
+            </h3>
             <p class="mt-1 text-sm {{ $listo ? 'text-teal-800' : 'text-amber-900' }}" data-preparacion="{{ $listo ? 'lista' : 'no-lista' }}">
                 {{ $listo ? 'Los requisitos de M8 están cumplidos. Esto solo retira el bloqueo de M8: el inicio sigue exigiendo la autorización técnica y los requisitos de M5.' : 'La orden central no podrá iniciar la ejecución mientras falten estos requisitos.' }}
             </p>
@@ -84,7 +86,36 @@
 
     @include('proyectos.partials.cronograma')
 
-    {{-- M8.4 (RF-069): conteo real por estado de recepción de los entregables vigentes. No es avance físico ni financiero. --}}
+    <section class="panel mt-6" aria-labelledby="indicadores-proyecto" data-indicadores-proyecto>
+        <h2 id="indicadores-proyecto" class="text-lg font-semibold">Seguimiento de entregables</h2>
+        <p class="mt-2 text-sm">Cumplimiento de entregables conformes: <strong>{{ $indicadorEntregables['porcentaje'] === null ? 'No disponible' : number_format($indicadorEntregables['porcentaje'], 1, ',', '.').' %' }}</strong></p>
+        <p class="mt-1 text-xs text-slate-600">{{ $indicadorEntregables['conforme'] }} conformes de {{ $indicadorEntregables['total'] }} entregables activos aplicables. Cada entregable tiene el mismo peso; no mide avance ponderado de obra.</p>
+        <p class="mt-2 text-sm">Pendientes: {{ $indicadorEntregables['pendiente'] }} · Presentados: {{ $indicadorEntregables['presentado'] }} · Devueltos: {{ $indicadorEntregables['devuelto'] }} · Vencidos sin conformidad: {{ $indicadorEntregables['vencidos'] }}.</p>
+        <ul class="mt-4 space-y-2 text-sm">
+            @foreach($hitos as $hito)
+            @php
+                $medida = $indicadoresHito[$hito->id];
+            @endphp
+            <li class="rounded-lg border p-3"><a class="enlace font-medium" href="{{ route('proyectos.hitos.show', [$proyecto, $hito]) }}">{{ $hito->codigo }}</a> · {{ $medida['porcentaje'] === null ? 'No disponible' : number_format($medida['porcentaje'], 1, ',', '.').' %' }} · {{ $medida['conforme'] }}/{{ $medida['total'] }} conformes · {{ $medida['pendiente'] }} pendientes · {{ $medida['presentado'] }} presentados · {{ $medida['devuelto'] }} devueltos · {{ $medida['situacion'] }} (previsto {{ $hito->fecha_fin->format('d/m/Y') }})</li>
+            @endforeach
+        </ul>
+        <p class="mt-4 text-sm" data-avance-financiero>{{ $indicadorFinanciero['detalle'] }}</p>
+    </section>
+
+    <section class="panel mt-6" aria-labelledby="incidencias-proyecto" data-incidencias-proyecto>
+        <h2 id="incidencias-proyecto" class="text-lg font-semibold">Incidencias vinculadas</h2>
+        <p class="mt-2 text-sm">Control M7 de la orden: <strong>{{ $requisitoIncidencias->estado->value }}</strong>. {{ $requisitoIncidencias->detalle }}</p>
+        <p class="mt-1 text-xs text-slate-600">Solo se listan tickets que puedes consultar. Incidencias pendientes visibles: {{ $incidenciasPendientes }}. El cierre definitivo sigue bloqueado por M10.</p>
+        <ul class="mt-4 space-y-2 text-sm">
+            @forelse($vinculosVisibles as $vinculo)
+            <li class="rounded-lg border p-3"><a class="enlace font-semibold" href="{{ route('tickets.show', $vinculo->ticket) }}">{{ $vinculo->ticket->codigo }}</a> · {{ $vinculo->ticket->estado->etiqueta() }} · {{ $vinculo->ticket->prioridad?->etiqueta() ?? 'Sin prioridad' }} · {{ $vinculo->ticket->responsable?->name ?? 'Sin responsable' }}<br><span class="text-xs text-slate-500">Asociado por {{ $vinculo->vinculadoPor->name }} el {{ $vinculo->vinculado_at->timezone($zona)->format('d/m/Y H:i') }}</span></li>
+            @empty
+                <li class="text-slate-600">No hay tickets vinculados que puedas consultar.</li>
+            @endforelse
+        </ul>
+    </section>
+
+    {{-- M8.4 conserva el conteo por estado; M8.5 calcula por separado el cumplimiento uniforme de entregables. --}}
     <section class="panel mt-6" aria-labelledby="recepcion-entregables" data-resumen-recepcion>
         <h2 id="recepcion-entregables" class="text-lg font-semibold">Recepción de entregables</h2>
         <dl class="mt-3 grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
@@ -108,14 +139,20 @@
         <section class="panel mt-6" aria-labelledby="contratos-titulo">
             <div class="flex flex-wrap items-center justify-between gap-3"><h2 id="contratos-titulo" class="text-lg font-semibold">Contratos y proveedores</h2>
                 @can('create', [App\Models\Contrato::class, $proyecto])<a class="boton" href="{{ route('contratos.create', $proyecto) }}">Registrar contrato</a>@endcan</div>
-            <ul class="mt-4 space-y-3 text-sm">@forelse($contratos as $contrato)<li class="rounded-xl border p-3"><a class="enlace font-semibold" href="{{ route('contratos.show', $contrato) }}">{{ $contrato->codigo }}</a> · {{ $contrato->objeto }}<br><span class="text-slate-600">{{ $contrato->proveedores->pluck('razon_social')->join(', ') }} · {{ $contrato->vigencia() }} · {{ $contrato->fecha_inicio->format('d/m/Y') }}–{{ $contrato->fecha_vencimiento->format('d/m/Y') }}</span></li>@empty<li class="text-slate-500">Este proyecto no tiene contratos registrados.</li>@endforelse</ul>
+            <ul class="mt-4 space-y-3 text-sm">@forelse($contratos as $contrato)<li class="rounded-xl border p-3"><a class="enlace font-semibold" href="{{ route('contratos.show', $contrato) }}">{{ $contrato->codigo }}</a> · {{ $contrato->objeto }}<br><span class="text-slate-600">{{ $contrato->proveedores->pluck('razon_social')->join(', ') }} · {{ $contrato->vigencia() }} · {{ $contrato->fecha_inicio->format('d/m/Y') }}–{{ $contrato->fecha_vencimiento->format('d/m/Y') }}</span><br><span class="text-xs text-slate-600">Valor contractual documental: {{ number_format((float) $contrato->valor, 2, ',', '.') }} {{ $contrato->moneda }}. No representa gasto ni pago.</span>
+                @if($contrato->garantias->isNotEmpty())
+                    <ul class="mt-2 space-y-1 text-xs">@foreach($contrato->garantias as $garantia)
+                        @can('view', $garantia)<li>Garantía: <a class="enlace" href="{{ route('contratos.garantias.show', [$contrato, $garantia]) }}">{{ $garantia->codigo }}</a> · {{ $garantia->vigencia()->etiqueta() }}</li>@endcan
+                    @endforeach</ul>
+                @endif
+            </li>@empty<li class="text-slate-500">Este proyecto no tiene contratos registrados.</li>@endforelse</ul>
             <p class="mt-4 text-xs text-slate-500">La documentación contractual no acredita por sí sola ejecutores externos. Garantías y conformidad corresponden a M8.4.</p>
         </section>
     @endif
 
     <section class="panel mt-6" aria-labelledby="pendientes-titulo">
-        <h2 id="pendientes-titulo" class="text-lg font-semibold">Secciones pendientes de implementación</h2>
-        <p class="mt-1 text-sm text-slate-600">Se habilitarán en las próximas fases de M8 y en M10. No se muestran datos ni métricas hasta que existan registros reales.</p>
+        <h2 id="pendientes-titulo" class="text-lg font-semibold">Seguimiento financiero pendiente</h2>
+        <p class="mt-1 text-sm text-slate-600">M10 aportará presupuesto, gastos y pagos reales. El valor de un contrato no acredita ninguno de esos movimientos.</p>
         <ul class="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             @foreach($pendientes as $seccion)
                 <li class="rounded-xl border border-dashed border-slate-300 bg-slate-50 p-4 text-sm" data-pendiente>

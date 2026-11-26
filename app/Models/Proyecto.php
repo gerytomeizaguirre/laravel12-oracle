@@ -66,6 +66,11 @@ class Proyecto extends Model
         return $this->hasMany(Contrato::class);
     }
 
+    public function vinculosTicket(): HasMany
+    {
+        return $this->hasMany(VinculoTicketProyecto::class);
+    }
+
     /** M8.3: cronograma del proyecto. */
     public function hitos(): HasMany
     {

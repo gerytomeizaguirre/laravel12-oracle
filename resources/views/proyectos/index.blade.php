@@ -35,12 +35,12 @@
         @if($proyectos->isEmpty())
             <p class="py-8 text-sm text-slate-600">No hay proyectos para los filtros seleccionados.</p>
         @else
-            <table class="w-full min-w-[960px] text-left text-sm">
+            <table class="w-full min-w-[1100px] text-left text-sm">
                 <caption class="sr-only">Proyectos visibles, {{ $proyectos->total() }} en total</caption>
                 <thead><tr class="border-b text-slate-600">
                     <th scope="col" class="p-3">Código</th><th scope="col" class="p-3">Nombre</th><th scope="col" class="p-3">Proceso</th>
                     <th scope="col" class="p-3">Modalidad</th><th scope="col" class="p-3">Responsable interno</th><th scope="col" class="p-3">Fechas previstas</th>
-                    <th scope="col" class="p-3">Estado de la orden</th><th scope="col" class="p-3">Registrado</th>
+                    <th scope="col" class="p-3">Estado de la orden</th><th scope="col" class="p-3">Preparación (M8)</th><th scope="col" class="p-3">Entregables conformes</th><th scope="col" class="p-3">Incidencias pendientes visibles</th><th scope="col" class="p-3">Registrado</th>
                 </tr></thead>
                 <tbody>
                     @foreach($proyectos as $proyecto)
@@ -53,6 +53,15 @@
                             <td class="p-3">{{ $proyecto->coordinador?->name ?? 'Sin coordinador' }}<br><span class="text-xs text-slate-500">Supervisor: {{ $orden->supervisor?->name ?? '—' }}</span></td>
                             <td class="p-3 whitespace-nowrap">{{ $orden->fecha_inicio->format('d/m/Y') }} – {{ $orden->fecha_limite->format('d/m/Y') }}</td>
                             <td class="p-3"><x-operaciones.estado :estado="$orden->estado" /></td>
+                            @php($listo = $preparacion[$proyecto->id])
+                            <td class="p-3" data-preparacion-proyecto="{{ $listo['estado']->value }}">
+                                <span class="inline-flex whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-semibold ring-1 ring-inset {{ $listo['estado']->clases() }}"><span aria-hidden="true">{{ $listo['estado']->simbolo() }}</span>&nbsp;{{ ucfirst($listo['etiqueta']) }}</span>
+                                @if($listo['faltantes'] !== [])
+                                    <span class="mt-1 block max-w-[16rem] text-xs text-slate-600">{{ collect($listo['faltantes'])->map(fn ($r) => $r->etiqueta.': '.\App\Queries\Proyectos\PreparacionModalidadProyecto::etiqueta($r->estado))->join('; ') }}.</span>
+                                @endif
+                            </td>
+                            <td class="p-3">{{ $indicadores[$proyecto->id]['porcentaje'] === null ? 'No disponible' : number_format($indicadores[$proyecto->id]['porcentaje'], 1, ',', '.').' %' }}</td>
+                            <td class="p-3">{{ $incidenciasAbiertas[$proyecto->id] ?? 0 }}</td>
                             <td class="p-3 whitespace-nowrap">{{ $proyecto->created_at->timezone(\App\Models\Operacion::ZONA)->format('d/m/Y H:i') }}</td>
                         </tr>
                     @endforeach
@@ -60,6 +69,7 @@
             </table>
         @endif
     </div>
-    <p class="mt-3 text-xs text-slate-500">El avance físico y financiero se mostrará cuando M8.3–M8.5 y M10 aporten datos verificables; no se calculan cifras sin registros.</p>
+    <p class="mt-3 text-xs text-slate-500">La preparación (M8) usa los mismos requisitos que la ficha del proyecto según su modalidad: hitos y entregables, ejecutores y, si corresponde, contratos acreditados. Cumplirla no equivale a la autorización técnica M5 ni autoriza la ejecución.</p>
+    <p class="mt-1 text-xs text-slate-500">El porcentaje cuenta entregables conformes con igual peso; no representa obra ponderada. Las incidencias pendientes reflejan solo tickets visibles y verificaciones vigentes. Avance financiero no disponible — M10 pendiente.</p>
     <div class="mt-5">{{ $proyectos->links() }}</div>
 </x-layouts.cuenta>

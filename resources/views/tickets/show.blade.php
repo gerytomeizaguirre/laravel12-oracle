@@ -11,6 +11,62 @@
         </section>
     </div>
     <section class="panel mt-6"><h2 class="mb-4 text-lg font-semibold">Historial de responsables</h2>@forelse($ticket->asignaciones as $asignacion)<p class="border-b py-2 text-sm">{{ $asignacion->created_at->timezone(\App\Models\Operacion::ZONA)->format('d/m/Y H:i') }} · {{ $asignacion->anterior?->name ?? 'Sin responsable' }} → {{ $asignacion->responsable->name }} · {{ $asignacion->asignadoPor->name }}@if($asignacion->motivo)<br>Motivo: {{ $asignacion->motivo }}@endif</p>@empty<p class="text-sm text-slate-500">Aún no hay asignaciones.</p>@endforelse</section>
+    <section class="panel mt-6" aria-labelledby="titulo-proyecto" data-proyecto-vinculado>
+        <h2 class="text-lg font-semibold" id="titulo-proyecto">Proyecto relacionado</h2>
+        @if($vinculoProyecto)
+            <p class="mt-2 text-sm">{{ $vinculoProyecto->proyecto->codigo }} · {{ $vinculoProyecto->proyecto->operacion->nombre }}. Asociado por {{ $vinculoProyecto->vinculadoPor->name }} el {{ $vinculoProyecto->vinculado_at->timezone(\App\Models\Operacion::ZONA)->format('d/m/Y H:i') }}.</p>
+            <a class="enlace mt-2 inline-block" href="{{ route('proyectos.show', $vinculoProyecto->proyecto) }}">Ver proyecto</a>
+        @else
+            <p class="mt-2 text-sm text-slate-600">Sin proyecto accesible asociado.</p>
+        @endif
+        @if($puedeVincularProyecto)
+            <form class="mt-4 flex flex-wrap items-end gap-2" method="GET" action="{{ route('tickets.show', $ticket) }}">
+                <div><label class="block text-sm font-medium" for="proyecto_q">Buscar proyecto por código o nombre</label><input class="campo" id="proyecto_q" name="proyecto_q" maxlength="100" value="{{ $busquedaProyecto }}"></div>
+                <button class="boton" type="submit">Buscar proyecto</button>
+            </form>
+        @endif
+        @if($puedeVincularProyecto && $proyectosCandidatos->isNotEmpty())
+            <form class="mt-4 space-y-3" method="POST" action="{{ route('tickets.proyecto.store', $ticket) }}" data-envio-unico novalidate>
+                @csrf
+                <input type="hidden" name="version" value="{{ $ticket->version }}">
+                <input type="hidden" name="token_envio" value="{{ old('token_envio', $tokenVinculo) }}">
+                <label class="block text-sm font-medium" for="proyecto_id">Proyecto autorizado del mismo proceso, subárea y activo</label>
+                <select class="campo" id="proyecto_id" name="proyecto_id" required @error('proyecto_id') aria-invalid="true" @enderror>
+                    <option value="">Selecciona un proyecto</option>
+                    @foreach($proyectosCandidatos as $opcion)<option value="{{ $opcion->id }}" @selected(old('proyecto_id') == $opcion->id)>{{ $opcion->codigo }} · {{ $opcion->operacion->nombre }}</option>@endforeach
+                </select>
+                @error('proyecto_id')<p role="alert" class="text-sm text-red-700">{{ $message }}</p>@enderror
+                @error('version')<p role="alert" class="text-sm text-red-700">{{ $message }}</p>@enderror
+                @error('ticket')<p role="alert" class="text-sm text-red-700">{{ $message }}</p>@enderror
+                @if($vinculoProyecto)
+                    <label class="block text-sm font-medium" for="motivo-proyecto">Motivo de rectificación</label>
+                    <textarea class="campo" id="motivo-proyecto" name="motivo" rows="2" minlength="10" maxlength="2000" required>{{ old('motivo') }}</textarea>
+                    @error('motivo')<p role="alert" class="text-sm text-red-700">{{ $message }}</p>@enderror
+                @endif
+                <button class="boton" type="submit">{{ $vinculoProyecto ? 'Rectificar asociación' : 'Asociar al proyecto' }}</button>
+            </form>
+        @endif
+        @if($puedeVincularProyecto && $proyectosCandidatos->isEmpty())
+            <p class="mt-2 text-sm text-slate-600">No hay proyectos autorizados que coincidan con la búsqueda y el alcance del ticket.</p>
+        @endif
+        @if($vinculoProyecto && $puedeVincularProyecto)
+            <form class="mt-4 space-y-2 border-t pt-3" method="POST" action="{{ route('tickets.proyecto.destroy', $ticket) }}" novalidate>
+                @csrf @method('DELETE')
+                <input type="hidden" name="version" value="{{ $ticket->version }}">
+                <label class="block text-sm font-medium" for="motivo-desvinculacion">Motivo para desvincular</label>
+                <textarea class="campo" id="motivo-desvinculacion" name="motivo" rows="2" minlength="10" maxlength="2000" required></textarea>
+                <button class="boton" type="submit">Desvincular con historial</button>
+            </form>
+        @endif
+        @if($historialProyectos->isNotEmpty())
+            <h3 class="mt-5 font-semibold">Historial de asociaciones accesibles</h3>
+            <ol class="mt-2 space-y-2 text-sm">
+                @foreach($historialProyectos as $historico)
+                    <li>{{ $historico->proyecto->codigo }} · {{ $historico->vinculadoPor->name }} · {{ $historico->vinculado_at->timezone(\App\Models\Operacion::ZONA)->format('d/m/Y H:i') }} · {{ $historico->retirado_at ? 'retirada por '.$historico->retiradoPor?->name : 'vigente' }}@if($historico->motivo_retiro) · Motivo: {{ $historico->motivo_retiro }}@endif</li>
+                @endforeach
+            </ol>
+        @endif
+    </section>
     <section class="panel mt-6" id="derivacion" aria-labelledby="titulo-derivacion">
         <h2 class="text-lg font-semibold" id="titulo-derivacion">Mantenimiento correctivo</h2>
         @if($correctivo = $ticket->ordenCorrectiva)

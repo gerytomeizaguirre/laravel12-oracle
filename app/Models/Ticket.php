@@ -82,6 +82,16 @@ class Ticket extends Model
         return $this->hasOne(OrdenCorrectiva::class);
     }
 
+    public function vinculosProyecto(): HasMany
+    {
+        return $this->hasMany(VinculoTicketProyecto::class);
+    }
+
+    public function proyectoVigente(): HasOne
+    {
+        return $this->hasOne(VinculoTicketProyecto::class)->whereNotNull('ticket_activo_id');
+    }
+
     public function resoluciones(): HasMany
     {
         return $this->hasMany(ResolucionTicket::class);

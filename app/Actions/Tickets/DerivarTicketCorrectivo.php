@@ -40,6 +40,9 @@ class DerivarTicketCorrectivo
 
                     return $operacion;
                 }
+                if ($ticket->proyectoVigente()->exists()) {
+                    throw ValidationException::withMessages(['ticket' => 'El ticket ya está asociado a un proyecto; no puede generar además una orden correctiva.']);
+                }
                 if ($ticket->version !== (int) $datos['version']) {
                     throw ValidationException::withMessages(['version' => 'El ticket cambió. Actualiza la página antes de derivarlo.']);
                 }

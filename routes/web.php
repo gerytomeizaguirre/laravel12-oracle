@@ -31,6 +31,7 @@ use App\Http\Controllers\Proyectos\HitoController;
 use App\Http\Controllers\Proyectos\ProveedorController;
 use App\Http\Controllers\Proyectos\ProyectoController;
 use App\Http\Controllers\Proyectos\RecepcionEntregableController;
+use App\Http\Controllers\Proyectos\VinculoTicketProyectoController;
 use App\Http\Controllers\Recursos\RecursoController;
 use App\Http\Controllers\Recursos\ReservaController;
 use App\Http\Controllers\Tickets\DerivacionTicketController;
@@ -91,6 +92,10 @@ Route::middleware('cuenta.privada')->group(function () {
             });
         Route::post('/tickets/{ticket}/derivar-correctivo', [DerivacionTicketController::class, 'store'])
             ->whereNumber('ticket')->middleware(['can:viewAny,'.Ticket::class, 'throttle:seguimiento'])->name('tickets.derivar-correctivo');
+        Route::post('/tickets/{ticket}/proyecto', [VinculoTicketProyectoController::class, 'store'])
+            ->whereNumber('ticket')->middleware(['can:viewAny,'.Ticket::class, 'throttle:seguimiento'])->name('tickets.proyecto.store');
+        Route::delete('/tickets/{ticket}/proyecto', [VinculoTicketProyectoController::class, 'destroy'])
+            ->whereNumber('ticket')->middleware(['can:viewAny,'.Ticket::class, 'throttle:seguimiento'])->name('tickets.proyecto.destroy');
         Route::middleware('can:viewAny,'.Ticket::class)->prefix('tickets')->name('tickets.')
             ->controller(ResolucionTicketController::class)->whereNumber(['ticket', 'resolucion'])->group(function () {
                 Route::post('/{ticket}/resoluciones', 'proponer')->middleware('throttle:seguimiento')->name('resoluciones.store');

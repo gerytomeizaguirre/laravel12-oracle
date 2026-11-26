@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Tickets;
 use App\Actions\Tickets\AsignarTicket;
 use App\Actions\Tickets\ClasificarTicket;
 use App\Actions\Tickets\RegistrarTicket;
+use App\Enums\EstadoOperacion;
 use App\Enums\EstadoTicket;
 use App\Enums\Prioridad;
 use App\Enums\Rol;
@@ -16,6 +17,7 @@ use App\Http\Requests\Tickets\ListarTicketsSolicitud;
 use App\Http\Requests\Tickets\RegistrarTicketSolicitud;
 use App\Models\Activo;
 use App\Models\Proceso;
+use App\Models\Proyecto;
 use App\Models\Subarea;
 use App\Models\Ticket;
 use App\Models\User;
@@ -112,7 +114,7 @@ class TicketController extends Controller
             'seguimientos.autor', 'seguimientos.evidencia', 'ordenCorrectiva.operacion',
             'resoluciones.autor', 'resoluciones.evidencias', 'resoluciones.verificacion.verificador', 'resoluciones.verificacion.recepcion']);
         $actor = $request->user();
-        $puedeDerivar = $ticket->ordenCorrectiva === null && $ticket->tipo === TipoTicket::Falla
+        $puedeDerivar = $ticket->ordenCorrectiva === null && ! $ticket->proyectoVigente()->exists() && $ticket->tipo === TipoTicket::Falla
             && in_array($ticket->estado, [EstadoTicket::Asignado, EstadoTicket::EnAtencion], true)
             && $actor->can('derivarCorrectivo', $ticket);
         $supervisoresDerivacion = $puedeDerivar ? $opcionesCorrectivo->para($actor)['supervisores']
@@ -146,14 +148,40 @@ class TicketController extends Controller
         $evidenciasCitables = $ticket->estado === EstadoTicket::EnAtencion && $actor->can('proponerResolucion', $ticket)
             ? $ticket->seguimientos->pluck('evidencia')->filter()->sortBy('id')->values() : collect();
 
+        $vinculoProyecto = $ticket->proyectoVigente()->with(['proyecto.operacion', 'vinculadoPor'])->first();
+        $vinculoProyectoVisible = $vinculoProyecto && $actor->can('view', $vinculoProyecto->proyecto) ? $vinculoProyecto : null;
+        $historialProyectos = $ticket->vinculosProyecto()->with(['proyecto.operacion', 'vinculadoPor', 'retiradoPor'])
+            ->orderBy('id')->get()->filter(fn ($v) => $actor->can('view', $v->proyecto));
+        $puedeVincularProyecto = $actor->can('assign', $ticket) && $actor->can('create', Proyecto::class)
+            && $ticket->ordenCorrectiva === null
+            && in_array($ticket->estado, [EstadoTicket::Asignado, EstadoTicket::EnAtencion], true);
+        $busquedaProyecto = $request->query('proyecto_q', '');
+        $busquedaProyecto = is_string($busquedaProyecto) ? mb_substr(trim($busquedaProyecto), 0, 100) : '';
+        $proyectosCandidatos = $puedeVincularProyecto
+            ? Proyecto::query()->visiblePara($actor)->whereHas('operacion', fn ($q) => $q
+                ->where('proceso_id', $ticket->proceso_id)->where('subarea_id', $ticket->subarea_id)
+                ->where('activo_id', $ticket->activo_id)->whereNotIn('estado', [EstadoOperacion::Cancelada->value,
+                    EstadoOperacion::Finalizada->value]))
+                ->when($busquedaProyecto !== '', function ($q) use ($busquedaProyecto) {
+                    $texto = '%'.addcslashes($busquedaProyecto, '%_\\').'%';
+                    $q->where(fn ($b) => $b->where('proyectos.codigo', 'like', $texto)
+                        ->orWhereHas('operacion', fn ($o) => $o->where('operaciones.nombre', 'like', $texto)));
+                })
+                ->with('operacion:id,nombre,area_id,supervisor_id,proceso_id')->orderByDesc('id')->limit(100)->get()
+                ->filter(fn ($proyecto) => $actor->can('vincularProyecto', [$ticket, $proyecto])) : collect();
+
         return view('tickets.show', ['ticket' => $ticket, 'candidatos' => $candidatos,
             'linea' => $linea, 'tokenSeguimiento' => (string) Str::uuid(), 'tokenResolucion' => (string) Str::uuid(),
             'puedeDerivar' => $puedeDerivar, 'supervisoresDerivacion' => $supervisoresDerivacion,
             'ultimaResolucion' => $ultimaResolucion, 'puedeVerificar' => $puedeVerificar, 'impedimentoVerificacion' => $impedimento,
             'evidenciasCitables' => $evidenciasCitables,
             'vigenciaCierre' => $ticket->estado === EstadoTicket::Cerrado ? $vigencia->cierreVigente($ticket) : null,
-            'vigenciaTecnica' => $ticket->ordenCorrectiva ? $vigencia->requisitoTecnico($ticket) : null,
+            'vigenciaTecnica' => ($ticket->ordenCorrectiva || $vinculoProyecto) ? $vigencia->requisitoTecnico($ticket) : null,
             'tiempos' => $indicadores->calcular($ticket),
+            'vinculoProyecto' => $vinculoProyectoVisible, 'puedeVincularProyecto' => $puedeVincularProyecto,
+            'historialProyectos' => $historialProyectos,
+            'proyectosCandidatos' => $proyectosCandidatos, 'busquedaProyecto' => $busquedaProyecto,
+            'tokenVinculo' => (string) Str::uuid(),
             'tipos' => TipoTicket::cases(), 'prioridades' => Prioridad::cases()]);
     }
 

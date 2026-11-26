@@ -29,6 +29,30 @@ class VigenciaResolucionTicket
     public function requisitoTecnico(Ticket $ticket): array
     {
         $correctivo = $ticket->ordenCorrectiva;
+        $vinculo = $ticket->proyectoVigente;
+        if ($vinculo !== null) {
+            $proyecto = $vinculo->proyecto;
+            $ordenProyecto = $proyecto?->operacion;
+            if ($correctivo !== null || $ordenProyecto === null || (int) $vinculo->ticket_activo_id !== (int) $ticket->id
+                || (int) $ordenProyecto->proceso_id !== (int) $ticket->proceso_id
+                || self::id($ordenProyecto->subarea_id) !== self::id($ticket->subarea_id)
+                || self::id($ordenProyecto->activo_id) !== self::id($ticket->activo_id)) {
+                return ['estado' => EstadoRequisito::NoVerificable, 'detalle' => 'La asociación ticket-proyecto es inconsistente.', 'recepcion' => null];
+            }
+            if ($ordenProyecto->estado === EstadoOperacion::Cancelada) {
+                return ['estado' => EstadoRequisito::Pendiente, 'detalle' => 'El proyecto cancelado no acredita la solución.', 'recepcion' => null];
+            }
+            $recepcionProyecto = $this->conformidad->ultimaRecepcion($ordenProyecto);
+            if (! $this->recepcionVigente($ordenProyecto, $recepcionProyecto)) {
+                return ['estado' => EstadoRequisito::Pendiente,
+                    'detalle' => 'El proyecto no tiene recepción técnica global conforme y vigente para acreditar la solución del ticket.',
+                    'recepcion' => $recepcionProyecto];
+            }
+
+            return ['estado' => EstadoRequisito::Cumplido,
+                'detalle' => 'La orden central del proyecto tiene recepción técnica conforme y vigente.',
+                'recepcion' => $recepcionProyecto];
+        }
         if ($correctivo === null) {
             return ['estado' => EstadoRequisito::Cumplido, 'detalle' => 'El ticket no tiene orden correctiva vinculada.', 'recepcion' => null];
         }
@@ -80,7 +104,8 @@ class VigenciaResolucionTicket
         if ($tecnico['estado'] !== EstadoRequisito::Cumplido) {
             return ['estado' => $tecnico['estado'], 'detalle' => $tecnico['detalle']];
         }
-        if ($ticket->ordenCorrectiva !== null && ((int) $verificacion->recepcion_orden_id !== (int) $tecnico['recepcion']?->id
+        if (($ticket->ordenCorrectiva !== null || $ticket->proyectoVigente !== null)
+            && ((int) $verificacion->recepcion_orden_id !== (int) $tecnico['recepcion']?->id
             || $verificacion->huella_recepcion !== $tecnico['recepcion']?->huella_decision)) {
             return ['estado' => EstadoRequisito::Pendiente, 'detalle' => 'La recepción técnica vigente ya no es la que se verificó al cerrar el ticket.'];
         }
@@ -99,12 +124,15 @@ class VigenciaResolucionTicket
         if ((int) $resolucion->propuesta_por_id === $id || (int) $ticket->responsable_id === $id) {
             return 'Quien atendió el ticket o propuso la resolución no puede verificarla.';
         }
-        $orden = $ticket->ordenCorrectiva?->operacion;
+        $orden = $ticket->ordenCorrectiva?->operacion ?? $ticket->proyectoVigente?->proyecto?->operacion;
         if ($orden === null) {
             return null;
         }
         if ((int) $orden->supervisor_id === $id || $orden->actividades()->where('responsable_id', $id)->exists()) {
-            return 'El supervisor o un ejecutor de la orden correctiva no verifica su propio trabajo.';
+            return 'El supervisor o un ejecutor de la orden vinculada no verifica su propio trabajo.';
+        }
+        if ($ticket->proyectoVigente?->proyecto?->asignaciones()->where('usuario_id', $id)->exists()) {
+            return 'Un ejecutor asignado al proyecto no verifica su propio trabajo.';
         }
         $intervencion = $orden->intervencion()->first(['id', 'ejecutor_id', 'registrada_por_id', 'actualizada_por_id']);
         if ($intervencion && (in_array($id, [(int) $intervencion->ejecutor_id, (int) $intervencion->registrada_por_id, (int) $intervencion->actualizada_por_id], true)
