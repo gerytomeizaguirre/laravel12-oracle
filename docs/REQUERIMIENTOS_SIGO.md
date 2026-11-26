@@ -480,3 +480,31 @@ Quedan pendientes (D-07):
 - SLA y metas.
 
 Evidencia: `tests/Feature/Tickets/ResolucionM74Test.php` y `MigracionResolucionM74Test.php`; se ajustaron tres pruebas de M5 por el bloqueo explícito de M10. La base persistente no se migró.
+
+## M8.1 — Proyectos: registro, alcance y modalidad (pendiente de validación)
+
+RF-062, implementado: el proyecto se registra con nombre, objetivo y alcance sobre una orden central M5 obligatoria (relación 1:1 en la base).
+- Proceso obligatorio; subárea y activo opcionales, revalidados en servidor.
+- La orden se crea en borrador en la misma transacción; un doble envío no duplica nada.
+- Coordinador interno opcional.
+- Código `PRY-AAAA-NNNNN` único e inmutable.
+- Edición solo con la orden en borrador, con control de versión (los formularios obsoletos se rechazan), motivo obligatorio al cambiar alcance o modalidad e historial de versiones inmutable.
+- Nombre, objetivo, área, proceso, subárea, activo y fechas de la orden central se modifican solo desde la edición del proyecto en borrador. El formulario genérico de órdenes los rechaza en el servidor en cualquier estado y para cualquier rol, Administrador incluido; tras planificar, tampoco se reprograma hasta definir la reautorización (D-06). El contexto queda fijo desde el registro.
+- El coordinador se revalida en cada edición; uno desactivado, sin acceso o de otra área hace fallar la edición entera, sin sustituto automático.
+
+RF-063, implementado: modalidad interna, externa o mixta como declaración inicial.
+- Externa y mixta pueden quedar en borrador sin contratistas.
+- La orden central no inicia la ejecución mientras contratos (M8.2) y ejecutores externos (M8.3) sean no verificables.
+- La interna exige actividades con responsable institucional en la orden.
+
+UX-36/UX-37, implementados: bandeja con filtros por proceso, modalidad, estado y texto, y paginación; formulario de alta con contexto dinámico y precarga desde el despacho; ficha y edición. No se muestran cifras de avance físico ni financiero.
+
+Permisos provisionales: Administrador y Supervisor (áreas a cargo) registran y editan; el Operador consulta solo los proyectos que coordina; el Auditor consulta todo con historial. Ver la orden no da acceso al proyecto, ni a la inversa.
+
+Sin cambios en M7/M10: la orden de proyecto deja el control de incidencias no verificable, explicando que aún no hay relación verificable entre proyectos y tickets (M8.5), y `FinanzasNoDisponibles` mantiene bloqueado el cierre definitivo.
+
+Pendientes para M8.2–M8.5 y D-06:
+- contratistas, contratos, hitos, asignaciones, conformidad, garantías y avance;
+- ratificar permisos, fechas previstas distintas del período de la orden, varias órdenes por proyecto y reautorización de alcance.
+
+Evidencia: `tests/Feature/Proyectos/ProyectosM81Test.php` y `MigracionProyectosM81Test.php`. Se ajustó una prueba del despacho porque «Crear proyecto» dejó de ser una acción futura para el Operador. La base persistente no se migró.

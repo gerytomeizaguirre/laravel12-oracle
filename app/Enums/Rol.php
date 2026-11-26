@@ -38,6 +38,8 @@ enum Rol: string
         'tickets.gestionar' => 'Clasificar y asignar tickets del área y proceso autorizados',
         'tickets.atender' => 'Iniciar atención y registrar actuaciones en tickets asignados',
         'tickets.supervisar' => 'Registrar observaciones en tickets del área y proceso autorizados',
+        'proyectos.consultar' => 'Consultar proyectos del alcance autorizado (Operador: solo los que coordina)',
+        'proyectos.gestionar' => 'Registrar proyectos y editar su alcance mientras la orden central está en borrador (Supervisor: en sus áreas a cargo)',
     ];
 
     public function etiqueta(): string
@@ -61,7 +63,7 @@ enum Rol: string
             // El alcance concreto de cada rol se aplica en Area::scopeVisiblePara y Operacion::scopeVisiblePara.
             'perfil.ver', 'perfil.actualizar', 'perfil.contrasena', 'areas.consultar', 'operaciones.consultar', 'actividades.consultar',
             'recursos.consultar', 'procesos.consultar', 'activos.consultar', 'catalogo.consultar', 'mantenimiento.consultar',
-            'tickets.consultar' => true,
+            'tickets.consultar', 'proyectos.consultar' => true,
             'tickets.registrar' => $this !== self::Auditor,
             'tickets.gestionar' => $this === self::Administrador || $this === self::Supervisor,
             'tickets.atender' => $this === self::Operador,
@@ -69,7 +71,7 @@ enum Rol: string
             'usuarios.administrar', 'areas.administrar', 'procesos.administrar', 'activos.administrar',
             'catalogo.administrar' => $this === self::Administrador,
             'operaciones.gestionar', 'actividades.gestionar', 'recursos.gestionar',
-            'mantenimiento.gestionar' => $this === self::Administrador || $this === self::Supervisor,
+            'mantenimiento.gestionar', 'proyectos.gestionar' => $this === self::Administrador || $this === self::Supervisor,
             // M5.3: el permiso habilita la capacidad, pero solo se ejerce con designación explícita en el área
             // (OperacionPolicy::decidirAutorizacion). Ser Administrador no concede aprobación (ARQUITECTURA §7).
             'operaciones.autorizar' => $this === self::Supervisor,

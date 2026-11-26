@@ -7,6 +7,7 @@ use App\Enums\EstadoRequisito;
 use App\Enums\OrigenCorrectivo;
 use App\Models\Operacion;
 use App\Models\OrdenCorrectiva;
+use App\Models\Proyecto;
 use App\Models\Ticket;
 use App\Queries\Tickets\VigenciaResolucionTicket;
 use App\Support\Operaciones\RequisitoCierre;
@@ -28,6 +29,12 @@ class IncidenciasDeOrden implements ControlIncidenciasOrden
                     'Falta el esquema de verificación M7.4; no puede comprobarse la relación de incidencias.');
             }
             $correctivo = OrdenCorrectiva::query()->where('operacion_id', $operacion->id)->first();
+            // M8.1: la orden central de un proyecto no tiene todavía relación con tickets (M8.5); se explica, sin acreditar nada.
+            if ($correctivo === null && Schema::hasTable('proyectos')
+                && ($proyecto = Proyecto::query()->where('operacion_id', $operacion->id)->first(['id', 'codigo']))) {
+                return self::resultado($etiqueta, EstadoRequisito::NoVerificable,
+                    "Orden central del proyecto {$proyecto->codigo}: todavía no existe una relación verificable entre proyectos y tickets (se implementará en M8.5). No se presume que el proyecto carezca de incidencias.");
+            }
             if ($correctivo === null) {
                 return self::resultado($etiqueta, EstadoRequisito::NoVerificable,
                     'Esta orden general o preventiva no tiene una relación explícita de tickets modelada. No se presume que carezca de incidencias.');

@@ -30,6 +30,14 @@
             @endcan
         </div>
 
+        @if($proyectoCentral = $operacion->proyecto)
+            {{-- M8.1: orden central de un proyecto. Ver la orden no da acceso al proyecto: el enlace exige su propio permiso. --}}
+            <div class="mt-5 rounded-xl border border-violet-200 bg-violet-50 p-4 text-sm text-violet-950" data-proyecto>
+                <p class="font-semibold">Orden central del proyecto {{ $proyectoCentral->codigo }} · modalidad {{ mb_strtolower($proyectoCentral->modalidad->etiqueta()) }}</p>
+                @can('view', $proyectoCentral)<a class="enlace" href="{{ route('proyectos.show', $proyectoCentral) }}">Ver ficha del proyecto</a>@endcan
+            </div>
+        @endif
+
         @if($correctivo = $operacion->ordenCorrectiva)
             {{-- M6.4: reporte de la falla que originó la orden (inmutable). El diagnóstico se registra en la intervención. --}}
             <div class="mt-5 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950" data-correctivo>

@@ -9,6 +9,7 @@ use App\Models\CatalogoActividad;
 use App\Models\Operacion;
 use App\Models\PlanMantenimiento;
 use App\Models\Proceso;
+use App\Models\Proyecto;
 use App\Models\Recurso;
 use App\Models\Subarea;
 use App\Models\Ticket;
@@ -47,6 +48,8 @@ class RegistrarAuditoria
             'supervisor_id', 'ejecutor_id', 'prioridad', 'plazo_dias', 'ocurrencia', 'operacion_id', 'motivos', 'motivo_revision'],
         'ticket' => ['codigo', 'tipo', 'titulo', 'descripcion', 'proceso_id', 'subarea_id', 'activo_id', 'prioridad',
             'estado', 'responsable_id', 'asignacion', 'motivo', 'seguimiento', 'evidencia', 'resolucion', 'verificacion'],
+        // M8.1: ficha del proyecto (nombres de campo; nombre, objetivo, alcance y motivo nunca se copian).
+        'proyecto' => ['codigo', 'operacion_id', 'nombre', 'objetivo', 'alcance', 'modalidad', 'coordinador_id', 'fecha_inicio', 'fecha_limite', 'motivo', 'version'],
     ];
 
     /**
@@ -97,6 +100,8 @@ class RegistrarAuditoria
         'ticket' => ['codigo', 'tipo', 'proceso_id', 'subarea_id', 'activo_id', 'prioridad', 'estado',
             'responsable_id', 'asignacion_id', 'seguimiento_id', 'evidencia_id', 'orden_correctiva_id', 'operacion_id',
             'resolucion_id', 'verificacion_id', 'decision', 'version'],
+        // M8.1: orden central, modalidad, coordinador, período y número de versión; textos libres no.
+        'proyecto' => ['codigo', 'operacion_id', 'modalidad', 'coordinador_id', 'fecha_inicio', 'fecha_limite', 'version'],
     ];
 
     /**
@@ -168,6 +173,12 @@ class RegistrarAuditoria
     public function registrarTicket(string $accion, Ticket $ticket, User $actor, array $campos = [], array $valores = []): void
     {
         $this->insertar($accion, 'ticket', $ticket->id, null, $actor->id, $campos, $valores);
+    }
+
+    /** M8.1: alta o edición de la ficha de un proyecto (la orden central se audita aparte, como operación). */
+    public function registrarProyecto(string $accion, Proyecto $proyecto, User $actor, array $campos = [], array $valores = []): void
+    {
+        $this->insertar($accion, 'proyecto', $proyecto->id, null, $actor->id, $campos, $valores);
     }
 
     private function insertar(string $accion, string $tipo, ?int $entidadId, ?int $usuarioId, ?int $actorId, array $campos, array $valores): void

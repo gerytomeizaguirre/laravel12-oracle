@@ -134,7 +134,7 @@ class OperacionController extends Controller
         $operacion->load(['area:id,codigo,nombre,activo', 'supervisor:id,name,cargo,activo', 'creadoPor:id,name',
             'proceso:id,codigo,nombre,activo', 'subarea:id,proceso_id,codigo,nombre,activo', 'activo:id,codigo,nombre,activo,estado_tecnico',
             'ocurrenciaPreventiva:id,plan_mantenimiento_id,operacion_id,fecha_programada', 'ocurrenciaPreventiva.plan:id,codigo,proceso_id',
-            'ordenCorrectiva.reportadoPor:id,name', 'ordenCorrectiva.ticket']);
+            'ordenCorrectiva.reportadoPor:id,name', 'ordenCorrectiva.ticket', 'proyecto.operacion']);
 
         // M5.3: estado de autorización derivado de la última solicitud técnica y de la huella vigente.
         $solicitudes = $operacion->solicitudesAutorizacion()->with(['solicitante:id,name', 'decisor:id,name'])
@@ -225,12 +225,15 @@ class OperacionController extends Controller
         $borrador = $operacion->estado === EstadoOperacion::Borrador;
         $operacion->load(['proceso:id,codigo,nombre,area_id,activo', 'subarea:id,proceso_id,codigo,nombre,activo',
             'activo:id,proceso_id,subarea_id,codigo,nombre,estado_tecnico,activo']);
-        $editable = $opciones->editable($operacion);
+        // M8.1: en la orden central de un proyecto, el contexto no se edita aquí (ActualizarOperacion lo impone igualmente).
+        $proyectoCentral = $operacion->proyecto()->first(['id', 'codigo', 'operacion_id']);
+        $editable = $proyectoCentral === null && $opciones->editable($operacion);
 
         return view('operaciones.editar', [
+            'proyectoCentral' => $proyectoCentral,
             'operacion' => $operacion,
             // Fuera de borrador el área es fija: solo se ofrecen supervisores de esa área.
-            'areas' => $borrador ? $this->areasGestionables($actor) : collect([$operacion->area]),
+            'areas' => $borrador && $proyectoCentral === null ? $this->areasGestionables($actor) : collect([$operacion->area]),
             'supervisores' => $this->supervisoresConAreas($borrador ? null : (int) $operacion->area_id),
             'prioridades' => Prioridad::cases(),
             // Si el contexto no es editable, el formulario no envía sus campos y la orden lo conserva.

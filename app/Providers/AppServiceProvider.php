@@ -4,9 +4,11 @@ namespace App\Providers;
 
 use App\Contracts\Operaciones\ControlFinancieroOrden;
 use App\Contracts\Operaciones\ControlIncidenciasOrden;
+use App\Contracts\Proyectos\ControlPreparacionProyecto;
 use App\Models\User;
 use App\Queries\Operaciones\FinanzasNoDisponibles;
 use App\Queries\Operaciones\IncidenciasDeOrden;
+use App\Queries\Proyectos\PreparacionModalidadProyecto;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -24,6 +26,8 @@ class AppServiceProvider extends ServiceProvider
         // M7.4 comprueba únicamente tickets vinculados expresamente; M10 sigue sin aprobación financiera.
         $this->app->bind(ControlIncidenciasOrden::class, IncidenciasDeOrden::class);
         $this->app->bind(ControlFinancieroOrden::class, FinanzasNoDisponibles::class);
+        // M8.1: externa y mixta quedan no verificables hasta que M8.2/M8.3 registren contratos y asignaciones.
+        $this->app->bind(ControlPreparacionProyecto::class, PreparacionModalidadProyecto::class);
     }
 
     /**

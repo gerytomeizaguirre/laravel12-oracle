@@ -23,6 +23,7 @@ use App\Http\Controllers\Perfil\PerfilController;
 use App\Http\Controllers\Procesos\AccesoProcesoController;
 use App\Http\Controllers\Procesos\ProcesoController;
 use App\Http\Controllers\Procesos\SubareaController;
+use App\Http\Controllers\Proyectos\ProyectoController;
 use App\Http\Controllers\Recursos\RecursoController;
 use App\Http\Controllers\Recursos\ReservaController;
 use App\Http\Controllers\Tickets\DerivacionTicketController;
@@ -37,6 +38,7 @@ use App\Models\CatalogoActividad;
 use App\Models\Operacion;
 use App\Models\PlanMantenimiento;
 use App\Models\Proceso;
+use App\Models\Proyecto;
 use App\Models\Recurso;
 use App\Models\Ticket;
 use App\Models\TipoActivo;
@@ -234,6 +236,18 @@ Route::middleware('cuenta.privada')->group(function () {
             ->controller(CorrectivoController::class)->group(function () {
                 Route::get('/registrar', 'create')->name('create');
                 Route::post('/', 'store')->name('store');
+            });
+
+        // M8.1: proyectos sobre una orden central de M5. ProyectoPolicy y Proyecto::scopeVisiblePara aplican el alcance;
+        // alta y edición reautorizan en la acción con filas bloqueadas.
+        Route::middleware('can:viewAny,'.Proyecto::class)->prefix('proyectos')->name('proyectos.')
+            ->controller(ProyectoController::class)->group(function () {
+                Route::get('/', 'index')->name('index');
+                Route::get('/registrar', 'create')->name('create');
+                Route::post('/', 'store')->middleware('throttle:seguimiento')->name('store');
+                Route::get('/{proyecto}', 'show')->whereNumber('proyecto')->name('show');
+                Route::get('/{proyecto}/editar', 'edit')->whereNumber('proyecto')->name('edit');
+                Route::put('/{proyecto}', 'update')->whereNumber('proyecto')->name('update');
             });
 
         // Operaciones: los cuatro roles consultan según su alcance; Administrador y Supervisor gestionan.

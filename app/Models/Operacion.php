@@ -121,6 +121,12 @@ class Operacion extends Model
         return $this->hasOne(OrdenCorrectiva::class, 'operacion_id');
     }
 
+    /** M8.1: proyecto del que es orden central (como máximo uno, UNIQUE en la base). @return HasOne<Proyecto, $this> */
+    public function proyecto(): HasOne
+    {
+        return $this->hasOne(Proyecto::class, 'operacion_id');
+    }
+
     /** M6.3: última recepción técnica (mayor número), para listados. @return HasOne<RecepcionOrden, $this> */
     public function ultimaRecepcion(): HasOne
     {

@@ -1,0 +1,137 @@
+@php
+    $zona = App\Models\Operacion::ZONA;
+    $listo = collect($preparacion)->every(fn ($r) => $r->cumplido());
+    $pendientes = [
+        ['titulo' => 'Contratos', 'fase' => 'M8.2', 'texto' => 'Contratos, valores, plazos, partes y vigencias.'],
+        ['titulo' => 'Contratistas', 'fase' => 'M8.2', 'texto' => 'Catálogo de proveedores y contratistas con su documentación.'],
+        ['titulo' => 'Hitos y entregables', 'fase' => 'M8.3', 'texto' => 'Cronograma, entregables, responsables y fechas.'],
+        ['titulo' => 'Ejecutores', 'fase' => 'M8.3', 'texto' => 'Distribución del trabajo entre personal interno y ejecutores externos.'],
+        ['titulo' => 'Conformidad', 'fase' => 'M8.4', 'texto' => 'Recepción, no conformidades, devoluciones y correcciones.'],
+        ['titulo' => 'Garantías', 'fase' => 'M8.4', 'texto' => 'Vigencia, cobertura y documentos de las garantías contractuales.'],
+        ['titulo' => 'Seguimiento financiero', 'fase' => 'M8.5 / M10', 'texto' => 'Referencias a presupuesto, gastos y pagos reales registrados en M10.'],
+    ];
+@endphp
+<x-layouts.cuenta :title="$proyecto->codigo.' · '.$orden->nombre" seccion="Proyectos">
+    <p class="mb-4 text-sm text-slate-500">
+        <a href="{{ route('proyectos.index') }}" class="hover:underline">Proyectos</a> <span class="mx-1" aria-hidden="true">/</span>
+        <span class="text-blue-700">{{ $proyecto->codigo }}</span>
+    </p>
+    <x-avisos />
+
+    <section class="panel mb-6" aria-labelledby="proyecto-nombre">
+        <div class="flex flex-wrap items-start justify-between gap-6">
+            <div class="min-w-0 max-w-3xl">
+                <p class="font-mono text-sm font-semibold text-blue-700">{{ $proyecto->codigo }}</p>
+                <h1 id="proyecto-nombre" class="mt-1 break-words text-3xl font-bold tracking-tight">{{ $orden->nombre }}</h1>
+                <div class="mt-3 flex flex-wrap items-center gap-2">
+                    <x-operaciones.estado :estado="$orden->estado" />
+                    <span class="rounded-full bg-violet-50 px-3 py-1 text-xs font-semibold text-violet-900 ring-1 ring-inset ring-violet-200" data-modalidad="{{ $proyecto->modalidad->value }}">Modalidad {{ mb_strtolower($proyecto->modalidad->etiqueta()) }}</span>
+                    <span class="rounded-md bg-slate-100 px-2 py-1 text-xs font-medium text-slate-700">Versión {{ $proyecto->version }}</span>
+                </div>
+            </div>
+            @can('update', $proyecto)
+                <a href="{{ route('proyectos.edit', $proyecto) }}" class="boton">Editar proyecto</a>
+            @else
+                @if($orden->estado !== App\Enums\EstadoOperacion::Borrador)
+                    <p class="max-w-xs text-xs text-slate-500">La orden central ya no está en borrador: el alcance queda protegido. Los cambios requerirán un flujo de reautorización que todavía no está disponible.</p>
+                @endif
+            @endcan
+        </div>
+
+        <dl class="mt-6 grid gap-x-6 gap-y-4 text-sm sm:grid-cols-2 lg:grid-cols-4">
+            <div><dt class="text-slate-500">Proceso</dt><dd class="font-medium">{{ $orden->proceso?->codigo }} · {{ $orden->proceso?->nombre }}</dd></div>
+            <div><dt class="text-slate-500">Subárea</dt><dd class="font-medium">{{ $orden->subarea ? $orden->subarea->codigo.' · '.$orden->subarea->nombre : 'Sin subárea' }}</dd></div>
+            <div><dt class="text-slate-500">Activo</dt><dd class="font-medium">{{ $orden->activo ? $orden->activo->codigo.' · '.$orden->activo->nombre : 'Sin activo individual' }}</dd></div>
+            <div><dt class="text-slate-500">Área responsable</dt><dd class="font-medium">{{ $orden->area?->nombre ?? '—' }}</dd></div>
+            <div><dt class="text-slate-500">Supervisor a cargo</dt><dd class="font-medium">{{ $orden->supervisor?->name ?? '—' }}</dd></div>
+            <div><dt class="text-slate-500">Coordinador interno</dt><dd class="font-medium">{{ $proyecto->coordinador ? $proyecto->coordinador->name.($proyecto->coordinador->cargo ? ' · '.$proyecto->coordinador->cargo : '') : 'Sin coordinador' }}</dd></div>
+            <div><dt class="text-slate-500">Fechas previstas</dt><dd class="font-medium">{{ $orden->fecha_inicio->format('d/m/Y') }} – {{ $orden->fecha_limite->format('d/m/Y') }}</dd></div>
+            <div><dt class="text-slate-500">Registrado</dt><dd class="font-medium">{{ $proyecto->created_at->timezone($zona)->format('d/m/Y H:i') }} · {{ $proyecto->creadoPor?->name ?? '—' }}</dd></div>
+        </dl>
+    </section>
+
+    <div class="grid gap-6 lg:grid-cols-2">
+        <section class="panel" aria-labelledby="objetivo-titulo">
+            <h2 id="objetivo-titulo" class="text-lg font-semibold">Objetivo</h2>
+            <p class="mt-3 whitespace-pre-line break-words text-sm leading-6">{{ $orden->objetivo }}</p>
+            <h2 class="mt-6 text-lg font-semibold">Alcance</h2>
+            <p class="mt-3 whitespace-pre-line break-words text-sm leading-6" data-alcance>{{ $proyecto->alcance }}</p>
+        </section>
+
+        <section class="panel" aria-labelledby="orden-titulo">
+            <h2 id="orden-titulo" class="text-lg font-semibold">Orden central (M5)</h2>
+            <p class="mt-2 text-sm text-slate-600">La planificación, la autorización técnica, la ejecución y la recepción se gestionan en la orden. El estado es el estado operativo real.</p>
+            <dl class="mt-4 grid gap-3 text-sm">
+                <div class="flex flex-wrap items-center gap-2"><dt class="text-slate-500">Código:</dt><dd class="font-mono font-semibold" data-orden-codigo>{{ $orden->codigo }}</dd></div>
+                <div class="flex flex-wrap items-center gap-2"><dt class="text-slate-500">Estado:</dt><dd><x-operaciones.estado :estado="$orden->estado" /></dd></div>
+            </dl>
+            @can('view', $orden)
+                <a class="enlace mt-4 inline-block text-sm" href="{{ route('operaciones.show', $orden) }}">Abrir la orden central</a>
+            @else
+                <p class="mt-4 text-xs text-slate-500">Tu acceso al proyecto no incluye la ficha de la orden central.</p>
+            @endcan
+
+            <h3 class="mt-6 font-semibold">Preparación de la modalidad</h3>
+            <p class="mt-1 text-sm {{ $listo ? 'text-teal-800' : 'text-amber-900' }}" data-preparacion="{{ $listo ? 'lista' : 'no-lista' }}">
+                {{ $listo ? 'Los requisitos verificables de la modalidad están cumplidos.' : 'La orden central no podrá iniciar la ejecución mientras falten estos requisitos.' }}
+            </p>
+            <ul class="mt-3 space-y-2 text-sm">
+                @foreach($preparacion as $requisito)
+                    <li class="flex items-start gap-3" data-requisito="{{ $requisito->clave }}">
+                        <span class="mt-0.5 inline-flex shrink-0 rounded-full px-2 py-0.5 text-xs font-semibold ring-1 ring-inset {{ $requisito->estado->clases() }}"><span aria-hidden="true">{{ $requisito->estado->simbolo() }}</span>&nbsp;{{ $requisito->estado->etiqueta() }}</span>
+                        <span><span class="font-medium">{{ $requisito->etiqueta }}</span><br><span class="text-slate-600">{{ $requisito->detalle }}</span></span>
+                    </li>
+                @endforeach
+            </ul>
+        </section>
+    </div>
+
+    <section class="panel mt-6" aria-labelledby="pendientes-titulo">
+        <h2 id="pendientes-titulo" class="text-lg font-semibold">Secciones pendientes de implementación</h2>
+        <p class="mt-1 text-sm text-slate-600">Se habilitarán en las próximas fases de M8 y en M10. No se muestran datos ni métricas hasta que existan registros reales.</p>
+        <ul class="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            @foreach($pendientes as $seccion)
+                <li class="rounded-xl border border-dashed border-slate-300 bg-slate-50 p-4 text-sm" data-pendiente>
+                    <p class="font-semibold">{{ $seccion['titulo'] }}</p>
+                    <p class="mt-1 text-xs font-medium uppercase tracking-wide text-slate-500">Pendiente · {{ $seccion['fase'] }}</p>
+                    <p class="mt-2 text-slate-600">{{ $seccion['texto'] }}</p>
+                </li>
+            @endforeach
+        </ul>
+    </section>
+
+    @if($versiones !== null)
+        <section class="panel mt-6" aria-labelledby="historial-titulo">
+            <h2 id="historial-titulo" class="text-lg font-semibold">Historial de creación y modificaciones</h2>
+            <p class="mt-1 text-sm text-slate-600">Cada versión es una instantánea inmutable. Los cambios de estado, planificación y autorización constan en la orden central.</p>
+            <ol class="mt-4 space-y-4">
+                @foreach($versiones as $indice => $version)
+                    @php
+                        $previa = $versiones[$indice + 1] ?? null;
+                        $etiquetas = ['nombre' => 'nombre', 'objetivo' => 'objetivo', 'alcance' => 'alcance', 'modalidad' => 'modalidad',
+                            'coordinador_id' => 'coordinador', 'fecha_inicio' => 'inicio previsto', 'fecha_limite' => 'finalización prevista'];
+                        $cambios = $previa === null ? [] : array_values(array_filter($etiquetas, fn ($e, $campo) =>
+                            (string) ($version->getRawOriginal($campo)) !== (string) ($previa->getRawOriginal($campo)), ARRAY_FILTER_USE_BOTH));
+                    @endphp
+                    <li class="rounded-xl border border-slate-200 p-4 text-sm" data-version="{{ $version->version }}">
+                        <p class="font-semibold">Versión {{ $version->version }} · {{ $previa === null ? 'Registro del proyecto' : 'Modificación' }}</p>
+                        <p class="mt-1 text-xs text-slate-500">{{ $version->created_at->timezone($zona)->format('d/m/Y H:i') }} · {{ $version->registradaPor?->name ?? '—' }}</p>
+                        @if($previa !== null)
+                            <p class="mt-2">Campos modificados: {{ $cambios === [] ? 'ninguno' : implode(', ', $cambios) }}.</p>
+                        @endif
+                        <p class="mt-1">Modalidad {{ mb_strtolower($version->modalidad->etiqueta()) }} · {{ $version->fecha_inicio->format('d/m/Y') }} – {{ $version->fecha_limite->format('d/m/Y') }} · Coordinador: {{ $version->coordinador?->name ?? 'sin coordinador' }}</p>
+                        @if($version->motivo)<p class="mt-1 break-words"><span class="text-slate-500">Motivo:</span> {{ $version->motivo }}</p>@endif
+                        @if($previa !== null && in_array('alcance', $cambios, true))
+                            <details class="mt-2"><summary class="cursor-pointer text-blue-700">Ver alcance anterior y nuevo</summary>
+                                <div class="mt-2 grid gap-3 sm:grid-cols-2">
+                                    <div><p class="text-xs font-semibold text-slate-500">Versión {{ $previa->version }}</p><p class="whitespace-pre-line break-words">{{ $previa->alcance }}</p></div>
+                                    <div><p class="text-xs font-semibold text-slate-500">Versión {{ $version->version }}</p><p class="whitespace-pre-line break-words">{{ $version->alcance }}</p></div>
+                                </div>
+                            </details>
+                        @endif
+                    </li>
+                @endforeach
+            </ol>
+        </section>
+    @endif
+</x-layouts.cuenta>

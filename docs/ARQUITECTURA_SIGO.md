@@ -564,3 +564,83 @@ M7.4 completa el ciclo del ticket y sustituye `IncidenciasNoDisponibles` por un 
   - relación de tickets con órdenes generales, preventivas y proyectos (M8), que hoy queda como no verificable;
   - SLA y metas de tiempos.
   Percona 8.4 requiere validar la concurrencia y la migración en un entorno aislado.
+
+## 25. M8.1 — Registro de proyectos, alcance y modalidades de ejecución (pendiente de validación)
+
+Alcance: RF-062, RF-063, UX-36 y UX-37. RF-064–RF-071 quedan para M8.2–M8.5. No hay contratistas, contratos, entregables, gastos, pagos ni avance financiero.
+
+- **Modelo.** `proyectos` es una ficha especializada sobre **una** orden central de M5 (`operacion_id` NOT NULL, UNIQUE, FK `restrictOnDelete`): una orden no puede tener dos proyectos y no se puede borrar una orden con proyecto.
+  - En la orden viven proceso, subárea, activo, área (la del proceso), supervisor a cargo, prioridad, nombre, objetivo, período y estado operativo; no se duplican.
+  - En el proyecto viven solo los datos que M5 no representa: `alcance`, `modalidad`, `coordinador_id` opcional, autor, `version`, `token_envio` y el código público `PRY-AAAA-NNNNN`, derivado del identificador (único e inmutable; el modelo rechaza cambiar código, orden o autor y borrar proyectos).
+  - `versiones_proyecto` guarda instantáneas inmutables: la versión 1 al registrar y N+1 por cada edición efectiva, con nombre, objetivo, alcance, modalidad, coordinador, período, motivo y autor. Permiten comparar la versión anterior y la nueva.
+- **Fechas previstas.** Son el período de la orden central. M5 exige período a toda orden, por lo que en M8.1 son obligatorias (decisión provisional; ver pendientes).
+- **Modalidades** (`ModalidadProyecto`), declaración inicial que no acredita ejecutores:
+
+  | Modalidad | Significado | Preparación para ejecutar (`ControlPreparacionProyecto`) |
+  |---|---|---|
+  | Interna | Trabajo previsto para personal institucional. | Personal institucional: actividades vigentes con responsable en la orden (dato real de M5). |
+  | Externa | Uno o varios proveedores o contratistas. | Contratos (M8.2) y ejecutores externos (M8.3): **no verificables**. |
+  | Mixta | Personal institucional y ejecutores externos. | Ambos grupos de requisitos; elegir «Mixta» no acredita ninguno. |
+
+  `CambiarEstadoOperacion` consulta el contrato al pasar de *planificada* a *en ejecución*, después de la autorización técnica de M5: una orden de proyecto externo o mixto no inicia mientras M8.2/M8.3 no registren su implementación. La ficha muestra cada requisito con su estado real.
+- **Alta (`CrearProyecto`).** Una sola transacción, idempotente por `token_envio` (`RegistrarEnvioUnico`):
+  1. autoriza `create` (proyectos.gestionar y poder crear órdenes);
+  2. valida el proceso (activo, asignado y con área);
+  3. crea la orden en borrador con `CrearOperacion` (`ResolverContextoOperacion` revalida proceso, subárea y activo con filas bloqueadas);
+  4. comprueba que la orden es nueva, está en borrador y no tiene correctivo, ocurrencia ni proyecto;
+  5. valida el coordinador sobre su fila bloqueada;
+  6. crea la ficha, el código y la versión 1, y audita `proyecto.creado` (la orden se audita como `operacion.creada`).
+
+  No planifica, no solicita ni concede autorizaciones y no inicia la ejecución. Cualquier fallo revierte la orden y la ficha.
+  - Un reenvío devuelve el proyecto existente.
+  - Un token de otra cuenta se rechaza sin revelar nada.
+  - Ante dos envíos concurrentes, los índices únicos (`token_envio` en ambas tablas y `operacion_id`) hacen fallar el segundo.
+- **Coordinador interno (`ValidarCoordinadorProyecto`).** Cuenta activa, Supervisor u Operador, con asignación vigente al proceso y del área de la orden (Supervisor: área a su cargo; Operador: su área). Coordinar concede solo la consulta del proyecto. Se revalida en cada edición efectiva contra el contexto final de la orden: una cuenta desactivada, sin asignación vigente o de otra área hace fallar toda la edición (sin cambios parciales, versión ni auditoría) y no se sustituye automáticamente.
+- **Edición (`ActualizarProyecto`).** Solo con la orden en borrador. Bloquea operación → proyecto en ese orden (el mismo de `CambiarEstadoOperacion`) y reautoriza sobre las filas bloqueadas.
+  - Exige la `version` vigente: un formulario obsoleto se rechaza sin sobrescribir.
+  - Nombre, objetivo y período se actualizan con `ActualizarOperacion` (reglas y auditoría de M5); alcance, modalidad y coordinador, en la ficha.
+  - Cambiar el alcance o la modalidad exige motivo. Sin cambios no se crea versión.
+  - Proceso, subárea, activo, supervisor, prioridad y estado se rechazan (`prohibited`): se gestionan en la orden.
+  - Con la orden planificada o posterior, el proyecto no se edita (403), ni siquiera por el Administrador: no hay cambios silenciosos de alcance y el flujo de reautorización queda pendiente.
+- **Protección de la orden central frente a M5 (regla única en `ActualizarOperacion`).** `ActualizarOperacion` es la única acción que escribe nombre, objetivo, área, contexto y fechas de una orden; las demás solo cambian estado o código. En una orden con proyecto, los campos de `ActualizarOperacion::CAMPOS_PROYECTO` (`nombre`, `objetivo`, `area_id`, `proceso_id`, `subarea_id`, `activo_id`, `fecha_inicio`, `fecha_limite`) solo cambian por `ejecutarDesdeProyecto`.
+  - Esa entrada solo la usa `ActualizarProyecto`. Exige que la orden sea la del proyecto y esté en borrador, con las filas ya bloqueadas, la versión validada y la versión N+1 publicada en la misma transacción.
+  - El formulario genérico rechaza en el servidor cualquier cambio de esos campos, en cualquier estado y para cualquier rol, Administrador incluido. Enviar el mismo valor no cuenta como cambio.
+  - En borrador, el mensaje remite a la edición del proyecto. Desde la planificación, explica que el cambio requiere un flujo de reautorización aún no disponible; esto incluye la reprogramación de fechas de la orden central (D-06).
+  - Un envío que mezcla cambios permitidos y protegidos se rechaza entero.
+  - Siguen disponibles en M5 la descripción, el supervisor (con las reglas de M5) y la prioridad, además del ciclo de estados, las autorizaciones y la recepción.
+  - En la interfaz, el formulario de órdenes muestra esos campos de solo lectura, sin selector de área ni contexto, con un aviso y un enlace a la edición del proyecto. La interfaz es solo una ayuda; la regla se aplica en el servidor.
+  - Las órdenes generales, preventivas y correctivas no cambian.
+- **Contexto fijo.** El proceso, la subárea y el activo de un proyecto quedan fijos desde su registro (decisión provisional D-06): ni el formulario del proyecto (`prohibited`) ni el de órdenes los cambian. Por eso el coordinador no puede quedar incompatible por un cambio de contexto; si en el futuro se admite, `ActualizarProyecto` deberá revalidar contexto y coordinador sobre el resultado final.
+- **Permisos** (`proyectos.consultar`, `proyectos.gestionar`; matriz provisional hasta su ratificación institucional):
+
+  | Rol | Consulta | Registra / edita |
+  |---|---|---|
+  | Administrador | Todos | Sí; no aprueba nada por serlo (las autorizaciones son de M5). |
+  | Supervisor | Orden de un área a su cargo, que supervisa o proyecto que coordina, con asignación vigente al proceso | En procesos asignados de sus áreas a cargo |
+  | Operador | Solo los que coordina, con asignación vigente al proceso | No |
+  | Auditor | Todos, con historial | No |
+
+  `ProyectoPolicy` y `Proyecto::scopeVisiblePara` usan el mismo criterio en rutas, acciones, listados y vistas. Ver la orden no da acceso al proyecto, ni a la inversa: la ficha del proyecto enlaza la orden solo con `view` sobre la orden, y la de la orden enlaza el proyecto solo con `view` sobre el proyecto. El historial de versiones lo ven el Auditor y quienes gestionan.
+- **Pantallas.**
+  - Bandeja (`/proyectos`): filtros por proceso, modalidad, estado y texto (lista cerrada), paginación de 15, estado real de la orden y sin cifras de avance.
+  - Alta: proceso, subárea y activo dinámicos; coordinadores aptos por proceso; mensajes en español.
+  - Ficha: datos generales, orden central, preparación de la modalidad, historial de versiones y siete secciones marcadas «Pendiente» (contratos, contratistas, hitos y entregables, ejecutores, conformidad, garantías y seguimiento financiero), sin datos ficticios.
+  - Edición: formulario aparte.
+  - La ficha de la orden muestra «Orden central del proyecto …».
+- **Despacho.** «Crear proyecto» deja de ser una acción futura. Se ofrece con `create` sobre `Proyecto` y precarga proceso, subárea y activo desde la sesión revalidada (`ContextoDespacho::resolver`); la URL no lleva IDs y el servidor vuelve a validarlo todo al guardar.
+- **Controles M7/M10.** Una orden de proyecto no tiene relación de tickets modelada: `IncidenciasDeOrden` la deja no verificable con el detalle «Orden central del proyecto …: todavía no existe una relación verificable entre proyectos y tickets (se implementará en M8.5). No se presume que el proyecto carezca de incidencias.» `FinanzasNoDisponibles` no cambia y el cierre definitivo de M5 sigue bloqueado.
+- **Puntos de integración.**
+  - M8.2: contratistas, contratos y vigencias implementan `ControlPreparacionProyecto` y rellenan las secciones de contratos y contratistas.
+  - M8.3: hitos, entregables, cronograma y asignaciones internas/externas sustituyen la comprobación de personal institucional por la distribución por hito.
+  - M8.4: recepción, conformidad, devoluciones y garantías.
+  - M8.5: relación con tickets (y su control de incidencias), seguimiento consolidado, avance físico y referencias a datos financieros reales de M10.
+- **Migración `2027_04_01_000001_crear_proyectos_m81.php`:** aditiva y compatible con SQLite y MySQL/Percona. Crea `proyectos` y `versiones_proyecto` con FK sin cascada e índices únicos; `down()` se niega si existen proyectos o versiones.
+- **Decisiones institucionales pendientes (D-06):**
+  - ratificar la matriz de permisos y si el Operador coordinador debe ver la orden;
+  - si las fechas previstas del proyecto pueden diferir del período de la orden o quedar sin definir;
+  - si un proyecto puede tener varias órdenes (hoy 1:1);
+  - si el contexto (proceso, subárea, activo) podrá cambiarse después del registro y si la orden central podrá reprogramarse tras planificar (hoy bloqueado hasta definir la reautorización);
+  - el flujo de reautorización para cambios de alcance posteriores a la planificación;
+  - si la modalidad interna exige más que responsables en M5.
+
+  Percona 8.4 requiere validar concurrencia y migración en un entorno aislado.

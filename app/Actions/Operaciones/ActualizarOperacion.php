@@ -7,14 +7,19 @@ use App\Actions\Seguridad\RegistrarAuditoria;
 use App\Enums\EstadoActividad;
 use App\Enums\EstadoOperacion;
 use App\Models\Operacion;
+use App\Models\Proyecto;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
+use LogicException;
 
 class ActualizarOperacion
 {
     /** Cambios cuyo antes/después se audita: identificadores, prioridad y fechas; nunca textos libres. */
+    /** M8.1: datos de la orden central que definen la identidad, el contexto y el período de un proyecto. */
+    public const CAMPOS_PROYECTO = ['nombre', 'objetivo', 'area_id', 'proceso_id', 'subarea_id', 'activo_id', 'fecha_inicio', 'fecha_limite'];
+
     private const CON_VALORES = ['area_id', 'supervisor_id', 'prioridad', 'fecha_inicio', 'fecha_limite', 'proceso_id', 'subarea_id', 'activo_id'];
 
     public function __construct(
@@ -32,9 +37,27 @@ class ActualizarOperacion
      */
     public function ejecutar(User $actor, Operacion $operacion, array $datos, ?string $motivoReprogramacion = null): Operacion
     {
-        return DB::transaction(function () use ($actor, $operacion, $datos, $motivoReprogramacion) {
+        return $this->actualizar($actor, $operacion, $datos, $motivoReprogramacion, null);
+    }
+
+    /**
+     * M8.1: única vía para cambiar los datos protegidos de una orden central de proyecto. La usa solo ActualizarProyecto,
+     * que ya bloqueó la orden y el proyecto, validó la versión y publicará la versión N+1 en la misma transacción.
+     */
+    public function ejecutarDesdeProyecto(User $actor, Operacion $operacion, array $datos, Proyecto $proyecto): Operacion
+    {
+        return $this->actualizar($actor, $operacion, $datos, null, $proyecto);
+    }
+
+    private function actualizar(User $actor, Operacion $operacion, array $datos, ?string $motivoReprogramacion, ?Proyecto $desdeProyecto): Operacion
+    {
+        return DB::transaction(function () use ($actor, $operacion, $datos, $motivoReprogramacion, $desdeProyecto) {
             $operacion = Operacion::query()->lockForUpdate()->findOrFail($operacion->getKey());
             Gate::forUser($actor)->authorize('update', $operacion);
+            $proyecto = Proyecto::query()->where('operacion_id', $operacion->id)->first(['id', 'codigo', 'operacion_id']);
+            if ($desdeProyecto !== null && ($proyecto === null || $proyecto->id !== $desdeProyecto->id || $operacion->estado !== EstadoOperacion::Borrador)) {
+                throw new LogicException('Solo la ficha del proyecto en borrador puede actualizar los datos protegidos de su orden central.');
+            }
 
             $areaId = $datos['area_id'] ?? (int) $operacion->area_id;
             if ($areaId !== (int) $operacion->area_id && $operacion->estado !== EstadoOperacion::Borrador) {
@@ -69,7 +92,16 @@ class ActualizarOperacion
                 'fecha_limite' => $datos['fecha_limite'],
             ]);
             $campos = array_keys($operacion->getDirty());
-
+            // M8.1: en la orden central de un proyecto, identidad, contexto y período son datos versionados del proyecto.
+            // El formulario genérico no puede cambiarlos en ningún estado ni rol (enviar el mismo valor no es un cambio).
+            $protegidos = array_values(array_intersect($campos, self::CAMPOS_PROYECTO));
+            if ($proyecto !== null && $desdeProyecto === null && $protegidos !== []) {
+                $mensaje = "Esta orden es la orden central del proyecto {$proyecto->codigo}: nombre, objetivo, área, proceso, subárea, activo y fechas "
+                    .($operacion->estado === EstadoOperacion::Borrador
+                        ? 'solo se modifican desde la edición del proyecto, que registra una nueva versión.'
+                        : 'quedan protegidos desde la planificación; el cambio requerirá un flujo de reautorización que todavía no está disponible.');
+                throw ValidationException::withMessages(array_fill_keys($protegidos, $mensaje));
+            }
             $valores = [];
             foreach (array_intersect($campos, self::CON_VALORES) as $campo) {
                 $valores[$campo] = ['antes' => $operacion->getRawOriginal($campo), 'despues' => $operacion->getAttributes()[$campo]];

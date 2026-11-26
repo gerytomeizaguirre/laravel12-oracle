@@ -1,6 +1,8 @@
 @php
     $editando = $operacion->exists;
-    $areaFija = $editando && $operacion->estado !== App\Enums\EstadoOperacion::Borrador;
+    // M8.1: en la orden central de un proyecto, identidad, área, contexto y fechas son de solo lectura en este formulario.
+    $proyectoCentral ??= null;
+    $areaFija = $editando && ($operacion->estado !== App\Enums\EstadoOperacion::Borrador || $proyectoCentral !== null);
     $areaActual = (string) old('area_id', $operacion->area_id);
     $supervisorActual = (string) old('supervisor_id', $operacion->supervisor_id);
     $prioridadActual = (string) old('prioridad', $operacion->prioridad?->value);
@@ -31,6 +33,14 @@
         @endif
     @endif
 
+    @if($proyectoCentral)
+        <div class="rounded-xl border border-violet-200 bg-violet-50 p-4 text-sm leading-6 text-violet-950" role="note" data-orden-proyecto>
+            <p class="font-semibold">Orden central del proyecto {{ $proyectoCentral->codigo }}.</p>
+            <p>Nombre, objetivo, área, proceso, subárea, activo y fechas pertenecen al proyecto: {{ $operacion->estado === App\Enums\EstadoOperacion::Borrador ? 'se modifican desde la edición del proyecto, que registra una nueva versión.' : 'quedan protegidos desde la planificación.' }} Aquí puedes cambiar la descripción, el supervisor y la prioridad.</p>
+            @can('update', $proyectoCentral)<a class="enlace" href="{{ route('proyectos.edit', $proyectoCentral) }}">Editar el proyecto</a>@endcan
+        </div>
+    @endif
+
     <section class="panel" aria-labelledby="seccion-general">
         <div class="mb-6 flex items-start gap-3">
             <span class="rounded-md bg-blue-100 px-2 py-1 text-xs font-bold text-blue-800" aria-hidden="true">01</span>
@@ -46,10 +56,10 @@
                     {{ $editando ? $operacion->codigo : 'Se asigna al guardar' }} <span class="ml-auto font-sans text-xs text-slate-500">No editable</span>
                 </p>
             </div>
-            <x-campo name="nombre" label="Nombre de la operación" :value="$operacion->nombre" autocomplete="off" minlength="3" maxlength="150" required />
+            <x-campo name="nombre" label="Nombre de la operación" :value="$operacion->nombre" autocomplete="off" minlength="3" maxlength="150" required :readonly="$proyectoCentral !== null" />
             <div class="sm:col-span-2">
                 <label for="objetivo" class="mb-2 block text-sm font-medium">Objetivo operativo</label>
-                <textarea id="objetivo" name="objetivo" rows="3" minlength="10" maxlength="2000" required class="campo"
+                <textarea id="objetivo" name="objetivo" rows="3" minlength="10" maxlength="2000" required class="campo" @readonly($proyectoCentral !== null)
                     @if($error('objetivo')) aria-invalid="true" aria-describedby="objetivo-error" @endif>{{ old('objetivo', $operacion->objetivo) }}</textarea>
                 @if($error('objetivo'))<p id="objetivo-error" class="mt-2 text-sm text-red-700">{{ $error('objetivo') }}</p>@endif
             </div>
@@ -116,7 +126,7 @@
                 <div><dt class="font-medium">Subárea</dt><dd class="campo mt-2 bg-slate-100 text-slate-700">{{ $operacion->subarea ? $operacion->subarea->codigo.' · '.$operacion->subarea->nombre.($operacion->subarea->activo ? '' : ' (inactiva)') : 'Sin subárea' }}</dd></div>
                 <div><dt class="font-medium">Activo</dt><dd class="campo mt-2 bg-slate-100 text-slate-700">{{ $operacion->activo ? $operacion->activo->codigo.' · '.$operacion->activo->nombre.($operacion->activo->activo ? '' : ' (inhabilitado)') : 'Sin activo' }}</dd></div>
             </dl>
-            <p class="mt-3 text-xs text-slate-500">El contexto ya no puede cambiarse: solo se modifica en borrador y mientras la orden no tenga actividades del catálogo.</p>
+            <p class="mt-3 text-xs text-slate-500">{{ $proyectoCentral ? 'El contexto de un proyecto queda fijo desde su registro.' : 'El contexto ya no puede cambiarse: solo se modifica en borrador y mientras la orden no tenga actividades del catálogo.' }}</p>
         @endif
     </section>
 
@@ -125,7 +135,7 @@
             <span class="rounded-md bg-blue-100 px-2 py-1 text-xs font-bold text-blue-800" aria-hidden="true">03</span>
             <div>
                 <h2 id="seccion-responsables" class="text-lg font-semibold">Área, supervisor y prioridad</h2>
-                <p class="mt-1 text-sm text-slate-500">El supervisor debe estar asignado al área. {{ $areaFija ? 'El área ya no puede cambiarse porque la operación salió de borrador.' : 'El área solo puede cambiarse mientras la operación esté en borrador.' }}</p>
+                <p class="mt-1 text-sm text-slate-500">El supervisor debe estar asignado al área. {{ $areaFija ? ($proyectoCentral ? 'El área es la del proceso del proyecto y no se cambia desde aquí.' : 'El área ya no puede cambiarse porque la operación salió de borrador.') : 'El área solo puede cambiarse mientras la operación esté en borrador.' }}</p>
             </div>
         </div>
 
@@ -191,8 +201,8 @@
             </div>
         </div>
         <div class="grid gap-5 sm:grid-cols-2">
-            <x-campo name="fecha_inicio" label="Fecha de inicio" type="date" :value="$operacion->fecha_inicio?->format('Y-m-d')" required />
-            <x-campo name="fecha_limite" label="Fecha límite" type="date" :value="$operacion->fecha_limite?->format('Y-m-d')" required />
+            <x-campo name="fecha_inicio" label="Fecha de inicio" type="date" :value="$operacion->fecha_inicio?->format('Y-m-d')" required :readonly="$proyectoCentral !== null" />
+            <x-campo name="fecha_limite" label="Fecha límite" type="date" :value="$operacion->fecha_limite?->format('Y-m-d')" required :readonly="$proyectoCentral !== null" />
             @if($editando && $operacion->estado->reprogramarRequiereMotivo())
                 <div class="sm:col-span-2">
                     <label for="motivo_reprogramacion" class="mb-2 block text-sm font-medium">Motivo de la reprogramación (obligatorio si cambias las fechas)</label>

@@ -5,6 +5,7 @@ namespace App\Actions\Operaciones;
 use App\Actions\Actividades\CancelarActividadesDeOperacion;
 use App\Actions\Recursos\CancelarReservasPendientes;
 use App\Actions\Seguridad\RegistrarAuditoria;
+use App\Contracts\Proyectos\ControlPreparacionProyecto;
 use App\Enums\EstadoOperacion;
 use App\Enums\EstadoRecepcion;
 use App\Models\Operacion;
@@ -24,6 +25,7 @@ class CambiarEstadoOperacion
         private CancelarReservasPendientes $reservas,
         private AutorizacionOrden $autorizacion,
         private SolicitarRecepcion $recepcion,
+        private ControlPreparacionProyecto $preparacionProyecto,
     ) {}
 
     public function ejecutar(User $actor, Operacion $operacion, EstadoOperacion $destino, ?string $motivo = null): Operacion
@@ -62,6 +64,10 @@ class CambiarEstadoOperacion
                 in_array($destino, [EstadoOperacion::EnEjecucion, EstadoOperacion::EnRevision, EstadoOperacion::Finalizada], true) => $this->autorizacion->impedimentoParaContinuar($operacion, mb_strtolower($origen->accionHacia($destino))),
                 default => null,
             };
+            // M8.1: la orden central de un proyecto externo o mixto no inicia sin contratos ni ejecutores acreditados (M8.2/M8.3).
+            if ($impedimento === null && $origen === EstadoOperacion::Planificada && $destino === EstadoOperacion::EnEjecucion) {
+                $impedimento = $this->preparacionProyecto->impedimentoParaIniciar($operacion);
+            }
             if ($impedimento !== null) {
                 throw ValidationException::withMessages(['estado' => $impedimento]);
             }

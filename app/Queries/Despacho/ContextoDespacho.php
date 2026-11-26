@@ -6,6 +6,7 @@ use App\Models\Activo;
 use App\Models\CatalogoActividad;
 use App\Models\Operacion;
 use App\Models\Proceso;
+use App\Models\Proyecto;
 use App\Models\Subarea;
 use App\Models\Ticket;
 use App\Models\User;
@@ -233,6 +234,11 @@ class ContextoDespacho
             $registro[] = ['texto' => 'Registrar mantenimiento correctivo', 'url' => route('correctivos.create', ['desde' => 'despacho']),
                 'detalle' => 'Reporta una falla en este contexto y crea su orden en borrador al confirmar el formulario.'];
         }
+        if ($actor->can('create', Proyecto::class)) {
+            // M8.1: misma revalidación del contexto en el servidor; no crea contratistas, contratos ni autorizaciones.
+            $registro[] = ['texto' => 'Crear proyecto', 'url' => route('proyectos.create', ['desde' => 'despacho']),
+                'detalle' => 'Registra un proyecto con este contexto y crea su orden central en borrador al confirmar el formulario.'];
+        }
         if ($actor->can('create', Ticket::class)) {
             $registro[] = ['texto' => 'Reportar ticket', 'url' => route('tickets.create', ['desde' => 'despacho']),
                 'detalle' => 'Abre un reporte de falla o solicitud con este contexto precargado; no crea una orden de trabajo.'];
@@ -264,7 +270,6 @@ class ContextoDespacho
 
         return ['registro' => $registro, 'disponibles' => $disponibles, 'futuras' => [
             ['texto' => 'Planificar mantenimiento preventivo', 'modulo' => 'M6 — Mantenimientos'],
-            ['texto' => 'Crear proyecto', 'modulo' => 'M8 — Proyectos y contratos'],
             ['texto' => 'Consultar historial técnico completo', 'modulo' => 'M5/M6 — historial de trabajos'],
         ]];
     }

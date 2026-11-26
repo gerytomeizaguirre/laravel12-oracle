@@ -86,7 +86,7 @@ class DespachoTest extends TestCase
         $this->elegir(['paso' => 'actividad', 'seleccion' => 'plantilla-'.$e['plantillas']['GENERAL']->id])->assertRedirect(route('despacho', ['paso' => 'accion']));
 
         $accion = $this->get(route('despacho'))->assertOk()->assertSee(['Consultar proceso', 'Consultar actividad de catálogo', 'GENERAL · Actividad GENERAL', 'Próximamente',
-            'Reportar ticket', 'Crear proyecto'])
+            'Reportar ticket'])
             ->assertSee(route('procesos.show', $e['p']), false)->assertSee(route('catalogo.show', $e['plantillas']['GENERAL']), false);
         $accion->assertSee(route('tickets.create', ['desde' => 'despacho']), false);
         $this->get(route('tickets.create', ['desde' => 'despacho']))->assertOk()->assertSee('Contexto precargado');
@@ -94,6 +94,8 @@ class DespachoTest extends TestCase
         $accion->assertDontSee('Crear orden de trabajo');
         // M6.4: el correctivo ya está disponible, pero con la misma autorización que crear órdenes (el operador no la tiene).
         $accion->assertDontSee('Registrar mantenimiento correctivo');
+        // M8.1: crear proyecto deja de ser futura; solo se ofrece a quien puede registrar proyectos (el operador no).
+        $accion->assertDontSee('Crear proyecto');
         $subareaVisible = $conSubarea || $activo === 'enSub';
         $subareaVisible ? $accion->assertSee('Consultar subárea') : $accion->assertDontSee('Consultar subárea');
         $activo ? $accion->assertSee(['Consultar ficha del activo', route('activos.show', $e[$activo])], false) : $accion->assertDontSee('Consultar ficha del activo');
