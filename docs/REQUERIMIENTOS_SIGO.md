@@ -166,9 +166,9 @@ RF-027–029 se coordinan con M6: M4 define reglas reutilizables; M6 administra 
 | RF-072 | P0 | Crear recursos individuales y por cantidad | Disponibilidad y estado se calculan desde datos reales. | BASE | M9 / AC-09 | UX-42–44; ST-14 | A (M9.1, pendiente de validación); D-12 |
 | RF-073 | P0 | Validar conflictos y capacidad en transacción | Reservas simultáneas no superan capacidad y contiguas no chocan. | BASE | M9 / AC-09 | UX-42–44; ST-14 | A (M9.2, pendiente de validación; concurrencia real en Percona 8.4 pendiente, no certificado para producción); D-12 |
 | RF-074 | P0 | Relacionar reserva a orden y opcionalmente actividad | Recurso no puede asociarse a trabajo de área no autorizada. | BASE | M9 / AC-09 | UX-42–44; ST-14 | A (M9.2, pendiente de validación); D-12 |
-| RF-075 | P0 | Proteger entregas dentro de período | Una entrega anticipada se rechaza; cualquier ajuste de período se autoriza y revalida sin duplicar ocupación (D-12). | PROP | M9 / AC-09 | UX-42–44; ST-14 | R; D-12 |
-| RF-076 | P0 | Bloquear mantenimiento con unidades reservadas/en uso | Exigir resolver compromisos previos; no borrar historial. | PROP | M9 / AC-09 | UX-42–44; ST-14 | R; D-12 |
-| RF-077 | P0 | Cancelar futuras reservas al cancelar actividad/orden | Impide cancelar si existe uso en curso sin liberación. | PROP | M9 / AC-09 | UX-42–44; ST-14 | R; D-12 |
+| RF-075 | P0 | Proteger entregas dentro de período | Una entrega anticipada se rechaza; cualquier ajuste de período se autoriza y revalida sin duplicar ocupación (D-12). | PROP | M9 / AC-09 | UX-42–44; ST-14 | A (M9.3, pendiente de validación: entrega con receptor y hora del servidor, devolución total/parcial, movimientos); D-12 |
+| RF-076 | P0 | Bloquear mantenimiento con unidades reservadas/en uso | Exigir resolver compromisos previos; no borrar historial. | PROP | M9 / AC-09 | UX-42–44; ST-14 | A (M9.3, pendiente de validación); D-12 |
+| RF-077 | P0 | Cancelar futuras reservas al cancelar actividad/orden | Impide cancelar si existe uso en curso sin liberación. | PROP | M9 / AC-09 | UX-42–44; ST-14 | R (preparado en M9.3: la liberación deja movimientos verificables; integración completa en M9.4); D-12 |
 | RF-078 | P1 | Registrar consumos de materiales si son aprobados | Alcance separado del recurso retornable; no asumir que existe. | PEND | M9 / AC-09 | UX-44; ST-19 alude a repuestos (P) | C; D-12 |
 
 ### M10 — Presupuestos, gastos y pagos
@@ -581,3 +581,17 @@ Evidencia: `tests/Feature/Recursos/CatalogoRecursosM91Test.php`, `ReservasHereda
 Reservas vencidas: una entrega vencida sigue ocupando hasta su liberación formal; un período terminado sin entrega no libera ni cancela nada por sí solo y debe resolverse con una transición registrada. Decisiones pendientes: D-12 (préstamos entre áreas), facultad de reservar del Operador, política de uso vencido, reprogramación y mantenimiento de recursos comprometidos.
 
 Evidencia: `tests/Feature/Recursos/MotorReservasM92Test.php`, `ReservasRecursosTest.php`, `IntegracionReservasOperacionesTest.php`, `OcupacionRecursoTest.php`, `ReservasHeredadasM91Test.php`; migración `2027_07_02_000001_idempotencia_reservas_m92.php`.
+
+### M9.3 — Entrega, devolución, liberación y mantenimiento de recursos
+
+**RF-075 (implementado localmente, pendiente de validación).** Entrega única de toda la cantidad reservada, dentro de `[inicio, fin)` con la hora del servidor, a un receptor autorizado de la orden (supervisor o responsable de una actividad abierta, con cuenta activa) y con revalidación transaccional de orden en ejecución autorizada, actividad abierta, recurso habilitado, activo M3 operativo y capacidad física. Devolución total o parcial (por cantidad; individual = 1), con quién devuelve y quién recibe, admitida después del fin. La reserva se libera solo cuando no queda nada pendiente. «Liberar» directo no se admite para entregas M9.3; solo regulariza reservas en uso heredadas sin movimiento de entrega. Cada entrega y devolución deja un movimiento con token idempotente.
+
+**RF-076 (implementado, pendiente de validación).** Mantenimiento, fuera de servicio e inactivación se rechazan mientras existan reservas pendientes o unidades sin devolver, incluidas las devoluciones parciales. El mensaje indica qué cancelar o devolver; nada se cancela ni se libera automáticamente.
+
+**Ocupación.** Durante el período, la reserva compromete su cantidad completa, aunque haya devoluciones parciales (criterio conservador). Tras el fin, solo ocupan las unidades pendientes. Seguimiento de próximas, vencidas y parciales calculado al consultar, sin cron ni penalizaciones.
+
+**RF-077 preparado** (sin integración completa: M9.4). RF-078, M10 y M11 siguen fuera de alcance.
+
+Decisiones pendientes: política de custodia y receptores, facultad del Operador (hoy solo lectura), escalamiento de usos vencidos, daño o pérdida en la devolución, y concurrencia real en Percona 8.4 (no ejecutada).
+
+Evidencia: `tests/Feature/Recursos/EntregaDevolucionM93Test.php` y pruebas heredadas de reservas; migración `2027_07_03_000001_movimientos_reservas_m93.php`.

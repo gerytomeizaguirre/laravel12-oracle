@@ -104,10 +104,13 @@ class ActualizarRecurso
                 // Sin reservas vigentes: las pendientes se cancelan antes (con motivo) y las entregadas se liberan.
                 $enUso = $vigentes->where('estado', EstadoReserva::EnUso);
                 $pendientes = $vigentes->where('estado', EstadoReserva::Reservada);
-                throw ValidationException::withMessages(['estado' => 'Antes de pasar el recurso a «'.mb_strtolower(EstadoRecurso::from($datos['estado'])->etiqueta()).'» '
+                // M9.3 (RF-076): nada se cancela ni se libera por cambiar el estado; se informa qué resolver.
+                $destino = mb_strtolower(EstadoRecurso::from($datos['estado'])->etiqueta());
+                throw ValidationException::withMessages(['estado' => "No se puede pasar el recurso a «{$destino}» mientras existan compromisos pendientes. "
+                    ."Antes de pasar el recurso a «{$destino}» "
                     .implode(' y ', array_filter([
                         $pendientes->isNotEmpty() ? 'cancela con motivo las reservas pendientes ('.$listar($pendientes).')' : null,
-                        $enUso->isNotEmpty() ? 'libera las unidades en uso ('.$listar($enUso).')' : null,
+                        $enUso->isNotEmpty() ? 'libera las unidades en uso registrando su devolución ('.$listar($enUso).')' : null,
                     ])).'.']);
             }
 

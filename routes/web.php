@@ -412,6 +412,7 @@ Route::middleware('cuenta.privada')->group(function () {
                     Route::post('/{recurso}/reservas', 'store')->middleware('throttle:reservas')->name('reservas.store');
                     Route::patch('/{recurso}/reservas/{reserva}/activar', 'activar')->name('reservas.activar');
                     Route::patch('/{recurso}/reservas/{reserva}/liberar', 'liberar')->name('reservas.liberar');
+                    Route::post('/{recurso}/reservas/{reserva}/devoluciones', 'devolver')->middleware('throttle:reservas')->name('reservas.devolver');
                     Route::patch('/{recurso}/reservas/{reserva}/cancelar', 'cancelar')->name('reservas.cancelar');
                 });
             });

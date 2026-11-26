@@ -11,6 +11,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /**
  * Reserva de un recurso para una operación (y, opcionalmente, una de sus actividades) durante el
@@ -30,6 +31,7 @@ class Reserva extends Model
         return [
             'estado' => EstadoReserva::class,
             'cantidad' => 'integer',
+            'cantidad_devuelta' => 'integer',
             'inicio' => 'immutable_datetime',
             'fin' => 'immutable_datetime',
             'activada_at' => 'immutable_datetime',
@@ -78,6 +80,43 @@ class Reserva extends Model
     public function canceladaPor(): BelongsTo
     {
         return $this->belongsTo(User::class, 'cancelada_por_id');
+    }
+
+    /** M9.3: entregas y devoluciones registradas, en orden. @return HasMany<MovimientoReserva, $this> */
+    public function movimientos(): HasMany
+    {
+        return $this->hasMany(MovimientoReserva::class, 'reserva_id')->orderBy('id');
+    }
+
+    /** M9.3: unidades entregadas y aún no devueltas (0 si no está en uso). */
+    public function cantidadPendiente(): int
+    {
+        return $this->estado === EstadoReserva::EnUso ? max(0, (int) $this->cantidad - (int) $this->cantidad_devuelta) : 0;
+    }
+
+    /** M9.3: hay devoluciones parciales registradas y quedan unidades por devolver. */
+    public function devolucionParcial(): bool
+    {
+        return $this->estado === EstadoReserva::EnUso && (int) $this->cantidad_devuelta > 0;
+    }
+
+    /**
+     * M9.3: tramos de ocupación [desde, hasta, cantidad].
+     * - Reservada, o en uso dentro de su período: la cantidad comprometida completa durante [inicio, fin), aunque ya
+     *   haya devoluciones parciales (criterio conservador: el compromiso del período se mantiene hasta su fin o hasta
+     *   la devolución total, y una devolución nunca habilita una nueva entrega).
+     * - Uso vencido: además, desde el fin y sin término, solo las unidades físicamente pendientes.
+     *
+     * @return list<array{0: CarbonImmutable, 1: CarbonImmutable, 2: int}>
+     */
+    public function tramosOcupados(CarbonInterface $ahora): array
+    {
+        $tramos = [[$this->inicio, $this->fin, (int) $this->cantidad]];
+        if ($this->usoVencido($ahora)) {
+            $tramos[] = [$this->fin, CarbonImmutable::instance($ahora)->addYears(1000), $this->cantidadPendiente()];
+        }
+
+        return $tramos;
     }
 
     /**

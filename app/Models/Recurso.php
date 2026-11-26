@@ -147,6 +147,32 @@ class Recurso extends Model
     /** Cantidad con su unidad («3 de 10 m», «1 de 1»). */
     public function formatearCantidad(int $cantidad): string
     {
-        return $cantidad.($this->unidad && ! $this->esIndividual() ? ' '.$this->unidad : '');
+        if (! $this->unidad || $this->esIndividual()) {
+            return (string) $cantidad;
+        }
+
+        return $cantidad.' '.($cantidad === 1 ? self::unidadSingular($this->unidad) : $this->unidad);
+    }
+
+    /**
+     * Singulares conocidos de unidades frecuentes (coincidencia exacta, sin distinguir mayúsculas). La unidad es
+     * texto libre: lo que no figura aquí se muestra tal cual, para no fabricar formas incorrectas por sufijos.
+     */
+    private const SINGULARES = [
+        'unidades' => 'unidad', 'cuerpos' => 'cuerpo', 'juegos' => 'juego', 'piezas' => 'pieza', 'cajas' => 'caja',
+        'rollos' => 'rollo', 'metros' => 'metro', 'litros' => 'litro', 'kits' => 'kit', 'pares' => 'par',
+        'paquetes' => 'paquete', 'bolsas' => 'bolsa', 'sacos' => 'saco', 'galones' => 'galón', 'láminas' => 'lámina',
+        'tramos' => 'tramo', 'equipos' => 'equipo', 'herramientas' => 'herramienta', 'conos' => 'cono', 'vallas' => 'valla',
+    ];
+
+    public static function unidadSingular(string $unidad): string
+    {
+        $singular = self::SINGULARES[mb_strtolower(trim($unidad))] ?? null;
+        if ($singular === null) {
+            return $unidad;
+        }
+
+        // Conserva la capitalización inicial escrita por el usuario («Cuerpos» → «Cuerpo»).
+        return mb_substr($unidad, 0, 1) !== mb_strtolower(mb_substr($unidad, 0, 1)) ? mb_strtoupper(mb_substr($singular, 0, 1)).mb_substr($singular, 1) : $singular;
     }
 }

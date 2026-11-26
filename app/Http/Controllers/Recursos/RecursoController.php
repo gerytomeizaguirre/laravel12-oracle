@@ -28,6 +28,8 @@ use App\Queries\Recursos\DisponibilidadRecurso;
 use App\Queries\Recursos\HistorialAuditoriaRecurso;
 use App\Queries\Recursos\ListadoRecursos;
 use App\Queries\Recursos\OcupacionRecurso;
+use App\Queries\Recursos\ResponsablesReserva;
+use App\Queries\Recursos\SeguimientoReservas;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -76,7 +78,7 @@ class RecursoController extends Controller
     }
 
     public function show(Request $request, Recurso $recurso, OcupacionRecurso $ocupacion, HistorialAuditoriaRecurso $historial,
-        DisponibilidadRecurso $disponibilidad): View
+        DisponibilidadRecurso $disponibilidad, SeguimientoReservas $seguimiento, ResponsablesReserva $responsables): View
     {
         Gate::authorize('view', $recurso);
         $actor = $request->user();
@@ -84,7 +86,9 @@ class RecursoController extends Controller
             'subarea:id,proceso_id,codigo,nombre,activo', 'activo:id,codigo,nombre,proceso_id,subarea_id,estado_tecnico,activo']);
 
         $reservas = $recurso->reservas()->visiblePara($actor)
-            ->with(['operacion:id,codigo,nombre,estado', 'actividad:id,codigo,nombre', 'creadoPor:id,name', 'activadaPor:id,name', 'liberadaPor:id,name', 'canceladaPor:id,name'])
+            ->with(['operacion:id,codigo,nombre,estado,supervisor_id,proceso_id', 'actividad:id,codigo,nombre', 'creadoPor:id,name', 'activadaPor:id,name', 'liberadaPor:id,name', 'canceladaPor:id,name',
+                // M9.3: historial físico (solo de reservas visibles para la cuenta).
+                'movimientos.actor:id,name', 'movimientos.responsable:id,name'])
             ->orderBy('inicio')->orderBy('id')->get();
         $puedeReservar = $actor->can('reservar', $recurso);
         // M5.2: quien custodia el recurso sin acceso a la orden (p. ej., proceso no asignado) ve solo el código
@@ -111,8 +115,19 @@ class RecursoController extends Controller
             }
         }
 
+        // M9.3: personas seleccionables en los formularios de entrega y devolución (la acción las revalida).
+        $gestionaRecurso = $actor->can('gestiona', $recurso);
+        $receptores = $gestionaRecurso ? $reservas->filter(fn ($r) => $r->estado === EstadoReserva::Reservada)
+            ->mapWithKeys(fn ($r) => [$r->id => $responsables->receptores($r)]) : collect();
+        $devolutores = $gestionaRecurso ? $reservas->filter(fn ($r) => $r->estado === EstadoReserva::EnUso)
+            ->mapWithKeys(fn ($r) => [$r->id => $responsables->quienesDevuelven($r)]) : collect();
+
         return view('recursos.show', [
             'recurso' => $recurso,
+            'seguimiento' => $seguimiento->resumen($reservas),
+            'receptores' => $receptores,
+            'devolutores' => $devolutores,
+            'tokenMovimiento' => fn () => (string) Str::uuid(),
             'consultaDisponibilidad' => $consultaDisponibilidad,
             'errorDisponibilidad' => $errorDisponibilidad,
             'valoresConsulta' => $valoresConsulta,

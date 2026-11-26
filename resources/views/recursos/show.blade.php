@@ -77,8 +77,15 @@
         <div class="min-w-0 space-y-6">
             <section id="reservas" class="panel scroll-mt-6" aria-labelledby="reservas-titulo">
                 <h2 id="reservas-titulo" class="text-lg font-semibold">Reservas vigentes</h2>
-                <p class="mt-1 rounded-lg bg-blue-50 px-3 py-2 text-xs text-blue-900">Reservas reales del recurso. Las entregas y devoluciones completas se revisarán en M9.3.</p>
-                <p class="mt-2 text-sm text-slate-500">Períodos [inicio, fin) en hora local. Se entrega solo dentro de su período (para adelantar, cancela y registra otra); liberar devuelve la capacidad.</p>
+                <p class="mt-2 text-sm text-slate-500">Períodos [inicio, fin) en hora local. Reservar no entrega: la entrega se registra dentro del período, con receptor y hora del servidor. Una devolución parcial no amplía la disponibilidad del período; al devolver todo, la reserva queda liberada.</p>
+                @php($avisos = collect($seguimiento)->filter(fn ($n, $clase) => $n > 0 && $clase !== 'devueltas'))
+                @if($avisos->isNotEmpty())
+                    <ul class="mt-3 flex flex-wrap gap-2" aria-label="Seguimiento de reservas">
+                        @foreach($avisos as $clase => $n)
+                            <li @class(['rounded-full px-3 py-1 text-xs font-semibold', 'bg-red-100 text-red-800' => in_array($clase, ['vencidas', 'terminadas_sin_entrega'], true), 'bg-amber-100 text-amber-900' => $clase === 'parciales', 'bg-slate-100 text-slate-700' => ! in_array($clase, ['vencidas', 'terminadas_sin_entrega', 'parciales'], true)])>{{ App\Queries\Recursos\SeguimientoReservas::CLASES[$clase] }}: {{ $n }}</li>
+                        @endforeach
+                    </ul>
+                @endif
                 @if($vigentes->isEmpty())
                     <p class="mt-6 rounded-xl bg-slate-50 p-6 text-center text-sm text-slate-500">No hay reservas vigentes{{ $puedeReservar ? '. Registra una desde «Nueva reserva».' : '.' }}</p>
                 @else
@@ -101,7 +108,22 @@
                                             Cantidad: {{ $recurso->formatearCantidad($reserva->cantidad) }} · Reservó {{ $reserva->creadoPor?->name ?? 'cuenta no disponible' }}
                                             @if($reserva->activada_at) · Entregado por {{ $reserva->activadaPor?->name ?? 'cuenta no disponible' }} el {{ $reserva->activada_at->timezone($zona)->format('d/m/Y H:i') }}@endif
                                         </p>
-                                        @if($reserva->usoVencido())<p class="mt-1 text-xs font-semibold text-red-700">Uso vencido: sigue ocupando el recurso hasta que se libere. No se entregarán otras reservas mientras falte capacidad.</p>@endif
+                                        @if($reserva->estado === App\Enums\EstadoReserva::EnUso)
+                                            <p class="mt-1 text-xs font-semibold text-slate-700">Entregado: {{ $recurso->formatearCantidad($reserva->cantidad) }} · Devuelto: {{ $recurso->formatearCantidad($reserva->cantidad_devuelta) }} · Pendiente: {{ $recurso->formatearCantidad($reserva->cantidadPendiente()) }}</p>
+                                        @endif
+                                        @if($reserva->estado === App\Enums\EstadoReserva::EnUso && ! $reserva->movimientos->contains('tipo', App\Enums\TipoMovimientoReserva::Entrega))
+                                            <p class="mt-1 text-xs text-slate-500">Entrega anterior a M9.3 (dato histórico): sin movimiento ni receptor registrados. Se regulariza registrando su devolución.</p>
+                                        @endif
+                                        @if($reserva->movimientos->isNotEmpty())
+                                            <ol class="mt-2 space-y-1 border-l-2 border-slate-200 pl-3 text-xs text-slate-600" aria-label="Movimientos de {{ $reserva->codigo }}">
+                                                @foreach($reserva->movimientos as $mov)
+                                                    <li><span class="font-mono">{{ $mov->codigo }}</span> · {{ $mov->tipo->etiqueta() }} de {{ $recurso->formatearCantidad($mov->cantidad) }} el {{ $mov->ocurrido_at->timezone($zona)->format('d/m/Y H:i') }}
+                                                        · {{ $mov->tipo === App\Enums\TipoMovimientoReserva::Entrega ? 'Recibe' : 'Devuelve' }} {{ $mov->responsable?->name ?? 'no registrado' }} · Registra {{ $mov->actor?->name ?? 'cuenta no disponible' }} · Pendiente después: {{ $mov->pendiente_despues }}
+                                                        @if($mov->observaciones)<span class="block whitespace-pre-line break-words text-slate-500">{{ $mov->observaciones }}</span>@endif</li>
+                                                @endforeach
+                                            </ol>
+                                        @endif
+                                        @if($reserva->usoVencido())<p class="mt-1 text-xs font-semibold text-red-700">Uso vencido: el plazo terminó y las unidades pendientes siguen ocupando el recurso hasta que se registre su devolución. No se entregarán otras reservas mientras falte capacidad.</p>@endif
                                         @if($reserva->vencidaSinEntrega())<p class="mt-1 text-xs font-semibold text-red-700">Período terminado sin entrega: cancélala para liberar la operación.</p>@endif
                                     </div>
                                     <x-recursos.reserva-estado :estado="$reserva->estado" />
@@ -111,18 +133,78 @@
                                         @can('activar', $reserva)
                                             @if(now()->lt($reserva->inicio))
                                                 <p class="py-2 text-xs text-slate-600">Podrá entregarse desde el {{ $reserva->inicio->timezone($zona)->format('d/m/Y H:i') }}.</p>
+                                            @elseif($reserva->fin->lte(now()))
+                                                <p class="py-2 text-xs text-slate-600">El período terminó sin entrega: no puede entregarse.</p>
                                             @else
-                                                <form method="POST" action="{{ route('recursos.reservas.activar', [$recurso, $reserva]) }}" data-confirmar="¿Entregar {{ $recurso->codigo }} para la reserva {{ $reserva->codigo }}? Quedará en uso hasta que se libere.">
-                                                    @csrf @method('PATCH')
-                                                    <button type="submit" class="inline-flex min-h-10 items-center rounded-lg bg-blue-700 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600">Entregar (en uso)</button>
-                                                </form>
+                                                @php($abiertoEntrega = (int) old('reserva_id') === $reserva->id && $errors->hasAny(['receptor_id', 'observaciones', 'token_envio']) && ! old('cantidad'))
+                                                @php($lista = $receptores[$reserva->id] ?? collect())
+                                                <details class="w-full rounded-lg border border-blue-200 sm:w-auto" @if($abiertoEntrega) open @endif>
+                                                    <summary class="cursor-pointer list-none rounded-lg bg-blue-700 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-800 focus-visible:outline-2 focus-visible:outline-blue-600">Registrar entrega…</summary>
+                                                    <form method="POST" action="{{ route('recursos.reservas.activar', [$recurso, $reserva]) }}" class="w-full space-y-3 p-4 sm:w-96" data-envio-unico
+                                                        data-confirmar="¿Entregar {{ $recurso->formatearCantidad($reserva->cantidad) }} de {{ $recurso->codigo }} (reserva {{ $reserva->codigo }})? La hora la registra el servidor.">
+                                                        @csrf @method('PATCH')
+                                                        <input type="hidden" name="reserva_id" value="{{ $reserva->id }}">
+                                                        <input type="hidden" name="token_envio" value="{{ $abiertoEntrega && ! $errors->has('token_envio') ? old('token_envio') : $tokenMovimiento() }}">
+                                                        <p class="text-sm">Cantidad a entregar: <strong>{{ $recurso->formatearCantidad($reserva->cantidad) }}</strong> (toda la reserva).</p>
+                                                        <div>
+                                                            <label for="receptor-{{ $reserva->id }}" class="mb-1 block text-sm font-medium">Recibe (obligatorio)</label>
+                                                            <select id="receptor-{{ $reserva->id }}" name="receptor_id" required class="campo" @if($abiertoEntrega && $errors->has('receptor_id')) aria-invalid="true" aria-describedby="receptor-{{ $reserva->id }}-error" @endif>
+                                                                <option value="">Selecciona…</option>
+                                                                @foreach($lista as $persona)
+                                                                    <option value="{{ $persona->id }}" @selected($abiertoEntrega && (int) old('receptor_id') === $persona->id)>{{ $persona->name }}</option>
+                                                                @endforeach
+                                                            </select>
+                                                            @if($lista->isEmpty())<p class="mt-1 text-xs text-amber-800">No hay receptores autorizados: la orden necesita un supervisor o responsable de actividad activo.</p>@endif
+                                                            @if($abiertoEntrega && $errors->has('receptor_id'))<p id="receptor-{{ $reserva->id }}-error" class="mt-1 text-sm text-red-700">{{ $errors->first('receptor_id') }}</p>@endif
+                                                        </div>
+                                                        <div>
+                                                            <label for="obs-entrega-{{ $reserva->id }}" class="mb-1 block text-sm font-medium">Observaciones (opcional)</label>
+                                                            <textarea id="obs-entrega-{{ $reserva->id }}" name="observaciones" rows="2" maxlength="1000" class="campo">{{ $abiertoEntrega ? old('observaciones') : '' }}</textarea>
+                                                        </div>
+                                                        @if($abiertoEntrega && $errors->has('token_envio'))<p class="text-sm text-red-700">{{ $errors->first('token_envio') }}</p>@endif
+                                                        <button type="submit" class="inline-flex min-h-11 items-center rounded-lg bg-blue-700 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600">Confirmar entrega</button>
+                                                    </form>
+                                                </details>
                                             @endif
                                         @endcan
                                         @can('liberar', $reserva)
-                                            <form method="POST" action="{{ route('recursos.reservas.liberar', [$recurso, $reserva]) }}" data-confirmar="¿Liberar {{ $recurso->codigo }} de la reserva {{ $reserva->codigo }}? La capacidad vuelve a estar disponible.">
-                                                @csrf @method('PATCH')
-                                                <button type="submit" class="inline-flex min-h-10 items-center rounded-lg bg-teal-700 px-4 py-2 text-sm font-semibold text-white hover:bg-teal-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600">Liberar recurso</button>
-                                            </form>
+                                            @php($abiertoDevolucion = (int) old('reserva_id') === $reserva->id && $errors->hasAny(['cantidad', 'responsable_id', 'observaciones', 'token_envio']) && old('cantidad') !== null)
+                                            @php($quienes = $devolutores[$reserva->id] ?? collect())
+                                            @php($receptorEntrega = $reserva->movimientos->firstWhere('tipo', App\Enums\TipoMovimientoReserva::Entrega)?->responsable_id)
+                                            <details class="w-full rounded-lg border border-teal-200 sm:w-auto" @if($abiertoDevolucion) open @endif>
+                                                <summary class="cursor-pointer list-none rounded-lg bg-teal-700 px-4 py-2 text-sm font-semibold text-white hover:bg-teal-800 focus-visible:outline-2 focus-visible:outline-blue-600">Registrar devolución…</summary>
+                                                <form method="POST" action="{{ route('recursos.reservas.devolver', [$recurso, $reserva]) }}" class="w-full space-y-3 p-4 sm:w-96" data-envio-unico
+                                                    data-confirmar="¿Registrar la devolución en {{ $recurso->codigo }} (reserva {{ $reserva->codigo }})? La hora la registra el servidor.">
+                                                    @csrf
+                                                    <input type="hidden" name="reserva_id" value="{{ $reserva->id }}">
+                                                    <input type="hidden" name="token_envio" value="{{ $abiertoDevolucion && ! $errors->has('token_envio') ? old('token_envio') : $tokenMovimiento() }}">
+                                                    <p class="text-sm">Pendiente de devolución: <strong>{{ $recurso->formatearCantidad($reserva->cantidadPendiente()) }}</strong>.</p>
+                                                    <div>
+                                                        <label for="cantidad-dev-{{ $reserva->id }}" class="mb-1 block text-sm font-medium">Cantidad devuelta</label>
+                                                        <input id="cantidad-dev-{{ $reserva->id }}" name="cantidad" type="number" min="1" max="{{ $reserva->cantidadPendiente() }}" step="1" required class="campo"
+                                                            value="{{ $abiertoDevolucion ? old('cantidad') : $reserva->cantidadPendiente() }}" @if($recurso->tipo === App\Enums\TipoRecurso::Individual) readonly @endif
+                                                            @if($abiertoDevolucion && $errors->has('cantidad')) aria-invalid="true" aria-describedby="cantidad-dev-{{ $reserva->id }}-error" @endif>
+                                                        @if($abiertoDevolucion && $errors->has('cantidad'))<p id="cantidad-dev-{{ $reserva->id }}-error" class="mt-1 text-sm text-red-700">{{ $errors->first('cantidad') }}</p>@endif
+                                                    </div>
+                                                    <div>
+                                                        <label for="devuelve-{{ $reserva->id }}" class="mb-1 block text-sm font-medium">Devuelve (obligatorio)</label>
+                                                        <select id="devuelve-{{ $reserva->id }}" name="responsable_id" required class="campo" @if($abiertoDevolucion && $errors->has('responsable_id')) aria-invalid="true" aria-describedby="devuelve-{{ $reserva->id }}-error" @endif>
+                                                            <option value="">Selecciona…</option>
+                                                            @foreach($quienes as $persona)
+                                                                <option value="{{ $persona->id }}" @selected($abiertoDevolucion ? (int) old('responsable_id') === $persona->id : $persona->id === $receptorEntrega)>{{ $persona->name }}@if($persona->id === $receptorEntrega) (recibió la entrega)@endif</option>
+                                                            @endforeach
+                                                        </select>
+                                                        @if($abiertoDevolucion && $errors->has('responsable_id'))<p id="devuelve-{{ $reserva->id }}-error" class="mt-1 text-sm text-red-700">{{ $errors->first('responsable_id') }}</p>@endif
+                                                    </div>
+                                                    <div>
+                                                        <label for="obs-dev-{{ $reserva->id }}" class="mb-1 block text-sm font-medium">Observaciones (opcional)</label>
+                                                        <textarea id="obs-dev-{{ $reserva->id }}" name="observaciones" rows="2" maxlength="1000" class="campo">{{ $abiertoDevolucion ? old('observaciones') : '' }}</textarea>
+                                                    </div>
+                                                    @if($abiertoDevolucion && $errors->has('token_envio'))<p class="text-sm text-red-700">{{ $errors->first('token_envio') }}</p>@endif
+                                                    <p class="text-xs text-slate-500">Recibe la devolución: tu cuenta. Si queda algo pendiente, la reserva sigue en uso; al devolver todo, queda liberada.</p>
+                                                    <button type="submit" class="inline-flex min-h-11 items-center rounded-lg bg-teal-700 px-4 py-2 text-sm font-semibold text-white hover:bg-teal-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600">Confirmar devolución</button>
+                                                </form>
+                                            </details>
                                         @endcan
                                         @can('cancelar', $reserva)
                                             @php($abierto = (int) old('reserva_id') === $reserva->id && $errors->has('motivo'))
@@ -180,6 +262,13 @@
                                         <td class="py-3 pr-4 text-xs text-slate-600">
                                             @if($reserva->estado === App\Enums\EstadoReserva::Liberada)
                                                 Liberada por {{ $reserva->liberadaPor?->name ?? 'cuenta no disponible' }} el {{ $reserva->liberada_at?->timezone($zona)->format('d/m/Y H:i') }}
+                                                @if($reserva->movimientos->isNotEmpty())
+                                                    <span class="mt-1 block">{{ $reserva->movimientos->map(fn ($m) => $m->codigo.' '.mb_strtolower($m->tipo->etiqueta()).' '.$m->cantidad)->implode(' · ') }}</span>
+                                                    @unless($reserva->movimientos->contains('tipo', App\Enums\TipoMovimientoReserva::Entrega))<span class="block text-slate-500">Entrega anterior a M9.3 sin movimiento registrado.</span>@endunless
+                                                    @if($reserva->activada_at && $reserva->liberada_at?->gt($reserva->fin))<span class="block font-semibold text-amber-800">Devolución tardía</span>@endif
+                                                @else
+                                                    <span class="mt-1 block text-slate-500">Liberada antes de M9.3: sin movimientos registrados.</span>
+                                                @endif
                                             @else
                                                 Cancelada por {{ $reserva->canceladaPor?->name ?? 'cuenta no disponible' }} el {{ $reserva->cancelada_at?->timezone($zona)->format('d/m/Y H:i') }}
                                                 <span class="mt-1 block whitespace-pre-line break-words text-slate-700"><span class="font-medium">Motivo:</span> {{ $reserva->motivo_cancelacion }}</span>

@@ -50,12 +50,14 @@ class OcupacionRecurso
         $ahora ??= now();
         $eventos = [];
         foreach ($reservas as $reserva) {
-            [$desde, $hasta] = $reserva->intervaloOcupado($ahora);
-            $desde = max($desde->getTimestamp(), $inicio->getTimestamp());
-            $hasta = min($hasta->getTimestamp(), $fin->getTimestamp());
-            if ($desde < $hasta) {
-                $eventos[] = [$desde, 1, $reserva->cantidad];
-                $eventos[] = [$hasta, 0, -$reserva->cantidad];
+            // M9.3: tramos (período comprometido y, si venció en uso, solo las unidades aún no devueltas).
+            foreach ($reserva->tramosOcupados($ahora) as [$desde, $hasta, $cantidad]) {
+                $desde = max($desde->getTimestamp(), $inicio->getTimestamp());
+                $hasta = min($hasta->getTimestamp(), $fin->getTimestamp());
+                if ($desde < $hasta && $cantidad > 0) {
+                    $eventos[] = [$desde, 1, $cantidad];
+                    $eventos[] = [$hasta, 0, -$cantidad];
+                }
             }
         }
         // En el mismo instante, las salidas se procesan antes que las entradas: [a, b) y [b, c) no se solapan.
@@ -99,10 +101,10 @@ class OcupacionRecurso
             ->when($bloquear, fn ($q) => $q->lockForUpdate())->orderBy('id')->get();
     }
 
-    /** Cantidad entregada (en uso) ahora, incluidos los usos vencidos sin liberar. */
+    /** Unidades físicamente entregadas y no devueltas ahora (M9.3: descuenta devoluciones parciales). */
     public function enUso(int $recursoId, bool $bloquear = false): int
     {
-        return (int) $this->entregadas($recursoId, $bloquear)->sum('cantidad');
+        return (int) $this->entregadas($recursoId, $bloquear)->sum(fn (Reserva $r) => $r->cantidadPendiente());
     }
 
     /**
@@ -122,7 +124,9 @@ class OcupacionRecurso
         return Reserva::query()->vigentes()->whereIn('recurso_id', $recursos)
             ->where(fn ($q) => $q->where('estado', EstadoReserva::EnUso->value)
                 ->orWhere(fn ($r) => $r->where('inicio', '<=', $ahora)->where('fin', '>', $ahora)))
-            ->toBase()->groupBy('recurso_id')->selectRaw('recurso_id, sum(cantidad) as ocupada')
+            // M9.3: un uso vencido ocupa solo sus unidades pendientes; dentro del período, la cantidad comprometida.
+            ->toBase()->groupBy('recurso_id')->selectRaw('recurso_id, sum(case when estado = ? and fin <= ? then cantidad - cantidad_devuelta else cantidad end) as ocupada',
+                [EstadoReserva::EnUso->value, $ahora])
             ->pluck('ocupada', 'recurso_id')->map(fn ($v) => (int) $v)->all();
     }
 

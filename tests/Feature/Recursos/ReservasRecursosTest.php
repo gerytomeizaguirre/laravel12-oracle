@@ -13,6 +13,7 @@ use App\Models\Reserva;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Tests\TestCase;
 
@@ -156,19 +157,23 @@ class ReservasRecursosTest extends TestCase
         $reserva = $this->reserva($this->taladro, '2026-11-30 09:00', '2026-11-30 18:00');
 
         $this->operacion->forceFill(['estado' => EstadoOperacion::Planificada])->save();
-        $this->actingAs($this->laura)->patch(route('recursos.reservas.activar', [$this->taladro, $reserva]))->assertSessionHasErrors('estado');
+        $this->actingAs($this->laura)->patch(route('recursos.reservas.activar', [$this->taladro, $reserva]), $this->datosEntrega())->assertSessionHasErrors('estado');
         $this->operacion->forceFill(['estado' => EstadoOperacion::EnEjecucion])->save();
 
         $this->actingAs($this->laura)->patch(route('recursos.reservas.liberar', [$this->taladro, $reserva]))->assertSessionHasErrors('estado');
-        $this->actingAs($this->laura)->patch(route('recursos.reservas.activar', [$this->taladro, $reserva]))->assertSessionHasNoErrors();
+        $this->actingAs($this->laura)->patch(route('recursos.reservas.activar', [$this->taladro, $reserva]), $this->datosEntrega())->assertSessionHasNoErrors();
         $reserva->refresh();
         $this->assertSame([EstadoReserva::EnUso, $this->laura->id], [$reserva->estado, $reserva->activada_por_id]);
         // Segunda entrega de la misma reserva: transición ilegal.
-        $this->actingAs($this->laura)->patch(route('recursos.reservas.activar', [$this->taladro, $reserva]))->assertSessionHasErrors('estado');
+        $this->actingAs($this->laura)->patch(route('recursos.reservas.activar', [$this->taladro, $reserva]), $this->datosEntrega())->assertSessionHasErrors('estado');
         $this->actingAs($this->laura)->patch(route('recursos.reservas.cancelar', [$this->taladro, $reserva]), ['motivo' => 'Ya no se necesita'])->assertSessionHasErrors('estado');
 
         $this->actingAs($this->laura)->get(route('recursos.index'))->assertSee($this->operacion->codigo);
-        $this->actingAs($this->admin)->patch(route('recursos.reservas.liberar', [$this->taladro, $reserva]))->assertSessionHasNoErrors();
+        // M9.3: una entrega registrada no se libera directamente; se documenta la devolución con el formulario.
+        $this->actingAs($this->admin)->patch(route('recursos.reservas.liberar', [$this->taladro, $reserva]))->assertSessionHasErrors('estado');
+        $this->assertSame(EstadoReserva::EnUso, $reserva->fresh()->estado);
+        $this->actingAs($this->admin)->post(route('recursos.reservas.devolver', [$this->taladro, $reserva]),
+            ['cantidad' => 1, 'responsable_id' => $this->laura->id, 'token_envio' => (string) Str::uuid()])->assertSessionHasNoErrors();
         $this->assertSame([EstadoReserva::Liberada, $this->admin->id], [$reserva->fresh()->estado, $reserva->fresh()->liberada_por_id]);
         $this->actingAs($this->admin)->patch(route('recursos.reservas.liberar', [$this->taladro, $reserva]))->assertSessionHasErrors('estado');
 
@@ -182,22 +187,22 @@ class ReservasRecursosTest extends TestCase
         $siguiente = $this->reserva($this->taladro, '2026-11-30 11:00', '2026-11-30 15:00');
 
         $this->travelTo(CarbonImmutable::parse('2026-11-30 17:30:00', 'UTC'));
-        $this->actingAs($this->laura)->patch(route('recursos.reservas.activar', [$this->taladro, $siguiente]))->assertSessionHasErrors('estado');
+        $this->actingAs($this->laura)->patch(route('recursos.reservas.activar', [$this->taladro, $siguiente]), $this->datosEntrega())->assertSessionHasErrors('estado');
         $this->assertStringContainsString($vencida->codigo, session('errors')->first('estado'));
         $this->actingAs($this->laura)->get(route('recursos.show', $this->taladro))->assertSee('Uso vencido');
 
         $this->actingAs($this->laura)->patch(route('recursos.reservas.liberar', [$this->taladro, $vencida]))->assertSessionHasNoErrors();
-        $this->actingAs($this->laura)->patch(route('recursos.reservas.activar', [$this->taladro, $siguiente]))->assertSessionHasNoErrors();
+        $this->actingAs($this->laura)->patch(route('recursos.reservas.activar', [$this->taladro, $siguiente]), $this->datosEntrega())->assertSessionHasNoErrors();
         $this->assertSame(EstadoReserva::EnUso, $siguiente->fresh()->estado);
 
         // Recurso en mantenimiento: las pendientes no se entregan.
         $otra = $this->reserva($this->andamios, '2026-11-30 11:00', '2026-11-30 15:00', ['cantidad' => 2]);
         $this->andamios->forceFill(['estado' => EstadoRecurso::Mantenimiento])->save();
-        $this->actingAs($this->laura)->patch(route('recursos.reservas.activar', [$this->andamios, $otra]))->assertSessionHasErrors('estado');
+        $this->actingAs($this->laura)->patch(route('recursos.reservas.activar', [$this->andamios, $otra]), $this->datosEntrega())->assertSessionHasErrors('estado');
         // Período terminado sin entrega.
         $this->andamios->forceFill(['estado' => EstadoRecurso::Disponible])->save();
         $this->travelTo(CarbonImmutable::parse('2026-11-30 22:00:00', 'UTC'));
-        $this->actingAs($this->laura)->patch(route('recursos.reservas.activar', [$this->andamios, $otra]))->assertSessionHasErrors('estado');
+        $this->actingAs($this->laura)->patch(route('recursos.reservas.activar', [$this->andamios, $otra]), $this->datosEntrega())->assertSessionHasErrors('estado');
     }
 
     public function test_no_se_entrega_antes_del_inicio_y_para_adelantar_se_cancela_y_se_reserva_de_nuevo(): void
@@ -205,7 +210,7 @@ class ReservasRecursosTest extends TestCase
         // Son las 10:00 locales; la reserva empieza a las 13:00. La operación cubre también hoy.
         $this->operacion->forceFill(['fecha_inicio' => '2026-11-30'])->save();
         $posterior = $this->reserva($this->taladro, '2026-11-30 13:00', '2026-11-30 16:00');
-        $this->actingAs($this->laura)->patch(route('recursos.reservas.activar', [$this->taladro, $posterior]))->assertSessionHasErrors('estado');
+        $this->actingAs($this->laura)->patch(route('recursos.reservas.activar', [$this->taladro, $posterior]), $this->datosEntrega())->assertSessionHasErrors('estado');
         $this->assertStringContainsString('empieza el 30/11/2026 13:00: no puede entregarse antes', session('errors')->first('estado'));
         $this->assertSame(EstadoReserva::Reservada, $posterior->fresh()->estado);
         $this->actingAs($this->laura)->get(route('recursos.show', $this->taladro))->assertSee('Podrá entregarse desde el 30/11/2026 13:00')->assertDontSee('Entregar (en uso)');
@@ -219,7 +224,7 @@ class ReservasRecursosTest extends TestCase
         $otra->forceFill(['estado' => EstadoReserva::Cancelada])->save();
         $this->reservar($this->taladro, ['inicio' => '2026-11-30T10:00', 'fin' => '2026-11-30T16:00'])->assertSessionHasNoErrors();
         $nueva = Reserva::query()->where('estado', EstadoReserva::Reservada->value)->sole();
-        $this->actingAs($this->laura)->patch(route('recursos.reservas.activar', [$this->taladro, $nueva]))->assertSessionHasNoErrors();
+        $this->actingAs($this->laura)->patch(route('recursos.reservas.activar', [$this->taladro, $nueva]), $this->datosEntrega())->assertSessionHasNoErrors();
         $this->assertSame(EstadoReserva::EnUso, $nueva->fresh()->estado);
     }
 
@@ -228,9 +233,9 @@ class ReservasRecursosTest extends TestCase
         $reserva = $this->reserva($this->andamios, '2026-11-30 12:00', '2026-11-30 14:00', ['cantidad' => 3]);
 
         $this->travelTo(CarbonImmutable::parse('2026-11-30 17:59:59', 'UTC'));
-        $this->actingAs($this->laura)->patch(route('recursos.reservas.activar', [$this->andamios, $reserva]))->assertSessionHasErrors('estado');
+        $this->actingAs($this->laura)->patch(route('recursos.reservas.activar', [$this->andamios, $reserva]), $this->datosEntrega())->assertSessionHasErrors('estado');
         $this->travelTo(CarbonImmutable::parse('2026-11-30 18:00:00', 'UTC')); // 12:00 locales: inicio exacto.
-        $this->actingAs($this->laura)->patch(route('recursos.reservas.activar', [$this->andamios, $reserva]))->assertSessionHasNoErrors();
+        $this->actingAs($this->laura)->patch(route('recursos.reservas.activar', [$this->andamios, $reserva]), $this->datosEntrega())->assertSessionHasNoErrors();
         $this->assertSame('2026-11-30 18:00:00', $reserva->fresh()->activada_at->utc()->toDateTimeString());
     }
 
@@ -281,7 +286,7 @@ class ReservasRecursosTest extends TestCase
 
         $this->actingAs($this->laura)->patch(route('recursos.reservas.cancelar', [$this->andamios, $reserva]), ['motivo' => 'Intento cruzado'])->assertNotFound();
         $this->actingAs($this->otroSupervisor)->patch(route('recursos.reservas.cancelar', [$this->ajeno, $reserva]), ['motivo' => 'Intento cruzado'])->assertNotFound();
-        $this->actingAs($this->otroSupervisor)->patch(route('recursos.reservas.activar', [$this->taladro, $reserva]))->assertForbidden();
+        $this->actingAs($this->otroSupervisor)->patch(route('recursos.reservas.activar', [$this->taladro, $reserva]), $this->datosEntrega())->assertForbidden();
         $this->actingAs($this->laura)->patch('/recursos/'.$this->taladro->id.'/reservas/999999/activar')->assertNotFound();
         $this->assertSame(EstadoReserva::Reservada, $reserva->fresh()->estado);
     }

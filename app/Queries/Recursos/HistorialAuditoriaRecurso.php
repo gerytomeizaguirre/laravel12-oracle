@@ -8,11 +8,13 @@ use App\Enums\EstadoReserva;
 use App\Enums\TipoRecurso;
 use App\Models\Activo;
 use App\Models\Area;
+use App\Models\MovimientoReserva;
 use App\Models\Operacion;
 use App\Models\Proceso;
 use App\Models\Recurso;
 use App\Models\Reserva;
 use App\Models\Subarea;
+use App\Models\User;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -25,7 +27,8 @@ class HistorialAuditoriaRecurso
         'recurso.inactivado' => 'Recurso inactivado',
         'recurso.reserva_creada' => 'Reserva registrada',
         'recurso.reserva_activada' => 'Recurso entregado (en uso)',
-        'recurso.reserva_liberada' => 'Recurso liberado',
+        'recurso.reserva_devuelta_parcial' => 'Devolución parcial registrada',
+        'recurso.reserva_liberada' => 'Recurso devuelto y liberado',
         'recurso.reserva_cancelada' => 'Reserva cancelada',
     ];
 
@@ -48,9 +51,12 @@ class HistorialAuditoriaRecurso
         $ids = fn (string $campo) => $valores->flatMap(fn (array $v) => array_values($v[$campo] ?? []))->filter(fn ($id) => is_int($id))->unique();
         $reservas = Reserva::query()->where('recurso_id', $recurso->id)->whereKey($ids('reserva_id'))->pluck('codigo', 'id');
         $operaciones = Operacion::query()->whereKey($ids('operacion_id'))->pluck('codigo', 'id');
+        // M9.3: movimientos y personas responsables (nombre visible solo para quien ya ve el historial).
+        $contexto['movimiento_id'] = MovimientoReserva::query()->whereKey($ids('movimiento_id'))->pluck('codigo', 'id');
+        $contexto['responsable_id'] = User::query()->whereKey($ids('responsable_id'))->pluck('name', 'id');
         $areas = Area::query()->whereKey($ids('area_id'))->pluck('codigo', 'id');
         // M9.1: contexto organizativo (solo códigos; los nombres se consultan en cada módulo).
-        $contexto = [
+        $contexto += [
             'proceso_id' => Proceso::query()->whereKey($ids('proceso_id'))->pluck('codigo', 'id'),
             'subarea_id' => Subarea::query()->whereKey($ids('subarea_id'))->pluck('codigo', 'id'),
             'activo_id' => Activo::query()->whereKey($ids('activo_id'))->pluck('codigo', 'id'),
@@ -79,8 +85,17 @@ class HistorialAuditoriaRecurso
         if (isset($v['operacion_id'])) {
             $partes[] = 'Operación '.($operaciones[$v['operacion_id']['despues'] ?? null] ?? 'no disponible');
         }
+        if (isset($v['movimiento_id'])) {
+            $partes[] = 'Movimiento '.($contexto['movimiento_id'][$v['movimiento_id']['despues'] ?? null] ?? 'no disponible');
+        }
         if (isset($v['cantidad'])) {
             $partes[] = 'Cantidad: '.(int) $v['cantidad']['despues'];
+        }
+        if (isset($v['pendiente'])) {
+            $partes[] = 'Pendiente: '.(int) $v['pendiente']['despues'];
+        }
+        if (isset($v['responsable_id']) && ($v['responsable_id']['despues'] ?? null) !== null) {
+            $partes[] = ($evento->accion === 'recurso.reserva_activada' ? 'Receptor: ' : 'Devuelve: ').($contexto['responsable_id'][$v['responsable_id']['despues']] ?? 'cuenta no disponible');
         }
         if (isset($v['inicio'], $v['fin'])) {
             $formato = fn ($f) => $f ? Carbon::parse($f)->timezone(Operacion::ZONA)->format('d/m/Y H:i') : '—';

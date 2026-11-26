@@ -51,6 +51,12 @@ trait ContextoRecursos
         ];
     }
 
+    /** M9.3: formulario de entrega (receptor autorizado: la supervisora de la orden) con token nuevo. */
+    protected function datosEntrega(array $cambios = []): array
+    {
+        return $cambios + ['receptor_id' => $this->laura->id, 'token_envio' => (string) Str::uuid()];
+    }
+
     /** Reserva insertada directamente (hora local convertida a UTC). */
     protected function reserva(Recurso $recurso, string $inicioLocal, string $finLocal, array $atributos = []): Reserva
     {
