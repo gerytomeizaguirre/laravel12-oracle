@@ -3,7 +3,7 @@
     $porPeriodo = $filtros['desde'] !== null;
     $desdeLocal = App\Queries\Recursos\ListadoRecursos::local($filtros['desde']);
     $hastaLocal = App\Queries\Recursos\ListadoRecursos::local($filtros['hasta']);
-    $base = array_filter(['q' => $filtros['q'], 'tipo' => $filtros['tipo'], 'estado' => $filtros['estado'], 'area' => $filtros['area'],
+    $base = array_filter(['q' => $filtros['q'], 'tipo' => $filtros['tipo'], 'estado' => $filtros['estado'], 'area' => $filtros['area'], 'proceso' => $filtros['proceso'],
         'desde' => $desdeLocal, 'hasta' => $hastaLocal, 'orden' => $filtros['orden'] !== 'codigo' ? $filtros['orden'] : null]);
 @endphp
 <x-layouts.cuenta title="Catálogo de recursos" seccion="Gestión operativa">
@@ -13,7 +13,7 @@
             <h1 class="flex flex-wrap items-center gap-3 text-3xl font-bold tracking-tight">Catálogo de recursos
                 <span class="rounded-full bg-blue-100 px-3 py-1 text-xs font-semibold uppercase tracking-wide text-blue-900">{{ $contadores['disponibles'] }} disponibles</span>
             </h1>
-            <p class="mt-2 text-sm text-slate-500">Equipos, vehículos, herramientas y materiales por área custodio, con su disponibilidad según reservas y uso.</p>
+            <p class="mt-2 text-sm text-slate-500">Equipos, vehículos, herramientas y materiales por área custodio, con su capacidad total y la disponibilidad calculada con las reservas registradas.</p>
         </div>
         @can('create', App\Models\Recurso::class)
             <a href="{{ route('recursos.create') }}" class="boton"><span aria-hidden="true" class="mr-2">+</span> Nuevo recurso</a>
@@ -27,7 +27,7 @@
             ['Total de recursos', $contadores['total'], 'text-slate-900', 'En tu alcance'],
             ['Disponibles', $contadores['disponibles'], 'text-teal-800', 'Habilitados para reservar'],
             ['Con unidades en uso', $contadores['en_uso'], 'text-blue-800', 'Entregados a operaciones'],
-            ['Mantenimiento o fuera de servicio', $contadores['no_disponibles'], 'text-red-700', 'No admiten reservas'],
+            ['No habilitados', $contadores['no_disponibles'], 'text-red-700', 'Mantenimiento, fuera de servicio o inactivos'],
         ] as [$etiqueta, $valor, $color, $nota])
             <div class="rounded-2xl border border-slate-100 bg-white p-5 shadow-sm">
                 <dt class="text-xs font-semibold uppercase tracking-widest text-slate-500">{{ $etiqueta }}</dt>
@@ -79,6 +79,15 @@
                 <option value="">Todas las áreas</option>
                 @foreach($areas as $opcion)
                     <option value="{{ $opcion->id }}" @selected($filtros['area'] === $opcion->id)>{{ $opcion->etiqueta() }}</option>
+                @endforeach
+            </select>
+        </div>
+        <div>
+            <label for="proceso" class="mb-2 block text-sm font-medium">Proceso</label>
+            <select id="proceso" name="proceso" class="campo">
+                <option value="">Todos los procesos</option>
+                @foreach($procesos as $opcion)
+                    <option value="{{ $opcion->id }}" @selected($filtros['proceso'] === $opcion->id)>{{ $opcion->codigo }} · {{ $opcion->nombre }}</option>
                 @endforeach
             </select>
         </div>
@@ -140,18 +149,20 @@
                     Disponibilidad entre el {{ $filtros['desde']->timezone(App\Models\Operacion::ZONA)->format('d/m/Y H:i') }} y el {{ $filtros['hasta']->timezone(App\Models\Operacion::ZONA)->format('d/m/Y H:i') }}, considerando reservas y uso.
                 </p>
             @endif
-            <div class="overflow-x-auto">
-                <table class="w-full min-w-[72rem] text-left text-sm">
+            <div class="relative overflow-x-auto">
+                <table class="w-full min-w-[84rem] text-left text-sm">
                     <thead class="bg-blue-50/60 text-xs uppercase tracking-wider text-slate-600">
                         <tr>
                             <th scope="col" class="px-5 py-4 font-semibold">Código</th>
                             <th scope="col" class="px-5 py-4 font-semibold">Recurso y marca</th>
                             <th scope="col" class="px-5 py-4 font-semibold">Categoría</th>
-                            <th scope="col" class="px-5 py-4 font-semibold">Tipo</th>
+                            <th scope="col" class="px-5 py-4 font-semibold">Modalidad y capacidad total</th>
                             <th scope="col" class="px-5 py-4 font-semibold">{{ $porPeriodo ? 'Disponible en el período' : 'Disponible ahora' }}</th>
                             <th scope="col" class="px-5 py-4 font-semibold">Estado</th>
-                            <th scope="col" class="px-5 py-4 font-semibold">Ubicación / área</th>
+                            <th scope="col" class="px-5 py-4 font-semibold">Área y proceso</th>
+                            <th scope="col" class="px-5 py-4 font-semibold">Activo M3</th>
                             <th scope="col" class="px-5 py-4 font-semibold">En uso por</th>
+                            <th scope="col" class="px-5 py-4 font-semibold"><span class="sr-only">Acciones</span></th>
                         </tr>
                     </thead>
                     <tbody class="divide-y divide-slate-100">
@@ -163,12 +174,17 @@
                                     @if($fila->marca_modelo)<p class="text-xs text-slate-500">{{ $fila->marca_modelo }}</p>@endif
                                 </td>
                                 <td class="px-5 py-4"><span class="whitespace-nowrap rounded-md bg-slate-100 px-2 py-1 text-xs font-medium text-slate-700">{{ $fila->categoria->etiqueta() }}</span></td>
-                                <td class="whitespace-nowrap px-5 py-4 text-slate-700">{{ $fila->tipo->etiqueta() }}</td>
+                                <td class="whitespace-nowrap px-5 py-4 text-slate-700">{{ $fila->tipo->etiqueta() }}<p class="text-xs text-slate-500">Capacidad: {{ $fila->formatearCantidad($fila->cantidad_total) }}</p></td>
                                 <td class="px-5 py-4"><x-recursos.disponibilidad :recurso="$fila" :ocupada="$fila->ocupada" /></td>
                                 <td class="px-5 py-4"><x-recursos.estado :estado="$fila->estado" /></td>
                                 <td class="px-5 py-4">
-                                    <p>{{ $fila->ubicacion ?? 'Sin ubicación registrada' }}</p>
-                                    <p class="text-xs text-slate-500">{{ $fila->area->etiqueta() }}</p>
+                                    <p>{{ $fila->area->etiqueta() }}</p>
+                                    <p class="text-xs text-slate-500">{{ $fila->proceso ? $fila->proceso->codigo.' · '.$fila->proceso->nombre : 'Sin proceso' }}</p>
+                                    @if($fila->ubicacion)<p class="text-xs text-slate-500">{{ $fila->ubicacion }}</p>@endif
+                                </td>
+                                <td class="px-5 py-4">
+                                    @if($fila->activo)<span class="whitespace-nowrap font-mono text-xs font-semibold">{{ $fila->activo->codigo }}</span>
+                                    @else<span class="text-xs italic text-slate-500">Sin activo</span>@endif
                                 </td>
                                 <td class="px-5 py-4">
                                     @forelse($fila->usos as $uso)
@@ -178,6 +194,10 @@
                                         <span class="text-xs italic text-slate-500">Ninguna</span>
                                     @endforelse
                                 </td>
+                                <td class="whitespace-nowrap px-5 py-4 text-right">
+                                    <a href="{{ route('recursos.show', $fila) }}" class="enlace text-sm" aria-label="Ver ficha de {{ $fila->codigo }}">Ver</a>
+                                    @can('update', $fila)<a href="{{ route('recursos.edit', $fila) }}" class="enlace ml-3 text-sm" aria-label="Editar {{ $fila->codigo }}">Editar</a>@endcan
+                                </td>
                             </tr>
                         @endforeach
                     </tbody>
@@ -186,5 +206,5 @@
             {{ $recursos->links('partials.paginacion', ['recurso' => 'recursos']) }}
         @endif
     </section>
-    <p class="mt-4 text-xs text-slate-500">La disponibilidad descuenta las reservas vigentes y las unidades en uso, incluidas las entregas vencidas sin liberar. El estado indica si el recurso admite reservas.</p>
+    <p class="mt-4 text-xs text-slate-500">Capacidad total no es disponibilidad: lo disponible descuenta las reservas vigentes y las unidades en uso, incluidas las entregas vencidas sin liberar. Las reservas provienen del módulo preliminar, pendiente de revisión formal en M9.2. El estado administrativo indica si el recurso admite reservas; la ocupación no es un estado.</p>
 </x-layouts.cuenta>

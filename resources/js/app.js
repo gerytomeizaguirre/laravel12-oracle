@@ -62,16 +62,44 @@ document.querySelectorAll('select[data-filtra-responsables]').forEach((operacion
 
 // Formulario de recursos: la cantidad y la unidad solo aplican a recursos por cantidad.
 // El servidor ignora esos campos para recursos individuales.
+// M9.1: el activo M3 solo se vincula a recursos individuales; al pasar a «por cantidad» se quita.
 const tiposRecurso = document.querySelectorAll('input[data-tipo-recurso]');
 const soloCantidad = document.querySelector('[data-solo-cantidad]');
+const soloIndividual = document.querySelector('[data-solo-individual]');
 if (tiposRecurso.length && soloCantidad) {
     const aplicar = () => {
         const marcado = Array.from(tiposRecurso).find((radio) => radio.checked);
         soloCantidad.hidden = marcado?.value !== 'cantidad';
+        if (soloIndividual) {
+            soloIndividual.hidden = marcado?.value === 'cantidad';
+            const activo = soloIndividual.querySelector('select');
+            if (soloIndividual.hidden && activo) activo.value = '';
+        }
     };
     tiposRecurso.forEach((radio) => radio.addEventListener('change', aplicar));
     aplicar();
 }
+
+// M9.1: procesos del área custodio elegida. Cambiar el área reinicia el proceso (y con él subárea y activo,
+// mediante el filtro de contexto). Ayuda visual: ValidarContextoRecurso revalida en el servidor.
+document.querySelectorAll('[data-contexto-recurso]').forEach((grupo) => {
+    const area = grupo.querySelector('select[name="area_id"]');
+    const proceso = grupo.querySelector('select[name="proceso_id"]');
+    const filtrar = () => {
+        Array.from(proceso.options).forEach((opcion) => {
+            if (!opcion.value) return;
+            const visible = area.value !== '' && opcion.dataset.area === area.value;
+            opcion.hidden = !visible;
+            opcion.disabled = !visible;
+        });
+    };
+    area.addEventListener('change', () => {
+        proceso.value = '';
+        filtrar();
+        proceso.dispatchEvent(new Event('change'));
+    });
+    filtrar();
+});
 
 // Nueva reserva: muestra solo las actividades de la operación elegida.
 // Es una ayuda visual; el servidor vuelve a validar el vínculo con las filas bloqueadas.

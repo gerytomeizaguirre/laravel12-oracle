@@ -80,6 +80,11 @@ class CrearReserva
         if (! $recurso->estado->habilitado()) {
             throw ValidationException::withMessages(['recurso' => "El recurso está «{$recurso->estado->etiqueta()}» y no admite reservas."]);
         }
+        // M9.1: el activo M3 vinculado debe estar habilitado y operativo. Lectura sin bloqueo: bloquear el activo
+        // aquí (después de la operación y el recurso) invertiría el orden de GuardarActivo (activo → órdenes).
+        if ($impedimento = $recurso->impedimentoTecnico()) {
+            throw ValidationException::withMessages(['recurso' => $impedimento]);
+        }
         // Sin préstamos entre áreas: la operación debe ser del área custodio del recurso.
         if ($operacion === null || (int) $operacion->area_id !== (int) $recurso->area_id) {
             throw ValidationException::withMessages(['operacion_id' => 'Selecciona una operación del área custodio del recurso.']);

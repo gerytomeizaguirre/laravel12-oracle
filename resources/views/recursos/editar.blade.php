@@ -7,8 +7,9 @@
     <h1 class="text-3xl font-bold tracking-tight">Editar recurso</h1>
     <p class="mb-7 mt-2 text-sm text-slate-500">{{ $recurso->codigo }} · {{ $recurso->nombre }}</p>
     <x-avisos />
-    <form method="POST" action="{{ route('recursos.update', $recurso) }}">
+    <form method="POST" action="{{ route('recursos.update', $recurso) }}" data-envio-unico novalidate>
         @csrf @method('PUT')
+        <input type="hidden" name="version" value="{{ old('version', $recurso->version) }}">
         @include('recursos.partials.formulario')
     </form>
 </x-layouts.cuenta>

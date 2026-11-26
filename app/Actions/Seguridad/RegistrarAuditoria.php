@@ -43,7 +43,9 @@ class RegistrarAuditoria
         'actividad' => ['codigo', 'operacion_id', 'nombre', 'descripcion', 'responsable_id', 'prioridad', 'fecha_inicio', 'fecha_limite',
             'estado', 'avance_manual', 'tareas', 'tarea', 'titulo', 'nota', 'evidencia', 'catalogo_actividad_id', 'version_catalogo_actividad_id'],
         'recurso' => ['codigo', 'nombre', 'categoria', 'tipo', 'marca_modelo', 'numero_serie', 'cantidad_total', 'unidad', 'estado',
-            'area_id', 'ubicacion', 'descripcion', 'reserva'],
+            'area_id', 'ubicacion', 'descripcion', 'reserva',
+            // M9.1: contexto organizativo, observaciones, versión y motivo de inactivación (solo nombres de campo).
+            'proceso_id', 'subarea_id', 'activo_id', 'observaciones', 'version', 'motivo'],
         'plan_mantenimiento' => ['codigo', 'nombre', 'descripcion', 'proceso_id', 'subarea_id', 'activo_id', 'catalogo_actividad_id',
             'version_catalogo_actividad_id', 'responsable_id', 'periodicidad', 'tiempo_intervalo', 'tiempo_unidad', 'uso_intervalo',
             'uso_unidad', 'combinacion', 'fecha_inicio', 'proxima_fecha', 'activo',
@@ -99,7 +101,9 @@ class RegistrarAuditoria
             'avance_manual', 'tareas', 'tarea_id', 'tarea_estado', 'evidencia_id', 'reprogramacion_id', 'catalogo_actividad_id', 'version_catalogo_actividad_id'],
         // Reservas: identificadores, cantidades, período y estado; el motivo de cancelación nunca se copia.
         'recurso' => ['codigo', 'categoria', 'tipo', 'cantidad_total', 'estado', 'area_id',
-            'reserva_id', 'reserva_estado', 'operacion_id', 'actividad_id', 'cantidad', 'inicio', 'fin'],
+            'reserva_id', 'reserva_estado', 'operacion_id', 'actividad_id', 'cantidad', 'inicio', 'fin',
+            // M9.1: identificadores de contexto y número de versión; observaciones y motivo nunca se copian.
+            'proceso_id', 'subarea_id', 'activo_id', 'version'],
         // M6.1: alcance, plantilla/versión y responsable como identificadores; periodicidad estructurada y fechas.
         // Nombre y descripción del plan nunca se copian.
         'plan_mantenimiento' => ['codigo', 'activo', 'proceso_id', 'subarea_id', 'activo_id', 'catalogo_actividad_id',

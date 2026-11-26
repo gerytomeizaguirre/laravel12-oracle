@@ -405,6 +405,8 @@ Route::middleware('cuenta.privada')->group(function () {
                     Route::get('/{recurso}', 'show')->name('show');
                     Route::get('/{recurso}/editar', 'edit')->name('edit');
                     Route::put('/{recurso}', 'update')->name('update');
+                    // M9.1: inactivación con motivo; no hay eliminación física.
+                    Route::patch('/{recurso}/inactivar', 'inactivar')->name('inactivar');
                 });
                 Route::controller(ReservaController::class)->scopeBindings()->group(function () {
                     Route::post('/{recurso}/reservas', 'store')->middleware('throttle:reservas')->name('reservas.store');

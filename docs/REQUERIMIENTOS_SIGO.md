@@ -74,7 +74,7 @@ RF-027 pasa a P0 por la idempotencia exigida por RF-049; RF-047 a P0 para concor
 | RF-017 | P0 | Registrar ficha técnica y ubicación | La ficha almacena código, descripción, estado y atributos básicos configurados. | DIN | M3 / AC-03 | UX-12–15; ST-08,20 | N; D-03 |
 | RF-018 | P0 | Conservar historial de equipo inactivo | Inactivar no borra intervenciones, tickets, costos ni documentos. | DIN | M3 / AC-03 | UX-12–15; ST-08,20 | N; D-03 |
 | RF-019 | P1 | Registrar mediciones/lecturas por activo | Lecturas con fecha, valor y unidad quedan disponibles para análisis histórico. | CASO | M3 / AC-03 | UX-15; ST-08,20 (P) | N; D-03/D-08 |
-| RF-020 | P1 | Vincular recurso reservable con activo cuando aplique | Un equipo no necesita tener dos fichas físicas inconsistentes. | PROP | M3 / AC-03 | UX-43; anterior 17 (R) | N; D-03/D-12 |
+| RF-020 | P1 | Vincular recurso reservable con activo cuando aplique | Un equipo no necesita tener dos fichas físicas inconsistentes. | PROP | M3 / AC-03 | UX-43; anterior 17 (R) | A (M9.1: vínculo único recurso individual → activo); D-03/D-12 |
 
 ### M4 — Catálogo de actividades y planificación periódica
 
@@ -163,7 +163,7 @@ RF-027–029 se coordinan con M6: M4 define reglas reutilizables; M6 administra 
 
 | ID | Prioridad | Requerimiento | Criterio de aceptación | Origen | Módulo / directriz | Diseño contextual (ver cobertura UX) | Código / decisión |
 |---|---|---|---|---|---|---|---|
-| RF-072 | P0 | Crear recursos individuales y por cantidad | Disponibilidad y estado se calculan desde datos reales. | BASE | M9 / AC-09 | UX-42–44; ST-14 | R; D-12 |
+| RF-072 | P0 | Crear recursos individuales y por cantidad | Disponibilidad y estado se calculan desde datos reales. | BASE | M9 / AC-09 | UX-42–44; ST-14 | A (M9.1, pendiente de validación); D-12 |
 | RF-073 | P0 | Validar conflictos y capacidad en transacción | Reservas simultáneas no superan capacidad y contiguas no chocan. | PROP | M9 / AC-09 | UX-42–44; ST-14 | R; D-12 |
 | RF-074 | P0 | Relacionar reserva a orden y opcionalmente actividad | Recurso no puede asociarse a trabajo de área no autorizada. | BASE | M9 / AC-09 | UX-42–44; ST-14 | R; D-12 |
 | RF-075 | P0 | Proteger entregas dentro de período | Una entrega anticipada se rechaza; cualquier ajuste de período se autoriza y revalida sin duplicar ocupación (D-12). | PROP | M9 / AC-09 | UX-42–44; ST-14 | R; D-12 |
@@ -555,3 +555,15 @@ Evidencia: `tests/Feature/Proyectos/RecepcionGarantiasM84Test.php` y `MigracionM
 - Política provisional: Administrador y Supervisor con gestión del ticket y permiso de crear proyectos pueden asociar dentro de su alcance; Operador y Auditor solo consultan lo autorizado. Requiere ratificación institucional la cardinalidad de varias relaciones históricas, el criterio exacto para admitir tickets de alcance más amplio y la evidencia de proyecto que acredita cada clase de incidencia. Por seguridad se exige coincidencia exacta de alcance y recepción M5 vigente. Pendiente: concurrencia y restricciones reales en Percona 8.4 aislado, avance físico ponderado y finanzas M10.
 
 Evidencia inicial: `tests/Feature/Proyectos/SeguimientoM85Test.php`. Las pruebas y el navegador usan bases temporales; no se migra la SQLite persistente.
+
+### M9.1 — RF-072 y RF-020 (pendiente de validación)
+
+- RF-072: recursos individuales (capacidad 1) y por cantidad (capacidad entera positiva con unidad física, nunca monetaria) en la tabla existente `recursos`, ampliada de forma aditiva. Código institucional único y permanente; nombre, categoría, modalidad, capacidad, unidad, área custodio, proceso/subárea/activo opcionales, estado administrativo, observaciones, creador, versión e inactivación con motivo. Las reglas se aplican en las acciones (también ante llamadas directas) y en la base (CHECK/disparadores y claves compuestas).
+- La disponibilidad se calcula con las reservas reales del módulo preliminar; el catálogo distingue capacidad total y disponibilidad, y la ocupación no es un estado. No se generan reservas de ejemplo; la ficha declara «Reservas: pendiente de M9.2».
+- RF-020: un recurso individual puede representar como máximo un activo M3 del mismo proceso (y su subárea); la ficha técnica sigue en M3.
+- UX-42–44: catálogo con búsqueda, filtros (categoría, modalidad, estado, área, proceso, período), paginación, estados vacíos y acciones autorizadas; formulario con selectores dinámicos filtrados por permisos, errores en español junto al campo, versión y envío único; ficha con identificación, capacidad, contexto, activo, inactivación, historial e integraciones pendientes.
+- Permisos: Administrador global; Supervisor en áreas a cargo y procesos asignados; Operador solo lectura de recursos vinculados a sus actividades; Auditor solo lectura global. RF-073–077 conservan el comportamiento preliminar, sin cambios; RF-078 no se implementa.
+- Pendiente: ratificar proceso dentro del área custodio, efecto del estado técnico M3, reactivación, formato de código y D-12; validar restricciones y concurrencia en Percona 8.4 aislado.
+
+- Revisión con reservas heredadas: modificaciones estructurales, salida de servicio e inactivación se bloquean con compromisos vigentes; la capacidad no baja de la ocupación comprometida; ninguna reserva se cancela o libera sola. Un activo M3 inhabilitado o no operativo impide reservas nuevas y entregas del recurso que lo representa (cancelar y liberar siguen permitidos) y un activo representado no cambia de proceso ni de subárea. RF-076 sigue pendiente de desarrollo funcional integral (M9.3). La custodia del área no implica exclusividad de uso; préstamos entre áreas pendientes de D-12.
+Evidencia: `tests/Feature/Recursos/CatalogoRecursosM91Test.php`, `ReservasHeredadasM91Test.php`, `tests/Feature/MigracionRecursosM91Test.php` y ajustes mínimos en `CatalogoRecursosTest.php` y `Activos/ActivosTest.php`. Las pruebas y el navegador usan bases temporales; no se migra la SQLite persistente.

@@ -51,6 +51,10 @@ class CambiarEstadoReserva
             if (! $recurso->estado->habilitado()) {
                 throw ValidationException::withMessages(['estado' => "El recurso está «{$recurso->estado->etiqueta()}»: no puede entregarse."]);
             }
+            // M9.1: tampoco se entrega si el activo M3 vinculado está inhabilitado o no operativo (lectura sin bloqueo).
+            if ($impedimento = $recurso->impedimentoTecnico()) {
+                throw ValidationException::withMessages(['estado' => $impedimento]);
+            }
             if ($ahora->lt($reserva->inicio)) {
                 throw ValidationException::withMessages(['estado' => "La reserva {$reserva->codigo} empieza el "
                     .$reserva->inicio->timezone(Operacion::ZONA)->format('d/m/Y H:i').': no puede entregarse antes. Para adelantar el uso, cancélala y registra una nueva reserva.']);

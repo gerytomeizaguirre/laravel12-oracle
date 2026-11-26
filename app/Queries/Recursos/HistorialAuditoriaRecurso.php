@@ -6,10 +6,13 @@ use App\Enums\CategoriaRecurso;
 use App\Enums\EstadoRecurso;
 use App\Enums\EstadoReserva;
 use App\Enums\TipoRecurso;
+use App\Models\Activo;
 use App\Models\Area;
 use App\Models\Operacion;
+use App\Models\Proceso;
 use App\Models\Recurso;
 use App\Models\Reserva;
+use App\Models\Subarea;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -19,6 +22,7 @@ class HistorialAuditoriaRecurso
     public const ETIQUETAS = [
         'recurso.creado' => 'Recurso registrado',
         'recurso.actualizado' => 'Datos del recurso modificados',
+        'recurso.inactivado' => 'Recurso inactivado',
         'recurso.reserva_creada' => 'Reserva registrada',
         'recurso.reserva_activada' => 'Recurso entregado (en uso)',
         'recurso.reserva_liberada' => 'Recurso liberado',
@@ -26,7 +30,8 @@ class HistorialAuditoriaRecurso
     ];
 
     private const CAMPOS = ['nombre' => 'nombre', 'marca_modelo' => 'marca y modelo', 'numero_serie' => 'número de serie',
-        'unidad' => 'unidad', 'ubicacion' => 'ubicación', 'descripcion' => 'descripción'];
+        'unidad' => 'unidad', 'ubicacion' => 'ubicación', 'descripcion' => 'descripción',
+        'observaciones' => 'observaciones'];
 
     /** @return Collection<int, object{etiqueta: string, detalle: ?string, actor: ?string, fecha: Carbon}> */
     public function recientes(Recurso $recurso, int $limite = 20): Collection
@@ -44,16 +49,23 @@ class HistorialAuditoriaRecurso
         $reservas = Reserva::query()->where('recurso_id', $recurso->id)->whereKey($ids('reserva_id'))->pluck('codigo', 'id');
         $operaciones = Operacion::query()->whereKey($ids('operacion_id'))->pluck('codigo', 'id');
         $areas = Area::query()->whereKey($ids('area_id'))->pluck('codigo', 'id');
+        // M9.1: contexto organizativo (solo códigos; los nombres se consultan en cada módulo).
+        $contexto = [
+            'proceso_id' => Proceso::query()->whereKey($ids('proceso_id'))->pluck('codigo', 'id'),
+            'subarea_id' => Subarea::query()->whereKey($ids('subarea_id'))->pluck('codigo', 'id'),
+            'activo_id' => Activo::query()->whereKey($ids('activo_id'))->pluck('codigo', 'id'),
+        ];
 
         return $eventos->map(fn (object $e) => (object) [
             'etiqueta' => self::ETIQUETAS[$e->accion] ?? $e->accion,
-            'detalle' => $this->detalle($e, $reservas, $operaciones, $areas),
+            'detalle' => $this->detalle($e, $reservas, $operaciones, $areas, $contexto),
             'actor' => $e->actor,
             'fecha' => Carbon::parse($e->created_at),
         ]);
     }
 
-    private function detalle(object $evento, Collection $reservas, Collection $operaciones, Collection $areas): ?string
+    /** @param  array<string, Collection>  $contexto */
+    private function detalle(object $evento, Collection $reservas, Collection $operaciones, Collection $areas, array $contexto = []): ?string
     {
         $v = json_decode((string) $evento->valores, true) ?: [];
         $partes = [];
@@ -91,6 +103,14 @@ class HistorialAuditoriaRecurso
         }
         if (isset($v['area_id'])) {
             $partes[] = 'Área: '.$cambio('area_id', fn ($id) => $areas[$id] ?? '—');
+        }
+        foreach (['proceso_id' => 'Proceso', 'subarea_id' => 'Subárea', 'activo_id' => 'Activo M3'] as $campo => $texto) {
+            if (($v[$campo]['antes'] ?? null) !== null || ($v[$campo]['despues'] ?? null) !== null) {
+                $partes[] = $texto.': '.$cambio($campo, fn ($id) => $id === null ? 'ninguno' : ($contexto[$campo][$id] ?? 'no disponible'));
+            }
+        }
+        if ($evento->accion === 'recurso.inactivado') {
+            $partes[] = 'Motivo registrado en la ficha';
         }
         if ($evento->accion === 'recurso.actualizado') {
             $otros = array_intersect_key(self::CAMPOS, array_flip(json_decode((string) $evento->campos, true) ?: []));

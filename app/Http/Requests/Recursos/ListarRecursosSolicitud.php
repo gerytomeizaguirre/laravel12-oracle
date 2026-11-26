@@ -38,6 +38,7 @@ class ListarRecursosSolicitud extends FormRequest
             'estado' => ['nullable', 'string', Rule::in(EstadoRecurso::valores())],
             // IDs fuera del alcance no producen resultados: la consulta siempre aplica visiblePara.
             'area' => ['nullable', 'integer', 'min:1'],
+            'proceso' => ['nullable', 'integer', 'min:1'],
             // Consulta de disponibilidad por período [desde, hasta), en hora local.
             'desde' => ['nullable', 'required_with:hasta', 'date_format:'.GuardarReservaSolicitud::FORMATO],
             'hasta' => ['nullable', 'required_with:desde', 'date_format:'.GuardarReservaSolicitud::FORMATO, 'after:desde'],
@@ -51,7 +52,7 @@ class ListarRecursosSolicitud extends FormRequest
         return ['hasta.after' => 'El fin del período debe ser posterior al inicio.'];
     }
 
-    /** @return array{q: ?string, categoria: ?string, tipo: ?string, estado: ?string, area: ?int, desde: ?CarbonImmutable, hasta: ?CarbonImmutable, orden: string} */
+    /** @return array{q: ?string, categoria: ?string, tipo: ?string, estado: ?string, area: ?int, proceso: ?int, desde: ?CarbonImmutable, hasta: ?CarbonImmutable, orden: string} */
     public function filtros(): array
     {
         $instante = fn (string $campo) => $this->validated($campo) === null ? null
@@ -63,6 +64,7 @@ class ListarRecursosSolicitud extends FormRequest
             'tipo' => $this->validated('tipo'),
             'estado' => $this->validated('estado'),
             'area' => $this->validated('area') === null ? null : (int) $this->validated('area'),
+            'proceso' => $this->validated('proceso') === null ? null : (int) $this->validated('proceso'),
             'desde' => $instante('desde'),
             'hasta' => $instante('hasta'),
             'orden' => $this->validated('orden') ?? 'codigo',

@@ -322,8 +322,9 @@ class ActivosTest extends TestCase
         app(GuardarActivo::class)->ejecutar($this->admin(), $this->datosActivo($proceso, $this->tipo([$proceso])));
         // M5.1 añadió el contexto (anulable) a operaciones: guardar un activo no lo asigna a órdenes existentes.
         $this->assertSame([null, null, null], [$operacion->fresh()->proceso_id, $operacion->fresh()->subarea_id, $operacion->fresh()->activo_id]);
-        // El vínculo con recursos (M9) sigue sin implementarse.
-        $this->assertFalse(Schema::hasColumn('recursos', 'activo_id'));
+        // M9.1 añadió el vínculo opcional recurso → activo: guardar un activo no lo asigna a recursos existentes.
+        $this->assertTrue(Schema::hasColumn('recursos', 'activo_id'));
+        $this->assertNull($recurso->fresh()->activo_id);
         $this->assertSame($operacion->area_id, $operacion->fresh()->area_id);
         $this->assertSame($recurso->toArray(), $recurso->fresh()->toArray());
     }

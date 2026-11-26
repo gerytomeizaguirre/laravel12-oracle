@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Recursos;
 use App\Actions\Recursos\ActualizarRecurso;
 use App\Actions\Recursos\CrearRecurso;
 use App\Actions\Recursos\CrearReserva;
+use App\Actions\Recursos\InactivarRecurso;
 use App\Enums\CategoriaRecurso;
 use App\Enums\EstadoActividad;
 use App\Enums\EstadoRecurso;
@@ -14,10 +15,14 @@ use App\Enums\TipoRecurso;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Recursos\ActualizarRecursoSolicitud;
 use App\Http\Requests\Recursos\GuardarRecursoSolicitud;
+use App\Http\Requests\Recursos\InactivarRecursoSolicitud;
 use App\Http\Requests\Recursos\ListarRecursosSolicitud;
+use App\Models\Activo;
 use App\Models\Area;
 use App\Models\Operacion;
+use App\Models\Proceso;
 use App\Models\Recurso;
+use App\Models\Subarea;
 use App\Models\User;
 use App\Queries\Recursos\HistorialAuditoriaRecurso;
 use App\Queries\Recursos\ListadoRecursos;
@@ -26,6 +31,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Str;
 use Illuminate\View\View;
 
 class RecursoController extends Controller
@@ -43,6 +49,7 @@ class RecursoController extends Controller
             'tipos' => TipoRecurso::cases(),
             'estados' => EstadoRecurso::cases(),
             'areas' => $listado->areasFiltrables($actor),
+            'procesos' => $listado->procesosFiltrables($actor),
         ]);
     }
 
@@ -69,7 +76,8 @@ class RecursoController extends Controller
     {
         Gate::authorize('view', $recurso);
         $actor = $request->user();
-        $recurso->load(['area:id,codigo,nombre,activo', 'creadoPor:id,name']);
+        $recurso->load(['area:id,codigo,nombre,activo', 'creadoPor:id,name', 'inactivadoPor:id,name', 'proceso:id,codigo,nombre,activo',
+            'subarea:id,proceso_id,codigo,nombre,activo', 'activo:id,codigo,nombre,proceso_id,subarea_id,estado_tecnico,activo']);
 
         $reservas = $recurso->reservas()->visiblePara($actor)
             ->with(['operacion:id,codigo,nombre,estado', 'actividad:id,codigo,nombre', 'creadoPor:id,name', 'activadaPor:id,name', 'liberadaPor:id,name', 'canceladaPor:id,name'])
@@ -90,6 +98,8 @@ class RecursoController extends Controller
             'pendientesTotales' => $recurso->reservas()->where('estado', EstadoReserva::Reservada->value)->count(),
             'operaciones' => $puedeReservar ? $this->operacionesReservables($recurso, $actor) : collect(),
             'puedeReservar' => $puedeReservar,
+            // M9.1: el enlace a la ficha M3 se muestra solo a quien puede consultar el activo.
+            'activoVisible' => $recurso->activo !== null && $actor->can('view', $recurso->activo),
             'historial' => $actor->can('verHistorial', $recurso) ? $historial->recientes($recurso) : null,
         ]);
     }
@@ -98,7 +108,7 @@ class RecursoController extends Controller
     {
         Gate::authorize('update', $recurso);
 
-        return view('recursos.editar', $this->datosFormulario($request->user(), $recurso->load('area:id,codigo,nombre')));
+        return view('recursos.editar', $this->datosFormulario($request->user(), $recurso->load(['area:id,codigo,nombre', 'activo:id,codigo,nombre'])));
     }
 
     public function update(ActualizarRecursoSolicitud $request, Recurso $recurso, ActualizarRecurso $actualizar): RedirectResponse
@@ -108,16 +118,44 @@ class RecursoController extends Controller
         return redirect()->route('recursos.show', $recurso)->with('status', 'Recurso actualizado correctamente.');
     }
 
+    public function inactivar(InactivarRecursoSolicitud $request, Recurso $recurso, InactivarRecurso $inactivar): RedirectResponse
+    {
+        $inactivar->ejecutar($request->user(), $recurso, (int) $request->validated('version'), $request->validated('motivo'));
+
+        return redirect()->route('recursos.show', $recurso)->with('status', "Recurso {$recurso->codigo} inactivado. Conserva su historial y no admite reservas nuevas.");
+    }
+
+    /**
+     * M9.1 (UX-43): opciones dinámicas filtradas por permisos. Procesos seleccionables con área entre las
+     * custodiables; subáreas y activos habilitados de esos procesos (activos aún no representados por otro
+     * recurso). Al editar se conservan los valores actuales aunque se hayan inactivado después.
+     */
     private function datosFormulario(User $actor, Recurso $recurso): array
     {
+        $areas = Area::query()->where('activo', true)
+            ->when($actor->rolDefinido() !== Rol::Administrador, fn ($q) => $q->whereIn('id', $actor->idsAreasSupervisadas() ?: [0]))
+            ->orderBy('codigo')->get(['id', 'codigo', 'nombre']);
+        $procesos = Proceso::query()->where(fn ($q) => $q->seleccionablesPara($actor)->whereIn('area_id', $areas->pluck('id')))
+            ->when($recurso->proceso_id, fn ($q, $id) => $q->orWhere('id', $id))
+            ->orderBy('codigo')->get(['id', 'codigo', 'nombre', 'area_id', 'activo']);
+        $idsProcesos = $procesos->pluck('id');
+
         return [
             'recurso' => $recurso,
-            'areas' => Area::query()->where('activo', true)
-                ->when($actor->rolDefinido() !== Rol::Administrador, fn ($q) => $q->whereIn('id', $actor->idsAreasSupervisadas() ?: [0]))
-                ->orderBy('codigo')->get(['id', 'codigo', 'nombre']),
+            'areas' => $areas,
+            'procesos' => $procesos,
+            'subareas' => Subarea::query()->whereIn('proceso_id', $idsProcesos)
+                ->where(fn ($q) => $q->where('activo', true)->when($recurso->subarea_id, fn ($q, $id) => $q->orWhere('id', $id)))
+                ->orderBy('codigo')->get(['id', 'proceso_id', 'codigo', 'nombre', 'activo']),
+            'activos' => Activo::query()->whereIn('proceso_id', $idsProcesos)
+                ->where(fn ($q) => $q->where('activo', true)
+                    ->whereNotIn('id', Recurso::query()->whereNotNull('activo_id')->select('activo_id'))
+                    ->when($recurso->activo_id, fn ($q, $id) => $q->orWhere('id', $id)))
+                ->orderBy('codigo')->get(['id', 'proceso_id', 'subarea_id', 'codigo', 'nombre', 'activo']),
             'categorias' => CategoriaRecurso::cases(),
             'tipos' => TipoRecurso::cases(),
-            'estados' => EstadoRecurso::cases(),
+            'estados' => EstadoRecurso::editables(),
+            'tokenEnvio' => (string) Str::uuid(),
         ];
     }
 

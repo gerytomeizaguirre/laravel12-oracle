@@ -17,8 +17,8 @@ use Illuminate\Validation\ValidationException;
 /**
  * Alta/edición atómica de un activo individual.
  *
- * Bloqueos (orden global de M3): activo → proceso(s) por id → subárea → tipo → relación proceso–tipo →
- * responsable. CambiarAplicabilidad usa el mismo orden (proceso → tipo → relación), así que crear un
+ * Bloqueos (orden global de M3): activo → proceso(s) por id → [reglas, órdenes y recursos que lo referencian]
+ * → subárea → tipo → relación proceso–tipo → responsable. CambiarAplicabilidad usa el mismo orden (proceso → tipo → relación), así que crear un
  * activo y retirar la aplicabilidad de su combinación se serializan en la fila del proceso. Las
  * reglas de vigencia se aplican solo a lo que cambia: una referencia que ya tenía el activo puede
  * conservarse aunque luego se haya desactivado (historia), pero nunca asignarse de nuevo.
@@ -72,6 +72,18 @@ class GuardarActivo
             if ($ordenes > 0) {
                 throw ValidationException::withMessages(['proceso_id' => "Este activo está asociado a {$ordenes} "
                     .($ordenes === 1 ? 'orden de trabajo' : 'órdenes de trabajo').' en su proceso actual y no puede moverse a otro proceso.']);
+            }
+        }
+
+        $cambiaSubarea = $actual && ($actual->subarea_id === null ? null : (int) $actual->subarea_id) !== $subareaId;
+        if ($actual && (! $mismoProceso || $cambiaSubarea)) {
+            // M9.1: un recurso (M9) que representa este activo guarda su proceso (clave compuesta) y su subárea.
+            // Moverlo dejaría el recurso fuera de contexto. Bloqueo después del activo y los procesos; ActualizarRecurso
+            // también bloquea el activo antes que el recurso, de modo que ambos se serializan en la fila del activo.
+            $representado = DB::table('recursos')->where('activo_id', $actual->id)->lockForUpdate()->exists();
+            if ($representado) {
+                throw ValidationException::withMessages([$mismoProceso ? 'subarea_id' : 'proceso_id' => 'Este activo está representado por un recurso del catálogo de recursos (M9). '
+                    .'Desvincúlalo del recurso antes de cambiarlo de proceso o subárea.']);
             }
         }
 

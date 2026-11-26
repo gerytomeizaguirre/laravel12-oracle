@@ -5,8 +5,10 @@ namespace App\Queries\Recursos;
 use App\Enums\CategoriaRecurso;
 use App\Enums\EstadoRecurso;
 use App\Enums\EstadoReserva;
+use App\Enums\EstadoTecnico;
 use App\Models\Area;
 use App\Models\Operacion;
+use App\Models\Proceso;
 use App\Models\Recurso;
 use App\Models\Reserva;
 use App\Models\User;
@@ -39,7 +41,8 @@ class ListadoRecursos
             ->when($conCategoria && $filtros['categoria'], fn (Builder $q) => $q->where('recursos.categoria', $filtros['categoria']))
             ->when($filtros['tipo'], fn (Builder $q, string $tipo) => $q->where('recursos.tipo', $tipo))
             ->when($filtros['estado'], fn (Builder $q, string $estado) => $q->where('recursos.estado', $estado))
-            ->when($filtros['area'], fn (Builder $q, int $area) => $q->where('recursos.area_id', $area));
+            ->when($filtros['area'], fn (Builder $q, int $area) => $q->where('recursos.area_id', $area))
+            ->when($filtros['proceso'] ?? null, fn (Builder $q, int $proceso) => $q->where('recursos.proceso_id', $proceso));
     }
 
     /**
@@ -48,7 +51,7 @@ class ListadoRecursos
      */
     public function paginar(User $usuario, array $filtros): LengthAwarePaginator
     {
-        $consulta = $this->consulta($usuario, $filtros)->with('area:id,codigo,nombre');
+        $consulta = $this->consulta($usuario, $filtros)->with(['area:id,codigo,nombre', 'proceso:id,codigo,nombre', 'activo:id,codigo,nombre,estado_tecnico,activo']);
         match ($filtros['orden']) {
             'nombre' => $consulta->orderBy('nombre')->orderBy('id'),
             'recientes' => $consulta->latest('created_at')->orderByDesc('id'),
@@ -75,9 +78,12 @@ class ListadoRecursos
     /** @return array{total: int, disponibles: int, en_uso: int, no_disponibles: int, por_categoria: array<string, int>} */
     public function contadores(User $usuario): array
     {
+        // M9.1: «disponible» exige además que el activo M3 vinculado, si lo hay, esté habilitado y operativo.
         $fila = Recurso::query()->visiblePara($usuario)->toBase()
             ->selectRaw('count(*) as total')
-            ->selectRaw('coalesce(sum(case when estado = ? then 1 else 0 end), 0) as disponibles', [EstadoRecurso::Disponible->value])
+            ->selectRaw('coalesce(sum(case when estado = ? and (activo_id is null or exists (select 1 from activos a where a.id = recursos.activo_id'
+                .' and a.activo = ? and a.estado_tecnico = ?)) then 1 else 0 end), 0) as disponibles',
+                [EstadoRecurso::Disponible->value, true, EstadoTecnico::Operativo->value])
             ->first();
         $porCategoria = Recurso::query()->visiblePara($usuario)->toBase()->groupBy('categoria')
             ->selectRaw('categoria, count(*) as total')->pluck('total', 'categoria');
@@ -95,6 +101,13 @@ class ListadoRecursos
     public function areasFiltrables(User $usuario): Collection
     {
         return Area::query()->whereIn('id', Recurso::query()->visiblePara($usuario)->select('area_id'))
+            ->orderBy('codigo')->get(['id', 'codigo', 'nombre']);
+    }
+
+    /** M9.1: procesos presentes en los recursos visibles (un ID ajeno en el filtro no amplía el alcance). */
+    public function procesosFiltrables(User $usuario): Collection
+    {
+        return Proceso::query()->whereIn('id', Recurso::query()->visiblePara($usuario)->whereNotNull('proceso_id')->select('proceso_id'))
             ->orderBy('codigo')->get(['id', 'codigo', 'nombre']);
     }
 

@@ -4,6 +4,8 @@
     $gestiona = auth()->user()->can('gestiona', $recurso);
     $bolsa = $errors->getBag('reserva');
     $errorReserva = fn (string $campo) => $bolsa->first($campo);
+    $bolsaInactivacion = $errors->getBag('inactivacion');
+    $impedimento = $recurso->inactivo() ? null : $recurso->impedimentoTecnico();
 @endphp
 <x-layouts.cuenta :title="$recurso->codigo.' · '.$recurso->nombre" seccion="Gestión operativa">
     <p class="mb-4 text-sm text-slate-500">
@@ -22,6 +24,7 @@
                     <span class="rounded-md bg-slate-100 px-2 py-1 text-xs font-medium text-slate-700">{{ $recurso->categoria->etiqueta() }}</span>
                     <span class="rounded-md bg-slate-100 px-2 py-1 text-xs font-medium text-slate-700">{{ $recurso->tipo->etiqueta() }}</span>
                     <span class="rounded-md bg-slate-100 px-2 py-1 text-xs font-medium text-slate-700">{{ $recurso->area->etiqueta() }}</span>
+                    @if($recurso->proceso)<span class="rounded-md bg-slate-100 px-2 py-1 text-xs font-medium text-slate-700">{{ $recurso->proceso->codigo }} · {{ $recurso->proceso->nombre }}</span>@endif
                 </div>
                 @if($recurso->descripcion)<p class="mt-4 whitespace-pre-line break-words text-sm leading-6 text-slate-700">{{ $recurso->descripcion }}</p>@endif
             </div>
@@ -29,7 +32,15 @@
                 <a href="{{ route('recursos.edit', $recurso) }}" class="boton">Editar recurso</a>
             @endcan
         </div>
-        @if(! $recurso->estado->habilitado())
+        @if($recurso->inactivo())
+            <div class="mt-6 rounded-xl border border-slate-300 bg-slate-100 p-4 text-sm leading-6 text-slate-800" role="status">
+                <p class="font-semibold">Recurso inactivo desde el {{ $recurso->inactivado_at?->timezone($zona)->format('d/m/Y H:i') }}, por {{ $recurso->inactivadoPor?->name ?? 'cuenta no disponible' }}.</p>
+                <p class="mt-1 whitespace-pre-line break-words"><span class="font-medium">Motivo:</span> {{ $recurso->motivo_inactivacion }}</p>
+                <p class="mt-1 text-xs text-slate-600">Conserva su historial y no admite reservas nuevas ni modificaciones. La reactivación queda pendiente de decisión.</p>
+            </div>
+        @elseif($impedimento && $recurso->estado->habilitado())
+            <p class="mt-6 rounded-xl bg-amber-50 p-4 text-sm leading-6 text-amber-900" role="status">{{ $impedimento }} Las reservas existentes se conservan; pueden cancelarse o liberarse.</p>
+        @elseif(! $recurso->estado->habilitado())
             <p class="mt-6 rounded-xl bg-amber-50 p-4 text-sm leading-6 text-amber-900">
                 El recurso está «{{ mb_strtolower($recurso->estado->etiqueta()) }}»: no admite reservas nuevas ni entregas.
                 @if($pendientesTotales > 0)
@@ -41,9 +52,9 @@
 
     <dl class="mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <div class="rounded-2xl border border-slate-100 bg-white p-5 shadow-sm">
-            <dt class="text-xs font-semibold uppercase tracking-widest text-slate-500">Disponible ahora</dt>
+            <dt class="text-xs font-semibold uppercase tracking-widest text-slate-500">Disponible ahora (calculado)</dt>
             <dd class="mt-2 text-3xl font-bold {{ $libreAhora === 0 ? 'text-red-700' : 'text-teal-800' }}">{{ $libreAhora }}</dd>
-            <dd class="mt-1 text-xs text-slate-500">de {{ $recurso->formatearCantidad($recurso->cantidad_total) }} en total</dd>
+            <dd class="mt-1 text-xs text-slate-500">de {{ $recurso->formatearCantidad($recurso->cantidad_total) }} de capacidad total{{ $recurso->estado->habilitado() ? '' : ' · no admite reservas' }}</dd>
         </div>
         <div class="rounded-2xl border border-slate-100 bg-white p-5 shadow-sm">
             <dt class="text-xs font-semibold uppercase tracking-widest text-slate-500">En uso</dt>
@@ -66,7 +77,8 @@
         <div class="min-w-0 space-y-6">
             <section id="reservas" class="panel scroll-mt-6" aria-labelledby="reservas-titulo">
                 <h2 id="reservas-titulo" class="text-lg font-semibold">Reservas vigentes</h2>
-                <p class="mt-1 text-sm text-slate-500">Períodos [inicio, fin) en hora local. Se entrega solo dentro de su período (para adelantar, cancela y registra otra); liberar devuelve la capacidad.</p>
+                <p class="mt-1 rounded-lg bg-blue-50 px-3 py-2 text-xs text-blue-900">Reservas del módulo preliminar (M5 anterior), con datos reales. El motor formal de reservas está pendiente de M9.2.</p>
+                <p class="mt-2 text-sm text-slate-500">Períodos [inicio, fin) en hora local. Se entrega solo dentro de su período (para adelantar, cancela y registra otra); liberar devuelve la capacidad.</p>
                 @if($vigentes->isEmpty())
                     <p class="mt-6 rounded-xl bg-slate-50 p-6 text-center text-sm text-slate-500">No hay reservas vigentes{{ $puedeReservar ? '. Registra una desde «Nueva reserva».' : '.' }}</p>
                 @else
@@ -211,15 +223,72 @@
                 <h2 id="ficha-titulo" class="text-lg font-semibold">Ficha del recurso</h2>
                 <dl class="mt-4 divide-y divide-slate-100">
                     @foreach([
-                        ['Marca y modelo', $recurso->marca_modelo ?? '—'],
-                        ['Número de serie', $recurso->numero_serie ?? '—'],
-                        ['Cantidad total', $recurso->formatearCantidad($recurso->cantidad_total)],
+                        ['Modalidad', $recurso->tipo->etiqueta()],
+                        ['Capacidad total', $recurso->formatearCantidad($recurso->cantidad_total)],
+                        ['Área custodio', $recurso->area->etiqueta()],
+                        ['Proceso', $recurso->proceso ? $recurso->proceso->codigo.' · '.$recurso->proceso->nombre.($recurso->proceso->activo ? '' : ' (inactivo)') : 'Sin proceso'],
+                        ['Subárea', $recurso->subarea ? $recurso->subarea->codigo.' · '.$recurso->subarea->nombre.($recurso->subarea->activo ? '' : ' (inactiva)') : 'Sin subárea'],
+                        ['Ubicación', $recurso->ubicacion ?? '—'],
+                        ['Marca y modelo', $recurso->activo ? 'Ver ficha del activo' : ($recurso->marca_modelo ?? '—')],
+                        ['Número de serie', $recurso->activo ? 'Ver ficha del activo' : ($recurso->numero_serie ?? '—')],
+                        ['Versión', (string) $recurso->version],
                         ['Registrado', ($recurso->created_at?->timezone($zona)->format('d/m/Y') ?? '—').' por '.($recurso->creadoPor?->name ?? 'cuenta no disponible')],
                     ] as [$etiqueta, $valor])
                         <div class="flex justify-between gap-4 py-2"><dt class="text-slate-500">{{ $etiqueta }}</dt><dd class="text-right font-medium">{{ $valor }}</dd></div>
                     @endforeach
                 </dl>
+                @if($recurso->observaciones)
+                    <h3 class="mt-4 text-sm font-semibold">Observaciones</h3>
+                    <p class="mt-1 whitespace-pre-line break-words text-slate-700">{{ $recurso->observaciones }}</p>
+                @endif
             </section>
+
+            <section class="panel text-sm" aria-labelledby="activo-titulo">
+                <h2 id="activo-titulo" class="text-lg font-semibold">Activo M3 representado</h2>
+                @if($recurso->activo)
+                    <p class="mt-3">
+                        @if($activoVisible)
+                            <a href="{{ route('activos.show', $recurso->activo) }}" class="enlace font-mono font-semibold">{{ $recurso->activo->codigo }}</a>
+                        @else
+                            <span class="font-mono font-semibold">{{ $recurso->activo->codigo }}</span>
+                        @endif
+                        · {{ $recurso->activo->nombre }}
+                    </p>
+                    <p class="mt-1 text-xs text-slate-500">Estado técnico (M3): {{ $recurso->activo->estado_tecnico->etiqueta() }}{{ $recurso->activo->activo ? '' : ' · activo inhabilitado' }}. La identidad y los datos técnicos se mantienen en M3.</p>
+                @else
+                    <p class="mt-3 text-slate-500">Sin activo vinculado.</p>
+                @endif
+            </section>
+
+            <section class="panel text-sm" aria-labelledby="pendientes-titulo">
+                <h2 id="pendientes-titulo" class="text-lg font-semibold">Integraciones pendientes</h2>
+                <ul class="mt-3 space-y-2 text-slate-600">
+                    <li><span class="font-medium text-slate-800">Reservas:</span> pendiente de M9.2 (conflictos, capacidad y períodos formales).</li>
+                    <li><span class="font-medium text-slate-800">Entregas, devoluciones y mantenimiento del recurso:</span> pendientes de M9.3–M9.4.</li>
+                </ul>
+                <p class="mt-3 text-xs text-slate-500">No se muestran datos de ejemplo: estas secciones se completarán con información real.</p>
+            </section>
+
+            @can('inactivar', $recurso)
+                <section class="panel text-sm" aria-labelledby="inactivar-titulo">
+                    <h2 id="inactivar-titulo" class="text-lg font-semibold">Inactivar recurso</h2>
+                    <p class="mt-1 text-slate-500">No borra el recurso ni su historial. Requiere que no tenga reservas vigentes.</p>
+                    @if($bolsaInactivacion->has('version'))<p class="mt-3 rounded-lg bg-red-50 p-3 text-red-800" role="alert">{{ $bolsaInactivacion->first('version') }}</p>@endif
+                    <details class="mt-3 rounded-lg border border-red-200" @if($bolsaInactivacion->any()) open @endif>
+                        <summary class="cursor-pointer list-none rounded-lg bg-red-50 px-4 py-2 font-semibold text-red-800 hover:bg-red-100 focus-visible:outline-2 focus-visible:outline-blue-600">Inactivar…</summary>
+                        <form method="POST" action="{{ route('recursos.inactivar', $recurso) }}" class="p-4" data-envio-unico
+                            data-confirmar="¿Inactivar {{ $recurso->codigo }}? Dejará de admitir reservas y modificaciones.">
+                            @csrf @method('PATCH')
+                            <input type="hidden" name="version" value="{{ $recurso->version }}">
+                            <label for="motivo-inactivacion" class="mb-2 block font-medium">Motivo (obligatorio, mínimo 10 caracteres)</label>
+                            <textarea id="motivo-inactivacion" name="motivo" rows="3" maxlength="1000" required class="campo"
+                                @if($bolsaInactivacion->has('motivo')) aria-invalid="true" aria-describedby="motivo-inactivacion-error" @endif>{{ $bolsaInactivacion->any() ? old('motivo') : '' }}</textarea>
+                            @if($bolsaInactivacion->has('motivo'))<p id="motivo-inactivacion-error" class="mt-2 text-sm text-red-700">{{ $bolsaInactivacion->first('motivo') }}</p>@endif
+                            <button type="submit" class="mt-3 inline-flex min-h-11 items-center rounded-lg bg-red-700 px-4 py-2 font-semibold text-white hover:bg-red-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600">Confirmar inactivación</button>
+                        </form>
+                    </details>
+                </section>
+            @endcan
 
             @if($puedeReservar)
                 <section id="nueva-reserva" class="panel scroll-mt-6" aria-labelledby="nueva-reserva-titulo">
@@ -234,6 +303,8 @@
                     @endif
                     @if(! $recurso->estado->habilitado())
                         <p class="mt-4 rounded-xl bg-amber-50 p-4 text-sm text-amber-900">Disponible de nuevo cuando el recurso vuelva al estado «Disponible».</p>
+                    @elseif($impedimento)
+                        <p class="mt-4 rounded-xl bg-amber-50 p-4 text-sm text-amber-900">{{ $impedimento }}</p>
                     @elseif($operaciones->isEmpty())
                         <p class="mt-4 rounded-xl bg-amber-50 p-4 text-sm text-amber-900">No hay operaciones de esta área en borrador, planificadas o en ejecución.</p>
                     @else
