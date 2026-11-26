@@ -6,7 +6,6 @@ use App\Actions\Recursos\BloquearReservas;
 use App\Contracts\Operaciones\ControlFinancieroOrden;
 use App\Contracts\Operaciones\ControlIncidenciasOrden;
 use App\Enums\EstadoActividad;
-use App\Enums\EstadoOperacion;
 use App\Enums\EstadoRecepcion;
 use App\Enums\EstadoRequisito;
 use App\Enums\EstadoReserva;
@@ -43,6 +42,7 @@ class RequisitosOrden
         private BloquearReservas $reservas,
         private ControlIncidenciasOrden $incidencias,
         private ControlFinancieroOrden $finanzas,
+        private ConformidadOrden $conformidad,
     ) {}
 
     /**
@@ -82,22 +82,7 @@ class RequisitosOrden
      */
     public function huellaEjecucion(Operacion $operacion): string
     {
-        $ids = $operacion->actividades()->pluck('id');
-        $datos = [
-            'actividades' => $operacion->actividades()->orderBy('id')->get(['id', 'estado', 'responsable_id', 'version_catalogo_actividad_id'])
-                ->map(fn (Actividad $a) => [(int) $a->id, $a->estado->value, (int) $a->responsable_id, $a->version_catalogo_actividad_id === null ? null : (int) $a->version_catalogo_actividad_id])->all(),
-            'tareas' => Tarea::query()->whereIn('actividad_id', $ids)->orderBy('id')->get(['id', 'actividad_id', 'estado'])
-                ->map(fn (Tarea $t) => [(int) $t->id, (int) $t->actividad_id, $t->estado->value])->all(),
-            'evidencias' => Evidencia::query()->whereIn('actividad_id', $ids)->orderBy('id')->pluck('id')->map(fn ($id) => (int) $id)->all(),
-        ];
-        // M6.3: la revisión vigente de la intervención forma parte del trabajo certificado. Solo se añade si existe,
-        // para que las huellas guardadas de órdenes sin intervención sigan siendo válidas.
-        $intervencion = $operacion->intervencion()->first(['id', 'revision']);
-        if ($intervencion !== null) {
-            $datos['intervencion'] = [(int) $intervencion->id, (int) $intervencion->revision];
-        }
-
-        return hash('sha256', json_encode($datos, JSON_THROW_ON_ERROR));
+        return $this->conformidad->huellaEjecucion($operacion);
     }
 
     /** Requisitos para solicitar la recepción técnica. @return list<RequisitoCierre> */
@@ -200,7 +185,7 @@ class RequisitosOrden
 
     public function ultimaRecepcion(Operacion $operacion): ?RecepcionOrden
     {
-        return $operacion->recepciones()->orderByDesc('numero')->first();
+        return $this->conformidad->ultimaRecepcion($operacion);
     }
 
     /**
@@ -209,11 +194,7 @@ class RequisitosOrden
      */
     public function conformidadVigente(Operacion $operacion, ?RecepcionOrden $ultima = null): bool
     {
-        $ultima ??= $this->ultimaRecepcion($operacion);
-
-        return $ultima?->estado === EstadoRecepcion::Conforme
-            && $operacion->estado === EstadoOperacion::EnRevision
-            && $ultima->huella_decision === $this->huellaEjecucion($operacion);
+        return $this->conformidad->conformidadVigente($operacion, $ultima);
     }
 
     /** @param array{actividades: array<string, int>} $resumen */

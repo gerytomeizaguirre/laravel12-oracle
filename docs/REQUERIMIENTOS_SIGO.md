@@ -447,3 +447,36 @@ Regla provisional D-07: el solicitante sin asignación no registra actuaciones; 
 RF-050 y RF-058 quedan implementados para la derivación **a correctivo**: un Supervisor del área y proceso autorizados, o Administrador con permisos expresos, genera una orden M5 en borrador desde un ticket de falla clasificado y asignado. Se conserva el reporte original, la prioridad confirmada y el solicitante; el responsable vigente del ticket pasa a ser ejecutor inicial de la actividad. El actor y fecha de derivación constan en seguimiento y auditoría. Una clave foránea y una restricción única garantizan a lo sumo un correctivo por ticket; transacción y versión evitan órdenes huérfanas y decisiones obsoletas. Las solicitudes no derivan sin reclasificación autorizada.
 
 Quedan pendientes la derivación a proyectos M8, la resolución y verificación M7.4, los indicadores RF-061 y la decisión D-07 sobre derivaciones múltiples y reglas institucionales. La orden sigue planificación, autorización técnica, ejecución y recepción M5/M6; crearla no resuelve el ticket ni habilita el cierre definitivo M5. El contrato de incidencias continúa no verificable hasta M7.4.
+
+## M7.4 — Resolución, verificación y cierre de tickets (pendiente de validación)
+
+RF-060, implementado:
+- El Operador responsable propone la resolución con el ticket en atención. Registra la solución, el resultado, observaciones opcionales, las evidencias citadas del mismo ticket, el autor y la fecha del servidor. Una propuesta vacía se rechaza.
+- La propuesta pasa el ticket a `pendiente_verificacion` y no lo aprueba.
+- La verifica un aprobador designado del área del proceso, independiente: no puede ser quien propuso, el responsable del ticket ni el supervisor, un ejecutor o el responsable de la intervención de la orden vinculada.
+- Si la verificación es **conforme**, el ticket se cierra con `cerrado_at` y conserva la resolución, el ejecutor, el verificador y las fechas.
+- Si es **devuelta**, exige motivo y vuelve a atención. Cada nueva propuesta exige una nueva verificación.
+- Las decisiones son inmutables.
+- No hay cierre por cambio directo de estado. La reapertura (verificador, con motivo) solo procede si la verificación perdió vigencia, y conserva el cierre anterior.
+
+RF-058/RF-050, tickets derivados a un correctivo:
+- la conformidad del ticket exige la recepción técnica conforme y vigente de la orden M5; no exige la orden finalizada, porque sería circular;
+- una orden cancelada, una recepción devuelta o una recepción que perdió vigencia impiden la conformidad o invalidan el cierre, lo que se informa en la ficha.
+
+RF-045 (control de incidencias del cierre M5):
+- `IncidenciasDeOrden` evalúa la relación explícita `ordenes_correctivas.ticket_id`.
+- El resultado es *cumplido* con el ticket cerrado y su verificación vigente, o en un correctivo manual sin ticket.
+- Es *bloqueado* con el ticket sin resolver, devuelto, en verificación o con su cierre invalidado.
+- Es *no verificable* en órdenes sin relación de tickets modelada, con vínculos incoherentes o si la consulta falla.
+
+Con M7 cumplido, la finalización sigue bloqueada: `VerificarCierreOperacion` y la interfaz exigen también el control M10, que permanece no verificable.
+
+RF-061, implementado en la ficha: tiempos en minutos hasta la primera atención, la resolución verificada y el cierre verificado, calculados solo con marcas reales del servidor; además, la primera propuesta, las devoluciones, las reaperturas y si el ticket está abierto o cerrado. No hay SLA, metas ni tablero M11.
+
+Quedan pendientes (D-07):
+- quién verifica institucionalmente y si confirma el solicitante;
+- la política definitiva de reapertura;
+- la relación de tickets con órdenes generales, preventivas y proyectos (M8);
+- SLA y metas.
+
+Evidencia: `tests/Feature/Tickets/ResolucionM74Test.php` y `MigracionResolucionM74Test.php`; se ajustaron tres pruebas de M5 por el bloqueo explícito de M10. La base persistente no se migró.

@@ -85,12 +85,14 @@ class IntegracionOperacionesTest extends TestCase
         $this->actividad(EstadoActividad::Completada);
         $this->assertStringContainsString('1 actividad sigue pendiente o en ejecución', $cierre->incumplimientos($this->operacion)[0]);
 
-        // Con todas completadas y sin reservas, siguen pendientes la recepción técnica (M5.4) y las incidencias (M7).
+        // Con todas completadas y sin reservas, siguen pendientes la recepción técnica (M5.4), las incidencias (M7)
+        // y, desde M7.4, también el control financiero (M10) dentro de la verificación de la finalización.
         $pendiente->forceFill(['estado' => EstadoActividad::Completada])->save();
         $motivos = $cierre->incumplimientos($this->operacion);
-        $this->assertCount(2, $motivos);
+        $this->assertCount(3, $motivos);
         $this->assertStringContainsString('recepción técnica', $motivos[0]);
         $this->assertStringContainsString('(M7)', $motivos[1]);
+        $this->assertStringContainsString('(M10)', $motivos[2]);
 
         $this->operacion->forceFill(['estado' => EstadoOperacion::EnRevision])->save();
         $this->actingAs($this->admin)->patch(route('operaciones.estado', $this->operacion), ['estado' => 'finalizada'])->assertSessionHasErrors('estado');

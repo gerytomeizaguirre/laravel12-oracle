@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Ordenes;
 
+use App\Contracts\Operaciones\ControlFinancieroOrden;
 use App\Contracts\Operaciones\ControlIncidenciasOrden;
 use App\Enums\EstadoActividad;
 use App\Enums\EstadoAutorizacion;
@@ -224,9 +225,9 @@ class RecepcionOrdenesTest extends TestCase
         $this->assertStringNotContainsString('tablero 3', DB::table('eventos_auditoria')->get()->toJson(JSON_UNESCAPED_UNICODE));
     }
 
-    public function test_cierre_tecnico_se_completa_cuando_m7_acredite_sus_incidencias(): void
+    public function test_m7_cumplido_no_finaliza_mientras_m10_no_acredite_el_cierre_financiero(): void
     {
-        // Punto de integración: una implementación de M7 que acredite su requisito habilita el cierre técnico.
+        // Punto de integración: aunque M7 acredite sus incidencias, la finalización exige además el control M10.
         $this->app->bind(ControlIncidenciasOrden::class, fn () => new class implements ControlIncidenciasOrden
         {
             public function requisito(Operacion $operacion): RequisitoCierre
@@ -240,6 +241,19 @@ class RecepcionOrdenesTest extends TestCase
         $this->assertStringContainsString('recepción', $this->error('estado'));
 
         $this->decidir($this->sofia, $this->ultima(), 'conforme')->assertSessionHasNoErrors();
+        $this->estado('finalizada')->assertSessionHasErrors('estado');
+        $this->assertStringContainsString('(M10)', $this->error('estado'));
+        $this->assertStringNotContainsString('(M7)', $this->error('estado'));
+        $this->assertSame(EstadoOperacion::EnRevision, $this->operacion->fresh()->estado);
+
+        // Solo cuando M10 también acredite su control (aquí, una implementación de prueba) se finaliza.
+        $this->app->bind(ControlFinancieroOrden::class, fn () => new class implements ControlFinancieroOrden
+        {
+            public function requisito(Operacion $operacion): RequisitoCierre
+            {
+                return new RequisitoCierre('finanzas', 'Validación financiera (M10)', EstadoRequisito::Cumplido, 'Cierre financiero acreditado.');
+            }
+        });
         $this->estado('finalizada')->assertSessionHasNoErrors();
         $operacion = $this->operacion->fresh();
         $this->assertSame(EstadoOperacion::Finalizada, $operacion->estado);

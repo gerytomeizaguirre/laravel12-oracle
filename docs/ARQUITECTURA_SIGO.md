@@ -23,7 +23,7 @@ Validación E2E realizada con Playwright en 127.0.0.1:8767 y SQLite temporal cuy
 
 **Producto:** Sistema Integral de Gestión de Operaciones, Mantenimiento y Proyectos.
 **Rama:** `feature/sigo-redisenio`. **Revisión documental:** 24/11/2026.
-**Estado:** once módulos adoptados. F1.1 (procesos/subáreas), F1.2 (nuevo M3, activos) y F1.3 (catálogo M4) fueron autorizadas por el usuario; D-01/D-02 confirmadas y D-03 confirmada en lo que define F1.2. Las decisiones de F1.3 (§12) están pendientes de validación. Las demás funcionalidades y la aplicación de migraciones sobre datos existentes requieren revisión separada. Las secciones 10, 11 y 12 actualizan los contratos de F1.1, F1.2 y F1.3 (la §17 describe M6.1, planes preventivos, la §18 M6.2, programación automática, la §19 M6.3, intervenciones e historial técnico, y la §20 M6.4, mantenimiento correctivo; todas pendientes de validación); las referencias a preparación documental describen F0.
+**Estado:** once módulos adoptados. F1.1 (procesos/subáreas), F1.2 (nuevo M3, activos) y F1.3 (catálogo M4) fueron autorizadas por el usuario; D-01/D-02 confirmadas y D-03 confirmada en lo que define F1.2. Las decisiones de F1.3 (§12) están pendientes de validación. Las demás funcionalidades y la aplicación de migraciones sobre datos existentes requieren revisión separada. Las secciones 10, 11 y 12 actualizan los contratos de F1.1, F1.2 y F1.3 (la §17 describe M6.1, planes preventivos, la §18 M6.2, programación automática, la §19 M6.3, intervenciones e historial técnico, la §20 M6.4, mantenimiento correctivo, y las §21–§24 M7.1–M7.4, tickets; todas pendientes de validación); las referencias a preparación documental describen F0.
 
 Documentos relacionados: [requerimientos y decisiones](REQUERIMIENTOS_SIGO.md), [plan y fase F1](PLAN_DESARROLLO.md), [pantallas reales](MAPA_PANTALLAS.md), [convenciones](../AGENTS.md).
 
@@ -432,7 +432,7 @@ M6.4 completa M6 con el mantenimiento correctivo manual. Reutiliza el modelo cen
   - del activo de la orden o de su alcance;
   - con falla detectada, diagnóstico, trabajo, resultado y fechas coherentes;
   - con un ejecutor vigente.
-  Las evidencias se exigen como en M5: las que pide el catálogo de cada actividad. Registrar la intervención no declara la orden reparada: la conformidad la decide un aprobador independiente (M5.4) y una devolución reabre la corrección. El cierre definitivo sigue bloqueado por M7 (incidencias no verificables) y M10.
+  Las evidencias se exigen como en M5: las que pide el catálogo de cada actividad. Registrar la intervención no declara la orden reparada: la conformidad la decide un aprobador independiente (M5.4) y una devolución reabre la corrección. El cierre definitivo sigue bloqueado por M10. Desde M7.4, el control de incidencias de un correctivo manual sin ticket resulta cumplido (sección 24), y el de uno derivado de un ticket exige el cierre verificado de ese ticket.
 - **Diferencias con el preventivo:**
 
   | | Preventivo (M6.1–M6.2) | Correctivo (M6.4) |
@@ -476,7 +476,7 @@ Un proceso desactivado conserva sus tickets para consulta, pero no admite nuevas
 
 `token_envio` único evita duplicados del formulario. Las decisiones usan transacción, bloqueo de la fila de ticket, `version` enviada por el formulario y actualización condicional; una versión obsoleta exige recargar. El índice `(ticket_id, numero)` conserva el orden del historial de asignaciones. La auditoría registra actor, fecha, entidad, IDs, tipo, prioridad, estado y responsable; no copia título, descripción ni motivo de reasignación. La migración `2027_02_01_000001_crear_tickets_m71.php` es aditiva y se niega a revertir si hay tickets o asignaciones.
 
-**M7.2–M7.4:** M7.2 incorpora adjuntos privados, notas y atención, según la sección 22. M7.3 incorpora derivación explícita de fallas a correctivos, según la sección 23. La derivación a proyectos, resolución, verificación y eventual reapertura quedan pendientes. `IncidenciasNoDisponibles` permanece como control no verificable de M5; registrar tickets no demuestra que no haya incidencias pendientes y no habilita el cierre definitivo. M10 sigue pendiente.
+**M7.2–M7.4:** M7.2 incorpora adjuntos privados, notas y atención, según la sección 22. M7.3 incorpora derivación explícita de fallas a correctivos, según la sección 23. M7.4 incorpora resolución, verificación, cierre, reapertura mínima y el control real de incidencias (sección 24). La derivación a proyectos queda pendiente. Registrar tickets no demuestra por sí solo que no haya incidencias pendientes y nunca habilita el cierre definitivo: M10 sigue pendiente.
 
 ## 22. M7.2 — Atención y seguimiento de tickets
 
@@ -488,7 +488,7 @@ Las actuaciones (`actuacion`, `comentario`) las registra únicamente el Operador
 
 Se reutilizan el disco `privado` y los límites de `Evidencia` (JPG, PNG o PDF hasta 10 MB); tipo real y extensión se validan. El archivo se escribe con UUID, fuera de la ruta pública, y se elimina si falla la transacción. La descarga exige `TicketPolicy::view`, verifica ticket y seguimiento en la consulta y responde con `nosniff` y `private, no-store`. La bitácora general guarda solo actor, evento e IDs; la nota permanece únicamente en el seguimiento autorizado. La ficha presenta reporte original, clasificación, asignaciones y línea de tiempo cronológica.
 
-D-07/D-10 quedan pendientes para reglas institucionales de comentarios del solicitante, plazos, tipos adicionales de adjuntos, retención y resolución. M7.3 incorpora derivación a correctivos; M7.4 queda para resolución y verificación. `IncidenciasNoDisponibles` sigue intacto: M7.2 no habilita el cierre de M5.
+D-07/D-10 quedan pendientes para reglas institucionales de comentarios del solicitante, plazos, tipos adicionales de adjuntos, retención y resolución. M7.3 incorpora derivación a correctivos y M7.4, resolución y verificación (sección 24). M7.2 no habilita el cierre de M5.
 
 ## 23. M7.3 — Derivación de ticket de falla a correctivo
 
@@ -500,4 +500,67 @@ La migración `2027_02_20_000001_vincular_correctivos_con_tickets_m73.php` añad
 
 El seguimiento inmutable de tipo `derivacion` muestra actor, fecha y código de orden en la línea de tiempo. La auditoría general conserva solo identificadores, sin copiar el reporte completo. El ticket muestra la orden y su estado; el enlace depende de `OperacionPolicy::view`. La orden muestra el código y tipo del ticket; su enlace depende de `TicketPolicy::view`. Las actuaciones M7.2 permanecen intactas. Una reasignación posterior del ticket no altera retroactivamente el ejecutor de la orden.
 
-**Pendientes:** D-07 debe ratificar quién deriva, si se admitirán otras derivaciones y el tratamiento de nuevas fallas después de crear una orden. M8 definirá la relación con proyectos. M7.4 verificará recepción técnica, resolución y cierre del ticket e integrará `ControlIncidenciasOrden`; hasta entonces este contrato sigue no verificable y el cierre definitivo M5 bloqueado. Percona 8.4 requiere validación de concurrencia y migración en un entorno aislado antes de aplicarlas a datos existentes.
+**Pendientes:** D-07 debe ratificar quién deriva, si se admitirán otras derivaciones y el tratamiento de nuevas fallas después de crear una orden. M8 definirá la relación con proyectos. M7.4 (sección 24) verifica recepción técnica, resolución y cierre del ticket e integra `ControlIncidenciasOrden`; el cierre definitivo M5 sigue bloqueado por M10. Percona 8.4 requiere validación de concurrencia y migración en un entorno aislado antes de aplicarlas a datos existentes.
+
+## 24. M7.4 — Resolución, verificación y cierre de incidencias (pendiente de validación)
+
+M7.4 completa el ciclo del ticket y sustituye `IncidenciasNoDisponibles` por un control real (`IncidenciasDeOrden`) en `ControlIncidenciasOrden`. Reutiliza la ficha del ticket, `seguimientos_ticket`, `evidencias_ticket`, la bitácora general, la recepción técnica M5.4 y el modelo de aprobadores designados de M5.3. No crea otra entidad de recepción, autorización ni seguimiento, ni genera órdenes o autorizaciones automáticas.
+
+- **Estados y transiciones.** Se añaden `pendiente_verificacion` («Pendiente de verificación») y `cerrado` («Resuelto y cerrado»); los estados de M7.1–M7.3 conservan su significado. El ciclo queda así:
+  1. `pendiente_clasificacion` → `pendiente_asignacion` → `asignado` → `en_atencion` (M7.1–M7.2).
+  2. `en_atencion` → `pendiente_verificacion` (propuesta de resolución).
+  3. Desde `pendiente_verificacion`, la verificación decide: **conforme** → `cerrado`, o **devuelta** → `en_atencion`.
+  4. `cerrado` → `en_atencion` solo mediante la reapertura mínima.
+  No se salta de registrado o asignado a cerrado, y ninguna ruta cambia el estado directamente. Cada transición bloquea la fila del ticket, exige la `version` del formulario, actualiza de forma condicional, registra un seguimiento inmutable (tipos `resolucion`, `verificacion`, `reapertura`) con actor, fecha del servidor y estados, y deja un evento de auditoría. Con el ticket en verificación o cerrado no se clasifica, reasigna, comenta ni adjunta.
+- **Propuesta de resolución (`ProponerResolucionTicket`, `resoluciones_ticket`).**
+  - Solo el Operador responsable activo, con acceso vigente al proceso y el ticket en atención.
+  - Registra la solución aplicada (10–5000 caracteres), el resultado (5–2000), observaciones opcionales, el número correlativo por ticket, el autor y la fecha del servidor.
+  - Puede citar evidencias ya registradas en el mismo ticket (`evidencias_resolucion_ticket`). La clave compuesta `(evidencia, ticket)` impide citar archivos de otro ticket aunque se manipule el ID, y los archivos siguen siendo privados y con descarga autorizada.
+  - `token_envio` único evita duplicados. La propuesta es inmutable y no equivale a una verificación.
+- **Verificación independiente (`DecidirVerificacionTicket`, `verificaciones_ticket`).**
+  - **Quién verifica (regla provisional):** un Supervisor activo, aprobador designado y vigente del área del proceso (el mismo modelo de M5.3), que supervise esa área y tenga acceso explícito al proceso (`TicketPolicy::verificarResolucion`). No basta con ser Supervisor. El Administrador y el Auditor no verifican, de modo que el rol no permite eludir la separación de funciones.
+  - **Quién no puede verificar, aunque sea aprobador (`VigenciaResolucionTicket::impedimentoVerificacion`, la misma regla para la acción y la ficha):**
+    - quien propuso la resolución o es responsable del ticket;
+    - el supervisor de la orden correctiva vinculada o quien sea responsable de alguna de sus actividades;
+    - quien ejecutó, registró o corrigió la intervención técnica.
+  - **Decisiones:** conforme o devuelta; la devolución exige motivo (5–2000 caracteres) y devuelve el ticket a atención.
+  - **Inmutabilidad:** una sola decisión por propuesta (UNIQUE y clave compuesta hacia la propuesta del mismo ticket), sin edición ni borrado. Un reenvío idéntico es idempotente; otra decisión sobre una propuesta ya decidida se rechaza. Cada nueva propuesta exige una nueva verificación.
+  - **Concurrencia:** se bloquean el ticket, la propuesta y la orden vinculada. Un bloqueo de SQLite se informa como conflicto controlado.
+- **Tickets con orden correctiva (M7.3).**
+  - Se comprueba la integridad del vínculo: origen `ticket`, `ticket_id` recíproco y el mismo proceso, subárea y activo que el ticket. Si no se cumple, el resultado es *no verificable*.
+  - La conformidad del ticket exige que la última recepción técnica de la orden sea conforme y vigente: la orden en revisión y la huella del trabajo sin cambios desde la decisión. Una orden finalizada conserva esa recepción si su huella no cambió, para que el cierre de la orden no invalide el ticket.
+  - **No** se exige la orden finalizada, porque sería una dependencia circular con su propio cierre.
+  - Una orden cancelada, una recepción devuelta o pendiente, o una recepción que perdió vigencia impiden la conformidad. La devolución del ticket no depende de la orden.
+  - La verificación conforme guarda la recepción verificada y su huella (`recepcion_orden_id`, `huella_recepcion`).
+- **Cierre.** Solo una verificación conforme válida cierra el ticket y fija `cerrado_at`. Quedan conservados la resolución verificada, el responsable de ejecución, el verificador, las fechas de propuesta, verificación y cierre, y todo el historial. Nada se borra. Se registran los eventos `ticket.resolucion_propuesta`, `.verificacion_devuelta`, `.verificacion_conforme`, `.cerrado` y `.reabierto`, solo con identificadores: la solución, el resultado y los motivos permanecen en la ficha autorizada.
+- **Pérdida de vigencia y reapertura mínima (política provisional).**
+  - `VigenciaResolucionTicket::cierreVigente` recalcula en cada consulta si el cierre sigue siendo válido:
+    - el ticket está cerrado, su última propuesta tiene una verificación conforme íntegra y de una persona distinta del autor;
+    - la recepción de la orden sigue conforme y vigente;
+    - esa recepción es la misma (id y huella) que se verificó.
+  - Si el cierre deja de ser válido, la ficha lo advierte y el control M7 de la orden queda bloqueado o no verificable. El estado del ticket no cambia por sí solo, para conservar el cierre histórico.
+  - El verificador autorizado puede reabrir con motivo obligatorio **solo** si la verificación perdió vigencia. La reapertura anula `cerrado_at` y devuelve el ticket a atención; la verificación anterior se conserva y se exige una nueva propuesta y verificación.
+- **Control de incidencias de M5 (`IncidenciasDeOrden`).** El alcance es la única relación explícita modelada entre tickets y órdenes, `ordenes_correctivas.ticket_id` (M7.3). No se bloquean órdenes por tickets ajenos del mismo proceso. Cada resultado se presenta con el prefijo «Incidencias (M7)»:
+
+  | Resultado | Cuándo |
+  |---|---|
+  | **Cumplido** | El ticket vinculado está cerrado con verificación vigente, o la orden es un correctivo manual sin ticket: la consulta completa de la relación no devuelve incidencias vinculadas. |
+  | **Bloqueado** («Pendiente» en el modelo) | El ticket vinculado está sin resolver, devuelto o en verificación; o su cierre perdió vigencia (recepción cambiada, devuelta u orden cancelada). |
+  | **No verificable** | Orden general o preventiva sin relación de tickets modelada (no se presume que no tenga incidencias); vínculo incoherente (origen, ticket inexistente o recíproco roto); cambio de alcance; verificación no íntegra; esquema ausente o fallo de consulta. |
+
+  La comprobación ocurre en el servidor, en `RequisitosOrden::cierreTecnico`, y la lista de requisitos de la orden muestra Cumplido, Bloqueado o No verificable con su motivo.
+- **M10 sigue bloqueando.** `VerificarCierreOperacion` exige ahora también el requisito financiero, y la interfaz de la orden lo incluye entre los bloqueos de «Finalizar operación». Antes, M7 «no verificable» bastaba para bloquear; con M7 cumplido, `FinanzasNoDisponibles` (sin cambios, «no verificable») mantiene bloqueada la finalización definitiva. La prueba del punto de integración de M5.4 se actualizó en consecuencia: finaliza solo si M7 y M10 se acreditan.
+- **Indicadores RF-061 (`IndicadoresTicket`).** Se calculan solo con marcas reales, en minutos desde el registro, sin SLA, metas ni plazos:
+  - tiempo hasta la primera atención (primer paso de `asignado` a `en_atencion`);
+  - tiempo hasta la resolución verificada (la propuesta que obtuvo la conformidad vigente);
+  - tiempo hasta el cierre verificado (`cerrado_at`).
+
+  Además se muestran la primera propuesta, el número de devoluciones y el de reaperturas, y la ficha distingue tickets abiertos de cerrados. Las devoluciones prolongan el tiempo de resolución. Una reapertura anula el cierre, que se mide hasta el nuevo cierre. El tablero gerencial queda para M11.
+- **Migración `2027_03_01_000001_resoluciones_verificaciones_ticket_m74.php`:** aditiva. Añade `tickets.cerrado_at`, `resoluciones_ticket`, `evidencias_resolucion_ticket`, `verificaciones_ticket` y un índice único `(id, ticket_id)` en `evidencias_ticket` para la clave compuesta. Claves foráneas sin cascada; `down()` se niega si hay propuestas o decisiones.
+- **Decisiones institucionales pendientes (D-07):**
+  - si deben verificar aprobadores designados o un rol de verificación distinto, y si el solicitante debe confirmar;
+  - si la conformidad de un ticket sin orden exige evidencia mínima;
+  - política definitiva de reapertura (plazo, quién la pide, si un ticket cerrado y vigente puede reabrirse por reincidencia);
+  - relación de tickets con órdenes generales, preventivas y proyectos (M8), que hoy queda como no verificable;
+  - SLA y metas de tiempos.
+  Percona 8.4 requiere validar la concurrencia y la migración en un entorno aislado.

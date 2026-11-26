@@ -64,16 +64,17 @@ class IntegracionReservasOperacionesTest extends TestCase
     {
         $cierre = app(VerificarCierreOperacion::class);
         $this->actividadDe(EstadoActividad::Completada);
-        // Recepción técnica (M5.4) e incidencias (M7) siguen pendientes.
-        $this->assertSame(2, count($cierre->incumplimientos($this->operacion)));
+        // Recepción técnica (M5.4), incidencias (M7) y control financiero (M10) siguen pendientes.
+        $this->assertSame(3, count($cierre->incumplimientos($this->operacion)));
 
         $pendiente = $this->reserva($this->taladro, '2026-12-02 08:00', '2026-12-02 12:00');
         $enUso = $this->reserva($this->andamios, '2026-11-30 08:00', '2026-11-30 18:00', ['estado' => EstadoReserva::EnUso, 'activada_at' => now(), 'cantidad' => 3]);
         $motivos = $cierre->incumplimientos($this->operacion);
-        $this->assertCount(3, $motivos);
+        $this->assertCount(4, $motivos);
         $this->assertStringContainsString('1 reserva sigue pendiente', $motivos[1]);
         $this->assertStringContainsString('1 recurso sigue en uso', $motivos[1]);
         $this->assertStringContainsString('(M7)', $motivos[2]);
+        $this->assertStringContainsString('(M10)', $motivos[3]);
 
         $this->operacion->forceFill(['estado' => EstadoOperacion::EnRevision])->save();
         $this->actingAs($this->laura)->get(route('operaciones.show', $this->operacion))->assertSee('Requiere que no queden reservas pendientes ni recursos en uso');
@@ -82,8 +83,9 @@ class IntegracionReservasOperacionesTest extends TestCase
         $pendiente->forceFill(['estado' => EstadoReserva::Cancelada])->save();
         $enUso->forceFill(['estado' => EstadoReserva::Liberada])->save();
         $motivos = $cierre->incumplimientos($this->operacion);
-        $this->assertCount(2, $motivos);
+        $this->assertCount(3, $motivos);
         $this->assertStringContainsString('(M7)', $motivos[1]);
+        $this->assertStringContainsString('(M10)', $motivos[2]);
     }
 
     public function test_reprogramar_la_operacion_no_deja_reservas_vigentes_fuera_de_su_periodo(): void

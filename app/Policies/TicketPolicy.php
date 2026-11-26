@@ -71,6 +71,26 @@ class TicketPolicy
         return $actor->tienePermiso('tickets.supervisar') && $this->gestiona($actor, $ticket);
     }
 
+    public function proponerResolucion(User $actor, Ticket $ticket): bool
+    {
+        return $this->operadorResponsable($actor, $ticket);
+    }
+
+    public function verificarResolucion(User $actor, Ticket $ticket): bool
+    {
+        return $actor->rolDefinido() === Rol::Supervisor
+            && $actor->tienePermiso('operaciones.autorizar')
+            && $ticket->proceso->activo
+            && $actor->supervisaArea((int) $ticket->proceso->area_id)
+            && $actor->esAprobadorDeArea((int) $ticket->proceso->area_id)
+            && $ticket->proceso->tieneAccesoExplicito($actor);
+    }
+
+    public function reabrirResolucion(User $actor, Ticket $ticket): bool
+    {
+        return $this->verificarResolucion($actor, $ticket);
+    }
+
     private function operadorResponsable(User $actor, Ticket $ticket): bool
     {
         return $actor->tienePermiso('tickets.atender')

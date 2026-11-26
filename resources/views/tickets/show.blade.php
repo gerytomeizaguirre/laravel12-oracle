@@ -53,6 +53,96 @@
         </form>
     @endcan
 
+    <section class="panel mt-6" id="resolucion" aria-labelledby="titulo-resolucion">
+        <h2 class="text-lg font-semibold" id="titulo-resolucion">Resolución y verificación</h2>
+        @if($vigenciaTecnica && $vigenciaTecnica['estado'] !== \App\Enums\EstadoRequisito::Cumplido)
+            <p class="mt-3 rounded-lg bg-amber-50 p-3 text-sm text-amber-900" role="status">Orden vinculada: {{ $vigenciaTecnica['detalle'] }}</p>
+        @endif
+        @if($vigenciaCierre && $vigenciaCierre['estado'] !== \App\Enums\EstadoRequisito::Cumplido)
+            <p class="mt-3 rounded-lg bg-red-50 p-3 text-sm text-red-900" role="alert">La verificación anterior perdió vigencia: {{ $vigenciaCierre['detalle'] }} El control de incidencias de la orden está bloqueado.</p>
+            @can('reabrirResolucion', $ticket)
+                <form method="POST" action="{{ route('tickets.reabrir', $ticket) }}" class="mt-4 space-y-3" data-envio-unico novalidate>
+                    @csrf @method('PATCH')<input type="hidden" name="version" value="{{ $ticket->version }}">
+                    <label class="block text-sm font-medium" for="motivo-reapertura">Motivo de reapertura</label>
+                    <textarea class="campo" id="motivo-reapertura" name="motivo" rows="2" required minlength="5" maxlength="2000" @error('motivo', 'reapertura') aria-invalid="true" aria-describedby="motivo-reapertura-error" @enderror>{{ old('motivo') }}</textarea>
+                    @error('motivo', 'reapertura')<p id="motivo-reapertura-error" role="alert" class="text-sm text-red-700">{{ $message }}</p>@enderror
+                    @error('version', 'reapertura')<p role="alert" class="text-sm text-red-700">{{ $message }}</p>@enderror
+                    <button class="boton" type="submit">Reabrir para corrección</button>
+                </form>
+            @endcan
+        @endif
+        @if($ticket->estado === \App\Enums\EstadoTicket::EnAtencion && auth()->user()->can('proponerResolucion', $ticket))
+            <form method="POST" action="{{ route('tickets.resoluciones.store', $ticket) }}" class="mt-4 space-y-4" data-envio-unico novalidate>
+                @csrf
+                <input type="hidden" name="version" value="{{ old('version', $ticket->version) }}">
+                <input type="hidden" name="token_envio" value="{{ old('token_envio', $tokenResolucion) }}">
+                <h3 class="font-semibold">Proponer solución</h3>
+                @error('version', 'resolucion')<p role="alert" class="text-sm text-red-700">{{ $message }}</p>@enderror
+                <div><label class="mb-1 block text-sm font-medium" for="solucion">Solución aplicada</label><textarea class="campo" id="solucion" name="solucion" @error('solucion', 'resolucion') aria-invalid="true" aria-describedby="solucion-error" @enderror rows="3" required minlength="10" maxlength="5000">{{ old('solucion') }}</textarea>@error('solucion', 'resolucion')<p id="solucion-error" role="alert" class="text-sm text-red-700">{{ $message }}</p>@enderror</div>
+                <div><label class="mb-1 block text-sm font-medium" for="resultado">Resultado de la atención</label><textarea class="campo" id="resultado" name="resultado" @error('resultado', 'resolucion') aria-invalid="true" aria-describedby="resultado-error" @enderror rows="2" required minlength="5" maxlength="2000">{{ old('resultado') }}</textarea>@error('resultado', 'resolucion')<p id="resultado-error" role="alert" class="text-sm text-red-700">{{ $message }}</p>@enderror</div>
+                <div><label class="mb-1 block text-sm font-medium" for="observaciones-resolucion">Observaciones técnicas (opcional)</label><textarea class="campo" id="observaciones-resolucion" name="observaciones" rows="2" maxlength="5000" @error('observaciones', 'resolucion') aria-invalid="true" aria-describedby="observaciones-resolucion-error" @enderror>{{ old('observaciones') }}</textarea>@error('observaciones', 'resolucion')<p id="observaciones-resolucion-error" role="alert" class="text-sm text-red-700">{{ $message }}</p>@enderror</div>
+                @if($evidenciasCitables->isNotEmpty())
+                    <fieldset>
+                        <legend class="mb-1 text-sm font-medium">Evidencias que sustentan la solución (opcional)</legend>
+                        @foreach($evidenciasCitables as $evidencia)
+                            <label class="flex items-center gap-2 text-sm"><input type="checkbox" name="evidencias[]" value="{{ $evidencia->id }}" @checked(in_array((string) $evidencia->id, array_map('strval', (array) old('evidencias', [])), true))> {{ $evidencia->nombre_original }} · {{ $evidencia->created_at->timezone(\App\Models\Operacion::ZONA)->format('d/m/Y H:i') }}</label>
+                        @endforeach
+                        @error('evidencias', 'resolucion')<p role="alert" class="text-sm text-red-700">{{ $message }}</p>@enderror
+                    </fieldset>
+                @endif
+                <p class="text-sm text-slate-600">Las actuaciones y evidencias privadas anteriores permanecen en la línea de tiempo. Presentar la solución no la aprueba: la verifica una persona independiente.</p>
+                <button class="boton" type="submit">Presentar resolución</button>
+            </form>
+        @endif
+        @if($ticket->estado === \App\Enums\EstadoTicket::PendienteVerificacion && ! $puedeVerificar)
+            <p class="mt-4 rounded-lg bg-slate-50 p-3 text-sm text-slate-700" data-verificacion-pendiente>
+                Resolución n.º {{ $ultimaResolucion?->numero }} pendiente de verificación independiente{{ $impedimentoVerificacion ? '. '.$impedimentoVerificacion : ' por un aprobador designado del área del proceso.' }}
+            </p>
+        @endif
+        @if($puedeVerificar)
+            <form method="POST" action="{{ route('tickets.resoluciones.verificar', [$ticket, $ultimaResolucion]) }}" class="mt-4 space-y-3" data-envio-unico novalidate>
+                @csrf @method('PATCH')<input type="hidden" name="version" value="{{ $ticket->version }}">
+                <h3 class="font-semibold">Decidir verificación de la resolución n.º {{ $ultimaResolucion->numero }}</h3>
+                @error('version', 'verificacion')<p role="alert" class="text-sm text-red-700">{{ $message }}</p>@enderror
+                <div><label class="mb-1 block text-sm font-medium" for="decision-verificacion">Decisión</label><select class="campo" id="decision-verificacion" name="decision" required @error('decision', 'verificacion') aria-invalid="true" aria-describedby="decision-verificacion-error" @enderror><option value="">Selecciona</option><option value="conforme" @selected(old('decision') === 'conforme')>Conforme y cerrar</option><option value="devuelta" @selected(old('decision') === 'devuelta')>Devolver a atención</option></select>@error('decision', 'verificacion')<p id="decision-verificacion-error" role="alert" class="text-sm text-red-700">{{ $message }}</p>@enderror</div>
+                <div><label class="mb-1 block text-sm font-medium" for="motivo-verificacion">Motivo de devolución <span class="font-normal text-slate-500">(obligatorio si se devuelve)</span></label><textarea class="campo" id="motivo-verificacion" name="motivo" rows="2" maxlength="2000" @error('motivo', 'verificacion') aria-invalid="true" aria-describedby="motivo-verificacion-error" @enderror>{{ old('motivo') }}</textarea>@error('motivo', 'verificacion')<p id="motivo-verificacion-error" role="alert" class="text-sm text-red-700">{{ $message }}</p>@enderror</div>
+                <button class="boton" type="submit">Registrar decisión</button>
+            </form>
+        @endif
+        <div class="mt-5 border-t pt-4">
+            <h3 class="font-semibold">Historial de propuestas y decisiones</h3>
+            @forelse($ticket->resoluciones->sortBy('numero') as $resolucion)
+                <article class="mt-3 rounded-lg border border-slate-200 p-3 text-sm">
+                    <p class="font-semibold">Resolución n.º {{ $resolucion->numero }} · {{ $resolucion->autor->name }} · {{ $resolucion->created_at->timezone(\App\Models\Operacion::ZONA)->format('d/m/Y H:i') }}</p>
+                    <p class="mt-2 whitespace-pre-wrap"><strong>Solución:</strong> {{ $resolucion->solucion }}</p>
+                    <p class="mt-1 whitespace-pre-wrap"><strong>Resultado:</strong> {{ $resolucion->resultado }}</p>
+                    @if($resolucion->observaciones)<p class="mt-1 whitespace-pre-wrap"><strong>Observaciones:</strong> {{ $resolucion->observaciones }}</p>@endif
+                    @if($resolucion->evidencias->isNotEmpty())
+                        <p class="mt-1"><strong>Evidencias citadas:</strong>
+                            @foreach($resolucion->evidencias as $evidencia)
+                                <a class="enlace" href="{{ route('tickets.evidencias.show', [$ticket, $evidencia->seguimiento_ticket_id, $evidencia]) }}">{{ $evidencia->nombre_original }}</a>@if(! $loop->last), @endif
+                            @endforeach
+                        </p>
+                    @endif
+                    @if($verificacion = $resolucion->verificacion)
+                        <p class="mt-2 font-medium">{{ $verificacion->decision->etiqueta() }} · {{ $verificacion->verificador->name }} · {{ $verificacion->created_at->timezone(\App\Models\Operacion::ZONA)->format('d/m/Y H:i') }}</p>
+                        @if($verificacion->motivo)<p class="mt-1 whitespace-pre-wrap">Motivo: {{ $verificacion->motivo }}</p>@endif
+                    @else<p class="mt-2 text-amber-800">Pendiente de verificación independiente.</p>@endif
+                </article>
+            @empty<p class="mt-2 text-sm text-slate-600">Todavía no hay resolución propuesta.</p>@endforelse
+        </div>
+        @if($ticket->cerrado_at)<p class="mt-4 text-sm font-semibold">Cierre verificado: {{ $ticket->cerrado_at->timezone(\App\Models\Operacion::ZONA)->format('d/m/Y H:i') }}</p>@endif
+        <div class="mt-4 border-t pt-4" data-indicadores>
+            <h3 class="font-semibold">Tiempos registrados <span class="text-sm font-normal text-slate-600">({{ $tiempos['abierto'] ? 'ticket abierto' : 'ticket cerrado' }}; desde el registro, sin metas institucionales)</span></h3>
+            <dl class="mt-2 grid gap-2 text-sm text-slate-700 sm:grid-cols-3">
+                <div><dt class="text-slate-500">Hasta la primera atención</dt><dd>{{ $tiempos['atencion'] === null ? 'Sin atención iniciada' : $tiempos['atencion'].' min' }}</dd></div>
+                <div><dt class="text-slate-500">Hasta la resolución verificada</dt><dd>{{ $tiempos['resolucion'] === null ? 'Sin resolución verificada' : $tiempos['resolucion'].' min' }}</dd></div>
+                <div><dt class="text-slate-500">Hasta el cierre verificado</dt><dd>{{ $tiempos['cierre'] === null ? 'Abierto' : $tiempos['cierre'].' min' }}</dd></div>
+            </dl>
+            <p class="mt-2 text-xs text-slate-500">Primera propuesta: {{ $tiempos['primera_propuesta'] === null ? '—' : $tiempos['primera_propuesta'].' min' }} · Devoluciones: {{ $tiempos['devoluciones'] }} · Reaperturas: {{ $tiempos['reaperturas'] }}</p>
+        </div>
+    </section>
+
     @can('agregarSeguimiento', $ticket)
         <form class="panel mt-6 space-y-4" method="POST" action="{{ route('tickets.seguimientos.store', $ticket) }}" enctype="multipart/form-data" data-envio-unico novalidate>
             @csrf
@@ -108,5 +198,5 @@
             </article>
         @endforeach
     </section>
-    <p class="mt-5 text-sm text-slate-600">La derivación a proyectos, resolución y cierre del ticket siguen pendientes. La orden correctiva continúa el flujo M5.</p>
+    <p class="mt-5 text-sm text-slate-600">La derivación a proyectos y las metas de tiempos institucionales siguen pendientes. Una orden correctiva continúa el flujo M5 y M10 mantiene bloqueada su finalización.</p>
 </x-layouts.cuenta>

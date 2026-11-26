@@ -14,8 +14,9 @@ use Illuminate\Validation\ValidationException;
  * - sin reservas pendientes ni recursos en uso (M9);
  * - sin incidencias abiertas o en atención (M7).
  *
- * Mientras M7 no exista, su condición no puede acreditarse y la finalización sigue bloqueada: nunca se presume
- * cumplida. El cierre financiero (M10) es un control distinto y no se resuelve aquí.
+ * M7.4 acredita las incidencias por relaciones explícitas (IncidenciasDeOrden). Que M7 resulte cumplido no
+ * habilita finalizar: el control financiero (M10) se exige también aquí y, mientras M10 no exista,
+ * FinanzasNoDisponibles lo deja «no verificable», de modo que la finalización definitiva sigue bloqueada.
  */
 class VerificarCierreOperacion
 {
@@ -28,7 +29,7 @@ class VerificarCierreOperacion
     public function incumplimientos(Operacion $operacion, bool $bloquear = false): array
     {
         return array_map(fn (RequisitoCierre $r) => $r->detalle,
-            RequisitosOrden::incumplidos($this->requisitos->cierreTecnico($operacion, $bloquear)));
+            RequisitosOrden::incumplidos([...$this->requisitos->cierreTecnico($operacion, $bloquear), $this->requisitos->financiero($operacion)]));
     }
 
     /** @throws ValidationException */

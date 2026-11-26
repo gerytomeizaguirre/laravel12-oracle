@@ -19,6 +19,9 @@ class ClasificarTicket
         return DB::transaction(function () use ($actor, $ticket, $datos) {
             $ticket = Ticket::query()->lockForUpdate()->findOrFail($ticket->id);
             Gate::forUser($actor)->authorize('classify', $ticket);
+            if (in_array($ticket->estado, [EstadoTicket::PendienteVerificacion, EstadoTicket::Cerrado], true)) {
+                throw ValidationException::withMessages(['tipo' => 'No se reclasifica un ticket en verificación o cerrado.']);
+            }
             if ((int) $datos['version'] !== $ticket->version) {
                 throw ValidationException::withMessages(['version' => 'El ticket cambió mientras lo revisabas. Actualiza la página.']);
             }

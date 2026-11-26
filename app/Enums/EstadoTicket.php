@@ -8,6 +8,8 @@ enum EstadoTicket: string
     case PendienteAsignacion = 'pendiente_asignacion';
     case Asignado = 'asignado';
     case EnAtencion = 'en_atencion';
+    case PendienteVerificacion = 'pendiente_verificacion';
+    case Cerrado = 'cerrado';
 
     public function etiqueta(): string
     {
@@ -16,6 +18,8 @@ enum EstadoTicket: string
             self::PendienteAsignacion => 'Pendiente de asignación',
             self::Asignado => 'Asignado',
             self::EnAtencion => 'En atención',
+            self::PendienteVerificacion => 'Pendiente de verificación',
+            self::Cerrado => 'Resuelto y cerrado',
         };
     }
 }

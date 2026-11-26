@@ -21,6 +21,8 @@ use App\Models\Ticket;
 use App\Models\User;
 use App\Queries\Despacho\ContextoDespacho;
 use App\Queries\Mantenimiento\OpcionesCorrectivo;
+use App\Queries\Tickets\IndicadoresTicket;
+use App\Queries\Tickets\VigenciaResolucionTicket;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -101,12 +103,14 @@ class TicketController extends Controller
             ? 'Ticket registrado. Espera clasificación antes de asignarlo.' : 'Este formulario ya registró el ticket; no se creó un duplicado.');
     }
 
-    public function show(Request $request, Ticket $ticket, OpcionesCorrectivo $opcionesCorrectivo): View
+    public function show(Request $request, Ticket $ticket, OpcionesCorrectivo $opcionesCorrectivo,
+        VigenciaResolucionTicket $vigencia, IndicadoresTicket $indicadores): View
     {
         Gate::authorize('view', $ticket);
         $ticket->load(['proceso', 'subarea', 'activo', 'creadoPor', 'responsable', 'clasificadoPor',
             'asignaciones.responsable', 'asignaciones.anterior', 'asignaciones.asignadoPor',
-            'seguimientos.autor', 'seguimientos.evidencia', 'ordenCorrectiva.operacion']);
+            'seguimientos.autor', 'seguimientos.evidencia', 'ordenCorrectiva.operacion',
+            'resoluciones.autor', 'resoluciones.evidencias', 'resoluciones.verificacion.verificador', 'resoluciones.verificacion.recepcion']);
         $actor = $request->user();
         $puedeDerivar = $ticket->ordenCorrectiva === null && $ticket->tipo === TipoTicket::Falla
             && in_array($ticket->estado, [EstadoTicket::Asignado, EstadoTicket::EnAtencion], true)
@@ -124,7 +128,8 @@ class TicketController extends Controller
         $linea = $eventos->flatMap(function ($evento) use ($seguimientos) {
             $id = json_decode($evento->valores ?? '{}', true)['seguimiento_id'] ?? null;
             $seguimiento = $id ? $seguimientos->get($id) : null;
-            $soloSeguimiento = in_array($evento->accion, ['ticket.atencion_iniciada', 'ticket.seguimiento_registrado'], true);
+            $soloSeguimiento = in_array($evento->accion, ['ticket.atencion_iniciada', 'ticket.seguimiento_registrado',
+                'ticket.resolucion_propuesta', 'ticket.verificacion_conforme', 'ticket.verificacion_devuelta', 'ticket.reabierto'], true);
 
             return collect([
                 ...($soloSeguimiento ? [] : [(object) ['evento' => $evento, 'seguimiento' => null]]),
@@ -132,9 +137,23 @@ class TicketController extends Controller
             ]);
         })->values();
 
+        $ultimaResolucion = $ticket->resoluciones->sortByDesc('numero')->first();
+        // La vista solo ofrece el formulario; DecidirVerificacionTicket repite cada comprobación con el ticket bloqueado.
+        $pendiente = $ticket->estado === EstadoTicket::PendienteVerificacion && $ultimaResolucion !== null && $ultimaResolucion->verificacion === null;
+        $impedimento = $pendiente && $actor->can('verificarResolucion', $ticket)
+            ? $vigencia->impedimentoVerificacion($actor, $ticket, $ultimaResolucion) : null;
+        $puedeVerificar = $pendiente && $actor->can('verificarResolucion', $ticket) && $impedimento === null;
+        $evidenciasCitables = $ticket->estado === EstadoTicket::EnAtencion && $actor->can('proponerResolucion', $ticket)
+            ? $ticket->seguimientos->pluck('evidencia')->filter()->sortBy('id')->values() : collect();
+
         return view('tickets.show', ['ticket' => $ticket, 'candidatos' => $candidatos,
-            'linea' => $linea, 'tokenSeguimiento' => (string) Str::uuid(),
+            'linea' => $linea, 'tokenSeguimiento' => (string) Str::uuid(), 'tokenResolucion' => (string) Str::uuid(),
             'puedeDerivar' => $puedeDerivar, 'supervisoresDerivacion' => $supervisoresDerivacion,
+            'ultimaResolucion' => $ultimaResolucion, 'puedeVerificar' => $puedeVerificar, 'impedimentoVerificacion' => $impedimento,
+            'evidenciasCitables' => $evidenciasCitables,
+            'vigenciaCierre' => $ticket->estado === EstadoTicket::Cerrado ? $vigencia->cierreVigente($ticket) : null,
+            'vigenciaTecnica' => $ticket->ordenCorrectiva ? $vigencia->requisitoTecnico($ticket) : null,
+            'tiempos' => $indicadores->calcular($ticket),
             'tipos' => TipoTicket::cases(), 'prioridades' => Prioridad::cases()]);
     }
 

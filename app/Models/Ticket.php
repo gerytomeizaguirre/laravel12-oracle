@@ -29,7 +29,7 @@ class Ticket extends Model
     protected function casts(): array
     {
         return ['tipo' => TipoTicket::class, 'estado' => EstadoTicket::class,
-            'prioridad' => Prioridad::class, 'clasificado_at' => 'datetime'];
+            'prioridad' => Prioridad::class, 'clasificado_at' => 'datetime', 'cerrado_at' => 'datetime'];
     }
 
     public function proceso(): BelongsTo
@@ -80,6 +80,16 @@ class Ticket extends Model
     public function ordenCorrectiva(): HasOne
     {
         return $this->hasOne(OrdenCorrectiva::class);
+    }
+
+    public function resoluciones(): HasMany
+    {
+        return $this->hasMany(ResolucionTicket::class);
+    }
+
+    public function verificaciones(): HasMany
+    {
+        return $this->hasMany(VerificacionTicket::class);
     }
 
     public function scopeVisiblePara(Builder $query, User $actor): void

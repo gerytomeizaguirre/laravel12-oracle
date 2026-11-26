@@ -26,6 +26,7 @@ use App\Http\Controllers\Procesos\SubareaController;
 use App\Http\Controllers\Recursos\RecursoController;
 use App\Http\Controllers\Recursos\ReservaController;
 use App\Http\Controllers\Tickets\DerivacionTicketController;
+use App\Http\Controllers\Tickets\ResolucionTicketController;
 use App\Http\Controllers\Tickets\SeguimientoTicketController;
 use App\Http\Controllers\Tickets\TicketController;
 use App\Http\Controllers\Usuarios\UsuarioController;
@@ -79,6 +80,12 @@ Route::middleware('cuenta.privada')->group(function () {
             });
         Route::post('/tickets/{ticket}/derivar-correctivo', [DerivacionTicketController::class, 'store'])
             ->whereNumber('ticket')->middleware(['can:viewAny,'.Ticket::class, 'throttle:seguimiento'])->name('tickets.derivar-correctivo');
+        Route::middleware('can:viewAny,'.Ticket::class)->prefix('tickets')->name('tickets.')
+            ->controller(ResolucionTicketController::class)->whereNumber(['ticket', 'resolucion'])->group(function () {
+                Route::post('/{ticket}/resoluciones', 'proponer')->middleware('throttle:seguimiento')->name('resoluciones.store');
+                Route::patch('/{ticket}/resoluciones/{resolucion}/verificar', 'decidir')->name('resoluciones.verificar');
+                Route::patch('/{ticket}/reabrir', 'reabrir')->name('reabrir');
+            });
         Route::get('/mi-perfil', [PerfilController::class, 'edit'])->middleware('can:perfil.ver')->name('perfil.edit');
         Route::patch('/mi-perfil', [PerfilController::class, 'update'])->middleware(['can:perfil.actualizar', 'throttle:contrasenas'])->name('perfil.update');
         Route::put('/mi-perfil/contrasena', [PerfilController::class, 'password'])->middleware(['can:perfil.contrasena', 'throttle:contrasenas'])->name('perfil.password');

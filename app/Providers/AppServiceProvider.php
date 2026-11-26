@@ -6,7 +6,7 @@ use App\Contracts\Operaciones\ControlFinancieroOrden;
 use App\Contracts\Operaciones\ControlIncidenciasOrden;
 use App\Models\User;
 use App\Queries\Operaciones\FinanzasNoDisponibles;
-use App\Queries\Operaciones\IncidenciasNoDisponibles;
+use App\Queries\Operaciones\IncidenciasDeOrden;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -21,9 +21,8 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        // M5.4: puntos de integración del cierre de órdenes. M7 y M10 sustituirán estas implementaciones,
-        // que mantienen el requisito «no verificable» (la finalización sigue bloqueada).
-        $this->app->bind(ControlIncidenciasOrden::class, IncidenciasNoDisponibles::class);
+        // M7.4 comprueba únicamente tickets vinculados expresamente; M10 sigue sin aprobación financiera.
+        $this->app->bind(ControlIncidenciasOrden::class, IncidenciasDeOrden::class);
         $this->app->bind(ControlFinancieroOrden::class, FinanzasNoDisponibles::class);
     }
 

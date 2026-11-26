@@ -209,7 +209,9 @@ class OperacionController extends Controller
                 ->with(['recurso:id,codigo,nombre,tipo,unidad,area_id', 'actividad:id,codigo'])
                 ->orderByRaw('case when estado in (?, ?) then 0 else 1 end', [EstadoReserva::EnUso->value, EstadoReserva::Reservada->value])
                 ->orderBy('inicio')->orderBy('id')->get(),
-            'bloqueosCierre' => array_map(fn (RequisitoCierre $r) => $r->detalle, RequisitosOrden::incumplidos($requisitosCierre)),
+            // Como VerificarCierreOperacion: la finalización exige también el control financiero (M10).
+            'bloqueosCierre' => array_map(fn (RequisitoCierre $r) => $r->detalle, RequisitosOrden::incumplidos(
+                $requisitosCierre === [] ? [] : [...$requisitosCierre, $requisitos->financiero($operacion)])),
             'transiciones' => $operacion->transiciones()->with('usuario:id,name')->latest('created_at')->latest('id')->get(),
             'reprogramaciones' => $operacion->reprogramaciones()->with('usuario:id,name')->latest('created_at')->latest('id')->get(),
             'historial' => $actor->can('verHistorial', $operacion) ? $historial->recientes($operacion, lector: $actor) : null,

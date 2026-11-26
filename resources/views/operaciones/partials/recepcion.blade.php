@@ -111,7 +111,7 @@
             <h3 class="text-sm font-semibold">Cierre técnico</h3>
             <p class="mt-1 text-sm text-slate-600">
                 @if(App\Queries\Operaciones\RequisitosOrden::incumplidos($requisitosCierre) === [])
-                    Todos los requisitos del cierre técnico están cumplidos.
+                    Todos los requisitos del cierre técnico están cumplidos. La finalización también exige el cierre financiero, indicado a continuación.
                 @else
                     «Finalizar operación» permanece bloqueado mientras quede algún requisito pendiente o sin poder verificarse.
                 @endif
