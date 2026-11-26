@@ -29,7 +29,10 @@ class ReservaController extends Controller
             throw $error->errorBag('reserva');
         }
 
-        return $this->volver($recurso, "Reserva {$reserva->codigo} registrada para {$reserva->periodoLocal()}.");
+        // M9.2: un reenvío idéntico (doble clic, retransmisión) devuelve la reserva ya creada sin crear otra.
+        return $this->volver($recurso, $reserva->wasRecentlyCreated
+            ? "Reserva {$reserva->codigo} registrada para {$reserva->periodoLocal()}."
+            : "La reserva {$reserva->codigo} ya estaba registrada con estos datos: no se creó otra.");
     }
 
     public function activar(Request $request, Recurso $recurso, Reserva $reserva, CambiarEstadoReserva $cambiar): RedirectResponse

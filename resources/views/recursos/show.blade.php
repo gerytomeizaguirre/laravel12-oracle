@@ -77,7 +77,7 @@
         <div class="min-w-0 space-y-6">
             <section id="reservas" class="panel scroll-mt-6" aria-labelledby="reservas-titulo">
                 <h2 id="reservas-titulo" class="text-lg font-semibold">Reservas vigentes</h2>
-                <p class="mt-1 rounded-lg bg-blue-50 px-3 py-2 text-xs text-blue-900">Reservas del módulo preliminar (M5 anterior), con datos reales. El motor formal de reservas está pendiente de M9.2.</p>
+                <p class="mt-1 rounded-lg bg-blue-50 px-3 py-2 text-xs text-blue-900">Reservas reales del recurso. Las entregas y devoluciones completas se revisarán en M9.3.</p>
                 <p class="mt-2 text-sm text-slate-500">Períodos [inicio, fin) en hora local. Se entrega solo dentro de su período (para adelantar, cancela y registra otra); liberar devuelve la capacidad.</p>
                 @if($vigentes->isEmpty())
                     <p class="mt-6 rounded-xl bg-slate-50 p-6 text-center text-sm text-slate-500">No hay reservas vigentes{{ $puedeReservar ? '. Registra una desde «Nueva reserva».' : '.' }}</p>
@@ -290,6 +290,37 @@
                 </section>
             @endcan
 
+            <section id="consulta-disponibilidad" class="panel scroll-mt-6" aria-labelledby="consulta-disponibilidad-titulo">
+                <h2 id="consulta-disponibilidad-titulo" class="text-lg font-semibold">Disponibilidad por período</h2>
+                <p class="mt-1 text-sm text-slate-600">Consulta orientativa. Al registrar la reserva se vuelve a comprobar la capacidad dentro de una transacción.</p>
+                <form method="GET" action="{{ route('recursos.show', $recurso) }}" class="mt-4 grid gap-3 sm:grid-cols-2">
+                    <div><label for="desde" class="mb-1 block text-sm font-medium">Inicio</label><input id="desde" name="desde" type="datetime-local" class="campo" required value="{{ $valoresConsulta['desde'] }}"></div>
+                    <div><label for="hasta" class="mb-1 block text-sm font-medium">Fin</label><input id="hasta" name="hasta" type="datetime-local" class="campo" required value="{{ $valoresConsulta['hasta'] }}"></div>
+                    <div><label for="cantidad_consulta" class="mb-1 block text-sm font-medium">Cantidad</label><input id="cantidad_consulta" name="cantidad_consulta" type="number" min="1" max="{{ $recurso->esIndividual() ? 1 : $recurso->cantidad_total }}" class="campo" required value="{{ $valoresConsulta['cantidad_consulta'] }}"></div>
+                    <div class="flex items-end"><button type="submit" class="boton w-full justify-center">Consultar disponibilidad</button></div>
+                </form>
+                @if($errorDisponibilidad)<p id="consulta-error" role="alert" class="mt-3 text-sm text-red-700">{{ $errorDisponibilidad }}</p>@endif
+                @if($consultaDisponibilidad)
+                    @php($c = $consultaDisponibilidad)
+                    <div id="resultado-disponibilidad" role="status" @class(['mt-4 rounded-xl border p-4 text-sm',
+                        'border-teal-200 bg-teal-50 text-teal-950' => $c['reservable'],
+                        'border-slate-300 bg-slate-50 text-slate-800' => ! $c['verificable'],
+                        'border-red-200 bg-red-50 text-red-900' => $c['verificable'] && ! $c['reservable']])>
+                        <p class="font-semibold">{{ ! $c['verificable'] ? 'No verificable' : ($c['reservable'] ? 'Hay disponibilidad para la cantidad consultada' : 'No se puede reservar en este período') }}</p>
+                        <p class="mt-1 text-xs">{{ \Carbon\CarbonImmutable::createFromFormat('Y-m-d\TH:i', $valoresConsulta['desde'])->format('d/m/Y H:i') }} – {{ \Carbon\CarbonImmutable::createFromFormat('Y-m-d\TH:i', $valoresConsulta['hasta'])->format('d/m/Y H:i') }} (hora local)</p>
+                        <dl class="mt-2 grid gap-x-4 gap-y-1 sm:grid-cols-2">
+                            <div><dt class="inline">Capacidad total:</dt> <dd class="inline font-medium">{{ $recurso->formatearCantidad($c['capacidad']) }}</dd></div>
+                            <div><dt class="inline">Máxima ocupación simultánea:</dt> <dd class="inline font-medium">{{ $c['ocupacion_maxima'] }}</dd></div>
+                            <div><dt class="inline">Disponible durante todo el período:</dt> <dd class="inline font-medium">{{ $c['verificable'] ? $c['disponible'] : 'No verificable' }}</dd></div>
+                            <div><dt class="inline">Estado administrativo:</dt> <dd class="inline font-medium">{{ $c['estado'] }}</dd></div>
+                            <div class="sm:col-span-2"><dt class="inline">Restricción técnica M3:</dt> <dd class="inline font-medium">{{ $c['restriccion_tecnica'] ?? ($recurso->activo_id ? 'Ninguna (activo operativo)' : 'Sin activo vinculado') }}</dd></div>
+                        </dl>
+                        @if($c['motivo'])<p class="mt-2 font-medium">{{ $c['motivo'] }}</p>@endif
+                        <p class="mt-2 text-xs">La consulta no reserva nada: otra solicitud puede ocupar la capacidad antes de que guardes.</p>
+                    </div>
+                @endif
+            </section>
+
             @if($puedeReservar)
                 <section id="nueva-reserva" class="panel scroll-mt-6" aria-labelledby="nueva-reserva-titulo">
                     <h2 id="nueva-reserva-titulo" class="text-lg font-semibold">Nueva reserva</h2>
@@ -308,8 +339,14 @@
                     @elseif($operaciones->isEmpty())
                         <p class="mt-4 rounded-xl bg-amber-50 p-4 text-sm text-amber-900">No hay operaciones de esta área en borrador, planificadas o en ejecución.</p>
                     @else
-                        <form method="POST" action="{{ route('recursos.reservas.store', $recurso) }}" class="mt-4 space-y-4">
+                        {{-- M9.2: tras otro error se conserva el token (ninguna reserva lo usó) y la versión con que se abrió el
+                             formulario; tras un error de token o de versión se renuevan para que el formulario no quede inservible. --}}
+                        @php($renovar = $errorReserva('token_envio') || $errorReserva('version_recurso'))
+                        <form method="POST" action="{{ route('recursos.reservas.store', $recurso) }}" class="mt-4 space-y-4" data-envio-unico>
                             @csrf
+                            <input type="hidden" name="token_envio" value="{{ $renovar ? $tokenReserva : old('token_envio', $tokenReserva) }}">
+                            <input type="hidden" name="version_recurso" value="{{ $renovar ? $recurso->version : old('version_recurso', $recurso->version) }}">
+                            @if($renovar)<p id="reserva-obsoleta" role="alert" class="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">{{ $errorReserva('token_envio') ?: $errorReserva('version_recurso') }} Revisa los datos actuales del recurso y vuelve a enviar.</p>@endif
                             <div>
                                 <label for="operacion_id" class="mb-2 block text-sm font-medium">Operación</label>
                                 <select id="operacion_id" name="operacion_id" required class="campo" data-filtra-actividades="actividad_id"

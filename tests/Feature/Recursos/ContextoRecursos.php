@@ -9,6 +9,7 @@ use App\Models\Operacion;
 use App\Models\Recurso;
 use App\Models\Reserva;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Str;
 use Tests\Feature\Actividades\ContextoActividades;
 
 /**
@@ -46,6 +47,7 @@ trait ContextoRecursos
             'cantidad' => 1,
             'inicio' => '2026-12-02T08:00',
             'fin' => '2026-12-02T12:00',
+            'token_envio' => (string) Str::uuid(),
         ];
     }
 

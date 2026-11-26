@@ -18,7 +18,7 @@ use Illuminate\Validation\ValidationException;
 
 /**
  * Entregar (reservada → en uso), liberar (en uso → liberada) y cancelar (reservada → cancelada).
- * Bloquea en el mismo orden que CrearReserva: operación → recurso → reserva.
+ * Bloquea en el mismo orden que CrearReserva: operación → activo M3 → recurso → reserva.
  */
 class CambiarEstadoReserva
 {
@@ -51,7 +51,7 @@ class CambiarEstadoReserva
             if (! $recurso->estado->habilitado()) {
                 throw ValidationException::withMessages(['estado' => "El recurso está «{$recurso->estado->etiqueta()}»: no puede entregarse."]);
             }
-            // M9.1: tampoco se entrega si el activo M3 vinculado está inhabilitado o no operativo (lectura sin bloqueo).
+            // El activo M3 está bloqueado desde bloquear(); no puede cambiar de estado entre lectura y entrega.
             if ($impedimento = $recurso->impedimentoTecnico()) {
                 throw ValidationException::withMessages(['estado' => $impedimento]);
             }
@@ -128,10 +128,11 @@ class CambiarEstadoReserva
         $this->registrar('recurso.reserva_cancelada', $actor, $reserva, EstadoReserva::Reservada);
     }
 
+    /** Mismo orden que CrearReserva: operación → activo M3 → recurso → reserva. */
     private function bloquear(Reserva $reserva): Reserva
     {
         $operacion = Operacion::query()->lockForUpdate()->findOrFail($reserva->operacion_id);
-        $recurso = Recurso::query()->lockForUpdate()->findOrFail($reserva->recurso_id);
+        $recurso = CrearReserva::bloquearRecursoConActivo((int) $reserva->recurso_id, 'estado');
         $bloqueada = Reserva::query()->lockForUpdate()->findOrFail($reserva->getKey());
 
         return $bloqueada->setRelation('operacion', $operacion)->setRelation('recurso', $recurso);

@@ -31,6 +31,9 @@ class GuardarReservaSolicitud extends FormRequest
             'cantidad' => ['required', 'integer', 'min:1', 'max:'.GuardarRecursoSolicitud::CANTIDAD_MAXIMA],
             'inicio' => ['required', 'date_format:'.self::FORMATO],
             'fin' => ['required', 'date_format:'.self::FORMATO, 'after:inicio'],
+            'token_envio' => ['required', 'uuid'],
+            'version_recurso' => ['nullable', 'integer', 'min:1'],
+            'huella_envio' => ['prohibited'],
             // El recurso viene de la ruta y el autor de la sesión; el estado lo fija el ciclo de vida.
             'recurso_id' => ['prohibited'],
             'estado' => ['prohibited'],
@@ -45,10 +48,13 @@ class GuardarReservaSolicitud extends FormRequest
             'actividad_id.exists' => 'Selecciona una actividad válida.',
             'fin.after' => 'El fin debe ser posterior al inicio: los períodos son [inicio, fin).',
             'estado.prohibited' => 'El estado se cambia con las acciones de la reserva, no desde este formulario.',
+            // M9.2: campos ocultos del formulario; un valor ausente o alterado se explica sin nombres técnicos.
+            'token_envio.*' => 'El formulario de reserva no es válido o expiró. Actualiza la página.',
+            'version_recurso.*' => 'El formulario de reserva no es válido o está desactualizado. Actualiza la página.',
         ];
     }
 
-    /** @return array{operacion_id: int, actividad_id: ?int, cantidad: int, inicio: CarbonImmutable, fin: CarbonImmutable} */
+    /** @return array{operacion_id: int, actividad_id: ?int, cantidad: int, inicio: CarbonImmutable, fin: CarbonImmutable, token_envio?: string, version_recurso?: int} */
     public function datos(): array
     {
         $instante = fn (string $campo) => CarbonImmutable::createFromFormat('!'.self::FORMATO, $this->validated($campo), Operacion::ZONA)->utc();
@@ -59,6 +65,9 @@ class GuardarReservaSolicitud extends FormRequest
             'cantidad' => (int) $this->validated('cantidad'),
             'inicio' => $instante('inicio'),
             'fin' => $instante('fin'),
-        ];
+        ] + array_filter([
+            'token_envio' => $this->validated('token_envio'),
+            'version_recurso' => $this->validated('version_recurso'),
+        ], fn ($valor) => $valor !== null);
     }
 }

@@ -164,8 +164,8 @@ RF-027–029 se coordinan con M6: M4 define reglas reutilizables; M6 administra 
 | ID | Prioridad | Requerimiento | Criterio de aceptación | Origen | Módulo / directriz | Diseño contextual (ver cobertura UX) | Código / decisión |
 |---|---|---|---|---|---|---|---|
 | RF-072 | P0 | Crear recursos individuales y por cantidad | Disponibilidad y estado se calculan desde datos reales. | BASE | M9 / AC-09 | UX-42–44; ST-14 | A (M9.1, pendiente de validación); D-12 |
-| RF-073 | P0 | Validar conflictos y capacidad en transacción | Reservas simultáneas no superan capacidad y contiguas no chocan. | PROP | M9 / AC-09 | UX-42–44; ST-14 | R; D-12 |
-| RF-074 | P0 | Relacionar reserva a orden y opcionalmente actividad | Recurso no puede asociarse a trabajo de área no autorizada. | BASE | M9 / AC-09 | UX-42–44; ST-14 | R; D-12 |
+| RF-073 | P0 | Validar conflictos y capacidad en transacción | Reservas simultáneas no superan capacidad y contiguas no chocan. | BASE | M9 / AC-09 | UX-42–44; ST-14 | A (M9.2, pendiente de validación; concurrencia real en Percona 8.4 pendiente, no certificado para producción); D-12 |
+| RF-074 | P0 | Relacionar reserva a orden y opcionalmente actividad | Recurso no puede asociarse a trabajo de área no autorizada. | BASE | M9 / AC-09 | UX-42–44; ST-14 | A (M9.2, pendiente de validación); D-12 |
 | RF-075 | P0 | Proteger entregas dentro de período | Una entrega anticipada se rechaza; cualquier ajuste de período se autoriza y revalida sin duplicar ocupación (D-12). | PROP | M9 / AC-09 | UX-42–44; ST-14 | R; D-12 |
 | RF-076 | P0 | Bloquear mantenimiento con unidades reservadas/en uso | Exigir resolver compromisos previos; no borrar historial. | PROP | M9 / AC-09 | UX-42–44; ST-14 | R; D-12 |
 | RF-077 | P0 | Cancelar futuras reservas al cancelar actividad/orden | Impide cancelar si existe uso en curso sin liberación. | PROP | M9 / AC-09 | UX-42–44; ST-14 | R; D-12 |
@@ -567,3 +567,17 @@ Evidencia inicial: `tests/Feature/Proyectos/SeguimientoM85Test.php`. Las pruebas
 
 - Revisión con reservas heredadas: modificaciones estructurales, salida de servicio e inactivación se bloquean con compromisos vigentes; la capacidad no baja de la ocupación comprometida; ninguna reserva se cancela o libera sola. Un activo M3 inhabilitado o no operativo impide reservas nuevas y entregas del recurso que lo representa (cancelar y liberar siguen permitidos) y un activo representado no cambia de proceso ni de subárea. RF-076 sigue pendiente de desarrollo funcional integral (M9.3). La custodia del área no implica exclusividad de uso; préstamos entre áreas pendientes de D-12.
 Evidencia: `tests/Feature/Recursos/CatalogoRecursosM91Test.php`, `ReservasHeredadasM91Test.php`, `tests/Feature/MigracionRecursosM91Test.php` y ajustes mínimos en `CatalogoRecursosTest.php` y `Activos/ActivosTest.php`. Las pruebas y el navegador usan bases temporales; no se migra la SQLite persistente.
+
+### M9.2 — Motor de reservas, disponibilidad y concurrencia
+
+**RF-073 (implementado localmente; concurrencia real pendiente).** Sobre `reservas_recursos` y el motor heredado: transacción con orden fijo de bloqueos operación → actividad → activo M3 → recurso → reservas, revalidación del vínculo con el activo, lectura bloqueante de reservas vigentes y máximo simultáneo por eventos en `[inicio, fin)`. Individual: una ocupación por instante; por cantidad: nunca se supera la capacidad en ningún instante. Formularios con token UUID único (idempotencia por actor y contenido) y versión del recurso. SQLite temporal acredita reglas, integridad y migración; la prueba con conexiones paralelas en Percona 8.4 aislado está pendiente (entorno no disponible sin autorización), por lo que RF-073 **no está certificado para producción**.
+
+**RF-074 (implementado).** Reserva asociada a una orden M5 del área custodio y con proceso al alcance del actor, actividad opcional de la misma orden, estado de orden admitido y período dentro de la planificación de la orden y de la actividad. Reservar no autoriza ni inicia la orden.
+
+**Disponibilidad por período (implementada, orientativa).** Ficha y catálogo filtrado por período: capacidad, máxima ocupación simultánea, disponible en todo el período, estado administrativo, restricción técnica M3 y motivo; «No verificable» ante datos incoherentes. La acción recalcula bajo bloqueo al guardar.
+
+**Preparados, sin desarrollo integral:** RF-075 (entrega dentro del período, con autorización M5 y activo operativo; devolución completa en M9.3), RF-076 (bloqueo conservador de mantenimiento con compromisos; flujo en M9.3), RF-077 (la cancelación de órdenes y actividades cancela reservas pendientes y exige liberar lo entregado). RF-078 sigue fuera de alcance.
+
+Reservas vencidas: una entrega vencida sigue ocupando hasta su liberación formal; un período terminado sin entrega no libera ni cancela nada por sí solo y debe resolverse con una transición registrada. Decisiones pendientes: D-12 (préstamos entre áreas), facultad de reservar del Operador, política de uso vencido, reprogramación y mantenimiento de recursos comprometidos.
+
+Evidencia: `tests/Feature/Recursos/MotorReservasM92Test.php`, `ReservasRecursosTest.php`, `IntegracionReservasOperacionesTest.php`, `OcupacionRecursoTest.php`, `ReservasHeredadasM91Test.php`; migración `2027_07_02_000001_idempotencia_reservas_m92.php`.

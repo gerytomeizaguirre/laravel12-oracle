@@ -6,20 +6,33 @@ use App\Actions\Seguridad\RegistrarAuditoria;
 use App\Enums\EstadoOperacion;
 use App\Enums\EstadoReserva;
 use App\Models\Actividad;
+use App\Models\Activo;
 use App\Models\Operacion;
 use App\Models\Recurso;
 use App\Models\Reserva;
 use App\Models\User;
 use App\Queries\Recursos\OcupacionRecurso;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 /**
  * Reserva un recurso para una operación (y opcionalmente una actividad suya) en [inicio, fin).
- * Todo se decide dentro de la transacción con las filas bloqueadas en orden fijo
- * (operación → actividad → recurso → reservas), sin confiar en la validación previa del formulario.
+ * Todo se decide dentro de la transacción con las filas bloqueadas en orden fijo, sin confiar en la
+ * validación previa del formulario ni en la consulta de disponibilidad:
+ *
+ *   operación → actividad → activo M3 vinculado → recurso → reservas vigentes
+ *
+ * M9.2: la operación va antes que el activo porque M5/M6 bloquean operación → activo (ResolverContextoOperacion,
+ * GuardarIntervencion); el activo va antes que el recurso como en ActualizarRecurso y GuardarActivo. El vínculo
+ * recurso → activo se lee sin bloqueo y se revalida con el recurso ya bloqueado.
+ *
+ * Idempotencia: token UUID del formulario (único en base) + huella del contenido. Un reintento del mismo actor
+ * con el mismo contenido devuelve la reserva ya creada (wasRecentlyCreated = false); cualquier otro uso del
+ * token se rechaza sin revelar la reserva.
  */
 class CrearReserva
 {
@@ -31,48 +44,110 @@ class CrearReserva
         private OcupacionRecurso $ocupacion,
     ) {}
 
-    /** @param  array{operacion_id: int, actividad_id: ?int, cantidad: int, inicio: CarbonImmutable, fin: CarbonImmutable}  $datos  instantes en UTC */
+    /** @param  array{operacion_id: int, actividad_id: ?int, cantidad: int, inicio: CarbonImmutable, fin: CarbonImmutable, token_envio?: string, version_recurso?: int}  $datos  instantes en UTC */
     public function ejecutar(User $actor, int $recursoId, array $datos): Reserva
     {
-        return DB::transaction(function () use ($actor, $recursoId, $datos) {
-            $operacion = Operacion::query()->lockForUpdate()->find($datos['operacion_id']);
-            $actividad = $datos['actividad_id'] ? Actividad::query()->lockForUpdate()->find($datos['actividad_id']) : null;
-            $recurso = Recurso::query()->lockForUpdate()->findOrFail($recursoId);
+        $token = (string) ($datos['token_envio'] ?? Str::uuid());
+        if (! Str::isUuid($token)) {
+            throw ValidationException::withMessages(['token_envio' => 'El formulario de reserva no es válido. Actualiza la página.']);
+        }
+        // Minúsculas: la unicidad no debe depender de la intercalación del motor (MySQL ignora mayúsculas; SQLite no).
+        $token = strtolower($token);
+        $actividadId = isset($datos['actividad_id']) ? (int) $datos['actividad_id'] : null;
+        $datos['actividad_id'] = $actividadId;
+        $huella = self::huella($recursoId, (int) $datos['operacion_id'], $actividadId, (int) $datos['cantidad'], $datos['inicio'], $datos['fin']);
+
+        try {
+            return DB::transaction(function () use ($actor, $recursoId, $datos, $actividadId, $token, $huella) {
+                $operacion = Operacion::query()->lockForUpdate()->find($datos['operacion_id']);
+                $actividad = $actividadId ? Actividad::query()->lockForUpdate()->find($actividadId) : null;
+                $recurso = self::bloquearRecursoConActivo($recursoId, 'recurso');
+                Gate::forUser($actor)->authorize('reservar', $recurso);
+
+                $this->validarVinculos($recurso, $operacion, $actividad, $datos['actividad_id']);
+                // M5.2: una orden con proceso solo admite reservas de quien tiene asignado ese proceso (mismo mensaje: sin revelar la orden).
+                if (! $operacion->procesoAlAlcance($actor)) {
+                    throw ValidationException::withMessages(['operacion_id' => 'Selecciona una operación del área custodio del recurso.']);
+                }
+                $existente = Reserva::query()->where('token_envio', $token)->lockForUpdate()->first();
+                if ($existente !== null) {
+                    if ((int) $existente->creado_por_id !== (int) $actor->id || (int) $existente->recurso_id !== $recursoId
+                        || ! hash_equals((string) $existente->huella_envio, $huella)) {
+                        throw ValidationException::withMessages(['token_envio' => 'Este formulario ya fue utilizado con otros datos. Actualiza la página.']);
+                    }
+
+                    return $existente->setRelation('recurso', $recurso);
+                }
+                if (isset($datos['version_recurso']) && (int) $datos['version_recurso'] !== (int) $recurso->version) {
+                    throw ValidationException::withMessages(['version_recurso' => 'El recurso cambió desde que abriste el formulario. Actualiza la página.']);
+                }
+                $this->validarPeriodo($operacion, $actividad, $datos['inicio'], $datos['fin']);
+                $this->validarCapacidad($recurso, $datos['cantidad'], $datos['inicio'], $datos['fin']);
+
+                $reserva = (new Reserva)->forceFill([
+                    'recurso_id' => $recurso->id,
+                    'operacion_id' => $operacion->id,
+                    'actividad_id' => $actividad?->id,
+                    'cantidad' => $datos['cantidad'],
+                    'inicio' => $datos['inicio'],
+                    'fin' => $datos['fin'],
+                    'estado' => EstadoReserva::Reservada,
+                    'creado_por_id' => $actor->id,
+                    'token_envio' => $token,
+                    'huella_envio' => $huella,
+                ]);
+                $reserva->save();
+                $reserva->forceFill(['codigo' => sprintf('RES-%d-%05d', now(Operacion::ZONA)->year, $reserva->id)])->save();
+
+                $this->auditoria->registrarRecurso('recurso.reserva_creada', $recurso, $actor, ['reserva'], [
+                    'reserva_id' => ['antes' => null, 'despues' => $reserva->id],
+                    'reserva_estado' => ['antes' => null, 'despues' => EstadoReserva::Reservada->value],
+                    'operacion_id' => ['antes' => null, 'despues' => $operacion->id],
+                    'actividad_id' => ['antes' => null, 'despues' => $actividad?->id],
+                    'cantidad' => ['antes' => null, 'despues' => $reserva->cantidad],
+                    'inicio' => ['antes' => null, 'despues' => $reserva->inicio->toIso8601String()],
+                    'fin' => ['antes' => null, 'despues' => $reserva->fin->toIso8601String()],
+                ]);
+
+                return $reserva->setRelation('recurso', $recurso);
+            });
+        } catch (UniqueConstraintViolationException) {
+            // La restricción única decide carreras entre conexiones; el reintento solo devuelve datos propios.
+            $existente = Reserva::query()->where('token_envio', $token)->first();
+            $recurso = Recurso::query()->findOrFail($recursoId);
             Gate::forUser($actor)->authorize('reservar', $recurso);
-
-            $this->validarVinculos($recurso, $operacion, $actividad, $datos['actividad_id']);
-            // M5.2: una orden con proceso solo admite reservas de quien tiene asignado ese proceso (mismo mensaje: sin revelar la orden).
-            if (! $operacion->procesoAlAlcance($actor)) {
-                throw ValidationException::withMessages(['operacion_id' => 'Selecciona una operación del área custodio del recurso.']);
+            if ($existente !== null && (int) $existente->creado_por_id === (int) $actor->id
+                && (int) $existente->recurso_id === $recursoId && hash_equals((string) $existente->huella_envio, $huella)) {
+                return $existente->setRelation('recurso', $recurso);
             }
-            $this->validarPeriodo($operacion, $actividad, $datos['inicio'], $datos['fin']);
-            $this->validarCapacidad($recurso, $datos['cantidad'], $datos['inicio'], $datos['fin']);
+            throw ValidationException::withMessages(['token_envio' => 'Este formulario ya fue utilizado. Actualiza la página.']);
+        }
+    }
 
-            $reserva = (new Reserva)->forceFill([
-                'recurso_id' => $recurso->id,
-                'operacion_id' => $operacion->id,
-                'actividad_id' => $actividad?->id,
-                'cantidad' => $datos['cantidad'],
-                'inicio' => $datos['inicio'],
-                'fin' => $datos['fin'],
-                'estado' => EstadoReserva::Reservada,
-                'creado_por_id' => $actor->id,
-            ]);
-            $reserva->save();
-            $reserva->forceFill(['codigo' => sprintf('RES-%d-%05d', now(Operacion::ZONA)->year, $reserva->id)])->save();
+    /**
+     * Bloquea activo M3 vinculado → recurso. El vínculo se lee sin bloqueo (bloquear el recurso antes que el
+     * activo invertiría el orden de ActualizarRecurso/GuardarActivo) y se comprueba de nuevo con el recurso
+     * bloqueado: si otra transacción lo cambió entre ambas lecturas, se rechaza sin reintentar.
+     */
+    public static function bloquearRecursoConActivo(int $recursoId, string $campoError): Recurso
+    {
+        $activoPrevio = Recurso::query()->whereKey($recursoId)->value('activo_id');
+        $activoPrevio = $activoPrevio === null ? null : (int) $activoPrevio;
+        $activo = $activoPrevio === null ? null : Activo::query()->lockForUpdate()->find($activoPrevio);
+        $recurso = Recurso::query()->lockForUpdate()->findOrFail($recursoId);
+        if (($recurso->activo_id === null ? null : (int) $recurso->activo_id) !== $activoPrevio) {
+            throw ValidationException::withMessages([$campoError => 'El activo M3 vinculado al recurso cambió mientras se procesaba la solicitud. Actualiza la página y vuelve a intentarlo.']);
+        }
 
-            $this->auditoria->registrarRecurso('recurso.reserva_creada', $recurso, $actor, ['reserva'], [
-                'reserva_id' => ['antes' => null, 'despues' => $reserva->id],
-                'reserva_estado' => ['antes' => null, 'despues' => EstadoReserva::Reservada->value],
-                'operacion_id' => ['antes' => null, 'despues' => $operacion->id],
-                'actividad_id' => ['antes' => null, 'despues' => $actividad?->id],
-                'cantidad' => ['antes' => null, 'despues' => $reserva->cantidad],
-                'inicio' => ['antes' => null, 'despues' => $reserva->inicio->toIso8601String()],
-                'fin' => ['antes' => null, 'despues' => $reserva->fin->toIso8601String()],
-            ]);
+        // Un vínculo roto (activo inexistente) lo trata impedimentoTecnico() como no disponible.
+        return $activoPrevio === null ? $recurso : $recurso->setRelation('activo', $activo);
+    }
 
-            return $reserva->setRelation('recurso', $recurso);
-        });
+    /** Huella del contenido de la solicitud: el mismo token solo vale para exactamente los mismos datos. */
+    public static function huella(int $recursoId, int $operacionId, ?int $actividadId, int $cantidad, CarbonImmutable $inicio, CarbonImmutable $fin): string
+    {
+        return hash('sha256', json_encode([$recursoId, $operacionId, $actividadId, $cantidad,
+            $inicio->utc()->format('Y-m-d H:i:s'), $fin->utc()->format('Y-m-d H:i:s')]));
     }
 
     private function validarVinculos(Recurso $recurso, ?Operacion $operacion, ?Actividad $actividad, ?int $actividadId): void
@@ -80,8 +155,7 @@ class CrearReserva
         if (! $recurso->estado->habilitado()) {
             throw ValidationException::withMessages(['recurso' => "El recurso está «{$recurso->estado->etiqueta()}» y no admite reservas."]);
         }
-        // M9.1: el activo M3 vinculado debe estar habilitado y operativo. Lectura sin bloqueo: bloquear el activo
-        // aquí (después de la operación y el recurso) invertiría el orden de GuardarActivo (activo → órdenes).
+        // El activo M3 está bloqueado (bloquearRecursoConActivo): un cambio técnico concurrente espera o ya es visible.
         if ($impedimento = $recurso->impedimentoTecnico()) {
             throw ValidationException::withMessages(['recurso' => $impedimento]);
         }

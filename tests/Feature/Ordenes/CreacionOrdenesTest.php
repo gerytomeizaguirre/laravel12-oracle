@@ -369,7 +369,7 @@ class CreacionOrdenesTest extends TestCase
         $orden = $this->ordenCon(['proceso_id' => $this->proceso->id], EstadoOperacion::EnEjecucion);
         $this->proceso->usuarios()->updateExistingPivot($this->laura->id, ['activo' => false]);
         $this->actingAs($this->laura)->get(route('recursos.show', $recurso))->assertOk()->assertDontSee($orden->codigo);
-        $this->post(route('recursos.reservas.store', $recurso), ['operacion_id' => $orden->id, 'cantidad' => 1, 'inicio' => '2026-12-02T08:00', 'fin' => '2026-12-02T12:00'])
+        $this->post(route('recursos.reservas.store', $recurso), ['operacion_id' => $orden->id, 'cantidad' => 1, 'inicio' => '2026-12-02T08:00', 'fin' => '2026-12-02T12:00', 'token_envio' => (string) Str::uuid()])
             ->assertSessionHasErrorsIn('reserva', ['operacion_id' => 'Selecciona una operación del área custodio del recurso.']);
         $this->assertSame(0, $orden->reservas()->count());
     }

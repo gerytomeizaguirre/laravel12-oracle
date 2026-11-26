@@ -195,7 +195,7 @@
                                     @endforelse
                                 </td>
                                 <td class="whitespace-nowrap px-5 py-4 text-right">
-                                    <a href="{{ route('recursos.show', $fila) }}" class="enlace text-sm" aria-label="Ver ficha de {{ $fila->codigo }}">Ver</a>
+                                    <a href="{{ $porPeriodo ? route('recursos.show', [$fila, 'desde' => $desdeLocal, 'hasta' => $hastaLocal, 'cantidad_consulta' => 1]).'#consulta-disponibilidad' : route('recursos.show', $fila) }}" class="enlace text-sm" aria-label="{{ $porPeriodo ? 'Consultar disponibilidad en el período de '.$fila->codigo : 'Ver ficha de '.$fila->codigo }}">{{ $porPeriodo ? 'Consultar' : 'Ver' }}</a>
                                     @can('update', $fila)<a href="{{ route('recursos.edit', $fila) }}" class="enlace ml-3 text-sm" aria-label="Editar {{ $fila->codigo }}">Editar</a>@endcan
                                 </td>
                             </tr>
@@ -206,5 +206,5 @@
             {{ $recursos->links('partials.paginacion', ['recurso' => 'recursos']) }}
         @endif
     </section>
-    <p class="mt-4 text-xs text-slate-500">Capacidad total no es disponibilidad: lo disponible descuenta las reservas vigentes y las unidades en uso, incluidas las entregas vencidas sin liberar. Las reservas provienen del módulo preliminar, pendiente de revisión formal en M9.2. El estado administrativo indica si el recurso admite reservas; la ocupación no es un estado.</p>
+    <p class="mt-4 text-xs text-slate-500">Capacidad total no es disponibilidad: lo disponible descuenta las reservas vigentes y las unidades en uso, incluidas las entregas vencidas sin liberar. La disponibilidad depende del período: es orientativa y se vuelve a comprobar, con bloqueo, al registrar la reserva. El estado administrativo indica si el recurso admite reservas; la ocupación no es un estado.</p>
 </x-layouts.cuenta>

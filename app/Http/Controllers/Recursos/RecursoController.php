@@ -24,13 +24,16 @@ use App\Models\Proceso;
 use App\Models\Recurso;
 use App\Models\Subarea;
 use App\Models\User;
+use App\Queries\Recursos\DisponibilidadRecurso;
 use App\Queries\Recursos\HistorialAuditoriaRecurso;
 use App\Queries\Recursos\ListadoRecursos;
 use App\Queries\Recursos\OcupacionRecurso;
+use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
 use Illuminate\View\View;
 
@@ -72,7 +75,8 @@ class RecursoController extends Controller
         return redirect()->route('recursos.show', $recurso)->with('status', "Recurso {$recurso->codigo} registrado.");
     }
 
-    public function show(Request $request, Recurso $recurso, OcupacionRecurso $ocupacion, HistorialAuditoriaRecurso $historial): View
+    public function show(Request $request, Recurso $recurso, OcupacionRecurso $ocupacion, HistorialAuditoriaRecurso $historial,
+        DisponibilidadRecurso $disponibilidad): View
     {
         Gate::authorize('view', $recurso);
         $actor = $request->user();
@@ -87,8 +91,32 @@ class RecursoController extends Controller
         // de la orden, sin nombre, actividad ni enlace. Una consulta para todas las reservas.
         $ordenesVisibles = Operacion::query()->visiblePara($actor)->whereKey($reservas->pluck('operacion_id')->unique())->pluck('id')->flip();
 
+        $consultaDisponibilidad = null;
+        $errorDisponibilidad = null;
+        $valoresConsulta = ['desde' => '', 'hasta' => '', 'cantidad_consulta' => 1];
+        if ($request->hasAny(['desde', 'hasta', 'cantidad_consulta'])) {
+            $validador = Validator::make($request->query(), [
+                'desde' => ['required', 'date_format:Y-m-d\\TH:i'],
+                'hasta' => ['required', 'date_format:Y-m-d\\TH:i', 'after:desde'],
+                'cantidad_consulta' => ['required', 'integer', 'min:1', 'max:1000000'],
+            ]);
+            if ($validador->fails()) {
+                $errorDisponibilidad = 'Indica un período válido y una cantidad entera positiva.';
+            } else {
+                $valores = $validador->validated();
+                $valoresConsulta = $valores;
+                $desde = CarbonImmutable::createFromFormat('!Y-m-d\\TH:i', $valores['desde'], Operacion::ZONA)->utc();
+                $hasta = CarbonImmutable::createFromFormat('!Y-m-d\\TH:i', $valores['hasta'], Operacion::ZONA)->utc();
+                $consultaDisponibilidad = $disponibilidad->consultar($recurso, $desde, $hasta, (int) $valores['cantidad_consulta']);
+            }
+        }
+
         return view('recursos.show', [
             'recurso' => $recurso,
+            'consultaDisponibilidad' => $consultaDisponibilidad,
+            'errorDisponibilidad' => $errorDisponibilidad,
+            'valoresConsulta' => $valoresConsulta,
+            'tokenReserva' => (string) Str::uuid(),
             'ordenesVisibles' => $ordenesVisibles,
             'ocupadaAhora' => $ocupacion->actualPorRecurso([$recurso->id])[$recurso->id] ?? 0,
             'enUso' => $ocupacion->enUso($recurso->id),
