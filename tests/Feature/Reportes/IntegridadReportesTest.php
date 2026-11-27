@@ -425,6 +425,34 @@ class IntegridadReportesTest extends TestCase
         $this->actingAs($this->laura)->get(route('reportes.exportar', ['reporte' => 'operaciones', 'formato' => 'pdf']))->assertRedirect();
     }
 
+    /**
+     * E2.2B.3: la prueba anterior fallaba en ~10 % de los minutos (la hora impresa cambia los bytes comprimidos y, cuando
+     * el flujo terminaba en \r, el auxiliar lo truncaba). Reloj fijo: las 360 horas del análisis de E2.2B.2, incluidas
+     * las que fallaban (p. ej. 17:33), sin depender de la hora real.
+     */
+    public function test_revocacion_extrae_el_texto_del_pdf_en_cualquier_minuto(): void
+    {
+        DB::table('proceso_usuario')->where('proceso_id', $this->procesoOrden->id)->where('user_id', $this->laura->id)->update(['activo' => false]);
+        $inicio = CarbonImmutable::parse('2026-11-27 12:33:20', Operacion::ZONA);
+        $terminanEnCr = [];
+        for ($minuto = 0; $minuto < 360; $minuto++) {
+            $momento = $inicio->addMinutes($minuto);
+            $this->travelTo($momento);
+            $pdf = $this->descargar($this->laura, 'economico', 'pdf', ['fecha' => 'creacion', 'desde' => $momento->toDateString(), 'hasta' => $momento->toDateString()]);
+            $hora = $momento->format('H:i');
+            $texto = $this->textoPdf($pdf);
+            $this->assertStringContainsString('No hay registros para los filtros seleccionados', $texto, "Minuto {$hora}");
+            $this->assertStringContainsString($momento->format('d/m/Y H:i'), $texto, "Minuto {$hora}: la hora impresa es la del reloj fijo.");
+            $this->assertStringNotContainsString('5,000.35', $texto, "Minuto {$hora}");
+            if (preg_match('#/Length (\d+) >>\s*stream\r?\n#', $pdf, $flujo, PREG_OFFSET_CAPTURE) === 1
+                && $pdf[$flujo[0][1] + strlen($flujo[0][0]) + (int) $flujo[1][0] - 1] === "\r") {
+                $terminanEnCr[] = $hora;
+            }
+        }
+        // El caso que provocaba el fallo queda ejercitado en este barrido.
+        $this->assertNotEmpty($terminanEnCr, 'Ningún minuto produjo un flujo que termine en \r.');
+    }
+
     public function test_vista_previa_pdf_y_xlsx_contienen_los_mismos_registros_y_totales(): void
     {
         foreach (['operaciones' => 'codigo', 'economico' => 'orden'] as $clave => $columna) {
