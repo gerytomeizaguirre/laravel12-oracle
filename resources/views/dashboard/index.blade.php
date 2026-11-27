@@ -15,6 +15,10 @@
             @if($reportesPanel !== [])
                 <a href="{{ route('reportes.index') }}" class="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-blue-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700">Reportes institucionales</a>
             @endif
+            {{-- M11.4: solo enlace. Las tendencias cuentan hechos por intervalo; el panel muestra el estado actual (definiciones distintas). --}}
+            @if(app(\App\Support\Tendencias\CatalogoTendencias::class)->disponiblesPara(auth()->user()) !== [])
+                <a href="{{ route('tendencias.index') }}" class="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-blue-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700">Tendencias</a>
+            @endif
         </nav>
         @if($reportesPanel !== [])
             {{-- M11.3: navegación a reportes equivalentes. Abren el reporte con su período predeterminado; los filtros del panel no se trasladan. --}}

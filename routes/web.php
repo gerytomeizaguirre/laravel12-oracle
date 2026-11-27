@@ -44,6 +44,7 @@ use App\Http\Controllers\Proyectos\VinculoTicketProyectoController;
 use App\Http\Controllers\Recursos\RecursoController;
 use App\Http\Controllers\Recursos\ReservaController;
 use App\Http\Controllers\Reportes\ReporteController;
+use App\Http\Controllers\Tendencias\TendenciaController;
 use App\Http\Controllers\Tickets\DerivacionTicketController;
 use App\Http\Controllers\Tickets\ResolucionTicketController;
 use App\Http\Controllers\Tickets\SeguimientoTicketController;
@@ -99,6 +100,8 @@ Route::middleware('cuenta.privada')->group(function () {
             Route::get('/{reporte}/exportar/{formato}', 'exportar')->where('reporte', '[a-z]{1,40}')
                 ->whereIn('formato', ['pdf', 'xlsx'])->middleware('throttle:reportes')->name('exportar');
         });
+        // M11.4: tendencias e indicadores históricos (solo lectura; sin endpoint JSON, gráficas SVG del servidor).
+        Route::get('/tendencias', [TendenciaController::class, 'index'])->name('tendencias.index');
         Route::middleware('can:viewAny,'.Ticket::class)->prefix('tickets')->name('tickets.')
             ->controller(TicketController::class)->group(function () {
                 Route::get('/', 'index')->name('index');

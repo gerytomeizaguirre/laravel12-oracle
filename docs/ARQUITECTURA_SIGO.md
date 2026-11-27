@@ -1,5 +1,49 @@
 # SIGO — Arquitectura consolidada de la reestructuración
 
+## M11.4 — Tendencias verificables y validación integral
+
+La ruta autenticada `/tendencias` es de solo lectura. `TendenciaController` valida el grupo antes de consultar; `ResolverFiltrosTendencia` resuelve área y proceso mediante `visiblePara` en cada solicitud. `CatalogoTendencias` ofrece siete grupos implementados en `app/Queries/Tendencias/`. Cada `Serie` declara definición, fuente, fecha y tipo. La agregación por intervalo usa consultas independientes sobre la entidad del hecho, sin unir tareas, comprobantes o pagos a la orden para contarla. No hay nuevas tablas, snapshots, JSON auxiliar, caché, JavaScript ni dependencias. Los gráficos SVG del servidor tienen descripción y tabla de valores equivalente.
+
+| Grupo | Hechos fechados verificables | Fecha vigente o clasificación actual | Exclusiones |
+|---|---|---|---|
+| Órdenes | Registro `created_at`; finalización `fecha_cierre` solo en estado terminal; transición a cancelada | `fecha_limite`; estado actual por mes de creación | `en_revision` no es finalizada; no hay fotografía de estados pasados |
+| Actividades | Registro; `fecha_completada`; tareas registradas y `cerrada_at` cuando completadas | Fecha límite y estado actual | Una tarea no multiplica la actividad |
+| Tickets | Registro; asignaciones históricas; verificaciones conformes; derivaciones a correctivo | Estado actual por mes de registro | Sin SLA (D-03); `cerrado_at` no se usa para historia de reaperturas |
+| Mantenimiento | Orden preventiva generada, reporte correctivo, fin real registrado de intervención | Ocurrencias ya registradas por fecha programada y estado actual | Fecha prevista calculada no equivale a orden; `fin_real` es el valor vigente y puede corregirse |
+| Proyectos | Registro; decisión conforme del entregable | Fecha comprometida vigente; estado actual de la orden central | Sin porcentaje físico histórico; Operador no recibe agregados de entregables fuera de su asignación |
+| Reservas | Registro; movimientos reales de entrega y devolución | Inicio y solapamiento de reservas actualmente no canceladas, según `[inicio, fin)` | Sin disponibilidad histórica; la cancelación posterior cambia la serie de planificación |
+| Economía | Presentación y aprobación presupuestaria; activación de compromiso; confirmación/anulación de gasto; registro de pago; evaluación y solicitud de cierre | Ningún saldo histórico | Cada importe en su moneda; compromiso, gasto y pago son hechos distintos; no hay cierre confirmado |
+
+El período predeterminado abarca los últimos 12 meses civiles, incluido el actual. Hay agrupación ISO semanal, mensual y trimestral, con máximo 53, 24 y 12 intervalos respectivamente. La consulta incluye el intervalo anterior equivalente solo para comparar conteos de hechos: `(actual − anterior) / anterior × 100` con `BigDecimal` y un decimal HALF_UP. Con base cero se muestra «Sin base comparable» o «Sin variación». Una fuente válida sin eventos produce cero; una fuente sin cobertura produce «No disponible». Las fechas civiles se agrupan sin desplazamiento; los instantes persistidos en UTC se convierten a `Operacion::ZONA` para asignar el día. Las fechas elegidas se expanden a los límites completos de la semana, mes o trimestre, y la pantalla muestra el rango aplicado.
+
+La economía usa `Dinero` y separa monedas, sin sumar importes de monedas distintas ni tomar R6 como historial: R6 conserva acumulados actuales por orden. Una aprobación posterior constituye otro evento, no reemplaza el anterior en la serie. La anulación de gasto se presenta en serie distinta, nunca como ingreso. No se reconstruyen saldo, disponibilidad, desviación ni estado financiero de una fecha pasada. El panel M11.1 muestra estados y acumulados actuales; el calendario M11.2 muestra programación vigente; los reportes M11.3 conservan sus propios criterios y exportaciones. Sus cifras no se fuerzan a coincidir cuando miden conceptos diferentes.
+
+**Preparación para producción.**
+
+| Grupo | Estado y evidencia requerida |
+|---|---|
+| Validado localmente | Tendencias, permisos, filtros, tablas accesibles e integración M11 sobre SQLite temporal mediante PHPUnit y navegador, sujetos a los resultados de la validación de esta entrega. |
+| Implementado, pendiente de certificación | Concurrencia, triggers, índices y rendimiento en Percona 8.4; interoperabilidad XLSX en Microsoft Excel; evaluación y corrección de avisos de dependencias. |
+| Pendiente de decisión institucional | SLA de tickets D-03, autoridad y extinción contractual D-04/D-05, mantenimiento por uso D-08, notificaciones D-10 y cierre financiero definitivo RF-086. |
+
+La certificación de Percona requiere un entorno aislado: transacciones concurrentes de reservas, autorizaciones y pagos; duplicados de compromisos; restricciones y triggers; compatibilidad de migraciones; integridad referencial; planes de índices y agregados frente a SQLite. Ninguno de esos resultados puede inferirse de las pruebas SQLite.
+
+**Auditoría de dependencias (Composer, 27/11/2026).** `composer audit` informa 15 avisos en siete paquetes. El catálogo de Composer marca uno `low`, uno `medium` y trece sin severidad informada; «sin severidad» no significa riesgo nulo. Las versiones mínimas siguientes se deducen del límite superior de los rangos afectados de la rama instalada y requieren verificar compatibilidad antes de actualizar:
+
+| Paquete instalado | Avisos PKSA | Severidad informada | Primera versión fuera del rango afectado |
+|---|---|---|---|
+| `laravel/framework` 12.70.0 | `yxbx-3c9s-cjt9` | baja | 12.71.0 |
+| `symfony/http-foundation` 7.4.21 | `nxjs-s6hn-vb6m`, `7b9s-mkdg-qfhs`, `qgp8-6q73-5w6n`, `mfk7-7n9q-vfyt`, `24ph-xkrh-y79j` | no informada | 7.4.23 |
+| `symfony/http-kernel` 7.4.21 | `k1tg-4k6j-w4xf`, `3gxv-7xhq-mgmz` | no informada | 7.4.24 |
+| `symfony/mailer` 7.4.19 | `vqxj-j8fm-1q3k`, `9r8k-3vgs-8f3v` | no informada | 7.4.24 |
+| `symfony/mime` 7.4.19 | `wtxr-p26d-nn42` | media | 7.4.22 |
+| `symfony/routing` 7.4.21 | `pbtx-4qgh-mmkh`, `2vy6-qchn-f13r`, `y8c5-1b7f-r1gj` | no informada | 7.4.24 |
+| `symfony/yaml` 8.1.9 (desarrollo) | `nktx-f1n1-b4yd` | no informada | 8.1.11 |
+
+En SIGO se usan rutas y URL, carga de archivos con comprobación MIME y avisos de autenticación; por ello los avisos de `routing`, `http-*`, `mime` y `mailer` requieren evaluación específica. El aviso de `yaml` afecta una dependencia de desarrollo, pero debe comprobarse si procesa contenido no confiable en herramientas o CI. El aviso de concurrencia de Laravel no prueba exposición sin identificar uso de su API. No se modificó `composer.lock`. Una actualización posterior, autorizada y acotada, deberá repetir PHPUnit, permisos y 2FA, enlaces de recuperación, descargas privadas, PDF/XLSX, Playwright móvil y `composer audit`; no declarar aptitud de producción mientras los avisos permanezcan sin resolver o evaluar.
+
+**Validación local de M11.4 (27/11/2026).** PHPUnit completo con `C:\php84\php.exe`: 1,231 pruebas, 17,284 aserciones, salida 0 y pico 170 MB; las nueve pruebas dirigidas de tendencias aportan 83 aserciones. Pint, Vite con `envDir` y salida aislados, `git diff --check`, `composer validate` y `composer check-platform-reqs` pasaron. Playwright sobre `127.0.0.1`, copia SQLite y almacenamiento temporal: 36 comprobaciones finales, cero fallos, cero HTTP 500/errores JavaScript; incluyó 1440 y 390 px, teclado, permisos, navegación M11.1–M11.3 y respuesta PDF/XLSX. Los tests M11.3 verifican firma/contenido PDF y estructura/celdas XLSX; la apertura en Microsoft Excel sigue pendiente. Un intento anterior del recorrido móvil cargó CSS antiguo del arnés y se corrigió sirviendo el build aislado; una ejecución de PHPUnit tuvo un fallo intermitente de extracción PDF preexistente, que pasó aislado y en dos suites completas. Con 24 órdenes, `/tendencias` ejecutó 8 consultas SQL sin escrituras en la prueba SQLite; una carga local observada tomó 522 ms para tendencias y 637 ms para `/panel` (una muestra, no una garantía ni medición de Percona). La SQLite persistente conservó el SHA256 `994A3DE3EC32FAFAEA03F2C1F7035ADBCC83B24BB5A9ECDE2649F833F5BCADDD`; el inventario privado conservó un archivo de 14 bytes y la misma huella. No se hizo commit, push ni despliegue.
+
 ## M11.3 — Reportes institucionales y exportación PDF/XLSX (implementación local, pendiente de validación)
 
 **Una definición, tres salidas.** Cada reporte es una subclase de `App\Support\Reportes\DefinicionReporte` en `app/Queries/Reportes/`. La subclase declara columnas tipadas, criterios de fecha, filtros admitidos, estados y tipos permitidos, y los métodos `contar`, `filas`, `totales` y `notas`. La vista previa (`reportes.index`), el PDF (`GeneradorPdf`, dompdf) y el XLSX (`GeneradorXlsx`, openspout) consumen esa misma definición. El controlador solo autoriza, resuelve filtros, cuenta, genera y responde. No existen tablas nuevas, migraciones ni reportes guardados.

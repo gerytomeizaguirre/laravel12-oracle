@@ -5,6 +5,7 @@
         ['grupo' => 'Inicio', 'ruta' => 'calendario', 'activa' => 'calendario', 'texto' => 'Calendario', 'visible' => true],
         ['grupo' => 'Inicio', 'ruta' => 'notificaciones.index', 'activa' => 'notificaciones.*', 'texto' => 'Notificaciones', 'visible' => true],
         ['grupo' => 'Inicio', 'ruta' => 'reportes.index', 'activa' => 'reportes.*', 'texto' => 'Reportes', 'visible' => app(\App\Support\Reportes\CatalogoReportes::class)->disponiblesPara(auth()->user()) !== []],
+        ['grupo' => 'Inicio', 'ruta' => 'tendencias.index', 'activa' => 'tendencias.*', 'texto' => 'Tendencias', 'visible' => app(\App\Support\Tendencias\CatalogoTendencias::class)->disponiblesPara(auth()->user()) !== []],
         ['grupo' => 'Inicio', 'ruta' => 'despacho', 'activa' => 'despacho*', 'texto' => '¿Qué va a trabajar hoy?', 'visible' => auth()->user()->can('viewAny', \App\Models\Proceso::class)],
         ['grupo' => 'Gestión operativa', 'ruta' => 'operaciones.index', 'activa' => 'operaciones.*', 'texto' => 'Operaciones', 'visible' => auth()->user()->can('viewAny', \App\Models\Operacion::class)],
         ['grupo' => 'Gestión operativa', 'ruta' => 'correctivos.create', 'activa' => 'correctivos.*', 'texto' => 'Registrar correctivo', 'visible' => auth()->user()->can('create', \App\Models\Operacion::class)],
