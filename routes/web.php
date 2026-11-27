@@ -12,6 +12,7 @@ use App\Http\Controllers\Areas\AprobadorAreaController;
 use App\Http\Controllers\Areas\AreaController;
 use App\Http\Controllers\Catalogo\AplicacionCatalogoController;
 use App\Http\Controllers\Catalogo\CatalogoActividadController;
+use App\Http\Controllers\Dashboard\DashboardController;
 use App\Http\Controllers\Despacho\DespachoController;
 use App\Http\Controllers\Mantenimiento\CorrectivoController;
 use App\Http\Controllers\Mantenimiento\IntervencionController;
@@ -80,6 +81,7 @@ Route::middleware('cuenta.privada')->group(function () {
     Route::post('/cerrar-sesion', [SesionController::class, 'destroy'])->middleware('auth')->name('logout');
 
     Route::middleware(['auth', 'cuenta.activa', 'auth.session'])->group(function () {
+        Route::get('/panel', [DashboardController::class, 'index'])->name('dashboard');
         Route::middleware('can:viewAny,'.Ticket::class)->prefix('tickets')->name('tickets.')
             ->controller(TicketController::class)->group(function () {
                 Route::get('/', 'index')->name('index');

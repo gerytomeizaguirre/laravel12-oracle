@@ -1,6 +1,7 @@
 @props(['title', 'seccion' => 'Mi cuenta'])
 @php
     $enlaces = [
+        ['grupo' => 'Inicio', 'ruta' => 'dashboard', 'activa' => 'dashboard', 'texto' => 'Panel de control', 'visible' => true],
         ['grupo' => 'Inicio', 'ruta' => 'despacho', 'activa' => 'despacho*', 'texto' => '¿Qué va a trabajar hoy?', 'visible' => auth()->user()->can('viewAny', \App\Models\Proceso::class)],
         ['grupo' => 'Gestión operativa', 'ruta' => 'operaciones.index', 'activa' => 'operaciones.*', 'texto' => 'Operaciones', 'visible' => auth()->user()->can('viewAny', \App\Models\Operacion::class)],
         ['grupo' => 'Gestión operativa', 'ruta' => 'correctivos.create', 'activa' => 'correctivos.*', 'texto' => 'Registrar correctivo', 'visible' => auth()->user()->can('create', \App\Models\Operacion::class)],

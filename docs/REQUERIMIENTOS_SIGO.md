@@ -187,6 +187,8 @@ RF-027–029 se coordinan con M6: M4 define reglas reutilizables; M6 administra 
 
 ### M11 — Dashboard e informes
 
+**Avance M11.1 (local):** UX-49 dispone de panel autenticado y filtrable por área/proceso autorizado. RF-088 cubre conteos operativos de estado actual; el filtro temporal está pendiente de definir para cada métrica. RF-090 distingue planes activos, ocurrencias vencidas y órdenes correctivas abiertas. RF-093 muestra reservas y recursos, sin interpretarlos como disponibilidad absoluta. RF-092 presenta estimado, autorizado, comprometido, gastado, pagado, pendiente y desviación agrupados por moneda con aritmética decimal exacta. RF-091 muestra cumplimiento uniforme de entregables en los cinco proyectos recientes, reutilizando la consulta M8.5; no representa avance físico ponderado. RF-089 sigue pendiente de metas institucionales. No se presenta cierre financiero confirmado. RF-094–096 y UX-50 pertenecen a fases posteriores.
+
 | ID | Prioridad | Requerimiento | Criterio de aceptación | Origen | Módulo / directriz | Diseño contextual (ver cobertura UX) | Código / decisión |
 |---|---|---|---|---|---|---|---|
 | RF-088 | P0 | Dashboard filtrado por rol, proceso y período | Conteos solo consideran registros autorizados. | CASO | M11 / AC-11 | UX-49,50; ST-16 | N; D-11 |

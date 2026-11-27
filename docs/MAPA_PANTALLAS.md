@@ -95,7 +95,7 @@ La tabla identifica qué existe realmente; F significa ausencia del flujo comple
 | UX-46 | M10 | Registro de gastos y comprobantes | ST-15, botón y lista | F: formulario y detalle de gasto/comprobante |
 | UX-47 | M10 | Pagos y obligaciones contractuales | ST-13,15, estados | F: registro/aplicación de pago parcial y saldo |
 | UX-48 | M10 | Resumen financiero y cierre económico | ST-15 | P: resumen; falta cierre financiero completo |
-| UX-49 | M11 | Dashboard gerencial de operaciones | ST-16; anteriores 04,22 | E: dashboard ilustrativo; definir indicadores |
+| UX-49 | M11 | Dashboard gerencial de operaciones | ST-16; anteriores 04,22 | M11.1: panel Blade en `/panel` con conteos reales, filtros autorizados y resumen económico por moneda. |
 | UX-50 | M11 | Centro de informes y exportaciones | Anterior 23; botones ST-16 | R/P: adaptar centro de informes, filtros y descargas |
 | UX-51 | TR | Centro de notificaciones | Anterior 24; campanas nuevas | R: adaptar centro; campana no sustituye bandeja |
 | UX-52 | TR | Bitácora de auditoría | ST-17; anterior 25 | P: eventos; eliminar promesas criptográficas |
