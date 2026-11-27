@@ -8,6 +8,7 @@ use App\Models\CompromisoPresupuestario;
 use App\Models\Operacion;
 use App\Models\Presupuesto;
 use App\Models\User;
+use App\Queries\Presupuestos\GastosReales;
 use App\Support\Presupuestos\Dinero;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
@@ -21,7 +22,7 @@ use Illuminate\Validation\ValidationException;
  */
 class CerrarCompromiso
 {
-    public function __construct(private ServicioCompromisos $servicio) {}
+    public function __construct(private ServicioCompromisos $servicio, private GastosReales $gastos) {}
 
     public function ejecutar(User $actor, Operacion $operacion, int $compromisoId, TipoMovimientoCompromiso $tipo, ?string $motivo, ?string $token): CompromisoPresupuestario
     {
@@ -55,6 +56,9 @@ class CerrarCompromiso
         }
         if ($compromiso->estado === EstadoCompromiso::Activo && $compromiso->contrato_id !== null) {
             throw ValidationException::withMessages(['estado' => 'El compromiso contractual activo no puede liberarse ni cancelarse solo con un motivo. Falta una decisión institucional verificable sobre la obligación y su importe.']);
+        }
+        if ($compromiso->estado === EstadoCompromiso::Activo && Dinero::esPositivo($this->gastos->totalCompromiso($compromiso->id, true))) {
+            throw ValidationException::withMessages(['estado' => 'El compromiso respalda gastos confirmados. La obligación debe resolverse antes de liberarlo o cancelarlo.']);
         }
         $antes = $compromiso->estado;
         $saldo = (string) Dinero::normalizar($compromiso->importe_vigente);

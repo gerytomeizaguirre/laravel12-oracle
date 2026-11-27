@@ -7,6 +7,7 @@ use App\Enums\TipoMovimientoCompromiso;
 use App\Models\CompromisoPresupuestario;
 use App\Models\Operacion;
 use App\Models\User;
+use App\Queries\Presupuestos\GastosReales;
 use App\Support\Presupuestos\Dinero;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
@@ -18,7 +19,7 @@ use Illuminate\Validation\ValidationException;
  */
 class AjustarCompromiso
 {
-    public function __construct(private ServicioCompromisos $servicio) {}
+    public function __construct(private ServicioCompromisos $servicio, private GastosReales $gastos) {}
 
     public function ejecutar(User $actor, Operacion $operacion, int $compromisoId, TipoMovimientoCompromiso $tipo, mixed $importe, ?string $motivo, ?string $token): CompromisoPresupuestario
     {
@@ -55,6 +56,9 @@ class AjustarCompromiso
                         throw ValidationException::withMessages(['importe' => 'La reducción debe ser menor que el importe vigente ('.Dinero::formatear($antes).'). Para liberar todo el saldo usa «Liberar».']);
                     }
                     $despues = Dinero::restar($antes, $importe);
+                    if (Dinero::mayorQue($this->gastos->totalCompromiso($compromiso->id, true), $despues)) {
+                        throw ValidationException::withMessages(['importe' => 'La reducción dejaría gastos confirmados sin respaldo suficiente.']);
+                    }
                 } else {
                     $this->servicio->exigirDisponible($presupuesto, $autorizada, $importe);
                     $despues = Dinero::sumar([$antes, $importe]);

@@ -7,6 +7,8 @@ use App\Enums\TipoMovimientoCompromiso;
 use App\Models\CompromisoPresupuestario;
 use App\Models\Operacion;
 use App\Models\User;
+use App\Queries\Presupuestos\GastosReales;
+use App\Support\Presupuestos\Dinero;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -17,7 +19,7 @@ use Illuminate\Validation\ValidationException;
  */
 class VincularContratoCompromiso
 {
-    public function __construct(private ServicioCompromisos $servicio) {}
+    public function __construct(private ServicioCompromisos $servicio, private GastosReales $gastos) {}
 
     public function ejecutar(User $actor, Operacion $operacion, int $compromisoId, int $contratoId, ?string $token): CompromisoPresupuestario
     {
@@ -30,6 +32,9 @@ class VincularContratoCompromiso
             }
             if ($previo->contrato_id !== null) {
                 throw ValidationException::withMessages(['contrato_id' => 'El compromiso ya está vinculado a un contrato.']);
+            }
+            if (Dinero::esPositivo($this->gastos->totalCompromiso($previo->id, true))) {
+                throw ValidationException::withMessages(['contrato_id' => 'El compromiso respalda gastos confirmados y no puede vincularse posteriormente a otro contexto contractual.']);
             }
             if ($previo->estado->terminal()) {
                 throw ValidationException::withMessages(['estado' => "El compromiso está «{$previo->estado->etiqueta()}»: no se vincula."]);

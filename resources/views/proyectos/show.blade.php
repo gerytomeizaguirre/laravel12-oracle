@@ -153,7 +153,13 @@
 
     <section class="panel mt-6" aria-labelledby="pendientes-titulo">
         <h2 id="pendientes-titulo" class="text-lg font-semibold">Seguimiento financiero pendiente</h2>
-        <p class="mt-1 text-sm text-slate-600">M10 aportará presupuesto, gastos y pagos reales. El valor de un contrato no acredita ninguno de esos movimientos.</p>
+        <p class="mt-1 text-sm text-slate-600">El presupuesto y los gastos reales se consultan en la orden central. Pagos y cierre financiero siguen pendientes; el valor contractual no acredita gasto ni pago.</p>
+        @if($gastosProyecto !== null)
+            <p class="mt-2 text-sm" data-monto="gasto-proyecto">Gasto real confirmado:
+                @forelse($gastosProyecto as $codigoMoneda => $importeGasto){{ $codigoMoneda }} {{ \App\Support\Presupuestos\Dinero::formatear($importeGasto) }}@if(! $loop->last) · @endif @empty sin gastos confirmados @endforelse
+                <span class="text-slate-600">(distinto del avance físico, del valor contractual y de lo comprometido).</span>
+                <a class="enlace" href="{{ route('operaciones.presupuesto.gastos.index', $orden) }}">Consultar gastos de la orden</a></p>
+        @endif
         <ul class="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             @foreach($pendientes as $seccion)
                 <li class="rounded-xl border border-dashed border-slate-300 bg-slate-50 p-4 text-sm" data-pendiente>

@@ -34,6 +34,7 @@ use App\Queries\Operaciones\HistorialAuditoriaOperacion;
 use App\Queries\Operaciones\ListadoOperaciones;
 use App\Queries\Operaciones\OpcionesContextoOrden;
 use App\Queries\Operaciones\RequisitosOrden;
+use App\Queries\Presupuestos\GastosReales;
 use App\Queries\Recursos\ImpactoCancelacion;
 use App\Support\Operaciones\RequisitoCierre;
 use Illuminate\Http\RedirectResponse;
@@ -175,7 +176,9 @@ class OperacionController extends Controller
         // M10.1: resumen del presupuesto solo para quien puede consultarlo (el Operador no ve importes).
         $presupuestoResumen = null;
         if ($actor->can('verPresupuesto', $operacion) && ($presupuesto = $operacion->presupuesto()->with(['moneda:id,codigo', 'versionVigente', 'versionAutorizada'])->first())) {
-            $presupuestoResumen = ['moneda' => $presupuesto->moneda->codigo, 'vigente' => $presupuesto->versionVigente, 'autorizada' => $presupuesto->versionAutorizada];
+            // M10.3: gasto confirmado neto de la orden (M6/M7 reutilizan su orden: no se registra de nuevo desde el ticket o el activo).
+            $presupuestoResumen = ['moneda' => $presupuesto->moneda->codigo, 'vigente' => $presupuesto->versionVigente, 'autorizada' => $presupuesto->versionAutorizada,
+                'gastado' => app(GastosReales::class)->totalOrden($operacion->id)];
         }
 
         return view('operaciones.show', [

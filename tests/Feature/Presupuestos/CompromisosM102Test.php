@@ -7,6 +7,7 @@ use App\Enums\EstadoCompromiso;
 use App\Enums\EstadoVersionPresupuesto;
 use App\Enums\TipoMovimientoCompromiso;
 use App\Models\CompromisoPresupuestario;
+use App\Models\Gasto;
 use App\Models\MovimientoCompromiso;
 use App\Models\Operacion;
 use App\Models\Presupuesto;
@@ -41,7 +42,7 @@ class CompromisosM102Test extends TestCase
         $this->actingAs($this->laura)->get(route('operaciones.presupuesto.show', $this->operacion))->assertOk()
             ->assertSeeInOrder(['Comprometido activo', 'XTS 5,000.00', 'Disponible para nuevos compromisos', 'XTS 5,000.00'])
             ->assertSee('Comprometido no significa gastado ni pagado', false)
-            ->assertSeeInOrder(['Gasto real', 'No disponible', 'Pagado', 'No disponible']);
+            ->assertSeeInOrder(['Gasto real confirmado', 'XTS 0.00', 'Pagado', 'No disponible']);
     }
 
     public function test_compromiso_valido_sin_contrato_queda_propuesto_con_codigo_y_movimiento_de_creacion(): void
@@ -511,7 +512,8 @@ class CompromisosM102Test extends TestCase
         $this->autorizado('10000');
         $this->compromisoActivo('3000');
         $tablas = collect(DB::select("SELECT name FROM sqlite_master WHERE type = 'table'"))->pluck('name');
-        $this->assertEmpty($tablas->filter(fn ($t) => preg_match('/gasto|pago/', $t))->all());
+        $this->assertSame(0, Gasto::query()->count());
+        $this->assertEmpty($tablas->filter(fn ($t) => preg_match('/pago/', $t))->all());
         $this->assertInstanceOf(FinanzasNoDisponibles::class, app(ControlFinancieroOrden::class));
     }
 }

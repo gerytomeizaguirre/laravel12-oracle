@@ -18,6 +18,8 @@
         </include>
     </source>
     <php>
+        <!-- Se aplica dentro del proceso de PHPUnit: `artisan test` lanza un PHP hijo sin los -d del proceso padre. -->
+        <ini name="memory_limit" value="256M"/>
         <env name="APP_ENV" value="testing"/>
         <env name="APP_MAINTENANCE_DRIVER" value="file"/>
         <env name="BCRYPT_ROUNDS" value="4"/>

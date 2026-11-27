@@ -15,7 +15,7 @@ use App\Support\Presupuestos\Dinero;
  * - autorizado: total de la última versión aprobada (null si no hay ninguna);
  * - comprometido: suma del importe vigente de los compromisos «activo» (propuestos, liberados y cancelados no cuentan);
  * - disponible = autorizado − comprometido: capacidad para nuevos compromisos, no dinero en caja.
- * Gasto real y pagado no existen todavía (M10.3/M10.4): nunca se derivan de los compromisos.
+ * Gasto real M10.3 se consulta por separado; pagado sigue pendiente de M10.4.
  */
 class DisponibilidadPresupuestaria
 {

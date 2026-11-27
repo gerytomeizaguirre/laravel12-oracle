@@ -22,6 +22,7 @@ use App\Models\Proceso;
 use App\Models\Proyecto;
 use App\Models\VinculoTicketProyecto;
 use App\Queries\Despacho\ContextoDespacho;
+use App\Queries\Presupuestos\GastosReales;
 use App\Queries\Proyectos\ConformidadEntregablesProyecto;
 use App\Queries\Proyectos\IndicadoresEntregablesProyecto;
 use App\Queries\Proyectos\OpcionesProyecto;
@@ -177,6 +178,8 @@ class ProyectoController extends Controller
             'estadosRecepcion' => $estadosRecepcion,
             'requisitoEntregables' => $conformidad->requisito($proyecto->operacion),
             'orden' => $proyecto->operacion,
+            // M10.3: gasto confirmado del proyecto por moneda, solo para quien consulta el presupuesto de su orden.
+            'gastosProyecto' => $actor->can('verPresupuesto', $proyecto->operacion) ? app(GastosReales::class)->totalesProyecto($proyecto->id) : null,
             'preparacion' => $requisitosPreparacion,
             'resumenPreparacion' => PreparacionModalidadProyecto::resumen($requisitosPreparacion),
             'hitos' => $hitos,

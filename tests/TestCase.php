@@ -3,9 +3,11 @@
 namespace Tests;
 
 use Illuminate\Contracts\Console\Kernel;
+use Illuminate\Contracts\Foundation\Application as ApplicationContract;
 use Illuminate\Filesystem\Filesystem;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Bootstrap\LoadConfiguration;
+use Illuminate\Foundation\Bootstrap\LoadEnvironmentVariables;
 use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
 use Monolog\Handler\NullHandler;
 
@@ -22,6 +24,13 @@ abstract class TestCase extends BaseTestCase
             throw new \RuntimeException('El directorio de entorno de pruebas debe permanecer inexistente.');
         }
         $app->useEnvironmentPath($rutaEntorno);
+        // Las variables del proceso las fija tests/bootstrap.php (y phpunit.xml): no se intenta leer ningún archivo de
+        // entorno. Sin esto, Dotenv probaba `@file_get_contents` sobre la ruta inexistente y la impresora de Collision
+        // (`artisan test`), que no respeta la supresión, lo mostraba como advertencia en cada prueba Feature.
+        $app->instance(LoadEnvironmentVariables::class, new class extends LoadEnvironmentVariables
+        {
+            public function bootstrap(ApplicationContract $app): void {}
+        });
         $discos = self::discosTemporales();
         $app->afterBootstrapping(LoadConfiguration::class, function (Application $app) use ($discos) {
             $app['config']->set([

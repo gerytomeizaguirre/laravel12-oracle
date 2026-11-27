@@ -3,8 +3,10 @@
 namespace App\Actions\Presupuestos;
 
 use App\Enums\EstadoCompromiso;
+use App\Enums\EstadoGasto;
 use App\Enums\TipoMovimientoCompromiso;
 use App\Models\CompromisoPresupuestario;
+use App\Models\Gasto;
 use App\Models\Operacion;
 use App\Models\Presupuesto;
 use App\Models\User;
@@ -26,6 +28,9 @@ class CompromisosDeOperacion
         $presupuesto = Presupuesto::query()->where('operacion_id', $operacion->id)->lockForUpdate()->first();
         if ($presupuesto === null) {
             return [];
+        }
+        if (Gasto::query()->where('operacion_id', $operacion->id)->where('estado', EstadoGasto::Confirmado->value)->exists()) {
+            throw ValidationException::withMessages(['estado' => 'La orden tiene gastos confirmados pendientes de resolución financiera; no puede cancelarse.']);
         }
         $abiertos = CompromisoPresupuestario::query()->where('presupuesto_id', $presupuesto->id)
             ->whereIn('estado', [EstadoCompromiso::Propuesto->value, EstadoCompromiso::Activo->value])->orderBy('id')->lockForUpdate()->get(['id', 'codigo', 'estado']);

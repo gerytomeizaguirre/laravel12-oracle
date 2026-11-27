@@ -1,0 +1,135 @@
+<?php
+
+namespace App\Http\Controllers\Presupuestos;
+
+use App\Actions\Presupuestos\AdjuntarComprobanteGasto;
+use App\Actions\Presupuestos\GestionGastos;
+use App\Enums\EstadoCompromiso;
+use App\Http\Controllers\Controller;
+use App\Models\ComprobanteGasto;
+use App\Models\CompromisoPresupuestario;
+use App\Models\Gasto;
+use App\Models\Operacion;
+use App\Models\PartidaPresupuesto;
+use App\Models\Presupuesto;
+use App\Queries\Presupuestos\GastosReales;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
+use Illuminate\View\View;
+
+class GastoController extends Controller
+{
+    public function index(Request $request, Operacion $operacion, GastosReales $totales): View
+    {
+        Gate::authorize('verPresupuesto', $operacion);
+        $presupuesto = Presupuesto::query()->where('operacion_id', $operacion->id)->with('moneda')->firstOrFail();
+        $filtros = $request->validate(['estado' => ['nullable', Rule::in(['borrador', 'confirmado', 'anulado'])],
+            'buscar' => ['nullable', 'string', 'max:100']]);
+        $gastos = Gasto::query()->where('operacion_id', $operacion->id)
+            ->when($filtros['estado'] ?? null, fn ($q, $estado) => $q->where('estado', $estado))
+            ->when($filtros['buscar'] ?? null, fn ($q, $buscar) => $q->where(fn ($s) => $s->where('codigo', 'like', '%'.$buscar.'%')
+                ->orWhere('concepto', 'like', '%'.$buscar.'%')))
+            ->withCount('comprobantes')->with(['compromiso:id,codigo', 'contrato:id,codigo', 'moneda:id,codigo'])->orderByDesc('id')->paginate(15)->withQueryString();
+        $puedeGestionar = $request->user()->can('gestionarPresupuesto', $operacion);
+        $compromisos = $puedeGestionar ? CompromisoPresupuestario::query()->where('presupuesto_id', $presupuesto->id)
+            ->where('estado', EstadoCompromiso::Activo->value)->orderBy('codigo')->get(['id', 'codigo', 'importe_vigente', 'partida_presupuesto_id']) : collect();
+        $partidas = $puedeGestionar ? PartidaPresupuesto::query()->whereHas('version', fn ($q) => $q->where('presupuesto_id', $presupuesto->id)
+            ->where('estado', 'aprobada'))->orderBy('id')->get(['id', 'concepto', 'version_presupuesto_id']) : collect();
+        $correccion = $puedeGestionar && $request->filled('corrige') ? Gasto::query()->whereKey($request->integer('corrige'))
+            ->where('operacion_id', $operacion->id)->where('estado', 'anulado')->with('compromiso:id,codigo')->firstOrFail() : null;
+
+        return view('presupuestos.gastos', ['operacion' => $operacion, 'presupuesto' => $presupuesto, 'gastos' => $gastos,
+            'resumen' => $totales->resumenOrden($operacion->id), 'puedeGestionar' => $puedeGestionar, 'compromisos' => $compromisos,
+            'partidas' => $partidas, 'correccion' => $correccion,
+            'token' => (string) Str::uuid()]);
+    }
+
+    public function show(Request $request, Operacion $operacion, int $gasto): View
+    {
+        Gate::authorize('verPresupuesto', $operacion);
+        $registro = Gasto::query()->whereKey($gasto)->where('operacion_id', $operacion->id)
+            ->with(['comprobantes' => fn ($q) => $q->orderBy('id'), 'movimientos' => fn ($q) => $q->with('actor:id,name')->orderBy('id'),
+                'compromiso:id,codigo,importe_vigente,estado', 'contrato:id,codigo', 'partida:id,concepto', 'moneda:id,codigo',
+                'creadoPor:id,name', 'confirmadoPor:id,name', 'anuladoPor:id,name', 'corrige:id,codigo', 'correccion:id,codigo,corrige_gasto_id'])->firstOrFail();
+        $puedeGestionar = $request->user()->can('gestionarPresupuesto', $operacion);
+        $compromisos = $puedeGestionar && $registro->estado->value === 'borrador'
+            ? CompromisoPresupuestario::query()->where('presupuesto_id', $registro->presupuesto_id)->where('estado', EstadoCompromiso::Activo->value)
+                ->orderBy('codigo')->get(['id', 'codigo']) : collect();
+        $partidas = $puedeGestionar && $registro->estado->value === 'borrador'
+            ? PartidaPresupuesto::query()->whereHas('version', fn ($q) => $q->where('presupuesto_id', $registro->presupuesto_id)
+                ->where('estado', 'aprobada'))->orderBy('id')->get(['id', 'concepto', 'version_presupuesto_id']) : collect();
+
+        return view('presupuestos.gasto', ['operacion' => $operacion, 'gasto' => $registro,
+            'puedeGestionar' => $puedeGestionar, 'compromisos' => $compromisos, 'partidas' => $partidas,
+            'token' => (string) Str::uuid()]);
+    }
+
+    public function store(Request $request, Operacion $operacion, GestionGastos $gestion): RedirectResponse
+    {
+        Gate::authorize('gestionarPresupuesto', $operacion);
+        $gasto = $gestion->guardar($request->user(), $operacion, $this->datos($request));
+
+        return redirect()->route('operaciones.presupuesto.gastos.show', [$operacion, $gasto])->with('status', 'Gasto guardado como borrador.');
+    }
+
+    public function update(Request $request, Operacion $operacion, int $gasto, GestionGastos $gestion): RedirectResponse
+    {
+        Gate::authorize('gestionarPresupuesto', $operacion);
+        $datos = $this->datos($request) + $request->validate(['version' => ['required', 'integer', 'min:1']]);
+        $gestion->guardar($request->user(), $operacion, $datos, $gasto);
+
+        return redirect()->route('operaciones.presupuesto.gastos.show', [$operacion, $gasto])->with('status', 'Borrador actualizado.');
+    }
+
+    public function confirmar(Request $request, Operacion $operacion, int $gasto, GestionGastos $gestion): RedirectResponse
+    {
+        Gate::authorize('gestionarPresupuesto', $operacion);
+        $datos = $request->validate(['token_envio' => ['required', 'uuid'], 'version' => ['required', 'integer', 'min:1']]);
+        $gestion->confirmar($request->user(), $operacion, $gasto, (int) $datos['version'], $datos['token_envio']);
+
+        return redirect()->route('operaciones.presupuesto.gastos.show', [$operacion, $gasto])->with('status', 'Gasto confirmado como costo incurrido; no se registró ningún pago.');
+    }
+
+    public function anular(Request $request, Operacion $operacion, int $gasto, GestionGastos $gestion): RedirectResponse
+    {
+        Gate::authorize('gestionarPresupuesto', $operacion);
+        $datos = $request->validate(['token_envio' => ['required', 'uuid'], 'motivo_anulacion' => ['required', 'string', 'min:5', 'max:2000']]);
+        $gestion->anular($request->user(), $operacion, $gasto, $datos['motivo_anulacion'], $datos['token_envio']);
+
+        return redirect()->route('operaciones.presupuesto.gastos.show', [$operacion, $gasto])->with('status', 'Gasto anulado con historial. El compromiso no se modificó.');
+    }
+
+    public function comprobante(Request $request, Operacion $operacion, int $gasto, AdjuntarComprobanteGasto $adjuntar): RedirectResponse
+    {
+        Gate::authorize('gestionarPresupuesto', $operacion);
+        $datos = $request->validate(['token_envio' => ['required', 'uuid'], 'tipo' => ['required', Rule::in(array_keys(AdjuntarComprobanteGasto::TIPOS))],
+            'archivo' => ['required', 'file', 'mimes:pdf,jpg,jpeg,png', 'max:10240']]);
+        $adjuntar->ejecutar($request->user(), $operacion, $gasto, $datos['tipo'], $datos['archivo'], $datos['token_envio']);
+
+        return redirect()->route('operaciones.presupuesto.gastos.show', [$operacion, $gasto])->with('status', 'Comprobante privado incorporado.');
+    }
+
+    public function descargar(Operacion $operacion, int $gasto, int $comprobante)
+    {
+        Gate::authorize('verPresupuesto', $operacion);
+        $registro = Gasto::query()->whereKey($gasto)->where('operacion_id', $operacion->id)->firstOrFail();
+        $archivo = ComprobanteGasto::query()->whereKey($comprobante)->where('gasto_id', $registro->id)->firstOrFail();
+        abort_unless(Storage::disk(ComprobanteGasto::DISCO)->exists($archivo->ruta), 404);
+
+        // Siempre como adjunto (nunca se ejecuta ni se interpreta en línea) y con el MIME verificado al cargarlo.
+        return Storage::disk(ComprobanteGasto::DISCO)->download($archivo->ruta, $archivo->nombre_original,
+            ['Cache-Control' => 'private, no-store', 'Content-Type' => $archivo->mime, 'X-Content-Type-Options' => 'nosniff']);
+    }
+
+    private function datos(Request $request): array
+    {
+        return $request->validate(['concepto' => ['required', 'string', 'min:2', 'max:200'], 'descripcion' => ['nullable', 'string', 'max:3000'],
+            'fecha_incurrido' => ['required', 'date_format:Y-m-d'], 'importe' => ['required', 'regex:/^\d{1,13}(\.\d{1,2})?$/'],
+            'compromiso_presupuestario_id' => ['nullable', 'integer', 'min:1'], 'partida_presupuesto_id' => ['nullable', 'integer', 'min:1'],
+            'corrige_gasto_id' => ['nullable', 'integer', 'min:1'], 'token_envio' => ['required', 'uuid']]);
+    }
+}
