@@ -79,7 +79,8 @@ class GastosM103Test extends TestCase
         $this->actingAs($this->laura)->get(route('operaciones.presupuesto.show', $this->operacion))->assertOk()
             ->assertSee('Gasto real confirmado')->assertSee('XTS 4,000.00');
         $this->assertInstanceOf(FinanzasNoDisponibles::class, app(ControlFinancieroOrden::class));
-        $this->assertSame(0, DB::table('sqlite_master')->where('name', 'pagos')->count());
+        // M10.4: confirmar un gasto no registra ningún pago.
+        $this->assertSame(0, DB::table('pagos')->count());
     }
 
     public function test_confirmacion_exige_compromiso_activo_y_limita_gastos_parciales(): void
@@ -313,11 +314,16 @@ class GastosM103Test extends TestCase
     {
         $this->autorizado('10000');
         $compromiso = $this->compromisoActivo('1000');
+        // M10.4 depende de gastos: se revierte primero y se reaplica después, en orden inverso.
+        $pagos = require database_path('migrations/2027_09_15_000001_crear_pagos_m104.php');
         $migration = require database_path('migrations/2027_09_01_000001_crear_gastos_m103.php');
+        $pagos->down();
         $migration->down();
         $this->assertFalse(Schema::hasTable('gastos'));
         $migration->up();
+        $pagos->up();
         $this->assertTrue(Schema::hasTable('gastos'));
+        $this->assertTrue(Schema::hasTable('pagos'));
         $this->assertSame($compromiso->id, $compromiso->fresh()->id);
         $this->assertMontos('1000', '9000');
     }
@@ -340,7 +346,7 @@ class GastosM103Test extends TestCase
         $this->assertSame('6000.00', app(GastosReales::class)->totalPeriodo($proyecto->operacion_id,
             Operacion::hoy(), Operacion::hoy()));
         $this->assertMontos('15000', '5000');
-        $this->assertFalse(Schema::hasTable('pagos'));
+        $this->assertSame(0, DB::table('pagos')->count());
     }
 
     public function test_compromiso_ajeno_y_partida_ajena_no_son_imputables(): void

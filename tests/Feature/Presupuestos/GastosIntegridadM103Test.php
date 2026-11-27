@@ -101,9 +101,9 @@ class GastosIntegridadM103Test extends TestCase
             array_intersect_key($gastos->resumenOrden($this->operacion->id), array_flip(['confirmado', 'borrador', 'anulado'])));
         $this->assertMontos('6000', '4000');
         $this->actingAs($this->laura)->get(route('operaciones.presupuesto.gastos.index', $this->operacion))->assertOk()
-            ->assertSeeInOrder(['Gasto real confirmado (neto)', 'XTS 3,500.00', 'Borradores', 'XTS 500.00', 'Anulados', 'XTS 700.00', 'Pagado', 'No disponible']);
+            ->assertSeeInOrder(['Gasto real confirmado (neto)', 'XTS 3,500.00', 'Borradores', 'XTS 500.00', 'Anulados', 'XTS 700.00', 'Pagado', 'XTS 0.00', 'Pendiente de pago', 'XTS 3,500.00']);
         $this->actingAs($this->laura)->get(route('operaciones.presupuesto.show', $this->operacion))->assertOk()
-            ->assertSeeInOrder(['Comprometido activo', 'XTS 6,000.00', 'Disponible para nuevos compromisos', 'XTS 4,000.00', 'Gasto real confirmado', 'XTS 3,500.00', 'Pagado', 'No disponible']);
+            ->assertSeeInOrder(['Comprometido activo', 'XTS 6,000.00', 'Disponible para nuevos compromisos', 'XTS 4,000.00', 'Gasto real confirmado', 'XTS 3,500.00', 'Pagado', 'XTS 0.00', 'Pendiente de pago', 'XTS 3,500.00']);
     }
 
     public function test_ejemplo_autorizado_20000_compromiso_12000_y_dos_gastos(): void

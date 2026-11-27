@@ -12,11 +12,13 @@
         <p class="text-sm font-semibold uppercase tracking-widest text-blue-700">M10 · Gastos reales</p>
         <h1 id="gastos-titulo" class="mt-1 text-3xl font-bold">Gastos y comprobantes</h1>
         <p class="mt-2 text-sm text-slate-600">Orden {{ $operacion->codigo }} · {{ $moneda }}. Compromiso, gasto y pago son hechos distintos: un gasto confirmado no reduce el compromiso ni registra un pago.</p>
-        <dl class="mt-4 grid gap-3 text-sm sm:grid-cols-2 lg:grid-cols-4">
+        <p class="mt-2 text-sm"><a class="enlace" href="{{ route('operaciones.presupuesto.pagos.index', $operacion) }}">Ver pagos de la orden</a></p>
+        <dl class="mt-4 grid gap-3 text-sm sm:grid-cols-2 lg:grid-cols-5">
             <div><dt class="text-slate-500">Gasto real confirmado (neto)</dt><dd class="font-semibold tabular-nums" data-monto="gastado">{{ $moneda }} {{ Dinero::formatear($resumen['confirmado']) }}</dd></div>
             <div><dt class="text-slate-500">Borradores (no son costo)</dt><dd class="tabular-nums" data-monto="borrador">{{ $resumen['cantidad']['borrador'] }} · {{ $moneda }} {{ Dinero::formatear($resumen['borrador']) }}</dd></div>
             <div><dt class="text-slate-500">Anulados (historial, no cuentan)</dt><dd class="tabular-nums" data-monto="anulado">{{ $resumen['cantidad']['anulado'] }} · {{ $moneda }} {{ Dinero::formatear($resumen['anulado']) }}</dd></div>
-            <div><dt class="text-slate-500">Pagado</dt><dd data-monto="pagado">No disponible <span class="block text-xs text-slate-600">Se registrará con pagos (M10.4).</span></dd></div>
+            <div><dt class="text-slate-500">Pagado (registrado como efectuado)</dt><dd class="tabular-nums" data-monto="pagado">{{ $moneda }} {{ Dinero::formatear($resumen['pagado']) }}</dd></div>
+            <div><dt class="text-slate-500">Pendiente de pago</dt><dd class="tabular-nums" data-monto="pendiente-pago">{{ $moneda }} {{ Dinero::formatear($resumen['pendiente_pago']) }}</dd></div>
         </dl>
     </section>
     <x-avisos />

@@ -153,12 +153,15 @@
 
     <section class="panel mt-6" aria-labelledby="pendientes-titulo">
         <h2 id="pendientes-titulo" class="text-lg font-semibold">Seguimiento financiero pendiente</h2>
-        <p class="mt-1 text-sm text-slate-600">El presupuesto y los gastos reales se consultan en la orden central. Pagos y cierre financiero siguen pendientes; el valor contractual no acredita gasto ni pago.</p>
+        <p class="mt-1 text-sm text-slate-600">El presupuesto, los gastos reales y los pagos se consultan en la orden central. El cierre financiero sigue pendiente; el valor contractual no acredita gasto ni pago.</p>
         @if($gastosProyecto !== null)
             <p class="mt-2 text-sm" data-monto="gasto-proyecto">Gasto real confirmado:
                 @forelse($gastosProyecto as $codigoMoneda => $importeGasto){{ $codigoMoneda }} {{ \App\Support\Presupuestos\Dinero::formatear($importeGasto) }}@if(! $loop->last) · @endif @empty sin gastos confirmados @endforelse
                 <span class="text-slate-600">(distinto del avance físico, del valor contractual y de lo comprometido).</span>
                 <a class="enlace" href="{{ route('operaciones.presupuesto.gastos.index', $orden) }}">Consultar gastos de la orden</a></p>
+            <p class="mt-1 text-sm" data-monto="pago-proyecto">Pagado (registrado como efectuado):
+                @forelse($pagosProyecto as $codigoMoneda => $importePago){{ $codigoMoneda }} {{ \App\Support\Presupuestos\Dinero::formatear($importePago) }}@if(! $loop->last) · @endif @empty sin pagos registrados @endforelse
+                <a class="enlace" href="{{ route('operaciones.presupuesto.pagos.index', $orden) }}">Consultar pagos de la orden</a></p>
         @endif
         <ul class="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             @foreach($pendientes as $seccion)

@@ -32,7 +32,7 @@ use Illuminate\Validation\ValidationException;
 class GestionGastos
 {
     public function __construct(private BloquearPresupuesto $bloquear, private GastosReales $totales,
-        private RegistrarAuditoria $auditoria) {}
+        private RegistrarAuditoria $auditoria, private GestionPagos $pagos) {}
 
     public function guardar(User $actor, Operacion $orden, array $datos, ?int $gastoId = null): Gasto
     {
@@ -177,6 +177,8 @@ class GestionGastos
             if ($gasto->estado !== EstadoGasto::Confirmado || mb_strlen(trim($motivo)) < 5) {
                 throw ValidationException::withMessages(['motivo_anulacion' => 'Solo puede anularse un gasto confirmado, con motivo de al menos cinco caracteres.']);
             }
+            // M10.4: con pagos registrados no se anula; los borradores de pago del gasto se cancelan en esta transacción.
+            $this->pagos->resolverAnulacionGasto($actor, $gasto);
             $gasto->forceFill(['estado' => EstadoGasto::Anulado, 'anulado_por_id' => $actor->id,
                 'anulado_at' => now(), 'motivo_anulacion' => trim($motivo)])->save();
             $this->movimiento($gasto, $actor, 'anulacion', $token, $huella, EstadoGasto::Confirmado);

@@ -21,7 +21,8 @@ use App\Models\VersionPresupuesto;
  */
 class PanelPresupuesto
 {
-    public function __construct(private DisponibilidadPresupuestaria $disponibilidad, private GastosReales $gastos) {}
+    public function __construct(private DisponibilidadPresupuestaria $disponibilidad, private GastosReales $gastos,
+        private PagosRealizados $pagos) {}
 
     /** @return array<string, mixed> */
     public function datos(User $actor, Operacion $operacion, ?int $numeroVersion, ?int $partidaEnEdicion): array
@@ -87,7 +88,8 @@ class PanelPresupuesto
         }
 
         return [
-            'resumen' => $this->disponibilidad->resumen($presupuesto) + ['gastado' => $this->gastos->totalOrden($operacion->id)],
+            'resumen' => $this->disponibilidad->resumen($presupuesto) + ['gastado' => $this->gastos->totalOrden($operacion->id),
+                'pagado' => $this->pagos->totalOrden($operacion->id), 'pendiente_pago' => $this->pagos->pendienteOrden($operacion->id)],
             'compromisos' => $compromisos,
             'partidasCompromiso' => $gestiona && $autorizada ? $autorizada->partidas : collect(),
             'contratos' => $contratos,

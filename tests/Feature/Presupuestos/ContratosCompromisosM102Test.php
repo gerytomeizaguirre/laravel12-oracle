@@ -55,7 +55,7 @@ class ContratosCompromisosM102Test extends TestCase
             ->assertSeeInOrder(['Comprometido activo', 'XTS 20,000.00', 'Disponible para nuevos compromisos', 'XTS 10,000.00'])
             ->assertSee('Informativo: no se suma al comprometido.');
         $this->actingAs($this->laura)->get(route('contratos.show', $contrato))->assertOk()
-            ->assertSee('Compromisos económicos (M10.2)')->assertSee($c->codigo)->assertSee(route('operaciones.presupuesto.show', $this->operacion), false);
+            ->assertSee('Situación económica del contrato')->assertSee($c->codigo)->assertSee(route('operaciones.presupuesto.show', $this->operacion), false);
     }
 
     public function test_no_se_duplica_la_asignacion_economica_del_contrato(): void
@@ -271,8 +271,8 @@ class ContratosCompromisosM102Test extends TestCase
         $respuesta = $this->actingAs($this->pedro)->get(route('contratos.show', $contrato));
         // El Operador no consulta presupuestos: o no ve el contrato o lo ve sin compromisos ni importes comprometidos.
         $respuesta->status() === 200
-            ? $respuesta->assertDontSee('Compromisos económicos (M10.2)')->assertDontSee('COM-')
+            ? $respuesta->assertDontSee('Situación económica del contrato')->assertDontSee('COM-')
             : $respuesta->assertForbidden();
-        $this->actingAs($this->auditor)->get(route('contratos.show', $contrato))->assertOk()->assertSee('Compromisos económicos (M10.2)');
+        $this->actingAs($this->auditor)->get(route('contratos.show', $contrato))->assertOk()->assertSee('Situación económica del contrato');
     }
 }

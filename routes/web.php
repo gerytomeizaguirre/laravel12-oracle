@@ -23,6 +23,7 @@ use App\Http\Controllers\Perfil\PerfilController;
 use App\Http\Controllers\Presupuestos\CatalogoPresupuestarioController;
 use App\Http\Controllers\Presupuestos\CompromisoController;
 use App\Http\Controllers\Presupuestos\GastoController;
+use App\Http\Controllers\Presupuestos\PagoController;
 use App\Http\Controllers\Presupuestos\PresupuestoController;
 use App\Http\Controllers\Procesos\AccesoProcesoController;
 use App\Http\Controllers\Procesos\ProcesoController;
@@ -392,6 +393,18 @@ Route::middleware('cuenta.privada')->group(function () {
                 Route::post('/{gasto}/anular', 'anular')->name('anular');
                 Route::post('/{gasto}/comprobantes', 'comprobante')->name('comprobantes.store');
                 Route::get('/{gasto}/comprobantes/{comprobante}', 'descargar')->name('comprobantes.download');
+            });
+        // M10.4: los IDs de pago y comprobante se resuelven siempre dentro de la orden autorizada.
+        Route::middleware(['can:viewAny,'.Operacion::class, 'can:presupuestos.consultar'])->prefix('operaciones/{operacion}/presupuesto/pagos')
+            ->name('operaciones.presupuesto.pagos.')->whereNumber(['operacion', 'pago', 'comprobante'])->controller(PagoController::class)->group(function () {
+                Route::get('/', 'index')->name('index');
+                Route::post('/', 'store')->name('store');
+                Route::get('/{pago}', 'show')->name('show');
+                Route::put('/{pago}', 'update')->name('update');
+                Route::post('/{pago}/registrar', 'registrar')->name('registrar');
+                Route::post('/{pago}/cancelar', 'cancelar')->name('cancelar');
+                Route::post('/{pago}/comprobantes', 'comprobante')->name('comprobantes.store');
+                Route::get('/{pago}/comprobantes/{comprobante}', 'descargar')->name('comprobantes.download');
             });
         Route::middleware('can:presupuestos.administrar')->prefix('catalogos-presupuestarios')->name('catalogos-presupuestarios.')
             ->controller(CatalogoPresupuestarioController::class)->group(function () {

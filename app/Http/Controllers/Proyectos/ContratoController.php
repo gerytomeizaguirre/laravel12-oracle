@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Proyectos;
 
 use App\Actions\Proyectos\GestionContratos;
 use App\Actions\Seguridad\RegistrarAuditoria;
+use App\Enums\EstadoCompromiso;
 use App\Enums\EstadoContrato;
 use App\Http\Controllers\Controller;
 use App\Models\Contrato;
@@ -11,6 +12,8 @@ use App\Models\DocumentoContrato;
 use App\Models\Operacion;
 use App\Models\Proveedor;
 use App\Models\Proyecto;
+use App\Queries\Presupuestos\PagosRealizados;
+use App\Support\Presupuestos\Dinero;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -85,8 +88,12 @@ class ContratoController extends Controller
         $verCompromisos = $operacion !== null && request()->user()->can('verPresupuesto', $operacion);
         $compromisos = $verCompromisos ? $contrato->compromisos()->orderByDesc('id')->get(['id', 'codigo', 'concepto', 'importe_original', 'importe_vigente', 'estado']) : collect();
         $tienePresupuesto = $verCompromisos && $operacion->presupuesto()->exists();
+        // M10.4 (RF-068): valor, comprometido activo, gastado, pagado y pendiente; cada pago cuenta una vez (por su gasto).
+        $economia = $verCompromisos ? app(PagosRealizados::class)->resumenContrato($contrato->id) + [
+            'comprometido' => Dinero::sumar($compromisos->where('estado', EstadoCompromiso::Activo)->pluck('importe_vigente')),
+        ] : null;
 
-        return view('contratos.show', compact('contrato', 'verCompromisos', 'compromisos', 'tienePresupuesto'));
+        return view('contratos.show', compact('contrato', 'verCompromisos', 'compromisos', 'tienePresupuesto', 'economia'));
     }
 
     public function edit(Contrato $contrato): View

@@ -87,6 +87,12 @@ class Gasto extends Model
         return $this->hasOne(self::class, 'corrige_gasto_id');
     }
 
+    /** M10.4: pagos (borradores, registrados y cancelados) que liquidan este gasto. */
+    public function pagos(): HasMany
+    {
+        return $this->hasMany(Pago::class);
+    }
+
     public function comprobantes(): HasMany
     {
         return $this->hasMany(ComprobanteGasto::class);

@@ -248,8 +248,8 @@
                     @if($presupuestoResumen)
                         <p class="mt-2 text-sm text-slate-700">Versión vigente {{ $presupuestoResumen['vigente']->numero }}: {{ $presupuestoResumen['vigente']->estado->etiqueta() }}.
                             Aprobado: @if($presupuestoResumen['autorizada']){{ $presupuestoResumen['moneda'] }} {{ \App\Support\Presupuestos\Dinero::formatear($presupuestoResumen['autorizada']->total_estimado) }} (versión {{ $presupuestoResumen['autorizada']->numero }})@else sin versión aprobada @endif.</p>
-                        <p class="mt-1 text-sm text-slate-700" data-monto="gasto-orden">Gasto real confirmado: {{ $presupuestoResumen['moneda'] }} {{ \App\Support\Presupuestos\Dinero::formatear($presupuestoResumen['gastado']) }} · Pagado: no disponible (M10.4).
-                            <a class="enlace" href="{{ route('operaciones.presupuesto.gastos.index', $operacion) }}">Ver gastos y comprobantes</a></p>
+                        <p class="mt-1 text-sm text-slate-700" data-monto="gasto-orden">Gasto real confirmado: {{ $presupuestoResumen['moneda'] }} {{ \App\Support\Presupuestos\Dinero::formatear($presupuestoResumen['gastado']) }} · <span data-monto="pagado-orden">Pagado: {{ $presupuestoResumen['moneda'] }} {{ \App\Support\Presupuestos\Dinero::formatear($presupuestoResumen['pagado']) }}</span> · Pendiente de pago: {{ $presupuestoResumen['moneda'] }} {{ \App\Support\Presupuestos\Dinero::formatear($presupuestoResumen['pendiente_pago']) }}.
+                            <a class="enlace" href="{{ route('operaciones.presupuesto.gastos.index', $operacion) }}">Ver gastos y comprobantes</a> · <a class="enlace" href="{{ route('operaciones.presupuesto.pagos.index', $operacion) }}">Ver pagos</a></p>
                     @else
                         <p class="mt-2 text-sm text-slate-600">La orden no tiene presupuesto registrado.</p>
                     @endif

@@ -13,6 +13,7 @@ use App\Models\Operacion;
 use App\Models\PartidaPresupuesto;
 use App\Models\Presupuesto;
 use App\Queries\Presupuestos\GastosReales;
+use App\Queries\Presupuestos\PagosRealizados;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -23,7 +24,7 @@ use Illuminate\View\View;
 
 class GastoController extends Controller
 {
-    public function index(Request $request, Operacion $operacion, GastosReales $totales): View
+    public function index(Request $request, Operacion $operacion, GastosReales $totales, PagosRealizados $pagos): View
     {
         Gate::authorize('verPresupuesto', $operacion);
         $presupuesto = Presupuesto::query()->where('operacion_id', $operacion->id)->with('moneda')->firstOrFail();
@@ -43,12 +44,13 @@ class GastoController extends Controller
             ->where('operacion_id', $operacion->id)->where('estado', 'anulado')->with('compromiso:id,codigo')->firstOrFail() : null;
 
         return view('presupuestos.gastos', ['operacion' => $operacion, 'presupuesto' => $presupuesto, 'gastos' => $gastos,
-            'resumen' => $totales->resumenOrden($operacion->id), 'puedeGestionar' => $puedeGestionar, 'compromisos' => $compromisos,
+            'resumen' => $totales->resumenOrden($operacion->id) + ['pagado' => $pagos->totalOrden($operacion->id),
+                'pendiente_pago' => $pagos->pendienteOrden($operacion->id)], 'puedeGestionar' => $puedeGestionar, 'compromisos' => $compromisos,
             'partidas' => $partidas, 'correccion' => $correccion,
             'token' => (string) Str::uuid()]);
     }
 
-    public function show(Request $request, Operacion $operacion, int $gasto): View
+    public function show(Request $request, Operacion $operacion, int $gasto, PagosRealizados $pagos): View
     {
         Gate::authorize('verPresupuesto', $operacion);
         $registro = Gasto::query()->whereKey($gasto)->where('operacion_id', $operacion->id)
@@ -65,6 +67,8 @@ class GastoController extends Controller
 
         return view('presupuestos.gasto', ['operacion' => $operacion, 'gasto' => $registro,
             'puedeGestionar' => $puedeGestionar, 'compromisos' => $compromisos, 'partidas' => $partidas,
+            'pagos' => $registro->pagos()->with('moneda:id,codigo')->orderBy('id')->get(),
+            'pagado' => $pagos->pagadoGasto($registro->id), 'pendientePago' => $pagos->pendienteGasto($registro),
             'token' => (string) Str::uuid()]);
     }
 

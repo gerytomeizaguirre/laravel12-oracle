@@ -4,10 +4,12 @@ namespace App\Actions\Presupuestos;
 
 use App\Enums\EstadoCompromiso;
 use App\Enums\EstadoGasto;
+use App\Enums\EstadoPago;
 use App\Enums\TipoMovimientoCompromiso;
 use App\Models\CompromisoPresupuestario;
 use App\Models\Gasto;
 use App\Models\Operacion;
+use App\Models\Pago;
 use App\Models\Presupuesto;
 use App\Models\User;
 use Illuminate\Validation\ValidationException;
@@ -28,6 +30,10 @@ class CompromisosDeOperacion
         $presupuesto = Presupuesto::query()->where('operacion_id', $operacion->id)->lockForUpdate()->first();
         if ($presupuesto === null) {
             return [];
+        }
+        // M10.4: pagos registrados como efectuados no se revierten ni se eliminan al cancelar (regla conservadora sin D-05).
+        if (Pago::query()->where('operacion_id', $operacion->id)->where('estado', EstadoPago::Registrado->value)->exists()) {
+            throw ValidationException::withMessages(['estado' => 'La orden tiene pagos registrados como efectuados; no puede cancelarse sin una resolución financiera formal.']);
         }
         if (Gasto::query()->where('operacion_id', $operacion->id)->where('estado', EstadoGasto::Confirmado->value)->exists()) {
             throw ValidationException::withMessages(['estado' => 'La orden tiene gastos confirmados pendientes de resolución financiera; no puede cancelarse.']);

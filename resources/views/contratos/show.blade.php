@@ -37,8 +37,16 @@
     </section>
     @if($verCompromisos)
         <section class="panel mt-6 min-w-0" aria-labelledby="compromisos-contrato-titulo">
-            <h2 id="compromisos-contrato-titulo" class="text-xl font-semibold">Compromisos económicos (M10.2)</h2>
-            <p class="mt-2 text-sm text-slate-600">El valor nominal del contrato es informativo: el presupuesto solo cuenta los compromisos activos, sin sumar el valor del contrato otra vez. Gastos y pagos todavía no se registran.</p>
+            <h2 id="compromisos-contrato-titulo" class="text-xl font-semibold">Situación económica del contrato</h2>
+            <p class="mt-2 text-sm text-slate-600">El valor nominal del contrato es informativo: el presupuesto solo cuenta los compromisos activos, sin sumar el valor del contrato otra vez. Lo pagado sale de los pagos registrados sobre gastos confirmados del contrato; cada pago cuenta una vez y no reduce el compromiso.</p>
+            <dl class="mt-4 grid gap-3 text-sm sm:grid-cols-2 lg:grid-cols-5" data-economia-contrato>
+                <div><dt class="text-slate-500">Valor contractual</dt><dd class="font-semibold tabular-nums" data-monto="valor-contrato">{{ $contrato->moneda }} {{ \App\Support\Presupuestos\Dinero::formatear($contrato->valor) }}</dd></div>
+                <div><dt class="text-slate-500">Comprometido activo</dt><dd class="font-semibold tabular-nums" data-monto="comprometido-contrato">{{ $contrato->moneda }} {{ \App\Support\Presupuestos\Dinero::formatear($economia['comprometido']) }}</dd></div>
+                <div><dt class="text-slate-500">Gasto confirmado</dt><dd class="font-semibold tabular-nums" data-monto="gastado-contrato">{{ $contrato->moneda }} {{ \App\Support\Presupuestos\Dinero::formatear($economia['gastado']) }}</dd></div>
+                <div><dt class="text-slate-500">Pagado</dt><dd class="font-semibold tabular-nums" data-monto="pagado-contrato">{{ $contrato->moneda }} {{ \App\Support\Presupuestos\Dinero::formatear($economia['pagado']) }}</dd></div>
+                <div><dt class="text-slate-500">Pendiente de pago</dt><dd class="font-semibold tabular-nums" data-monto="pendiente-contrato">{{ $contrato->moneda }} {{ \App\Support\Presupuestos\Dinero::formatear($economia['pendiente']) }}</dd></div>
+            </dl>
+            <h3 class="mt-4 font-semibold">Compromisos vinculados</h3>
             @if($compromisos->isEmpty())
                 <p class="mt-3 text-sm text-slate-600">Este contrato no tiene compromisos económicos vinculados.</p>
             @else
@@ -49,7 +57,7 @@
                     @endforeach
                 </ul>
             @endif
-            <p class="mt-3"><a class="enlace" href="{{ route('operaciones.presupuesto.show', $contrato->proyecto->operacion) }}#compromisos">Ver presupuesto y compromisos de la orden</a></p>
+            <p class="mt-3"><a class="enlace" href="{{ route('operaciones.presupuesto.show', $contrato->proyecto->operacion) }}#compromisos">Ver presupuesto y compromisos de la orden</a>@if($tienePresupuesto) · <a class="enlace" href="{{ route('operaciones.presupuesto.pagos.index', $contrato->proyecto->operacion) }}">Ver pagos de la orden</a>@endif</p>
         </section>
     @endif
     <section class="panel mt-6"><h2 class="text-xl font-semibold">Historial contractual</h2><ol class="mt-3 space-y-2 text-sm">@foreach($contrato->versiones as $version)<li>Versión {{ $version->version }} · {{ $version->created_at }} · {{ $version->motivo ?? 'Registro inicial' }}</li>@endforeach</ol></section>

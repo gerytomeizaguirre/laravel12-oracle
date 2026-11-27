@@ -10,7 +10,7 @@
 <section id="compromisos" class="panel mb-6 min-w-0 scroll-mt-6" aria-labelledby="compromisos-titulo">
     <h2 id="compromisos-titulo" class="text-lg font-semibold">Compromisos económicos</h2>
     <p class="mt-2 text-sm leading-6 text-slate-700">Un compromiso reserva parte del monto <strong>autorizado</strong> para una obligación o adquisición.
-        <strong>Comprometido no significa gastado ni pagado</strong>: el gasto real (M10.3) y los pagos (M10.4) se registrarán aparte.
+        <strong>Comprometido no significa gastado ni pagado</strong>: el gasto real y los pagos se registran aparte, y pagar no libera ni reduce el compromiso.
         Solo los compromisos activos consumen disponibilidad; los propuestos, liberados y cancelados no.</p>
 
     @if($bolsa->any() && ($formulario === null || ! Str::startsWith($formulario, ['crear', 'c-'])))

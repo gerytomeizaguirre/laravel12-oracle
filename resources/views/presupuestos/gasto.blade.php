@@ -116,10 +116,32 @@
         </section>
     @endif
 
+    <section class="panel mb-6" aria-labelledby="pagos-gasto-titulo">
+        <h2 id="pagos-gasto-titulo" class="text-lg font-semibold">Pagos de este gasto</h2>
+        <p class="mt-1 text-sm text-slate-600">Un pago liquida el gasto confirmado; no crea otro gasto ni reduce el compromiso. Solo cuentan los pagos registrados como efectuados.</p>
+        <dl class="mt-3 grid gap-3 text-sm sm:grid-cols-3">
+            <div><dt class="text-slate-500">Gasto confirmado</dt><dd class="tabular-nums">{{ $gasto->moneda->codigo }} {{ Dinero::formatear($gasto->estado === EstadoGasto::Confirmado ? $gasto->importe : 0) }}</dd></div>
+            <div><dt class="text-slate-500">Pagado</dt><dd class="font-semibold tabular-nums" data-monto="pagado-gasto">{{ $gasto->moneda->codigo }} {{ Dinero::formatear($pagado) }}</dd></div>
+            <div><dt class="text-slate-500">Pendiente de pago</dt><dd class="font-semibold tabular-nums" data-monto="pendiente-gasto">{{ $gasto->moneda->codigo }} {{ Dinero::formatear($pendientePago) }}</dd></div>
+        </dl>
+        <ul class="mt-3 space-y-1 text-sm">
+            @forelse($pagos as $p)
+                <li data-pago-gasto="{{ $p->codigo }}"><a class="enlace" href="{{ route('operaciones.presupuesto.pagos.show', [$operacion, $p]) }}">{{ $p->codigo }}</a> · {{ $p->fecha_pago->format('d/m/Y') }} · {{ $p->moneda->codigo }} {{ Dinero::formatear($p->importe) }} · {{ $p->estado->etiqueta() }}</li>
+            @empty
+                <li class="text-slate-600">Sin pagos.</li>
+            @endforelse
+        </ul>
+        @if($puedeGestionar && $gasto->estado === EstadoGasto::Confirmado && Dinero::esPositivo($pendientePago))
+            <p class="mt-3"><a class="enlace" href="{{ route('operaciones.presupuesto.pagos.index', ['operacion' => $operacion, 'gasto' => $gasto->id]) }}#registrar-pago">Registrar un pago de este gasto</a></p>
+        @elseif($gasto->estado === EstadoGasto::Confirmado && ! Dinero::esPositivo($pendientePago))
+            <p class="mt-3 text-sm font-semibold text-teal-900">Gasto completamente pagado. La orden no se cierra por ello.</p>
+        @endif
+    </section>
+
     @if($puedeGestionar && $gasto->estado === EstadoGasto::Confirmado)
         <section class="panel mb-6" aria-labelledby="anular-gasto-titulo">
             <h2 id="anular-gasto-titulo" class="text-lg font-semibold">Anular con trazabilidad</h2>
-            <p class="mt-1 text-sm text-slate-600">La anulación conserva el expediente y sus comprobantes, resta el importe del gasto neto y no libera ni reduce el compromiso.</p>
+            <p class="mt-1 text-sm text-slate-600">La anulación conserva el expediente y sus comprobantes, resta el importe del gasto neto y no libera ni reduce el compromiso. No se permite si el gasto tiene pagos registrados como efectuados; sus borradores de pago se cancelan con historial.</p>
             <form method="POST" action="{{ route('operaciones.presupuesto.gastos.anular', [$operacion, $gasto]) }}" class="mt-3 grid max-w-xl gap-3" onsubmit="return confirm('¿Anular el gasto {{ $gasto->codigo }}? Esta decisión conserva el historial y no puede revertirse.')">
                 @csrf
                 <input type="hidden" name="token_envio" value="{{ $token }}">

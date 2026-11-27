@@ -263,7 +263,7 @@ class PresupuestosM101Test extends TestCase
     {
         $this->aprobado();
         $this->actingAs($this->laura)->get(route('operaciones.presupuesto.show', $this->operacion))->assertOk()
-            ->assertSee(['Presupuesto de', 'XTS · Moneda de prueba', 'Estimado (versión 1)', 'XTS 800.00', 'Comprometido', 'No disponible',
+            ->assertSee(['Presupuesto de', 'XTS · Moneda de prueba', 'Estimado (versión 1)', 'XTS 800.00', 'Comprometido', 'Pagado', 'Pendiente de pago',
                 'Aprobada', 'Versión vigente', 'Última actualización', 'Laura Gómez', 'Categoría', 'Concepto', 'Cantidad', 'Unidad',
                 'Precio unitario', 'Importe', 'Total (XTS)', 'Crear versión 2', 'Historial de versiones'])
             ->assertDontSee('Añadir partida')->assertDontSee('Registrar decisión');
