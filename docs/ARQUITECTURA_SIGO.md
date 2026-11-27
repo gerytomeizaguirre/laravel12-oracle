@@ -1,5 +1,44 @@
 # SIGO — Arquitectura consolidada de la reestructuración
 
+## M11.3 — Reportes institucionales y exportación PDF/XLSX (implementación local, pendiente de validación)
+
+**Una definición, tres salidas.** Cada reporte es una subclase de `App\Support\Reportes\DefinicionReporte` en `app/Queries/Reportes/`. La subclase declara columnas tipadas, criterios de fecha, filtros admitidos, estados y tipos permitidos, y los métodos `contar`, `filas`, `totales` y `notas`. La vista previa (`reportes.index`), el PDF (`GeneradorPdf`, dompdf) y el XLSX (`GeneradorXlsx`, openspout) consumen esa misma definición. El controlador solo autoriza, resuelve filtros, cuenta, genera y responde. No existen tablas nuevas, migraciones ni reportes guardados.
+
+| Clave | Contenido | Criterio temporal (elegido explícitamente) | Notas |
+|---|---|---|---|
+| `operaciones` (R1) | Órdenes visibles | Fecha límite, inicio, solapamiento de vigencia o registro | El atraso es «No aplica» en estados terminales. La fecha de finalización solo aparece si la orden está Finalizada; «En revisión» no se presenta como finalizada. |
+| `actividades` (R2) | Actividades con conteos de tareas (`withCount`) | Límite, inicio o completada (instante UTC convertido a día local) | Una fila por actividad: las tareas no multiplican filas. |
+| `mantenimiento` (R3) | Secciones en orden fijo: ocurrencias registradas, órdenes correctivas (fecha de reporte en día local) y fechas previstas | Período | Las fechas previstas salen de `CalendarioInstitucional::fechasPrevistas`, la misma regla del calendario M11.2. Se marcan «Previsto: no generado» y no tienen orden ni resultado. El resultado de una ocurrencia solo procede de `IntervencionMantenimiento`. |
+| `tickets` (R4) | Tickets visibles | Registro o cierre | Sin descripción ni SLA (D-03). La orden derivada solo se muestra si es visible; si no, «Fuera de tu alcance». |
+| `proyectos` (R5) | Proyectos con su orden central | Límite o inicio de la orden central | Cumplimiento de entregables mediante `IndicadoresEntregablesProyecto`. Los contratos se cuentan solo con `viewAny Contrato` y sin importes. |
+| `reservas` (R5) | Reservas | Solapamiento `inicio < fin_período` y `fin > inicio_período` (UTC, fin exclusivo) | El enlace al recurso solo se emite si el usuario puede verlo. No calcula disponibilidad. |
+| `economico` (R6) | Órdenes con presupuesto, gasto confirmado o pago registrado | Límite, inicio o registro de la orden | Detalle en el párrafo siguiente. |
+
+**R6.** Requiere `presupuestos.consultar` y `viewAny Operacion`; el Operador recibe 403 en la vista previa y en ambas descargas.
+- **Importes acumulados:** son los acumulados de cada orden a la fecha y hora de generación. El período elegido solo selecciona órdenes (por su fecha límite, de inicio o de registro) y no limita compromisos, gastos ni pagos. Así lo indican la descripción del reporte, la línea de filtros (vista previa, PDF y XLSX) y la primera nota de interpretación.
+- **Cifras:** se calculan por lotes con la misma semántica que `ConciliacionEconomica` (M10.5). La fila de la moneda del presupuesto lleva la desviación solo cuando es comparable; los importes en otras monedas van en filas propias, sin desviación.
+- **Totales:** son los de `IndicadoresEconomicos` (M11.1), por moneda; nunca se suman monedas ni se usa float en los cálculos.
+- **Cierre:** una solicitud de cierre se presenta como «pendiente de autorización (no confirmado)». «Cierres financieros confirmados» figura como no disponible (D-04/D-05).
+
+**Seguridad.**
+- **Filtros:** `ConsultarReporteSolicitud` aplica formatos y rangos, y `ResolverFiltrosReporte` aplica listas permitidas por reporte. Rechaza filtros no admitidos, fechas invertidas, más de 366 días, estados y tipos ajenos al reporte, y área, proceso o proyecto que no sean `visiblePara`; en ese caso usa un mensaje genérico que no revela si existen. Los parámetros de orden, columnas o SQL se ignoran.
+- **Permisos:** la autorización (404 para un reporte inexistente, 403 sin permiso) precede a cualquier consulta de negocio y se repite en cada descarga.
+- **Descargas:** la ruta `throttle:reportes` limita a 30 por minuto y por usuario. El nombre del archivo lo fija el servidor (`SIGO_{clave}_{AAAA-MM-DD}.{pdf|xlsx}`). Las respuestas llevan `attachment`, `nosniff` y `no-store, private`.
+- **Temporales:** `DirectorioTemporal::usar` crea un subdirectorio aleatorio 0700 en el directorio temporal del sistema y lo borra en `finally`, también cuando hay error. Nada se escribe en `storage/` ni en discos públicos.
+- **XLSX:** todo el texto se escribe como `StringCell`, así que los valores que empiezan por `=`, `+`, `-`, `@`, tabulador o retorno de carro quedan literales y el archivo no contiene `<f>`. Los códigos son texto (conservan ceros iniciales). Las fechas son fechas de Excel con componentes civiles, sin desplazamiento. Los importes de hasta 15 cifras significativas (la precisión de Excel, que incluye `Dinero::MAXIMO`) se escriben como números con formato `#,##0.00`. Los de más cifras, como un total que suma varias órdenes, se escriben como texto exacto alineado a la derecha y nunca se redondean. La moneda va en columna aparte. Mientras se genera el archivo, `precision=-1`: openspout convierte el float en texto con esa directiva, y con el valor 14 por defecto redondeaba 9999999999999.99. El valor original se restaura en `finally`. No hay hojas, filas ni columnas ocultas.
+- **PDF:** dompdf funciona con recursos remotos, JavaScript y PHP desactivados, y usa Helvetica, así que el texto es extraíble. La salida va escapada por Blade y no incluye imágenes, enlaces ni comprobantes. Las filas se dividen en tablas de 100 para contener tiempo y memoria.
+- **Auditoría:** cada descarga registra `reporte.exportado` mediante `RegistrarAuditoria::registrarExportacion`, solo con reporte, formato, filas, resultado (`generada` o `rechazada_limite`) y alcance, sin importes ni filtros. La vista previa no se audita y no se escribe ningún dato de negocio.
+
+**Límites y medición** (SQLite local, PHP 8.4; mediciones orientativas, no una certificación de producción):
+- Vista previa: 25 filas por página; con 1392 órdenes responde en unos 0,3 s.
+- XLSX: hasta 10 000 filas; 1392 filas en 0,2 s y unos 32 MB de pico.
+- PDF: hasta 500 filas, unos 2,5 s y 146 MB de pico. Con 1000 filas tardaba 7,2 s y llegaba a 246 MB, por eso el límite se fijó en 500.
+- Por encima del límite, la descarga redirige con un mensaje y se audita `rechazada_limite`.
+- El número de consultas no crece con el número de filas.
+- No se garantiza una instantánea transaccional entre el conteo y la generación.
+
+**Integraciones.** El menú «Reportes» se muestra si hay algún reporte disponible para el rol. El panel M11.1 añade enlaces a los reportes permitidos, sin cambiar sus métricas ni transferir filtros. M11.2 se reutiliza a través de `fechasPrevistas`, sin una segunda tabla de calendario. Las dependencias autorizadas para esta fase son `dompdf/dompdf` ^3.1 y `openspout/openspout` ^5.15.
+
 ## M11.2 — Calendario institucional y notificaciones internas (implementación local, pendiente de validación)
 
 **Calendario (`/calendario`, solo lectura).** `CalendarioController` valida parámetros y calcula el período; `App\Queries\Calendario\CalendarioInstitucional` construye los eventos a partir de consultas ya limitadas por `visiblePara` (mismo criterio que las Policies `view`). El Operador solo ve entregables en los que participa (`EntregableProyectoPolicy::view` por fila) y el enlace de una reserva solo se emite si puede ver el recurso. No se crea, mueve ni aprueba nada desde el calendario, y consultarlo no escribe en la base (ni ocurrencias, ni órdenes, ni avisos).

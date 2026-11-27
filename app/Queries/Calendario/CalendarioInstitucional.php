@@ -241,17 +241,34 @@ class CalendarioInstitucional
                 route('planes.show', $ocurrencia->plan_mantenimiento_id), 'Fecha programada del plan');
         }
 
-        // Fechas previstas: solo planes activos con periodicidad programable, desde hoy y sin ocurrencia registrada.
+        foreach ($this->fechasPrevistas($planes, $d, $h) as ['plan' => $plan, 'dia' => $dia]) {
+            $eventos[] = self::evento('previsto', $plan->id, 'prevista', $dia, null, "{$plan->codigo} · {$plan->nombre}", 'Previsto',
+                'preventivo', route('planes.show', $plan->id), 'Fecha prevista según la periodicidad (no generada)', true);
+        }
+
+        return $eventos;
+    }
+
+    /**
+     * Fechas previstas (calculadas, no generadas) de los planes indicados, ya acotados al alcance del usuario. Solo planes
+     * activos con periodicidad programable, desde hoy, sin ocurrencia registrada y como máximo MAX_PREVISTAS_POR_PLAN por
+     * plan. Compartido por el calendario (M11.2) y el reporte de mantenimiento (M11.3) para no duplicar la regla.
+     *
+     * @return list<array{plan: PlanMantenimiento, dia: string}>
+     */
+    public function fechasPrevistas(Builder $planes, string $d, string $h): array
+    {
         $hoy = Operacion::hoy();
+        if ($h < $hoy) {
+            return [];
+        }
         $existentes = OcurrenciaMantenimiento::query()
             ->whereIn('plan_mantenimiento_id', (clone $planes)->select('planes_mantenimiento.id'))
             ->where('fecha_programada', '>=', max($d, $hoy))->where('fecha_programada', '<=', $h)
             ->get(['plan_mantenimiento_id', 'fecha_programada'])
             ->map(fn ($o) => $o->plan_mantenimiento_id.'|'.self::civil($o->getRawOriginal('fecha_programada')))->flip();
-        if ($h < $hoy) {
-            return $eventos;
-        }
         $base = CarbonImmutable::createFromFormat('!Y-m-d', max($d, $hoy), Operacion::ZONA);
+        $previstas = [];
         foreach ((clone $planes)->where('activo', true)->orderBy('id')->get() as $plan) {
             if ($this->preventivo->impedimento($plan) !== null) {
                 continue;
@@ -262,14 +279,13 @@ class CalendarioInstitucional
                 $proxima = $plan->proxima_fecha?->format('Y-m-d');
                 // No se prevén fechas anteriores a la próxima pendiente del plan (ya resueltas o en curso).
                 if (($proxima === null || $dia >= $proxima) && ! isset($existentes[$plan->id.'|'.$dia])) {
-                    $eventos[] = self::evento('previsto', $plan->id, 'prevista', $dia, null, "{$plan->codigo} · {$plan->nombre}", 'Previsto',
-                        'preventivo', route('planes.show', $plan->id), 'Fecha prevista según la periodicidad (no generada)', true);
+                    $previstas[] = ['plan' => $plan, 'dia' => $dia];
                 }
                 $fecha = $this->preventivo->siguienteDespuesDe($plan, $fecha);
             }
         }
 
-        return $eventos;
+        return $previstas;
     }
 
     private function cronograma(User $actor, string $d, string $h, array $filtro): array

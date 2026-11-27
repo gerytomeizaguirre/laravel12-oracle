@@ -200,6 +200,13 @@ RF-027–029 se coordinan con M6: M4 define reglas reutilizables; M6 administra 
   - **Pendiente de D-04/D-05/D-10:** destinatarios institucionales como jefes de área, escalamientos, avisos financieros a Administradores y cierre financiero.
 - **UX-51:** centro de notificaciones con campana; la campana no sustituye la bandeja.
 
+**Avance M11.3 (local, pendiente de validación):**
+- **RF-094 (cubierto para el catálogo R1–R6):** `/reportes` ofrece vista previa paginada y descarga de PDF y XLSX reales generados con la misma definición de datos. Respeta los filtros, el alcance de la cuenta (`visiblePara`) y los permisos, que se reevalúan en cada descarga. Las descargas se auditan solo con metadatos y no hay archivos públicos, correo ni reportes programados.
+  - **Catálogo:** R1 órdenes; R2 actividades; R3 mantenimiento; R4 tickets; R5 proyectos y entregables, y recursos y reservas; R6 situación económica. R6 solo está disponible con `presupuestos.consultar`, nunca para el Operador.
+  - **Límites:** período de hasta 366 días; PDF hasta 500 registros; XLSX hasta 10 000 registros.
+- **Fuentes de cada reporte:** R2 cubre el cumplimiento operativo (RF-088). R3 separa ocurrencias registradas, órdenes correctivas y fechas previstas calculadas, con las mismas fechas que el calendario M11.2 (RF-090). R5 muestra el cumplimiento uniforme de entregables, sin valores de contratos (RF-091, parte física). R6 coincide con M10.5/M11.1 por moneda, sin sumar monedas ni volver a contar pagos como gastos (RF-092). R5 de reservas lista reservas por solapamiento, sin calcular disponibilidad (RF-093).
+- **Fuera de alcance:** RF-089 (metas institucionales) y RF-096 (indicadores históricos). Tampoco incluye el SLA de tickets (D-03), la periodicidad por uso (D-08) ni el cierre financiero confirmado (D-04/D-05). R6 muestra importes acumulados por orden a la fecha de generación; su período selecciona órdenes y no limita los movimientos. No existe un reporte de gastos o pagos por período de registro.
+
 | ID | Prioridad | Requerimiento | Criterio de aceptación | Origen | Módulo / directriz | Diseño contextual (ver cobertura UX) | Código / decisión |
 |---|---|---|---|---|---|---|---|
 | RF-088 | P0 | Dashboard filtrado por rol, proceso y período | Conteos solo consideran registros autorizados. | CASO | M11 / AC-11 | UX-49,50; ST-16 | N; D-11 |

@@ -43,6 +43,7 @@ use App\Http\Controllers\Proyectos\RecepcionEntregableController;
 use App\Http\Controllers\Proyectos\VinculoTicketProyectoController;
 use App\Http\Controllers\Recursos\RecursoController;
 use App\Http\Controllers\Recursos\ReservaController;
+use App\Http\Controllers\Reportes\ReporteController;
 use App\Http\Controllers\Tickets\DerivacionTicketController;
 use App\Http\Controllers\Tickets\ResolucionTicketController;
 use App\Http\Controllers\Tickets\SeguimientoTicketController;
@@ -91,6 +92,12 @@ Route::middleware('cuenta.privada')->group(function () {
             Route::patch('/leidas', 'leerSeleccionadas')->name('leer-seleccionadas');
             Route::patch('/{notificacion}/leida', 'leer')->whereUuid('notificacion')->name('leer');
             Route::post('/{notificacion}/abrir', 'abrir')->whereUuid('notificacion')->name('abrir');
+        });
+        // M11.3: reportes institucionales. Cada reporte se autoriza en el controlador en cada solicitud (vista previa y descarga).
+        Route::prefix('reportes')->name('reportes.')->controller(ReporteController::class)->group(function () {
+            Route::get('/', 'index')->name('index');
+            Route::get('/{reporte}/exportar/{formato}', 'exportar')->where('reporte', '[a-z]{1,40}')
+                ->whereIn('formato', ['pdf', 'xlsx'])->middleware('throttle:reportes')->name('exportar');
         });
         Route::middleware('can:viewAny,'.Ticket::class)->prefix('tickets')->name('tickets.')
             ->controller(TicketController::class)->group(function () {

@@ -82,6 +82,8 @@ class RegistrarAuditoria
         'asignacion_ejecutor' => ['entregable_id', 'tipo', 'usuario_id', 'proveedor_id', 'contrato_id', 'responsabilidad', 'fecha_inicio', 'fecha_fin', 'activa', 'motivo', 'version'],
         // M8.4: garantías contractuales (nombres de campo; coberturas, condiciones y motivos nunca se copian).
         'garantia' => ['codigo', 'contrato_id', 'tipo', 'cobertura', 'condiciones', 'fecha_inicio', 'fecha_vencimiento', 'motivo', 'version', 'documento'],
+        // M11.3: una exportación no modifica campos.
+        'reporte' => [],
     ];
 
     /**
@@ -163,6 +165,8 @@ class RegistrarAuditoria
         'entregable' => ['proyecto_id', 'version', 'presentacion_id', 'decision_id', 'decision', 'evidencia_id'],
         'asignacion_ejecutor' => ['proyecto_id', 'version', 'entregable_id', 'tipo', 'usuario_id', 'proveedor_id', 'contrato_id', 'activa'],
         'garantia' => ['contrato_id', 'version', 'documento_id'],
+        // M11.3: metadatos de una exportación; nunca su contenido, filtros con datos ni rutas temporales.
+        'reporte' => ['reporte', 'formato', 'filas', 'resultado', 'alcance'],
     ];
 
     /**
@@ -295,6 +299,18 @@ class RegistrarAuditoria
     public function registrarGarantia(string $accion, GarantiaContrato $garantia, User $actor, array $campos = [], array $valores = []): void
     {
         $this->insertar($accion, 'garantia', $garantia->id, null, $actor->id, $campos, $valores);
+    }
+
+    /**
+     * M11.3: exportación de un reporte (generada o rechazada por límite). Solo metadatos: clave del catálogo, formato,
+     * número de filas, resultado y rol del actor; sin entidad de negocio asociada y sin modificar registros de negocio.
+     */
+    public function registrarExportacion(User $actor, string $reporte, string $formato, int $filas, string $resultado): void
+    {
+        $this->insertar('reporte.exportado', 'reporte', null, null, $actor->id, [], [
+            'reporte' => $reporte, 'formato' => $formato, 'filas' => $filas, 'resultado' => $resultado,
+            'alcance' => $actor->rolDefinido()?->value,
+        ]);
     }
 
     /** M8.3: alta, edición o retiro de un hito, un entregable o una asignación de ejecutor. */

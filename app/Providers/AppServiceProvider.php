@@ -64,5 +64,8 @@ class AppServiceProvider extends ServiceProvider
         // Reservas: cada intento bloquea filas del recurso; se limita la frecuencia por cuenta.
         RateLimiter::for('reservas', fn (Request $request) => Limit::perMinute(30)
             ->by('reservas:'.($request->user()?->id ?? $request->ip()))->response($respuesta));
+        // M11.3: generar PDF/XLSX consume CPU y memoria; se limita la frecuencia de descargas por cuenta.
+        RateLimiter::for('reportes', fn (Request $request) => Limit::perMinute(30)
+            ->by('reportes:'.($request->user()?->id ?? $request->ip()))->response($respuesta));
     }
 }

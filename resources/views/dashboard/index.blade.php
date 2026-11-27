@@ -11,7 +11,20 @@
         <nav aria-label="Accesos rápidos" class="flex flex-wrap gap-3">
             <a href="{{ route('calendario') }}" class="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-blue-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700">Calendario institucional</a>
             <a href="{{ route('notificaciones.index') }}" class="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-blue-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700">Notificaciones · {{ $avisosSinLeer }} sin leer</a>
+            @php($reportesPanel = app(\App\Support\Reportes\CatalogoReportes::class)->disponiblesPara(auth()->user()))
+            @if($reportesPanel !== [])
+                <a href="{{ route('reportes.index') }}" class="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-blue-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700">Reportes institucionales</a>
+            @endif
         </nav>
+        @if($reportesPanel !== [])
+            {{-- M11.3: navegación a reportes equivalentes. Abren el reporte con su período predeterminado; los filtros del panel no se trasladan. --}}
+            <nav aria-label="Reportes relacionados con el panel" class="flex flex-wrap gap-x-4 gap-y-1 text-sm">
+                <span class="text-slate-600">Reportes relacionados:</span>
+                @foreach(['operaciones' => 'Órdenes de trabajo', 'actividades' => 'Actividades', 'mantenimiento' => 'Mantenimiento', 'tickets' => 'Tickets', 'proyectos' => 'Proyectos', 'reservas' => 'Reservas', 'economico' => 'Situación económica'] as $claveReporte => $textoReporte)
+                    @isset($reportesPanel[$claveReporte])<a class="text-blue-700 underline focus-visible:outline-2 focus-visible:outline-blue-700" href="{{ route('reportes.index', ['reporte' => $claveReporte]) }}">{{ $textoReporte }}</a>@endisset
+                @endforeach
+            </nav>
+        @endif
 
         <form method="GET" action="{{ route('dashboard') }}" class="grid gap-3 rounded-2xl border border-slate-200 bg-white p-5 sm:grid-cols-[1fr_1fr_auto]" aria-label="Filtros del panel">
             <div><label for="area" class="mb-1 block text-sm font-medium">Área</label>
