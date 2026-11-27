@@ -2,6 +2,7 @@
 
 namespace App\Actions\Presupuestos;
 
+use App\Actions\Notificaciones\NotificarEvento;
 use App\Actions\Seguridad\RegistrarAuditoria;
 use App\Enums\EstadoSolicitudAutorizacion;
 use App\Enums\EstadoVersionPresupuesto;
@@ -10,6 +11,7 @@ use App\Models\CategoriaPresupuestaria;
 use App\Models\Operacion;
 use App\Models\SolicitudAutorizacion;
 use App\Models\User;
+use App\Queries\Notificaciones\DestinatariosAviso;
 use App\Queries\Presupuestos\AutorizacionPresupuestaria;
 use App\Support\Presupuestos\Dinero;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -27,6 +29,8 @@ class PresentarPresupuesto
         private BloquearPresupuesto $bloquear,
         private AutorizacionPresupuestaria $autorizacion,
         private RegistrarAuditoria $auditoria,
+        private NotificarEvento $notificar,
+        private DestinatariosAviso $destinatarios,
     ) {}
 
     public function ejecutar(User $actor, Operacion $operacion, int $versionId, ?string $observaciones): SolicitudAutorizacion
@@ -86,6 +90,10 @@ class PresentarPresupuesto
                 $this->auditoria->registrarOperacion('operacion.autorizacion_solicitada', $operacion, $actor, ['autorizacion'], [
                     'solicitud_id' => $solicitud->id, 'solicitud_tipo' => TipoAutorizacion::Presupuestaria->value, 'solicitud_numero' => $solicitud->numero,
                 ]);
+                // M11.2: aviso sin importes a los aprobadores que podrán decidirla (no quien preparó o presentó la versión).
+                $this->notificar->despuesDelCommit('autorizacion.solicitada', 'operacion', $operacion->id, 'solicitud-'.$solicitud->id,
+                    $this->destinatarios->decisoresAutorizacion($operacion, [$actor->id, (int) $version->creada_por_id]), $actor,
+                    "Autorización presupuestaria pendiente · {$operacion->codigo}", "Solicitud n.º {$solicitud->numero} pendiente de decisión.");
 
                 return $solicitud;
             });

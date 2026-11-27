@@ -2,6 +2,8 @@
 @php
     $enlaces = [
         ['grupo' => 'Inicio', 'ruta' => 'dashboard', 'activa' => 'dashboard', 'texto' => 'Panel de control', 'visible' => true],
+        ['grupo' => 'Inicio', 'ruta' => 'calendario', 'activa' => 'calendario', 'texto' => 'Calendario', 'visible' => true],
+        ['grupo' => 'Inicio', 'ruta' => 'notificaciones.index', 'activa' => 'notificaciones.*', 'texto' => 'Notificaciones', 'visible' => true],
         ['grupo' => 'Inicio', 'ruta' => 'despacho', 'activa' => 'despacho*', 'texto' => '¿Qué va a trabajar hoy?', 'visible' => auth()->user()->can('viewAny', \App\Models\Proceso::class)],
         ['grupo' => 'Gestión operativa', 'ruta' => 'operaciones.index', 'activa' => 'operaciones.*', 'texto' => 'Operaciones', 'visible' => auth()->user()->can('viewAny', \App\Models\Operacion::class)],
         ['grupo' => 'Gestión operativa', 'ruta' => 'correctivos.create', 'activa' => 'correctivos.*', 'texto' => 'Registrar correctivo', 'visible' => auth()->user()->can('create', \App\Models\Operacion::class)],
@@ -55,7 +57,16 @@
     <div class="lg:pl-64">
         <header class="flex min-h-20 flex-wrap items-center justify-between gap-3 border-b border-slate-100 bg-white px-6 py-4 lg:px-10">
             <p class="text-sm text-slate-500">SIGO <span class="mx-2" aria-hidden="true">/</span> <span class="text-slate-900">{{ $seccion }}</span></p>
-            <p class="max-w-full break-words text-sm font-medium">{{ auth()->user()->name }}</p>
+            <div class="flex items-center gap-4">
+                @php($sinLeer = auth()->user()->unreadNotifications()->count())
+                <a href="{{ route('notificaciones.index', $sinLeer > 0 ? ['estado' => 'no_leidas'] : []) }}" data-campana
+                    class="relative inline-flex h-10 w-10 items-center justify-center rounded-full text-slate-600 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700"
+                    aria-label="Notificaciones: {{ $sinLeer === 0 ? 'ninguna sin leer' : ($sinLeer === 1 ? '1 sin leer' : $sinLeer.' sin leer') }}">
+                    <svg aria-hidden="true" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M15 17h5l-1.4-1.4A2 2 0 0 1 18 14.2V11a6 6 0 0 0-4-5.7V5a2 2 0 1 0-4 0v.3A6 6 0 0 0 6 11v3.2a2 2 0 0 1-.6 1.4L4 17h5m6 0v1a3 3 0 1 1-6 0v-1m6 0H9"/></svg>
+                    @if($sinLeer > 0)<span aria-hidden="true" class="absolute -right-0.5 -top-0.5 min-w-5 rounded-full bg-red-600 px-1.5 text-center text-xs font-bold leading-5 text-white">{{ $sinLeer > 99 ? '99+' : $sinLeer }}</span>@endif
+                </a>
+                <p class="max-w-full break-words text-sm font-medium">{{ auth()->user()->name }}</p>
+            </div>
         </header>
         <main id="contenido" class="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-10">{{ $slot }}</main>
     </div>

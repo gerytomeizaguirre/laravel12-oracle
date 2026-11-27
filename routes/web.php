@@ -10,6 +10,7 @@ use App\Http\Controllers\Activos\ActivoController;
 use App\Http\Controllers\Activos\TipoActivoController;
 use App\Http\Controllers\Areas\AprobadorAreaController;
 use App\Http\Controllers\Areas\AreaController;
+use App\Http\Controllers\Calendario\CalendarioController;
 use App\Http\Controllers\Catalogo\AplicacionCatalogoController;
 use App\Http\Controllers\Catalogo\CatalogoActividadController;
 use App\Http\Controllers\Dashboard\DashboardController;
@@ -17,6 +18,7 @@ use App\Http\Controllers\Despacho\DespachoController;
 use App\Http\Controllers\Mantenimiento\CorrectivoController;
 use App\Http\Controllers\Mantenimiento\IntervencionController;
 use App\Http\Controllers\Mantenimiento\PlanMantenimientoController;
+use App\Http\Controllers\Notificaciones\NotificacionController;
 use App\Http\Controllers\Operaciones\AutorizacionOperacionController;
 use App\Http\Controllers\Operaciones\OperacionController;
 use App\Http\Controllers\Operaciones\RecepcionOperacionController;
@@ -82,6 +84,14 @@ Route::middleware('cuenta.privada')->group(function () {
 
     Route::middleware(['auth', 'cuenta.activa', 'auth.session'])->group(function () {
         Route::get('/panel', [DashboardController::class, 'index'])->name('dashboard');
+        // M11.2: calendario institucional (solo lectura; el alcance lo aplica la consulta) y notificaciones internas propias.
+        Route::get('/calendario', [CalendarioController::class, 'index'])->name('calendario');
+        Route::prefix('notificaciones')->name('notificaciones.')->controller(NotificacionController::class)->group(function () {
+            Route::get('/', 'index')->name('index');
+            Route::patch('/leidas', 'leerSeleccionadas')->name('leer-seleccionadas');
+            Route::patch('/{notificacion}/leida', 'leer')->whereUuid('notificacion')->name('leer');
+            Route::post('/{notificacion}/abrir', 'abrir')->whereUuid('notificacion')->name('abrir');
+        });
         Route::middleware('can:viewAny,'.Ticket::class)->prefix('tickets')->name('tickets.')
             ->controller(TicketController::class)->group(function () {
                 Route::get('/', 'index')->name('index');

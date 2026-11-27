@@ -2,6 +2,7 @@
 
 namespace App\Actions\Actividades;
 
+use App\Actions\Notificaciones\NotificarEvento;
 use App\Actions\Seguridad\RegistrarAuditoria;
 use App\Actions\Seguridad\RegistrarEnvioUnico;
 use App\Enums\EstadoActividad;
@@ -19,6 +20,7 @@ class CrearActividad
         private ValidarAsignacionActividad $validar,
         private ResolverPlantillaActividad $plantilla,
         private RegistrarEnvioUnico $envio,
+        private NotificarEvento $notificar,
     ) {}
 
     /**
@@ -85,6 +87,9 @@ class CrearActividad
             }
             $this->auditoria->registrarActividad('actividad.creada', $actividad, $actor,
                 ['codigo', 'operacion_id', 'nombre', 'descripcion', 'responsable_id', 'prioridad', 'fecha_inicio', 'fecha_limite', 'estado', 'tareas', ...array_keys($catalogo)], $valores);
+            // M11.2: aviso al responsable asignado (si no es quien crea), después del commit.
+            $this->notificar->despuesDelCommit('actividad.asignada', 'actividad', $actividad->id, 'creacion', [$actividad->responsable_id], $actor,
+                "Se te asignó la actividad {$actividad->codigo}", 'Orden '.$operacion->codigo.' · '.mb_substr($actividad->nombre, 0, 120));
 
             return $actividad;
         });

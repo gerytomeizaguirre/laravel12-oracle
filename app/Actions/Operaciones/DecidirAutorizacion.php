@@ -2,6 +2,7 @@
 
 namespace App\Actions\Operaciones;
 
+use App\Actions\Notificaciones\NotificarEvento;
 use App\Actions\Seguridad\RegistrarAuditoria;
 use App\Enums\EstadoSolicitudAutorizacion;
 use App\Enums\EstadoVersionPresupuesto;
@@ -42,6 +43,7 @@ class DecidirAutorizacion
         private RegistrarAuditoria $auditoria,
         private AutorizacionPresupuestaria $presupuestaria,
         private DisponibilidadPresupuestaria $disponibilidad,
+        private NotificarEvento $notificar,
     ) {}
 
     public function ejecutar(User $actor, Operacion $operacion, SolicitudAutorizacion $solicitud, EstadoSolicitudAutorizacion $decision, ?string $motivo): SolicitudAutorizacion
@@ -122,6 +124,11 @@ class DecidirAutorizacion
             if ($version !== null) {
                 $this->decidirVersion($actor, $presupuesto, $version, $solicitud, $decision);
             }
+            // M11.2: aviso al solicitante con el resultado (sin motivo ni importes); una decisión por solicitud.
+            $this->notificar->despuesDelCommit('autorizacion.decidida', 'operacion', $operacion->id, 'solicitud-'.$solicitud->id.'-'.$decision->value,
+                [$solicitud->solicitada_por_id], $actor,
+                'Autorización '.($solicitud->tipo === TipoAutorizacion::Presupuestaria ? 'presupuestaria' : 'técnica').' '.mb_strtolower($decision->etiqueta())." · {$operacion->codigo}",
+                "Se resolvió la solicitud n.º {$solicitud->numero}. Consulta la orden para ver el detalle.");
 
             return $solicitud;
         });

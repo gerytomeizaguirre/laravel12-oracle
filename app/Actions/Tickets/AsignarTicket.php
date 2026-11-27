@@ -2,6 +2,7 @@
 
 namespace App\Actions\Tickets;
 
+use App\Actions\Notificaciones\NotificarEvento;
 use App\Actions\Seguridad\RegistrarAuditoria;
 use App\Enums\EstadoTicket;
 use App\Enums\Rol;
@@ -14,7 +15,7 @@ use Illuminate\Validation\ValidationException;
 
 class AsignarTicket
 {
-    public function __construct(private RegistrarAuditoria $auditoria) {}
+    public function __construct(private RegistrarAuditoria $auditoria, private NotificarEvento $notificar) {}
 
     public function ejecutar(User $actor, Ticket $ticket, array $datos): Ticket
     {
@@ -73,6 +74,9 @@ class AsignarTicket
                     'asignacion_id' => $asignacion->id, 'seguimiento_id' => $cambioEstado?->id,
                     'version' => $ticket->version,
                 ]);
+            // M11.2: aviso al operador asignado; cada asignación (numerada) es una transición distinta.
+            $this->notificar->despuesDelCommit('ticket.asignado', 'ticket', $ticket->id, 'asignacion-'.$asignacion->numero, [$responsable->id], $actor,
+                "Se te asignó el ticket {$ticket->codigo}", mb_substr((string) $ticket->titulo, 0, 150));
 
             return $ticket;
         });

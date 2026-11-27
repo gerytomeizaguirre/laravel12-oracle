@@ -65,7 +65,7 @@ La tabla identifica qué existe realmente; F significa ausencia del flujo comple
 | UX-16 | M4 | Catálogo de actividades predefinidas | ST-09 | E: listado y detalle de plantilla |
 | UX-17 | M4 | Crear/editar actividad de catálogo | ST-09, solo botones | F: editor de catálogo y criterios |
 | UX-18 | M4 + M6 | Plan preventivo y periodicidades | ST-09,11 | P: reglas resumidas; falta edición de regla y plan |
-| UX-19 | M6; consulta M11 | Agenda de mantenimiento programado | ST-11 | P: mensual; completar semanal y resultados vacíos |
+| UX-19 | M6; consulta M11 | Agenda de mantenimiento programado | ST-11 | M11.2: `/calendario` institucional de solo lectura (mes, semana y agenda). Incluye preventivos reales, fechas «Previsto» calculadas, correctivos, órdenes y demás fechas registradas; filtros autorizados y estado vacío. No tiene Gantt ni edición del plan. |
 | UX-20 | NAV | ¿Qué va a trabajar hoy? | ST-01 | E: selección de proceso |
 | UX-21 | NAV | Recorrido dinámico de selección | ST-01 | P: filtros simulados; reinicio y cuatro variantes |
 | UX-22 | NAV | ¿Qué acción realizará? | ST-01 | P: acciones simuladas; permisos y destinos no construidos |
@@ -97,7 +97,7 @@ La tabla identifica qué existe realmente; F significa ausencia del flujo comple
 | UX-48 | M10 | Resumen financiero y cierre económico | ST-15 | P: resumen; falta cierre financiero completo |
 | UX-49 | M11 | Dashboard gerencial de operaciones | ST-16; anteriores 04,22 | M11.1: panel Blade en `/panel` con conteos reales, filtros autorizados y resumen económico por moneda. |
 | UX-50 | M11 | Centro de informes y exportaciones | Anterior 23; botones ST-16 | R/P: adaptar centro de informes, filtros y descargas |
-| UX-51 | TR | Centro de notificaciones | Anterior 24; campanas nuevas | R: adaptar centro; campana no sustituye bandeja |
+| UX-51 | TR | Centro de notificaciones | Anterior 24; campanas nuevas | M11.2: `/notificaciones` en Blade (historial, sin leer, por tipo, marcar una o varias, abrir con reautorización) y campana con contador en el encabezado. Los recordatorios son calculados; no hay avisos automáticos de vencimiento. |
 | UX-52 | TR | Bitácora de auditoría | ST-17; anterior 25 | P: eventos; eliminar promesas criptográficas |
 | UX-53 | M1 | Permisos y alcances | ST-04 | P: D-02/D-04; cuatro roles fijos |
 | UX-54 | M8 + M1 | Padrón y asignaciones externas | ST-05 | P: D-06; separar personas/empresas/cuentas |

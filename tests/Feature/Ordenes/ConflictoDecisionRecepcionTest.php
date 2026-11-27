@@ -58,6 +58,7 @@ class ConflictoDecisionRecepcionTest extends TestCase
         DB::table('recepciones_orden')->delete();
         DB::table('solicitudes_autorizacion')->delete();
         DB::table('aprobadores_area')->delete();
+        DB::table('notifications')->delete(); // M11.2: la reversión de notifications también se niega con avisos.
         parent::tearDown();
     }
 

@@ -7,6 +7,12 @@
             <p class="text-xs text-slate-500">Consultado el {{ $corte->format('d/m/Y H:i') }} ({{ config('app.timezone') }})</p>
         </header>
 
+        @php($avisosSinLeer = auth()->user()->unreadNotifications()->count())
+        <nav aria-label="Accesos rápidos" class="flex flex-wrap gap-3">
+            <a href="{{ route('calendario') }}" class="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-blue-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700">Calendario institucional</a>
+            <a href="{{ route('notificaciones.index') }}" class="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-blue-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700">Notificaciones · {{ $avisosSinLeer }} sin leer</a>
+        </nav>
+
         <form method="GET" action="{{ route('dashboard') }}" class="grid gap-3 rounded-2xl border border-slate-200 bg-white p-5 sm:grid-cols-[1fr_1fr_auto]" aria-label="Filtros del panel">
             <div><label for="area" class="mb-1 block text-sm font-medium">Área</label>
                 <select id="area" name="area" class="w-full rounded-lg border border-slate-300 p-2"><option value="">Todas las autorizadas</option>

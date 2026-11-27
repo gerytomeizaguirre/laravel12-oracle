@@ -2,12 +2,14 @@
 
 namespace App\Actions\Operaciones;
 
+use App\Actions\Notificaciones\NotificarEvento;
 use App\Actions\Seguridad\RegistrarAuditoria;
 use App\Enums\EstadoOperacion;
 use App\Enums\EstadoRecepcion;
 use App\Models\Operacion;
 use App\Models\RecepcionOrden;
 use App\Models\User;
+use App\Queries\Notificaciones\DestinatariosAviso;
 use App\Queries\Operaciones\AutorizacionOrden;
 use App\Queries\Operaciones\RequisitosOrden;
 use App\Support\Operaciones\RequisitoCierre;
@@ -28,6 +30,8 @@ class SolicitarRecepcion
         private RequisitosOrden $requisitos,
         private AutorizacionOrden $autorizacion,
         private RegistrarAuditoria $auditoria,
+        private NotificarEvento $notificar,
+        private DestinatariosAviso $destinatarios,
     ) {}
 
     public function ejecutar(User $actor, Operacion $operacion, ?string $observaciones): RecepcionOrden
@@ -94,6 +98,10 @@ class SolicitarRecepcion
                 'recepcion_numero' => $recepcion->numero,
                 'recepcion_estado' => ['antes' => $anterior?->estado->value, 'despues' => EstadoRecepcion::Pendiente->value],
             ]);
+            // M11.2: aviso a los revisores designados que podrán decidirla (sin el solicitante).
+            $this->notificar->despuesDelCommit('recepcion.solicitada', 'operacion', $operacion->id, 'recepcion-'.$recepcion->id,
+                $this->destinatarios->revisoresRecepcion($operacion, [$actor->id]), $actor,
+                "Recepción técnica pendiente · {$operacion->codigo}", "Recepción n.º {$recepcion->numero} pendiente de conformidad.");
 
             return $recepcion;
         });

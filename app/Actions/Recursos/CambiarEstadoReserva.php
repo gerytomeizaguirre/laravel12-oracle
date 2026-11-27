@@ -2,6 +2,7 @@
 
 namespace App\Actions\Recursos;
 
+use App\Actions\Notificaciones\NotificarEvento;
 use App\Actions\Seguridad\RegistrarAuditoria;
 use App\Enums\EstadoOperacion;
 use App\Enums\EstadoReserva;
@@ -41,6 +42,7 @@ class CambiarEstadoReserva
         private OcupacionRecurso $ocupacion,
         private AutorizacionOrden $autorizacion,
         private ResponsablesReserva $responsables,
+        private NotificarEvento $notificar,
     ) {}
 
     /**
@@ -184,6 +186,12 @@ class CambiarEstadoReserva
                 throw ValidationException::withMessages(['motivo' => 'Indica el motivo de la cancelación (al menos 5 caracteres).']);
             }
             $this->marcarCancelada($actor, $reserva, $motivo);
+            // M11.2: aviso al responsable de la actividad vinculada, sin el motivo (puede contener comentarios sensibles).
+            if ($reserva->actividad_id !== null) {
+                $actividad = Actividad::query()->find($reserva->actividad_id, ['id', 'codigo', 'responsable_id']);
+                $this->notificar->despuesDelCommit('reserva.cancelada', 'actividad', $actividad->id, 'reserva-'.$reserva->id.'-cancelada',
+                    [$actividad->responsable_id], $actor, "Reserva {$reserva->codigo} cancelada", "Actividad {$actividad->codigo} · {$reserva->periodoLocal()}");
+            }
 
             return $reserva;
         });

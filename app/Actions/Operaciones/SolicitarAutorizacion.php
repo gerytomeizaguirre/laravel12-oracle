@@ -2,6 +2,7 @@
 
 namespace App\Actions\Operaciones;
 
+use App\Actions\Notificaciones\NotificarEvento;
 use App\Actions\Seguridad\RegistrarAuditoria;
 use App\Enums\EstadoAutorizacion;
 use App\Enums\EstadoSolicitudAutorizacion;
@@ -9,6 +10,7 @@ use App\Enums\TipoAutorizacion;
 use App\Models\Operacion;
 use App\Models\SolicitudAutorizacion;
 use App\Models\User;
+use App\Queries\Notificaciones\DestinatariosAviso;
 use App\Queries\Operaciones\AutorizacionOrden;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
@@ -26,6 +28,8 @@ class SolicitarAutorizacion
         private AutorizacionOrden $autorizacion,
         private VerificarPlanificacion $planificacion,
         private RegistrarAuditoria $auditoria,
+        private NotificarEvento $notificar,
+        private DestinatariosAviso $destinatarios,
     ) {}
 
     public function ejecutar(User $actor, Operacion $operacion, TipoAutorizacion $tipo, ?string $observaciones): SolicitudAutorizacion
@@ -97,6 +101,10 @@ class SolicitarAutorizacion
                 'solicitud_numero' => $solicitud->numero,
                 'autorizacion' => ['antes' => $estado->value, 'despues' => EstadoAutorizacion::Pendiente->value],
             ]);
+            // M11.2: aviso a quienes podrán decidirla (aprobadores designados que la Policy admite), sin el solicitante.
+            $this->notificar->despuesDelCommit('autorizacion.solicitada', 'operacion', $operacion->id, 'solicitud-'.$solicitud->id,
+                $this->destinatarios->decisoresAutorizacion($operacion, [$actor->id]), $actor,
+                "Autorización técnica pendiente · {$operacion->codigo}", "Solicitud n.º {$solicitud->numero} pendiente de decisión.");
 
             return $solicitud;
         });

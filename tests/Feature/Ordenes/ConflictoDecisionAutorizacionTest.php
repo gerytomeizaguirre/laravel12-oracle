@@ -52,6 +52,7 @@ class ConflictoDecisionAutorizacionTest extends TestCase
         // se vacían sus tablas en la base en memoria antes de esa reversión.
         DB::table('solicitudes_autorizacion')->delete();
         DB::table('aprobadores_area')->delete();
+        DB::table('notifications')->delete(); // M11.2: la reversión de notifications también se niega con avisos.
         parent::tearDown();
     }
 

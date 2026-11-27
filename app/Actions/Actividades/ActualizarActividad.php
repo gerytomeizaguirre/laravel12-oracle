@@ -2,6 +2,7 @@
 
 namespace App\Actions\Actividades;
 
+use App\Actions\Notificaciones\NotificarEvento;
 use App\Actions\Recursos\ValidarReservasEnPeriodo;
 use App\Actions\Seguridad\RegistrarAuditoria;
 use App\Models\Actividad;
@@ -20,6 +21,7 @@ class ActualizarActividad
         private ValidarAsignacionActividad $validar,
         private BloquearActividad $bloquear,
         private ValidarReservasEnPeriodo $reservas,
+        private NotificarEvento $notificar,
     ) {}
 
     /**
@@ -85,6 +87,12 @@ class ActualizarActividad
 
             if ($campos !== []) {
                 $this->auditoria->registrarActividad('actividad.actualizada', $actividad, $actor, $campos, $valores);
+            }
+            // M11.2: reasignación → aviso al nuevo responsable. La transición es el evento de auditoría que la registró.
+            if (in_array('responsable_id', $campos, true)) {
+                $evento = DB::table('eventos_auditoria')->where('entidad_tipo', 'actividad')->where('entidad_id', $actividad->id)->max('id');
+                $this->notificar->despuesDelCommit('actividad.asignada', 'actividad', $actividad->id, 'evento-'.$evento, [$actividad->responsable_id], $actor,
+                    "Se te asignó la actividad {$actividad->codigo}", 'Orden '.$actividad->operacion->codigo.' · '.mb_substr($actividad->nombre, 0, 120));
             }
 
             return $actividad;

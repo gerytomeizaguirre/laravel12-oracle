@@ -2,6 +2,7 @@
 
 namespace App\Actions\Recursos;
 
+use App\Actions\Notificaciones\NotificarEvento;
 use App\Actions\Seguridad\RegistrarAuditoria;
 use App\Enums\EstadoOperacion;
 use App\Enums\EstadoReserva;
@@ -42,6 +43,7 @@ class CrearReserva
     public function __construct(
         private RegistrarAuditoria $auditoria,
         private OcupacionRecurso $ocupacion,
+        private NotificarEvento $notificar,
     ) {}
 
     /** @param  array{operacion_id: int, actividad_id: ?int, cantidad: int, inicio: CarbonImmutable, fin: CarbonImmutable, token_envio?: string, version_recurso?: int}  $datos  instantes en UTC */
@@ -108,6 +110,11 @@ class CrearReserva
                     'inicio' => ['antes' => null, 'despues' => $reserva->inicio->toIso8601String()],
                     'fin' => ['antes' => null, 'despues' => $reserva->fin->toIso8601String()],
                 ]);
+                // M11.2: si otra persona reserva para una actividad, se avisa a su responsable.
+                if ($actividad !== null) {
+                    $this->notificar->despuesDelCommit('reserva.registrada', 'actividad', $actividad->id, 'reserva-'.$reserva->id, [$actividad->responsable_id], $actor,
+                        "Reserva {$reserva->codigo} para tu actividad {$actividad->codigo}", mb_substr($recurso->nombre, 0, 100).' · '.$reserva->periodoLocal());
+                }
 
                 return $reserva->setRelation('recurso', $recurso);
             });

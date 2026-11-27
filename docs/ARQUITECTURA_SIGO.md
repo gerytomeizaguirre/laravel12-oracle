@@ -1,5 +1,41 @@
 # SIGO — Arquitectura consolidada de la reestructuración
 
+## M11.2 — Calendario institucional y notificaciones internas (implementación local, pendiente de validación)
+
+**Calendario (`/calendario`, solo lectura).** `CalendarioController` valida parámetros y calcula el período; `App\Queries\Calendario\CalendarioInstitucional` construye los eventos a partir de consultas ya limitadas por `visiblePara` (mismo criterio que las Policies `view`). El Operador solo ve entregables en los que participa (`EntregableProyectoPolicy::view` por fila) y el enlace de una reserva solo se emite si puede ver el recurso. No se crea, mueve ni aprueba nada desde el calendario, y consultarlo no escribe en la base (ni ocurrencias, ni órdenes, ni avisos).
+- **Fuentes con fecha real:** órdenes (`fecha_inicio` y `fecha_limite`, nunca la fecha de creación); actividades (inicio y límite); tareas (límite); ocurrencias M6 (`fecha_programada` con su estado); hitos (`fecha_inicio` y `fecha_fin`); entregables (`fecha_comprometida`); contratos (inicio y vencimiento); garantías (vencimiento); reservas (`[inicio, fin)`).
+- **Categorías:** una orden con `ordenCorrectiva` es «correctivo», sin repetirla por su ticket. Una orden generada por una ocurrencia es «preventivo» y la ocurrencia generada no se repite.
+- **Fechas previstas:** se calculan con `CalendarioPreventivo::siguienteDespuesDe`. Solo se usan planes activos con periodicidad programable, desde hoy y desde la `proxima_fecha` del plan, y solo para fechas sin ocurrencia registrada. Se marcan «Previsto», con un máximo de 62 por plan y por consulta.
+- **Sin fuente de vencimiento (se excluyen, no se inventan):**
+  - tickets: no tienen fecha límite ni SLA;
+  - solicitudes de autorización y de cierre financiero: solo tienen fecha de creación;
+  - gastos y pagos: son registros económicos;
+  - proyectos: no tienen fechas propias; aparecen a través de su orden central.
+- **Estructura del evento:** `id` estable (`tipo-origen-tipoFecha-AAAA-MM-DD`), tipo, origen, tipo de fecha, título seguro (código y nombre, sin importes), inicio, fin, día completo, estado real, categoría, URL interna, contexto mínimo y marca `previsto`.
+- **Vistas:** mes (cuadrícula de lunes a domingo), semana y agenda.
+- **Filtros:** tipos, área y proceso visibles (validados en servidor como en `/panel`). El estado solo se puede filtrar con un único tipo que tenga enum propio: órdenes, actividades o reservas.
+- **Navegación:** anterior, siguiente y hoy; la agenda conserva su duración. Seleccionar un evento (`evento=id`) muestra su detalle con «Volver al calendario». Un id fuera del alcance o del período responde «Evento no disponible» sin revelar datos.
+- **Rango:** días civiles incluidos, como máximo 62 (la cuadrícula mensual usa hasta 42). Fechas entre 2000 y 2099. Las consultas usan solapamiento. Un parámetro inválido redirige a `/calendario` con el error `filtros` o `estado`.
+- **Zona horaria:** no se fija zona en el controlador. Las fechas civiles se leen como texto `Y-m-d` y no se desplazan aunque cambie la zona del servidor. Las reservas (UTC) se presentan en `Operacion::ZONA`, con fin exclusivo: una reserva que termina a las 00:00 no ocupa ese día y una que cruza la medianoche aparece en ambos días.
+- **Coste:** número de consultas constante respecto del número de eventos.
+
+**Notificaciones internas (`/notificaciones`).** Usan el canal `database` de Laravel sobre la tabla estándar `notifications`. La migración aditiva `2027_10_15_000001` añade `clave` única para la idempotencia y su reversión se niega si hay avisos. `AvisoInterno` es síncrono y sin colas, y solo guarda texto plano mínimo: tipo, título, mensaje y entidad. No incluye importes, datos bancarios, tokens, rutas privadas, nombres de archivo, motivos ni comentarios. `CanalAvisoInterno` ignora la violación de unicidad. `NotificarEvento` entrega con `DB::afterCommit`: sin avisos si la transacción se revierte, sin duplicados, sin el actor y solo a cuentas activas al entregar. Un fallo del aviso se registra sin datos sensibles y no interrumpe la operación confirmada. La clave es `tipo:entidad:id:transición:destinatario`.
+
+| Evento (acción existente) | Destinatario determinable | Transición |
+|---|---|---|
+| Actividad creada (`CrearActividad`) | Responsable | `creacion` |
+| Actividad reasignada (`ActualizarActividad`) | Nuevo responsable | evento de auditoría |
+| Ticket asignado o reasignado (`AsignarTicket`) | Operador asignado | número de asignación |
+| Autorización técnica (`SolicitarAutorizacion`) o presupuestaria (`PresentarPresupuesto`) solicitada | Aprobadores designados activos del área que cumplen `decidirAutorizacion`, excluidos el solicitante y el autor de la versión (`DestinatariosAviso`) | id de solicitud |
+| Autorización decidida (`DecidirAutorizacion`) | Solicitante | id de solicitud + decisión |
+| Recepción técnica solicitada (`SolicitarRecepcion`) | Revisores que cumplen `revisarRecepcion`, excluido el solicitante | id de recepción |
+| Reserva registrada o cancelada para una actividad (`CrearReserva`, `CambiarEstadoReserva::cancelar`) | Responsable de la actividad | id de reserva |
+
+- **Sin aviso, porque requieren política institucional (D-04/D-05/D-10):** vencimientos, escalamientos, jefes de área, cierre financiero y avisos a Administradores.
+- **Recordatorios:** son indicadores calculados al consultar `/notificaciones` (actividades propias vencidas o que vencen en 7 días). No hay cron, scheduler, colas, correo, SMS, push ni WebSockets.
+- **Centro de notificaciones:** cada consulta parte de `$user->notifications()`, así que un UUID ajeno responde 404. Ofrece listado paginado (20), filtro de no leídas y tipo, marcar una o varias seleccionadas como leídas (idempotente; los ids ajenos se ignoran) y «Abrir» (POST). «Abrir» marca la notificación como leída, reautoriza la entidad con su Policy `view` y, si ya no hay acceso, redirige con un mensaje genérico. Las vistas GET no escriben nada. Marcar como leída solo cambia `read_at`; no altera estados de negocio ni aprueba nada.
+- **Campana y panel:** la campana del encabezado muestra el número sin leer, con `aria-label` textual, y añade una consulta por página. El panel M11.1 solo añade accesos al calendario y a notificaciones, con el contador; sus métricas no cambian.
+
 ## M11.1 — Panel de control operativo (implementación local)
 
 La ruta autenticada `/panel` consulta los registros actuales sin persistir contadores ni alterar estados. `PanelOperativo` agrega por separado operaciones, actividades, tickets, proyectos, mantenimiento y reservas. Los filtros de área y proceso se validan contra opciones visibles en el servidor. Las órdenes atrasadas usan `fecha_limite` anterior al día operativo y excluyen estados terminales; `en_revision` permanece distinto de `finalizada`. Los tickets abiertos excluyen `cerrado`; la prioridad crítica procede del enum. Las devoluciones vencidas son reservas `en_uso` con fin anterior al momento de consulta. El conteo de recursos no representa disponibilidad por período o capacidad. El cumplimiento de los cinco proyectos recientes reutiliza `IndicadoresEntregablesProyecto` y no representa avance físico ponderado.

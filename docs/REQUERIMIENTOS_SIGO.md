@@ -189,6 +189,17 @@ RF-027–029 se coordinan con M6: M4 define reglas reutilizables; M6 administra 
 
 **Avance M11.1 (local):** UX-49 dispone de panel autenticado y filtrable por área/proceso autorizado. RF-088 cubre conteos operativos de estado actual; el filtro temporal está pendiente de definir para cada métrica. RF-090 distingue planes activos, ocurrencias vencidas y órdenes correctivas abiertas. RF-093 muestra reservas y recursos, sin interpretarlos como disponibilidad absoluta. RF-092 presenta estimado, autorizado, comprometido, gastado, pagado, pendiente y desviación agrupados por moneda con aritmética decimal exacta. RF-091 muestra cumplimiento uniforme de entregables en los cinco proyectos recientes, reutilizando la consulta M8.5; no representa avance físico ponderado. RF-089 sigue pendiente de metas institucionales. No se presenta cierre financiero confirmado. RF-094–096 y UX-50 pertenecen a fases posteriores.
 
+**Avance M11.2 (local, pendiente de validación):**
+- **RF-029 (cubierto parcialmente):** `/calendario` muestra fechas reales en vistas de mes, semana y agenda, en solo lectura y limitadas al alcance de cada cuenta.
+  - **Incluye:** órdenes, actividades, tareas, ocurrencias preventivas y fechas previstas marcadas como tales, hitos, entregables, contratos, garantías y reservas.
+  - **Excluye, por no tener fecha de vencimiento real:** tickets (sin SLA definido, D-03), solicitudes M10 y movimientos económicos.
+  - **Pendiente:** la periodicidad por uso sigue dependiendo de D-08.
+- **RF-101 (cubierto parcialmente):** avisos internos para eventos con destinatario determinable.
+  - **Eventos cubiertos:** asignación y reasignación de actividades y tickets; solicitud y decisión de autorizaciones técnicas y presupuestarias; solicitud de recepción técnica; reservas registradas o canceladas para una actividad.
+  - **No cubierto:** los avisos automáticos de vencimiento no están implementados (no hay scheduler autorizado). Los recordatorios de fechas son indicadores calculados al consultar.
+  - **Pendiente de D-04/D-05/D-10:** destinatarios institucionales como jefes de área, escalamientos, avisos financieros a Administradores y cierre financiero.
+- **UX-51:** centro de notificaciones con campana; la campana no sustituye la bandeja.
+
 | ID | Prioridad | Requerimiento | Criterio de aceptación | Origen | Módulo / directriz | Diseño contextual (ver cobertura UX) | Código / decisión |
 |---|---|---|---|---|---|---|---|
 | RF-088 | P0 | Dashboard filtrado por rol, proceso y período | Conteos solo consideran registros autorizados. | CASO | M11 / AC-11 | UX-49,50; ST-16 | N; D-11 |

@@ -1,0 +1,57 @@
+<?php
+
+namespace App\Notifications;
+
+use App\Notifications\Canales\CanalAvisoInterno;
+use Illuminate\Notifications\Notification;
+
+/**
+ * M11.2: aviso interno de un evento de negocio. Solo texto plano mínimo (sin importes, datos bancarios, tokens, rutas
+ * privadas, nombres de archivo ni comentarios) y una referencia a la entidad; el enlace se construye al mostrarlo con
+ * rutas internas y se reautoriza al abrirlo. Síncrono, sin colas ni canales externos.
+ */
+class AvisoInterno extends Notification
+{
+    /** Tipos de aviso y su etiqueta. */
+    public const TIPOS = [
+        'actividad.asignada' => 'Asignación de actividad',
+        'ticket.asignado' => 'Asignación de ticket',
+        'autorizacion.solicitada' => 'Solicitud de autorización',
+        'autorizacion.decidida' => 'Decisión de autorización',
+        'recepcion.solicitada' => 'Solicitud de recepción técnica',
+        'reserva.registrada' => 'Reserva para tu actividad',
+        'reserva.cancelada' => 'Reserva cancelada',
+    ];
+
+    public function __construct(
+        public readonly string $tipo,
+        public readonly string $clave,
+        public readonly string $titulo,
+        public readonly string $mensaje,
+        public readonly string $entidadTipo,
+        public readonly int $entidadId,
+    ) {}
+
+    /** @return list<class-string> */
+    public function via(object $notifiable): array
+    {
+        return [CanalAvisoInterno::class];
+    }
+
+    public function databaseType(object $notifiable): string
+    {
+        return $this->tipo;
+    }
+
+    /** @return array{tipo: string, titulo: string, mensaje: string, entidad_tipo: string, entidad_id: int} */
+    public function toDatabase(object $notifiable): array
+    {
+        return [
+            'tipo' => $this->tipo,
+            'titulo' => mb_substr($this->titulo, 0, 200),
+            'mensaje' => mb_substr($this->mensaje, 0, 300),
+            'entidad_tipo' => $this->entidadTipo,
+            'entidad_id' => $this->entidadId,
+        ];
+    }
+}
