@@ -7,6 +7,7 @@ use App\Models\Activo;
 use App\Models\Area;
 use App\Models\CatalogoActividad;
 use App\Models\CategoriaPresupuestaria;
+use App\Models\CierreFinanciero;
 use App\Models\CompromisoPresupuestario;
 use App\Models\Contrato;
 use App\Models\GarantiaContrato;
@@ -72,6 +73,9 @@ class RegistrarAuditoria
         'gasto' => ['codigo', 'operacion_id', 'compromiso_presupuestario_id', 'partida_presupuesto_id', 'contrato_id', 'importe', 'estado', 'comprobante', 'fecha_incurrido'],
         // M10.4: pagos (nombres de campo; referencia, observación y motivo nunca se copian como valor).
         'pago' => ['importe', 'fecha_pago', 'metodo', 'referencia', 'proveedor_id', 'estado', 'comprobante'],
+        // M10.5: conciliación (fotografía) y solicitud de cierre financiero.
+        'conciliacion' => ['resultado'],
+        'cierre_financiero' => ['estado'],
         // M8.3: cronograma (nombres de campo; textos libres, responsabilidad y motivos nunca se copian).
         'hito' => ['codigo', 'nombre', 'descripcion', 'resultado_esperado', 'fecha_inicio', 'fecha_fin', 'orden', 'estado', 'motivo', 'version'],
         'entregable' => ['codigo', 'hito_id', 'nombre', 'descripcion', 'criterio_aceptacion', 'fecha_comprometida', 'tipo_ejecucion', 'actividad_id', 'estado', 'motivo', 'version', 'presentacion', 'decision'],
@@ -150,6 +154,11 @@ class RegistrarAuditoria
             'comprobante_id', 'movimiento_id', 'corrige_gasto_id', 'tipo', 'tamano', 'mime', 'sha256'],
         'pago' => ['codigo', 'operacion_id', 'gasto_id', 'compromiso_presupuestario_id', 'contrato_id', 'proveedor_id', 'importe',
             'metodo', 'con_referencia', 'estado', 'movimiento_id', 'comprobante_id', 'tipo', 'tamano', 'mime', 'sha256'],
+        // M10.5: identificadores, resultado, importes exactos (texto) y huella; nunca detalles de comprobantes,
+        // nombres, rutas, referencias bancarias ni textos libres.
+        'conciliacion' => ['operacion_id', 'resultado', 'moneda_id', 'version_autorizada_id', 'autorizado', 'comprometido', 'gastado',
+            'pagado', 'pendiente_pago', 'desviacion', 'desviacion_pct', 'huella'],
+        'cierre_financiero' => ['codigo', 'operacion_id', 'cierre_id', 'conciliacion_id', 'estado', 'huella'],
         'hito' => ['proyecto_id', 'version'],
         'entregable' => ['proyecto_id', 'version', 'presentacion_id', 'decision_id', 'decision', 'evidencia_id'],
         'asignacion_ejecutor' => ['proyecto_id', 'version', 'entregable_id', 'tipo', 'usuario_id', 'proveedor_id', 'contrato_id', 'activa'],
@@ -264,6 +273,18 @@ class RegistrarAuditoria
     public function registrarPago(string $accion, Pago $pago, User $actor, array $campos = [], array $valores = []): void
     {
         $this->insertar($accion, 'pago', $pago->id, null, $actor->id, $campos, $valores);
+    }
+
+    /** M10.5: evaluación de conciliación económica (fotografía inmutable). */
+    public function registrarConciliacion(string $accion, int $conciliacionId, User $actor, array $campos = [], array $valores = []): void
+    {
+        $this->insertar($accion, 'conciliacion', $conciliacionId, null, $actor->id, $campos, $valores);
+    }
+
+    /** M10.5: solicitud de cierre financiero (solicitada, desactualizada o retirada). */
+    public function registrarCierreFinanciero(string $accion, CierreFinanciero $cierre, User $actor, array $campos = [], array $valores = []): void
+    {
+        $this->insertar($accion, 'cierre_financiero', $cierre->id, null, $actor->id, $campos, $valores);
     }
 
     public function registrarContrato(string $accion, Contrato $contrato, User $actor, array $campos = [], array $valores = []): void

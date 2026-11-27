@@ -22,6 +22,7 @@ use App\Http\Controllers\Operaciones\RecepcionOperacionController;
 use App\Http\Controllers\Perfil\PerfilController;
 use App\Http\Controllers\Presupuestos\CatalogoPresupuestarioController;
 use App\Http\Controllers\Presupuestos\CompromisoController;
+use App\Http\Controllers\Presupuestos\ConciliacionController;
 use App\Http\Controllers\Presupuestos\GastoController;
 use App\Http\Controllers\Presupuestos\PagoController;
 use App\Http\Controllers\Presupuestos\PresupuestoController;
@@ -405,6 +406,14 @@ Route::middleware('cuenta.privada')->group(function () {
                 Route::post('/{pago}/cancelar', 'cancelar')->name('cancelar');
                 Route::post('/{pago}/comprobantes', 'comprobante')->name('comprobantes.store');
                 Route::get('/{pago}/comprobantes/{comprobante}', 'descargar')->name('comprobantes.download');
+            });
+        // M10.5 UX-48: conciliación y solicitud de cierre financiero. No hay ruta de confirmación: la facultad no está definida.
+        Route::middleware(['can:viewAny,'.Operacion::class, 'can:presupuestos.consultar'])->prefix('operaciones/{operacion}/conciliacion')
+            ->name('operaciones.conciliacion.')->whereNumber(['operacion', 'cierre'])->controller(ConciliacionController::class)->group(function () {
+                Route::get('/', 'show')->name('show');
+                Route::post('/evaluaciones', 'evaluar')->name('evaluar');
+                Route::post('/solicitudes', 'solicitar')->name('solicitar');
+                Route::post('/solicitudes/{cierre}/retirar', 'retirar')->name('retirar');
             });
         Route::middleware('can:presupuestos.administrar')->prefix('catalogos-presupuestarios')->name('catalogos-presupuestarios.')
             ->controller(CatalogoPresupuestarioController::class)->group(function () {

@@ -183,6 +183,15 @@ class OperacionPolicy
         };
     }
 
+    /**
+     * M10.5: confirmar, devolver o rechazar un cierre financiero. No se concede a nadie: la facultad institucional no
+     * está definida (D-04/D-05). Ni el Administrador ni el aprobador técnico (decidirAutorizacion) la tienen por su rol.
+     */
+    public function decidirCierreFinanciero(User $actor, Operacion $operacion): bool
+    {
+        return false;
+    }
+
     private function gestiona(User $actor, Operacion $operacion): bool
     {
         return match ($actor->tienePermiso('operaciones.gestionar') ? $actor->rolDefinido() : null) {

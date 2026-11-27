@@ -253,6 +253,7 @@
                     @else
                         <p class="mt-2 text-sm text-slate-600">La orden no tiene presupuesto registrado.</p>
                     @endif
+                    <p class="mt-2 text-sm"><a class="enlace" href="{{ route('operaciones.conciliacion.show', $operacion) }}">Conciliación económica y cierre financiero</a></p>
                     <a class="enlace mt-3 inline-block text-sm" href="{{ route('operaciones.presupuesto.show', $operacion) }}">{{ $presupuestoResumen ? 'Abrir el presupuesto' : (auth()->user()->can('gestionarPresupuesto', $operacion) ? 'Crear presupuesto' : 'Ver presupuesto') }}</a>
                 </section>
             @endcan
