@@ -807,3 +807,48 @@ Implementado localmente, pendiente de validación. Sin migraciones, sin un segun
 - **Regresiones.** No cancela planes preventivos ni ocurrencias M6, no toca tickets ni vínculos M7, ni contratos, hitos, entregables o conformidades M8, ni movimientos de reserva (prueba de tablas escritas).
 
 Pendiente: concurrencia real en Percona 8.4 (RF-073 no certificado; las carreras se simulan en SQLite), y las decisiones de M9.3.
+
+### M10.1 — Presupuestos, partidas y autorización presupuestaria
+
+Implementado localmente, pendiente de validación. La migración aditiva `2027_08_01_000001_crear_presupuestos_m101` no se ha ejecutado sobre datos existentes, y su `down()` se niega si hay presupuestos o catálogos. No hay motor de aprobación propio: se reutilizan `solicitudes_autorizacion`, `DecidirAutorizacion`, `aprobadores_area` y `OperacionPolicy::decidirAutorizacion`.
+
+- **Modelo.**
+  - `monedas` (código ISO 4217, activo) y `categorias_presupuestarias` (código, nombre, activo): catálogos del Administrador, sin datos sembrados.
+  - `presupuestos`: orden única, moneda, autor, token y huella de envío.
+  - `versiones_presupuesto`: número único por presupuesto, estado, `total_estimado`, justificación, versión base, datos de presentación y `solicitud_autorizacion_id` única.
+  - `partidas_presupuesto`: categoría, concepto, cantidad, unidad, precio unitario, importe, orden y token.
+  - Estado, versión vigente y monto autorizado se derivan de las versiones, sin columnas duplicadas. Las partidas son la fuente de verdad: `total_estimado` siempre se recalcula a partir de ellas.
+- **Precisión.** `App\Support\Presupuestos\Dinero` valida texto decimal estricto y calcula con `BigDecimal`: cantidad con 3 decimales, precio con 4, importe y total con 2 (HALF_UP). SQLite guarda DECIMAL con afinidad numérica y el valor se normaliza al leer; Percona lo guarda exacto.
+- **Estados.** borrador → presentada → aprobada | devuelta | rechazada. Solo puede haber una versión abierta (borrador o presentada). Una versión nueva copia las partidas de la última decidida. La versión autorizada es la aprobada de mayor número.
+- **Acciones** (`app/Actions/Presupuestos`): `CrearPresupuesto`, `GuardarPartida`, `EliminarPartida`, `EditarBorrador`, `PresentarPresupuesto`, `CrearVersionPresupuesto` y `GestionarCatalogoPresupuestario`. `BloquearPresupuesto` aplica el orden de bloqueo **operación → presupuesto → versión → partidas → catálogos → solicitud**, compatible con M5, y reautoriza sobre la orden bloqueada.
+- **Autorización.**
+  - `PresentarPresupuesto` crea la solicitud `presupuestaria` con alcance (moneda, partidas, total) y huella SHA-256 (`AutorizacionPresupuestaria`).
+  - `DecidirAutorizacion` distingue el tipo de solicitud. En la presupuestaria bloquea presupuesto y versión antes de la solicitud y compara la huella de la versión. También impide decidir a quien la preparó o presentó, y fija el estado de la versión en la misma transacción.
+  - El panel técnico de la orden solo muestra solicitudes técnicas, y `TipoAutorizacion::habilitada()` sigue impidiendo solicitar la presupuestaria desde él.
+- **Requisito de inicio.** `AutorizacionOrden::impedimentoParaIniciar` exige la autorización técnica y, si existe presupuesto, una versión aprobada (`AutorizacionPresupuestaria::impedimentoParaIniciar`). Continuar, revisar y cerrar no cambian.
+  - Basta con que exista alguna versión aprobada: una versión posterior propuesta, devuelta o rechazada no suspende la autorización anterior (regla provisional hasta D-05).
+  - El estado «aprobada» es irreversible (lo impone un trigger), así que la comprobación no necesita bloquear el presupuesto: una decisión concurrente solo puede añadir aprobaciones, nunca retirarlas.
+- **Permisos.**
+  - Permisos nuevos, definidos como Gates: `presupuestos.consultar` (todos los roles salvo Operador), `presupuestos.gestionar` (Administrador y Supervisor) y `presupuestos.administrar` (Administrador).
+  - `OperacionPolicy::verPresupuesto` y `gestionarPresupuesto` combinan el permiso con el alcance de la orden (área y proceso).
+  - Aprobar usa `operaciones.autorizar` con designación explícita.
+- **Integridad SQL.**
+  - Unicidad de orden, número de versión, solicitud y tokens.
+  - Rangos y estados: CHECK en MySQL/Percona y triggers en SQLite.
+  - Triggers de inmutabilidad: las partidas solo se insertan, editan o borran en un borrador; una versión decidida no cambia de estado ni de total; ninguna versión se borra.
+- **Idempotencia.** Crear, añadir partida y crear versión llevan un token UUID. El mismo token con el mismo contenido devuelve lo ya creado; con otro contenido se rechaza. Presentar dos veces la misma versión devuelve su solicitud.
+- **Auditoría** (`entidad_tipo` = `presupuesto` o `catalogo_presupuestario`).
+  - Eventos: creado, borrador_editado, partida_agregada, partida_editada, partida_eliminada, presentado, aprobado, devuelto, rechazado, version_creada y version_autorizada_cambiada.
+  - Registran identificadores, números, estados e importes exactos; nunca justificaciones, conceptos ni observaciones.
+  - La solicitud y la decisión también quedan en la auditoría de la orden.
+- **M6/M8.** No hay presupuestos paralelos: el plan preventivo y el proyecto enlazan al presupuesto de su orden. El valor de los contratos M8 sigue siendo informativo, y hitos, entregables, conformidades y garantías no cambian.
+- **Interfaz (UX-45).** `/operaciones/{id}/presupuesto` reúne:
+  - un resumen: orden, proyecto o plan, moneda, estimado, aprobado, comprometido («No disponible»), estado, versión, última actualización y responsable;
+  - la tabla de partidas con su fila de total;
+  - formularios con los errores junto a cada campo;
+  - la decisión para el aprobador;
+  - el historial de versiones.
+
+  El detalle de la orden muestra un resumen y el enlace solo a quien puede consultar el presupuesto.
+
+Pendiente: D-04/D-05 (obligatoriedad del presupuesto, umbrales, aprobadores económicos distintos de los técnicos y consulta del Operador), certificar la concurrencia en Percona 8.4, y M10.2–M10.5 (compromisos, gastos, pagos y cierre financiero).

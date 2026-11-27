@@ -6,10 +6,13 @@ use App\Models\Actividad;
 use App\Models\Activo;
 use App\Models\Area;
 use App\Models\CatalogoActividad;
+use App\Models\CategoriaPresupuestaria;
 use App\Models\Contrato;
 use App\Models\GarantiaContrato;
+use App\Models\Moneda;
 use App\Models\Operacion;
 use App\Models\PlanMantenimiento;
+use App\Models\Presupuesto;
 use App\Models\Proceso;
 use App\Models\Proveedor;
 use App\Models\Proyecto;
@@ -57,6 +60,10 @@ class RegistrarAuditoria
         'proyecto' => ['codigo', 'operacion_id', 'nombre', 'objetivo', 'alcance', 'modalidad', 'coordinador_id', 'fecha_inicio', 'fecha_limite', 'motivo', 'version'],
         'proveedor' => ['codigo', 'razon_social', 'nombre_comercial', 'identificador_registral', 'contacto_comercial', 'correo', 'telefono', 'direccion', 'activo', 'version'],
         'contrato' => ['codigo', 'proyecto_id', 'referencia', 'objeto', 'alcance', 'valor', 'moneda', 'fecha_inicio', 'fecha_vencimiento', 'fecha_formalizacion', 'estado', 'proveedores', 'documento', 'version'],
+        // M10.1: presupuesto (nombres de campo; justificación, concepto y observaciones nunca se copian).
+        'presupuesto' => ['moneda_id', 'justificacion', 'version', 'estado', 'total_estimado', 'partida', 'categoria_presupuestaria_id', 'concepto',
+            'cantidad', 'unidad', 'precio_unitario', 'importe', 'orden', 'autorizacion'],
+        'catalogo_presupuestario' => ['codigo', 'nombre', 'descripcion', 'activo'],
         // M8.3: cronograma (nombres de campo; textos libres, responsabilidad y motivos nunca se copian).
         'hito' => ['codigo', 'nombre', 'descripcion', 'resultado_esperado', 'fecha_inicio', 'fecha_fin', 'orden', 'estado', 'motivo', 'version'],
         'entregable' => ['codigo', 'hito_id', 'nombre', 'descripcion', 'criterio_aceptacion', 'fecha_comprometida', 'tipo_ejecucion', 'actividad_id', 'estado', 'motivo', 'version', 'presentacion', 'decision'],
@@ -123,6 +130,10 @@ class RegistrarAuditoria
         'proyecto' => ['codigo', 'operacion_id', 'modalidad', 'coordinador_id', 'fecha_inicio', 'fecha_limite', 'version'],
         'proveedor' => ['codigo', 'activo', 'version'],
         'contrato' => ['codigo', 'proyecto_id', 'estado', 'version', 'documento_id'],
+        // M10.1: identificadores, números de versión, estados e importes exactos (texto); nunca textos libres.
+        'presupuesto' => ['operacion_id', 'moneda_id', 'version_id', 'version_numero', 'version_base_id', 'version_estado', 'total_estimado',
+            'partida_id', 'categoria_presupuestaria_id', 'cantidad', 'precio_unitario', 'importe', 'solicitud_id', 'solicitud_numero', 'version_autorizada_id'],
+        'catalogo_presupuestario' => ['tipo', 'codigo', 'activo'],
         'hito' => ['proyecto_id', 'version'],
         'entregable' => ['proyecto_id', 'version', 'presentacion_id', 'decision_id', 'decision', 'evidencia_id'],
         'asignacion_ejecutor' => ['proyecto_id', 'version', 'entregable_id', 'tipo', 'usuario_id', 'proveedor_id', 'contrato_id', 'activa'],
@@ -209,6 +220,18 @@ class RegistrarAuditoria
     public function registrarProveedor(string $accion, Proveedor $proveedor, User $actor, array $campos = [], array $valores = []): void
     {
         $this->insertar($accion, 'proveedor', $proveedor->id, null, $actor->id, $campos, $valores);
+    }
+
+    /** M10.1: evento sobre el presupuesto de una orden, sus versiones y partidas. */
+    public function registrarPresupuesto(string $accion, Presupuesto $presupuesto, User $actor, array $campos = [], array $valores = []): void
+    {
+        $this->insertar($accion, 'presupuesto', $presupuesto->id, null, $actor->id, $campos, $valores);
+    }
+
+    /** M10.1: alta o cambio de estado de una moneda o categoría presupuestaria. */
+    public function registrarCatalogoPresupuestario(string $accion, Moneda|CategoriaPresupuestaria $ficha, User $actor, array $campos = [], array $valores = []): void
+    {
+        $this->insertar($accion, 'catalogo_presupuestario', $ficha->id, null, $actor->id, $campos, $valores + ['tipo' => $ficha instanceof Moneda ? 'moneda' : 'categoria']);
     }
 
     public function registrarContrato(string $accion, Contrato $contrato, User $actor, array $campos = [], array $valores = []): void

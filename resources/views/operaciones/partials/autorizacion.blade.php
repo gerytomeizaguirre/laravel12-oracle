@@ -34,7 +34,7 @@
         </div>
         <div>
             <dt class="text-xs font-semibold uppercase tracking-widest text-slate-500">Modalidad y costo estimado</dt>
-            <dd class="mt-1 text-slate-600">No habilitados: dependen de decisiones pendientes (modalidad D-06; moneda, montos y aprobación presupuestaria D-04/D-05).</dd>
+            <dd class="mt-1 text-slate-600">No habilitados: dependen de decisiones pendientes (modalidad D-06). El costo estimado y su autorización presupuestaria se gestionan en el presupuesto de la orden (M10.1).</dd>
         </div>
     </dl>
 

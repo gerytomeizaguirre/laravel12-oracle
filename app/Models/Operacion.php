@@ -151,6 +151,12 @@ class Operacion extends Model
         return $this->hasMany(Reserva::class, 'operacion_id');
     }
 
+    /** M10.1: presupuesto único de la orden (UNIQUE en la base); M6 y M8 usan este. @return HasOne<Presupuesto, $this> */
+    public function presupuesto(): HasOne
+    {
+        return $this->hasOne(Presupuesto::class, 'operacion_id');
+    }
+
     /**
      * M5.2: una orden con proceso exige, además del alcance por área, asignación explícita vigente a ese
      * proceso (F1.1). Las órdenes sin proceso conservan el alcance anterior. Administrador: todas.

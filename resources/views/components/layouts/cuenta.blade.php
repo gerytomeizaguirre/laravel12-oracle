@@ -17,6 +17,7 @@
         ['grupo' => 'Administración', 'ruta' => 'usuarios.index', 'activa' => 'usuarios.*', 'texto' => 'Usuarios', 'visible' => auth()->user()->can('viewAny', \App\Models\User::class)],
         ['grupo' => 'Contratación', 'ruta' => 'contratos.index', 'activa' => 'contratos.*', 'texto' => 'Contratos', 'visible' => auth()->user()->can('viewAny', \App\Models\Contrato::class)],
         ['grupo' => 'Contratación', 'ruta' => 'proveedores.index', 'activa' => 'proveedores.*', 'texto' => 'Proveedores', 'visible' => auth()->user()->can('viewAny', \App\Models\Proveedor::class)],
+        ['grupo' => 'Finanzas', 'ruta' => 'catalogos-presupuestarios.index', 'activa' => 'catalogos-presupuestarios.*', 'texto' => 'Monedas y categorías', 'visible' => auth()->user()->can('presupuestos.administrar')],
         ['grupo' => 'Cuenta', 'ruta' => 'perfil.edit', 'activa' => 'perfil.*', 'texto' => 'Mi perfil', 'visible' => auth()->user()->can('perfil.ver')],
     ];
 @endphp

@@ -124,7 +124,7 @@
                                     'bg-slate-100 text-slate-700' => in_array($ocurrencia->estado, [\App\Enums\EstadoOcurrencia::Omitida, \App\Enums\EstadoOcurrencia::Descartada], true)])>{{ $ocurrencia->estado->etiqueta() }}</span></td>
                                 <td class="p-3">
                                     @if($orden = $ocurrencia->operacion)
-                                        @can('view', $orden)<a class="enlace font-mono text-xs" href="{{ route('operaciones.show', $orden) }}">{{ $orden->codigo }}</a>
+                                        @can('view', $orden)<a class="enlace font-mono text-xs" href="{{ route('operaciones.show', $orden) }}">{{ $orden->codigo }}</a>@can('verPresupuesto', $orden) <a class="enlace text-xs" href="{{ route('operaciones.presupuesto.show', $orden) }}">Presupuesto<span class="sr-only"> de {{ $orden->codigo }}</span></a>@endcan
                                         @else<span class="text-xs text-slate-500">Orden fuera de tu alcance</span>@endcan
                                         <span class="block text-xs text-slate-500">Versión {{ $ocurrencia->version?->numero }} de la plantilla</span>
                                     @else

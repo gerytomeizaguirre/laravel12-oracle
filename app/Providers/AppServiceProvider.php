@@ -44,7 +44,8 @@ class AppServiceProvider extends ServiceProvider
     {
         Password::defaults(fn () => Password::min(12)->mixedCase()->numbers()->symbols());
 
-        foreach (['perfil.ver', 'perfil.actualizar', 'perfil.contrasena', 'usuarios.administrar'] as $permiso) {
+        // M10.1: los permisos de presupuestos se usan como habilidades en rutas, menú y acciones.
+        foreach (['perfil.ver', 'perfil.actualizar', 'perfil.contrasena', 'usuarios.administrar', 'presupuestos.consultar', 'presupuestos.gestionar', 'presupuestos.administrar'] as $permiso) {
             Gate::define($permiso, fn (User $usuario) => $usuario->tienePermiso($permiso));
         }
 

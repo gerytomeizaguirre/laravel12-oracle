@@ -32,7 +32,7 @@ class SolicitarAutorizacion
     {
         if (! $tipo->habilitada()) {
             throw ValidationException::withMessages([
-                'tipo' => 'La autorización presupuestaria todavía no está habilitada: depende de definir moneda, montos y aprobadores económicos (D-04/D-05).',
+                'tipo' => 'La autorización presupuestaria se solicita al presentar una versión del presupuesto de la orden.',
             ]);
         }
 

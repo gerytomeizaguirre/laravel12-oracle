@@ -74,7 +74,7 @@
                         @if($bloqueo = $bloqueoAutorizacion($destino))
                             <div class="max-w-md">
                                 <button type="button" disabled aria-describedby="bloqueo-{{ $destino->value }}" class="inline-flex min-h-12 cursor-not-allowed items-center rounded-lg bg-slate-200 px-5 py-3 text-sm font-semibold text-slate-500">{{ $operacion->estado->accionHacia($destino) }}</button>
-                                <p id="bloqueo-{{ $destino->value }}" class="mt-2 text-xs leading-5 text-slate-600">{{ $bloqueo }} <a href="#autorizacion" class="enlace">Ver autorización</a></p>
+                                <p id="bloqueo-{{ $destino->value }}" class="mt-2 text-xs leading-5 text-slate-600">{{ $bloqueo }} @if(str_contains($bloqueo, 'presupuesto') && auth()->user()->can('verPresupuesto', $operacion))<a href="{{ route('operaciones.presupuesto.show', $operacion) }}" class="enlace">Ver presupuesto</a>@else<a href="#autorizacion" class="enlace">Ver autorización</a>@endif</p>
                             </div>
                             @continue
                         @endif
@@ -241,6 +241,19 @@
                     </ul>
                 @endif
             </section>
+
+            @can('verPresupuesto', $operacion)
+                <section id="presupuesto" class="panel scroll-mt-6" aria-labelledby="presupuesto-orden-titulo">
+                    <h2 id="presupuesto-orden-titulo" class="text-lg font-semibold">Presupuesto</h2>
+                    @if($presupuestoResumen)
+                        <p class="mt-2 text-sm text-slate-700">Versión vigente {{ $presupuestoResumen['vigente']->numero }}: {{ $presupuestoResumen['vigente']->estado->etiqueta() }}.
+                            Aprobado: @if($presupuestoResumen['autorizada']){{ $presupuestoResumen['moneda'] }} {{ \App\Support\Presupuestos\Dinero::formatear($presupuestoResumen['autorizada']->total_estimado) }} (versión {{ $presupuestoResumen['autorizada']->numero }})@else sin versión aprobada @endif.</p>
+                    @else
+                        <p class="mt-2 text-sm text-slate-600">La orden no tiene presupuesto registrado.</p>
+                    @endif
+                    <a class="enlace mt-3 inline-block text-sm" href="{{ route('operaciones.presupuesto.show', $operacion) }}">{{ $presupuestoResumen ? 'Abrir el presupuesto' : (auth()->user()->can('gestionarPresupuesto', $operacion) ? 'Crear presupuesto' : 'Ver presupuesto') }}</a>
+                </section>
+            @endcan
 
             <section id="reservas" class="panel scroll-mt-6" aria-labelledby="reservas-titulo">
                 <h2 id="reservas-titulo" class="text-lg font-semibold">Reservas de recursos</h2>

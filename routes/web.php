@@ -20,6 +20,8 @@ use App\Http\Controllers\Operaciones\AutorizacionOperacionController;
 use App\Http\Controllers\Operaciones\OperacionController;
 use App\Http\Controllers\Operaciones\RecepcionOperacionController;
 use App\Http\Controllers\Perfil\PerfilController;
+use App\Http\Controllers\Presupuestos\CatalogoPresupuestarioController;
+use App\Http\Controllers\Presupuestos\PresupuestoController;
 use App\Http\Controllers\Procesos\AccesoProcesoController;
 use App\Http\Controllers\Procesos\ProcesoController;
 use App\Http\Controllers\Procesos\SubareaController;
@@ -353,6 +355,27 @@ Route::middleware('cuenta.privada')->group(function () {
             ->whereNumber(['operacion', 'recepcion'])->controller(RecepcionOperacionController::class)->group(function () {
                 Route::post('/{operacion}/recepciones', 'store')->name('store');
                 Route::patch('/{operacion}/recepciones/{recepcion}', 'decidir')->name('decidir');
+            });
+
+        // M10.1: presupuesto único de la orden. Versiones y partidas se buscan dentro del presupuesto de la orden
+        // (un ID ajeno responde 404); las acciones reautorizan con la orden bloqueada. Decidir usa la ruta M5.3.
+        Route::middleware(['can:viewAny,'.Operacion::class, 'can:presupuestos.consultar'])->prefix('operaciones/{operacion}/presupuesto')
+            ->name('operaciones.presupuesto.')->whereNumber(['operacion', 'version', 'partida'])->controller(PresupuestoController::class)->group(function () {
+                Route::get('/', 'show')->name('show');
+                Route::post('/', 'store')->name('store');
+                Route::post('/versiones', 'versionStore')->name('versiones.store');
+                Route::patch('/versiones/{version}', 'update')->name('versiones.update');
+                Route::post('/versiones/{version}/presentar', 'presentar')->name('versiones.presentar');
+                Route::post('/versiones/{version}/partidas', 'partidaStore')->name('partidas.store');
+                Route::put('/versiones/{version}/partidas/{partida}', 'partidaUpdate')->name('partidas.update');
+                Route::delete('/versiones/{version}/partidas/{partida}', 'partidaDestroy')->name('partidas.destroy');
+            });
+        Route::middleware('can:presupuestos.administrar')->prefix('catalogos-presupuestarios')->name('catalogos-presupuestarios.')
+            ->controller(CatalogoPresupuestarioController::class)->group(function () {
+                Route::get('/', 'index')->name('index');
+                Route::post('/', 'store')->name('store');
+                Route::patch('/monedas/{moneda}', 'monedaEstado')->whereNumber('moneda')->name('monedas.estado');
+                Route::patch('/categorias/{categoria}', 'categoriaEstado')->whereNumber('categoria')->name('categorias.estado');
             });
 
         // M6.3: intervención técnica (una por orden). OperacionPolicy::registrarIntervencion limita al Operador responsable

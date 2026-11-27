@@ -175,13 +175,13 @@ RF-027–029 se coordinan con M6: M4 define reglas reutilizables; M6 administra 
 
 | ID | Prioridad | Requerimiento | Criterio de aceptación | Origen | Módulo / directriz | Diseño contextual (ver cobertura UX) | Código / decisión |
 |---|---|---|---|---|---|---|---|
-| RF-079 | P0 | Registrar presupuesto por orden/mantenimiento/proyecto | Importe y partidas vinculadas a trabajo, con aprobación. | CASO | M10 / AC-10 | UX-45–48; ST-15 | N; D-04/D-05 |
-| RF-080 | P0 | Registrar costo estimado y presupuesto aprobado por separado | Se preserva versión estimada y monto autorizado. | FLUJO | M10 / AC-10 | UX-45–48; ST-15 | N; D-04/D-05 |
+| RF-079 | P0 | Registrar presupuesto por orden/mantenimiento/proyecto | Importe y partidas vinculadas a trabajo, con aprobación. | CASO | M10 / AC-10 | UX-45–48; ST-15 | N (M10.1, pendiente de validación: un presupuesto por orden; mantenimientos y proyectos usan el de su orden); D-04/D-05 |
+| RF-080 | P0 | Registrar costo estimado y presupuesto aprobado por separado | Se preserva versión estimada y monto autorizado. | FLUJO | M10 / AC-10 | UX-45–48; ST-15 | N (M10.1, pendiente de validación: estimado por versión inmutable; aprobado = última versión aprobada); D-04/D-05 |
 | RF-081 | P0 | Registrar compromisos y contratos | Un monto comprometido no se asume gasto ni pago. | FLUJO | M10 / AC-10 | UX-45–48; ST-15 | N; D-04/D-05 |
 | RF-082 | P0 | Registrar gastos reales y comprobantes | Gasto con concepto, fecha, moneda, monto y trabajo; adjunto protegido. | CASO | M10 / AC-10 | UX-46 (F) | N; D-05/D-10 |
 | RF-083 | P0 | Registrar pagos parciales/totales | Pagos vinculados a obligación/gasto/contrato y sin doble conteo. | CASO | M10 / AC-10 | UX-47 (F) | N; D-05 |
 | RF-084 | P0 | Comparar previsto vs real y calcular desviación | Total por trabajo/proceso/activo coincide con movimientos vigentes. | CASO | M10 / AC-10 | UX-45–48; ST-15 | N; D-04/D-05 |
-| RF-085 | P0 | Solicitar autorización presupuestaria | Impedir ejecución cuando se requiera y no esté aprobada. | FLUJO | M10 / AC-10 | UX-27,45 (F/P) | N; D-04 |
+| RF-085 | P0 | Solicitar autorización presupuestaria | Impedir ejecución cuando se requiera y no esté aprobada. | FLUJO | M10 / AC-10 | UX-27,45 (F/P) | N (M10.1, parcial: solicitud presupuestaria sobre el motor M5.3 y bloqueo del inicio si la orden tiene presupuesto; regla institucional de requerimiento y aprobadores económicos pendientes); D-04/D-05 |
 | RF-086 | P0 | Registrar cierre financiero | Dejar costo final y obligaciones conciliadas según regla acordada. | FLUJO | M10 / AC-10 | UX-48 (P; falta cierre) | N; D-05 |
 | RF-087 | P0 | Aplicar moneda configurada para empresa | No fijar una divisa ni tasas de cambio inventadas. | PROP | M10 / AC-10 | UX-45–48; ST-15 | N; D-04/D-05 |
 
@@ -605,3 +605,27 @@ Evidencia: `tests/Feature/Recursos/EntregaDevolucionM93Test.php` y pruebas hered
 **Privacidad.** El detalle de la orden y los mensajes de cancelación solo identifican reservas de recursos que la cuenta puede consultar; las demás cuentan en los totales y bloquean igual, con un mensaje genérico. **Permisos.** Se reutilizan las Policies M5/M9: Administrador sin saltarse entregas pendientes, Supervisor en su alcance, Operador sin facultades nuevas, Auditor solo lectura; IDs ajenos, supervisión revocada, cuentas inactivas y llamadas directas a las acciones se rechazan.
 
 Sin migraciones. Concurrencia simulada en SQLite: la carrera real en Percona 8.4 no se ejecutó (RF-073 no certificado). Evidencia: `tests/Feature/Recursos/CancelacionReservasM94Test.php` y pruebas heredadas actualizadas (`IntegracionReservasOperacionesTest`, `RecepcionOrdenesTest`, `EntregaDevolucionM93Test`).
+
+### M10.1 — Presupuestos, partidas y autorización presupuestaria
+
+**RF-079 (implementado localmente, pendiente de validación).** Cada orden de trabajo admite como máximo un presupuesto (`UNIQUE operacion_id`). Mantenimientos preventivos y correctivos (M6) y proyectos (M8) no tienen presupuesto propio: el detalle del plan y del proyecto enlaza al presupuesto de su orden, sin doble conteo. Registrar presupuesto es opcional; no hay umbrales monetarios.
+
+**RF-080 (implementado localmente, pendiente de validación).** Cada presupuesto tiene versiones numeradas 1, 2, 3… con sus partidas (categoría, concepto, cantidad, unidad, precio unitario, importe). Solo el borrador es editable; presentarlo lo vuelve inmutable y la decisión fija su estado (aprobada, devuelta o rechazada). Corregir una versión devuelta o cambiar una aprobada crea la versión N+1 a partir de la anterior, que se conserva con sus partidas y observaciones de revisión. El estimado es el total de la versión vigente; el aprobado es el de la última versión aprobada, que una propuesta posterior pendiente, devuelta o rechazada no sustituye. Ejemplo verificado: v1 500 + 300 = 800, devuelta; v2 600 + 300 = 900, aprobada; v1 se conserva.
+
+**RF-085 (parcial).** Presentar una versión crea una solicitud M5.3 de tipo `presupuestaria`: mismo motor, numeración, estados, decisión, motivos e historial, con alcance y huella de la versión. La decide un supervisor designado aprobador del área (`aprobadores_area`) que cumpla todo esto: tiene el proceso asignado, no supervisa la orden, no es responsable de sus actividades y no preparó ni presentó la versión. El Administrador no aprueba. Una orden con presupuesto no inicia su ejecución sin una versión aprobada, además de la autorización técnica. Regla provisional verificada: si V1 está aprobada y V2 queda en borrador, presentada, devuelta o rechazada, V1 sigue siendo el monto autorizado y el inicio se permite. La propuesta no suspende la autorización mientras la política institucional no lo exija (D-05), y la aprobación presupuestaria nunca sustituye la técnica. Las órdenes sin presupuesto conservan el comportamiento M5, y las ya iniciadas no se bloquean al registrar uno. Pendiente: la regla institucional que haga obligatorio el presupuesto y los aprobadores económicos propios (D-04/D-05).
+
+**Dinero y monedas.**
+- Sin float: DECIMAL y `brick/math` (dependencia existente de Laravel).
+- Cantidad DECIMAL(12,3) > 0; precio unitario DECIMAL(15,4) ≥ 0; importe y totales DECIMAL(15,2), hasta 9 999 999 999 999,99.
+- Importe = cantidad × precio, redondeado HALF_UP a 2 decimales y calculado en el servidor. El total es la suma exacta de los importes.
+- Se rechazan NaN, infinito, exponentes, signos, comas, negativos y valores fuera de rango. El navegador no puede enviar importes, totales ni campos internos.
+- Moneda explícita por presupuesto, elegida de un catálogo del Administrador (ninguna precargada). Sin multimoneda ni tipos de cambio.
+- Categorías configurables; desactivarlas conserva las partidas históricas.
+
+**Permisos.**
+- Consultar: Administrador y Auditor (todas); Supervisor (su alcance de área y proceso). El Operador no consulta importes (regla restrictiva por ratificar).
+- Preparar, versionar y presentar: Administrador y Supervisor del área con el proceso asignado, en órdenes no terminales.
+- Catálogos: solo Administrador.
+- El comprometido se muestra «No disponible» hasta M10.2.
+
+RF-081–RF-084 y RF-086 siguen sin implementar; `ControlFinancieroOrden` continúa no verificable y el cierre financiero, bloqueado. La concurrencia se simuló en SQLite (bloqueos, escrituras condicionales, unicidad y triggers) y no está certificada en Percona 8.4. Evidencia: `tests/Feature/Presupuestos/` (`PresupuestosM101Test`, `AutorizacionPresupuestariaM101Test`, `PermisosPresupuestosM101Test`) y `tests/Unit/Presupuestos/DineroTest.php`.

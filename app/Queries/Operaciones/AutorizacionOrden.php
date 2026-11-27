@@ -10,6 +10,7 @@ use App\Enums\EstadoSolicitudAutorizacion;
 use App\Enums\TipoAutorizacion;
 use App\Models\Operacion;
 use App\Models\SolicitudAutorizacion;
+use App\Queries\Presupuestos\AutorizacionPresupuestaria;
 
 /**
  * M5.3: alcance autorizable, huella de versión y estado de autorización de una orden.
@@ -29,6 +30,8 @@ class AutorizacionOrden
 {
     /** Estados operativos en que puede solicitarse autorización (planificada o para reautorizar trabajo iniciado). */
     public const ESTADOS_SOLICITABLES = [EstadoOperacion::Planificada, EstadoOperacion::EnEjecucion, EstadoOperacion::EnRevision];
+
+    public function __construct(private AutorizacionPresupuestaria $presupuestaria) {}
 
     /** @return array{orden: array<string, mixed>, actividades: list<array<string, mixed>>, recursos: list<array<string, mixed>>} */
     public function alcance(Operacion $operacion): array
@@ -106,12 +109,18 @@ class AutorizacionOrden
         };
     }
 
-    /** Planificada → en ejecución: exige autorización técnica aprobada sobre el alcance vigente. */
+    /**
+     * Planificada → en ejecución: exige autorización técnica aprobada sobre el alcance vigente y, si la orden tiene
+     * presupuesto (M10.1, RF-085), una versión aprobada.
+     */
     public function impedimentoParaIniciar(Operacion $operacion): ?string
     {
         $estado = $this->estado($operacion);
+        if ($estado !== EstadoAutorizacion::Aprobada) {
+            return $this->mensaje($estado, 'iniciar la ejecución');
+        }
 
-        return $estado === EstadoAutorizacion::Aprobada ? null : $this->mensaje($estado, 'iniciar la ejecución');
+        return $this->presupuestaria->impedimentoParaIniciar($operacion);
     }
 
     /**

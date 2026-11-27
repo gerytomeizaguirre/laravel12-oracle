@@ -44,6 +44,9 @@ enum Rol: string
         'proveedores.gestionar' => 'Registrar y mantener proveedores institucionales',
         'contratos.consultar' => 'Consultar contratos de proyectos dentro del alcance',
         'contratos.gestionar' => 'Registrar y mantener contratos de proyectos autorizados',
+        'presupuestos.consultar' => 'Consultar presupuestos de las órdenes de su alcance',
+        'presupuestos.gestionar' => 'Preparar, versionar y presentar presupuestos de órdenes (Supervisor: en sus áreas a cargo)',
+        'presupuestos.administrar' => 'Administrar monedas y categorías presupuestarias',
     ];
 
     public function etiqueta(): string
@@ -78,6 +81,11 @@ enum Rol: string
             'catalogo.administrar' => $this === self::Administrador,
             'operaciones.gestionar', 'actividades.gestionar', 'recursos.gestionar',
             'mantenimiento.gestionar', 'proyectos.gestionar', 'contratos.gestionar' => $this === self::Administrador || $this === self::Supervisor,
+            // M10.1: el Operador no consulta importes (regla restrictiva pendiente de ratificar, D-05). Aprobar no es
+            // un permiso propio: reutiliza operaciones.autorizar con designación explícita (OperacionPolicy).
+            'presupuestos.consultar' => $this !== self::Operador,
+            'presupuestos.gestionar' => $this === self::Administrador || $this === self::Supervisor,
+            'presupuestos.administrar' => $this === self::Administrador,
             // M5.3: el permiso habilita la capacidad, pero solo se ejerce con designación explícita en el área
             // (OperacionPolicy::decidirAutorizacion). Ser Administrador no concede aprobación (ARQUITECTURA §7).
             'operaciones.autorizar' => $this === self::Supervisor,

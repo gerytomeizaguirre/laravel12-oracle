@@ -63,6 +63,7 @@
             </dl>
             @can('view', $orden)
                 <a class="enlace mt-4 inline-block text-sm" href="{{ route('operaciones.show', $orden) }}">Abrir la orden central</a>
+                @can('verPresupuesto', $orden)<a class="enlace mt-4 ml-4 inline-block text-sm" href="{{ route('operaciones.presupuesto.show', $orden) }}">Presupuesto de la orden central</a>@endcan
             @else
                 <p class="mt-4 text-xs text-slate-500">Tu acceso al proyecto no incluye la ficha de la orden central.</p>
             @endcan

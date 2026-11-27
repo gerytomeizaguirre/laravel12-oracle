@@ -156,6 +156,33 @@ class OperacionPolicy
                 ->whereIn('intervencion_mantenimiento_id', $operacion->intervencion()->select('id'))->exists();
     }
 
+    /**
+     * M10.1: consultar el presupuesto de la orden exige poder consultar la orden y el permiso de presupuestos
+     * (Administrador y Auditor: todas; Supervisor: su alcance; Operador: no consulta importes).
+     */
+    public function verPresupuesto(User $actor, Operacion $operacion): bool
+    {
+        return $actor->tienePermiso('presupuestos.consultar') && $this->view($actor, $operacion);
+    }
+
+    /**
+     * M10.1: preparar, versionar y presentar el presupuesto. Orden no terminal; Administrador o Supervisor del área
+     * con el proceso asignado. Decidirlo no forma parte de esta facultad: usa decidirAutorizacion (aprobador
+     * designado, sin aprobar el propio trabajo) y DecidirAutorizacion impide decidir la solicitud propia.
+     */
+    public function gestionarPresupuesto(User $actor, Operacion $operacion): bool
+    {
+        if ($operacion->estado->terminal() || ! $actor->tienePermiso('presupuestos.gestionar')) {
+            return false;
+        }
+
+        return match ($actor->rolDefinido()) {
+            Rol::Administrador => true,
+            Rol::Supervisor => $actor->supervisaArea((int) $operacion->area_id) && $operacion->procesoAlAlcance($actor),
+            default => false,
+        };
+    }
+
     private function gestiona(User $actor, Operacion $operacion): bool
     {
         return match ($actor->tienePermiso('operaciones.gestionar') ? $actor->rolDefinido() : null) {

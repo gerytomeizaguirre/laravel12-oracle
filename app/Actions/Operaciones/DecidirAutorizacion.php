@@ -4,10 +4,15 @@ namespace App\Actions\Operaciones;
 
 use App\Actions\Seguridad\RegistrarAuditoria;
 use App\Enums\EstadoSolicitudAutorizacion;
+use App\Enums\EstadoVersionPresupuesto;
+use App\Enums\TipoAutorizacion;
 use App\Models\Operacion;
+use App\Models\Presupuesto;
 use App\Models\SolicitudAutorizacion;
 use App\Models\User;
+use App\Models\VersionPresupuesto;
 use App\Queries\Operaciones\AutorizacionOrden;
+use App\Queries\Presupuestos\AutorizacionPresupuestaria;
 use Illuminate\Database\DetectsConcurrencyErrors;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
@@ -19,6 +24,10 @@ use PDOException;
  * M5.3 (RF-040/042): un aprobador designado aprueba, devuelve o rechaza la solicitud pendiente. Se decide
  * sobre la revisión identificada en el formulario y solo si sigue siendo la última, pendiente y con la misma
  * huella que el alcance vigente. La decisión no cambia el estado operativo de la orden.
+ *
+ * M10.1: la solicitud presupuestaria usa este mismo flujo. Su huella es la de la versión de presupuesto presentada,
+ * y la decisión fija el estado de esa versión en la misma transacción (orden de bloqueo: operación → presupuesto →
+ * versión → solicitud). Quien preparó o presentó la versión no la decide.
  */
 class DecidirAutorizacion
 {
@@ -29,6 +38,7 @@ class DecidirAutorizacion
     public function __construct(
         private AutorizacionOrden $autorizacion,
         private RegistrarAuditoria $auditoria,
+        private AutorizacionPresupuestaria $presupuestaria,
     ) {}
 
     public function ejecutar(User $actor, Operacion $operacion, SolicitudAutorizacion $solicitud, EstadoSolicitudAutorizacion $decision, ?string $motivo): SolicitudAutorizacion
@@ -57,6 +67,8 @@ class DecidirAutorizacion
     {
         return DB::transaction(function () use ($actor, $operacion, $solicitud, $decision, $motivo) {
             $operacion = Operacion::query()->lockForUpdate()->findOrFail($operacion->getKey());
+            $tipo = SolicitudAutorizacion::query()->whereKey($solicitud->getKey())->where('operacion_id', $operacion->id)->firstOrFail()->tipo;
+            [$presupuesto, $version] = $tipo === TipoAutorizacion::Presupuestaria ? $this->bloquearVersion($operacion, (int) $solicitud->getKey()) : [null, null];
             $solicitud = SolicitudAutorizacion::query()->whereKey($solicitud->getKey())->where('operacion_id', $operacion->id)->lockForUpdate()->firstOrFail();
             Gate::forUser($actor)->authorize('decidirAutorizacion', $operacion);
 
@@ -69,7 +81,11 @@ class DecidirAutorizacion
             if ($solicitud->estado !== EstadoSolicitudAutorizacion::Pendiente || (int) $ultima !== $solicitud->numero) {
                 throw ValidationException::withMessages(['decision' => "La solicitud n.º {$solicitud->numero} ya no está pendiente: fue resuelta o sustituida. Actualiza la página."]);
             }
-            if ($solicitud->huella !== $this->autorizacion->huellaActual($operacion)) {
+            if ($version !== null && in_array($actor->id, [(int) $version->creada_por_id, (int) $version->presentada_por_id], true)) {
+                throw ValidationException::withMessages(['decision' => 'No puedes decidir un presupuesto que preparaste o presentaste tú: debe resolverlo otro aprobador designado.']);
+            }
+            $huellaVigente = $version !== null ? $this->presupuestaria->huella($this->presupuestaria->alcance($version)) : $this->autorizacion->huellaActual($operacion);
+            if ($solicitud->huella !== $huellaVigente) {
                 throw ValidationException::withMessages(['decision' => 'El alcance de la orden cambió después de la solicitud: no puede decidirse sobre una versión anterior. Debe reenviarse.']);
             }
 
@@ -90,7 +106,45 @@ class DecidirAutorizacion
                 'solicitud_estado' => ['antes' => EstadoSolicitudAutorizacion::Pendiente->value, 'despues' => $decision->value],
             ]);
 
+            if ($version !== null) {
+                $this->decidirVersion($actor, $presupuesto, $version, $solicitud, $decision);
+            }
+
             return $solicitud;
         });
+    }
+
+    /** @return array{0: Presupuesto, 1: VersionPresupuesto} */
+    private function bloquearVersion(Operacion $operacion, int $solicitudId): array
+    {
+        $presupuesto = Presupuesto::query()->where('operacion_id', $operacion->id)->lockForUpdate()->firstOrFail();
+        $version = VersionPresupuesto::query()->where('presupuesto_id', $presupuesto->id)->where('solicitud_autorizacion_id', $solicitudId)
+            ->lockForUpdate()->firstOrFail();
+
+        return [$presupuesto, $version];
+    }
+
+    private function decidirVersion(User $actor, Presupuesto $presupuesto, VersionPresupuesto $version, SolicitudAutorizacion $solicitud, EstadoSolicitudAutorizacion $decision): void
+    {
+        if ($version->estado !== EstadoVersionPresupuesto::Presentada) {
+            throw ValidationException::withMessages(['decision' => 'La versión del presupuesto ya no está presentada. Actualiza la página.']);
+        }
+        $autorizadaAntes = $presupuesto->versiones()->where('estado', EstadoVersionPresupuesto::Aprobada->value)->max('id');
+        $estado = EstadoVersionPresupuesto::desdeDecision($decision);
+        $version->forceFill(['estado' => $estado])->save();
+
+        $this->auditoria->registrarPresupuesto('presupuesto.'.match ($estado) {
+            EstadoVersionPresupuesto::Aprobada => 'aprobado', EstadoVersionPresupuesto::Devuelta => 'devuelto', default => 'rechazado',
+        }, $presupuesto, $actor, ['estado', 'autorizacion'], [
+            'version_id' => $version->id, 'version_numero' => $version->numero, 'total_estimado' => (string) $version->total_estimado,
+            'version_estado' => ['antes' => EstadoVersionPresupuesto::Presentada->value, 'despues' => $estado->value],
+            'solicitud_id' => $solicitud->id, 'solicitud_numero' => $solicitud->numero,
+        ]);
+        if ($estado === EstadoVersionPresupuesto::Aprobada) {
+            $this->auditoria->registrarPresupuesto('presupuesto.version_autorizada_cambiada', $presupuesto, $actor, ['version'], [
+                'version_autorizada_id' => ['antes' => $autorizadaAntes === null ? null : (int) $autorizadaAntes, 'despues' => $version->id],
+                'version_numero' => $version->numero,
+            ]);
+        }
     }
 }

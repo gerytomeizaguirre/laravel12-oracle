@@ -139,7 +139,8 @@ class OperacionController extends Controller
             'ordenCorrectiva.reportadoPor:id,name', 'ordenCorrectiva.ticket', 'proyecto.operacion']);
 
         // M5.3: estado de autorización derivado de la última solicitud técnica y de la huella vigente.
-        $solicitudes = $operacion->solicitudesAutorizacion()->with(['solicitante:id,name', 'decisor:id,name'])
+        // M10.1: las solicitudes presupuestarias se consultan en el presupuesto; este panel muestra solo las técnicas.
+        $solicitudes = $operacion->solicitudesAutorizacion()->where('tipo', TipoAutorizacion::Tecnica->value)->with(['solicitante:id,name', 'decisor:id,name'])
             ->orderByDesc('numero')->get();
         $ultima = $solicitudes->first(fn ($s) => $s->tipo === TipoAutorizacion::Tecnica);
         $huella = $autorizacion->huellaActual($operacion);
@@ -171,8 +172,15 @@ class OperacionController extends Controller
         $impactoCancelacion = $impacto->deOperacion($operacion);
         $vigentesVisibles = $reservas->filter(fn ($r) => in_array($r->estado->value, EstadoReserva::valoresVigentes(), true))->count();
 
+        // M10.1: resumen del presupuesto solo para quien puede consultarlo (el Operador no ve importes).
+        $presupuestoResumen = null;
+        if ($actor->can('verPresupuesto', $operacion) && ($presupuesto = $operacion->presupuesto()->with(['moneda:id,codigo', 'versionVigente', 'versionAutorizada'])->first())) {
+            $presupuestoResumen = ['moneda' => $presupuesto->moneda->codigo, 'vigente' => $presupuesto->versionVigente, 'autorizada' => $presupuesto->versionAutorizada];
+        }
+
         return view('operaciones.show', [
             'operacion' => $operacion,
+            'presupuestoResumen' => $presupuestoResumen,
             // M6.3: intervención técnica con sus revisiones; evidencias solo de actividades que la cuenta puede consultar.
             'intervencion' => $operacion->intervencion()->with(['ejecutor:id,name', 'activo:id,codigo,nombre,activo,proceso_id',
                 'revisiones' => fn ($q) => $q->with('autor:id,name')->orderByDesc('numero')])->first(),
