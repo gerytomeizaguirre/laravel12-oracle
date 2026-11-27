@@ -1,0 +1,40 @@
+# E2.2: plantilla inerte. No ejecutar sin la autorización posterior y sin
+# --env-file apuntando a credenciales temporales fuera del repositorio.
+name: sigo-e22a-percona84
+
+services:
+  percona:
+    image: percona/percona-server:8.4.11-12
+    container_name: sigo-e22a-percona84
+    profiles: ["e22a-lab"]
+    restart: "no"
+    # E2.2B: con binlog activo, un usuario sin SUPER no puede crear los triggers de
+    # las migraciones (SQLSTATE 1419). Se confía en los creadores en lugar de ampliar
+    # privilegios; el binlog sigue activo. Requisito a trasladar a producción.
+    command: ["mysqld", "--log-bin-trust-function-creators=1"]
+    ports:
+      - "127.0.0.1:13384:3306"
+    environment:
+      MYSQL_ROOT_PASSWORD: ${E22A_ROOT_PASSWORD:?Falta la credencial temporal externa}
+      MYSQL_DATABASE: sigo_e22a_cert
+      MYSQL_USER: sigo_e22a_user
+      MYSQL_PASSWORD: ${E22A_USER_PASSWORD:?Falta la credencial temporal externa}
+      # E2.2B: la imagen inicia un agente que envía telemetría a check.percona.com.
+      # Desactivado: no arranca el agente y mysqld recibe --percona_telemetry_disable=1.
+      PERCONA_TELEMETRY_DISABLE: "1"
+    volumes:
+      - datos_e22a:/var/lib/mysql
+    networks:
+      - red_e22a
+    security_opt:
+      - no-new-privileges:true
+
+volumes:
+  datos_e22a:
+    labels:
+      sigo.lab: e22a-percona84
+
+networks:
+  red_e22a:
+    labels:
+      sigo.lab: e22a-percona84
