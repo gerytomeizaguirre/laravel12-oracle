@@ -21,6 +21,7 @@ use App\Http\Controllers\Operaciones\OperacionController;
 use App\Http\Controllers\Operaciones\RecepcionOperacionController;
 use App\Http\Controllers\Perfil\PerfilController;
 use App\Http\Controllers\Presupuestos\CatalogoPresupuestarioController;
+use App\Http\Controllers\Presupuestos\CompromisoController;
 use App\Http\Controllers\Presupuestos\PresupuestoController;
 use App\Http\Controllers\Procesos\AccesoProcesoController;
 use App\Http\Controllers\Procesos\ProcesoController;
@@ -369,6 +370,15 @@ Route::middleware('cuenta.privada')->group(function () {
                 Route::post('/versiones/{version}/partidas', 'partidaStore')->name('partidas.store');
                 Route::put('/versiones/{version}/partidas/{partida}', 'partidaUpdate')->name('partidas.update');
                 Route::delete('/versiones/{version}/partidas/{partida}', 'partidaDestroy')->name('partidas.destroy');
+            });
+        // M10.2: compromisos económicos; se buscan dentro del presupuesto de la orden (un ID ajeno responde 404).
+        Route::middleware(['can:viewAny,'.Operacion::class, 'can:presupuestos.gestionar'])->prefix('operaciones/{operacion}/presupuesto/compromisos')
+            ->name('operaciones.presupuesto.compromisos.')->whereNumber(['operacion', 'compromiso'])->controller(CompromisoController::class)->group(function () {
+                Route::post('/', 'store')->name('store');
+                Route::post('/{compromiso}/activar', 'activar')->name('activar');
+                Route::post('/{compromiso}/ajustes', 'ajustar')->name('ajustar');
+                Route::post('/{compromiso}/cierre', 'cerrar')->name('cerrar');
+                Route::post('/{compromiso}/contrato', 'contrato')->name('contrato');
             });
         Route::middleware('can:presupuestos.administrar')->prefix('catalogos-presupuestarios')->name('catalogos-presupuestarios.')
             ->controller(CatalogoPresupuestarioController::class)->group(function () {

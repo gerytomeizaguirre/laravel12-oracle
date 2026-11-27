@@ -843,7 +843,7 @@ Implementado localmente, pendiente de validación. La migración aditiva `2027_0
   - La solicitud y la decisión también quedan en la auditoría de la orden.
 - **M6/M8.** No hay presupuestos paralelos: el plan preventivo y el proyecto enlazan al presupuesto de su orden. El valor de los contratos M8 sigue siendo informativo, y hitos, entregables, conformidades y garantías no cambian.
 - **Interfaz (UX-45).** `/operaciones/{id}/presupuesto` reúne:
-  - un resumen: orden, proyecto o plan, moneda, estimado, aprobado, comprometido («No disponible»), estado, versión, última actualización y responsable;
+  - un resumen: orden, proyecto o plan, moneda, estimado, aprobado, comprometido (real desde M10.2), estado, versión, última actualización y responsable;
   - la tabla de partidas con su fila de total;
   - formularios con los errores junto a cada campo;
   - la decisión para el aprobador;
@@ -851,4 +851,74 @@ Implementado localmente, pendiente de validación. La migración aditiva `2027_0
 
   El detalle de la orden muestra un resumen y el enlace solo a quien puede consultar el presupuesto.
 
-Pendiente: D-04/D-05 (obligatoriedad del presupuesto, umbrales, aprobadores económicos distintos de los técnicos y consulta del Operador), certificar la concurrencia en Percona 8.4, y M10.2–M10.5 (compromisos, gastos, pagos y cierre financiero).
+Pendiente: D-04/D-05 (obligatoriedad del presupuesto, umbrales, aprobadores económicos distintos de los técnicos y consulta del Operador), certificar la concurrencia en Percona 8.4, y M10.3–M10.5 (gastos, pagos y cierre financiero).
+
+### M10.2 — Compromisos económicos, contratos y disponibilidad presupuestaria
+
+Implementado localmente, pendiente de validación. La migración aditiva `2027_08_15_000001_crear_compromisos_m102` solo crea tablas: no genera compromisos para contratos existentes ni se ha ejecutado sobre datos reales. Su `down()` se niega si hay compromisos. No hay un segundo presupuesto ni un segundo registro contractual.
+
+- **Modelo.**
+  - `compromisos_presupuestarios`: código `COM-AAAA-NNNNN` único; orden, presupuesto y moneda del presupuesto; partida y contrato M8 opcionales, con la versión contractual al vincularlo; concepto y referencia; `importe_original` inmutable e `importe_vigente` DECIMAL(15,2); estado; responsable; `version_autorizada_id` aplicada al activar o incrementar; token y huella de envío; datos de activación y cierre (fecha, actor y motivo).
+  - `movimientos_compromiso`: tipo (creacion, activacion, incremento, reduccion, liberacion, cancelacion, vinculo_contrato), importe del movimiento, importe resultante, versión autorizada, motivo, actor, token y huella. Es el historial inmutable: el importe vigente puede reconstruirse a partir de él.
+  - Relaciones preparadas para M10.3/M10.4: un gasto podrá referenciar `compromiso_presupuestario_id` y, en su caso, la partida, y un pago, el gasto o la obligación. Ninguna de esas tablas existe todavía.
+- **Estados** (`EstadoCompromiso`): propuesto → activo | cancelado; activo → activo (ajustes) | liberado | cancelado. Liberado y cancelado son definitivos con vigente 0. Lo imponen la acción y un trigger.
+- **Fuente única** (`DisponibilidadPresupuestaria`):
+  - estimado = la versión vigente;
+  - autorizado = la última aprobada;
+  - comprometido = Σ vigente de los activos;
+  - disponible = autorizado − comprometido.
+  - Gasto y pagado no se calculan.
+- **Acciones** (`app/Actions/Presupuestos`): `CrearCompromiso`, `ActivarCompromiso`, `AjustarCompromiso`, `CerrarCompromiso`, `VincularContratoCompromiso` y `CompromisosDeOperacion` (cancelación de la orden), con las reglas comunes en `ServicioCompromisos`.
+  - Orden de bloqueo: **operación → presupuesto → versión autorizada (lectura; las aprobadas son inmutables) → contrato M8 → compromiso → compromisos activos del presupuesto → solicitud**.
+  - Bloquear el presupuesto serializa toda operación que consume disponibilidad. `DecidirAutorizacion` usa la misma secuencia (operación → presupuesto → versión → compromisos → solicitud).
+  - La cancelación de la orden sigue la secuencia operación → actividades → reservas → presupuesto → compromisos.
+  - En M8, `GestionContratos::actualizar` sigue contrato → compromisos.
+  - Las escrituras de estado son condicionales (`WHERE estado = …`).
+- **Límite.**
+  - Activar o incrementar recalcula el comprometido con las filas bloqueadas y rechaza si supera el autorizado, también para el Administrador.
+  - `DecidirAutorizacion` rechaza aprobar una versión con total menor que el comprometido activo antes de escribir la decisión, así que la solicitud queda pendiente y la versión autorizada anterior se conserva.
+  - Carreras A–E:
+    - A: dos activaciones de 7 000 sobre 10 000;
+    - B: un incremento frente a la aprobación de una versión menor;
+    - C: una doble activación;
+    - D: una cancelación frente a un ajuste;
+    - E: la cancelación de la orden frente a una activación.
+  - Las resuelven el bloqueo del presupuesto o de la orden, la revalidación y la escritura condicional. En SQLite se verificaron como secuencias; en Percona falta la prueba con conexiones simultáneas.
+- **Contratos M8.**
+  - El vínculo sigue la ruta contrato → proyecto → `proyectos.operacion_id`, de modo que el contrato debe ser de la misma orden.
+  - La moneda del contrato (`char(3)` libre) debe ser igual a `monedas.codigo` del presupuesto.
+  - Estados admitidos: borrador o formalizado para proponer. Para activar o incrementar, se admite el formalizado o el borrador con documento contractual de su versión actual. Esto permite reservar presupuesto antes de formalizar; no constituye aprobación contractual.
+  - Σ (propuestos + activos) ≤ valor nominal.
+  - El valor del contrato no entra en el comprometido.
+  - Con compromisos vinculados, el contrato no baja su valor por debajo de lo asignado ni cambia de moneda. Una adenda devuelve el contrato a borrador sin modificar silenciosamente el compromiso activo.
+  - Si la orden ya tiene presupuesto, formalizar exige compromisos activos de ese presupuesto por el valor nominal exacto del contrato. La transición bloquea operación, presupuesto y contrato en ese orden. Los contratos históricos no generan compromisos retroactivos; si después se registra un presupuesto, el inicio de ejecución exige cubrir los contratos formalizados de la orden.
+  - No se admite reducir, liberar ni cancelar un compromiso contractual activo por un motivo de texto, aunque el contrato figure terminado o cancelado: M8 no acredita qué parte de la obligación dejó de ser exigible. Los compromisos no contractuales conservan su liberación autorizada. La decisión formal y la evidencia para liberar obligaciones contractuales quedan pendientes de política institucional.
+- **Cancelación M5.** `CompromisosDeOperacion::verificarCancelacion` rechaza cancelar la orden si hay compromisos activos. Los propuestos se cancelan junto con la orden, con un motivo fijo. Las reservas M9.4 no cambian.
+- **Idempotencia.**
+  - Creación: el token es único en `compromisos_presupuestarios`, y su huella cubre la orden, el importe, el concepto, la referencia, la partida y el contrato.
+  - Operaciones: el token es único en `movimientos_compromiso`, con una huella por tipo, compromiso y contenido.
+  - Un mismo token con otro contenido, otro compromiso, otra orden u otro responsable se rechaza.
+- **Integridad SQL.**
+  - CHECK en MySQL/Percona y triggers en SQLite: importes > 0 o ≥ 0; estados permitidos; vigente 0 en liberado/cancelado; vigente = original en propuesto; vigente > 0 en activo.
+  - Triggers que prohíben cambiar el original, la orden o el presupuesto, reabrir un estado terminal y editar o borrar compromisos o movimientos.
+  - Las claves foráneas usan `restrict`, y hay índices por presupuesto/estado, contrato/estado y orden/estado.
+- **Auditoría** (`entidad_tipo` = `compromiso`).
+  - Eventos: `compromiso.creado`, `.activado`, `.incrementado`, `.reducido`, `.liberado`, `.cancelado` y `.contrato_vinculado`.
+  - Registran identificadores, estados, importes exactos y la versión aplicada; nunca concepto, referencia ni motivos, que quedan en el movimiento.
+  - Los intentos rechazados no se auditan; la política existente solo registra los cambios confirmados.
+- **Permisos.** Rutas `can:presupuestos.gestionar`, con `CompromisoSolicitud`/`BloquearPresupuesto` → `gestionarPresupuesto` sobre la orden bloqueada. Consultar usa `verPresupuesto`, también en `contratos.show`.
+- **Interfaz (UX-45).** El resumen muestra comprometido activo, disponible, gasto y pagado («No disponible»). La sección «Compromisos económicos» incluye:
+  - la explicación de que comprometido ≠ gastado ≠ pagado;
+  - una tabla con código, concepto, partida, contrato, original, vigente, estado, fecha y responsable;
+  - por compromiso, un bloque `<details>` con el historial y las acciones (activar, ajustar, liberar o cancelar, vincular);
+  - el formulario de alta.
+
+  Los errores van en su propia bolsa (`compromiso`) junto al formulario de origen.
+
+Pendiente:
+- certificar las carreras A–E en Percona 8.4;
+- una política institucional de excepciones al límite y un procedimiento verificable para liberar obligaciones contractuales, incluso tras terminación o adenda;
+- definir si todo contrato nuevo requiere presupuesto: por D-05, un proyecto sin presupuesto conserva la formalización documental de M8, pero no obtiene por ello autorización económica ni cierre financiero;
+- límites por partida, si negocio los requiere;
+- aprobadores económicos (D-04/D-05);
+- M10.3 (gastos sobre compromisos: solo el saldo no gastado será liberable), M10.4 (pagos) y M10.5 (cierre financiero).

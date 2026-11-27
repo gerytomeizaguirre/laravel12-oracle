@@ -4,12 +4,16 @@ namespace App\Actions\Proyectos;
 
 use App\Actions\Seguridad\RegistrarAuditoria;
 use App\Actions\Seguridad\RegistrarEnvioUnico;
+use App\Enums\EstadoCompromiso;
 use App\Enums\EstadoContrato;
+use App\Models\CompromisoPresupuestario;
 use App\Models\Contrato;
 use App\Models\Operacion;
+use App\Models\Presupuesto;
 use App\Models\Proveedor;
 use App\Models\Proyecto;
 use App\Models\User;
+use App\Support\Presupuestos\Dinero;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
@@ -67,6 +71,7 @@ class GestionContratos
                 ->whereKeyNot($actual->id)->exists()) {
                 throw ValidationException::withMessages(['referencia' => 'La referencia ya existe en este proyecto.']);
             }
+            $this->verificarCompromisos($actual, $nuevos);
             $anteriores = $actual->proveedores()->pluck('proveedores.id')->sort()->values()->all();
             $partes = $proveedores->modelKeys();
             sort($partes);
@@ -94,8 +99,15 @@ class GestionContratos
         Gate::forUser($actor)->authorize('update', $contrato);
 
         return DB::transaction(function () use ($actor, $contrato, $version, $destino, $motivo, $fecha) {
+            // M10.2: operación → presupuesto → contrato, mismo orden que la activación económica.
+            $operacionId = $contrato->proyecto()->value('operacion_id');
+            $operacion = Operacion::query()->lockForUpdate()->findOrFail($operacionId);
+            $presupuesto = Presupuesto::query()->where('operacion_id', $operacion->id)->lockForUpdate()->first();
             $actual = Contrato::query()->whereKey($contrato->id)->lockForUpdate()->firstOrFail();
             $actual->load('proyecto.operacion');
+            if ((int) $actual->proyecto->operacion_id !== (int) $operacion->id) {
+                throw ValidationException::withMessages(['estado' => 'El proyecto del contrato cambió. Recarga la ficha.']);
+            }
             Gate::forUser($actor)->authorize('update', $actual);
             $this->verificarVersion($actual, $version);
             if ($destino === EstadoContrato::Formalizado) {
@@ -103,6 +115,14 @@ class GestionContratos
                     ->where('tipo', 'contrato')->exists() || $actual->proveedores()->where('activo', false)->exists()
                     || $actual->fecha_vencimiento->toDateString() < Operacion::hoy()) {
                     throw ValidationException::withMessages(['estado' => 'Para formalizar se requiere contrato vigente, partes activas y documento contractual de la versión actual.']);
+                }
+                if ($presupuesto !== null) {
+                    $cubierto = Dinero::sumar(CompromisoPresupuestario::query()->where('contrato_id', $actual->id)
+                        ->where('presupuesto_id', $presupuesto->id)->where('estado', EstadoCompromiso::Activo->value)
+                        ->orderBy('id')->lockForUpdate()->toBase()->pluck('importe_vigente'));
+                    if (! Dinero::iguales($cubierto, (string) $actual->valor)) {
+                        throw ValidationException::withMessages(['estado' => 'El contrato no puede formalizarse: su valor debe quedar cubierto por compromisos activos de un presupuesto autorizado.']);
+                    }
                 }
                 $actual->forceFill(['fecha_formalizacion' => $fecha, 'formalizado_por_id' => $actor->id, 'formalizado_at' => now()]);
             } elseif ($actual->estado !== EstadoContrato::Formalizado || ! in_array($destino, [EstadoContrato::Terminado, EstadoContrato::Cancelado], true)) {
@@ -117,6 +137,25 @@ class GestionContratos
 
             return $actual;
         });
+    }
+
+    /**
+     * M10.2: con compromisos propuestos o activos vinculados, el contrato no cambia de moneda ni baja su valor por
+     * debajo de lo asignado (orden de bloqueo: contrato → compromisos, el mismo que usan los compromisos).
+     */
+    private function verificarCompromisos(Contrato $actual, array $nuevos): void
+    {
+        $asignado = Dinero::sumar(CompromisoPresupuestario::query()->where('contrato_id', $actual->id)
+            ->whereIn('estado', [EstadoCompromiso::Propuesto->value, EstadoCompromiso::Activo->value])->lockForUpdate()->toBase()->pluck('importe_vigente'));
+        if (! Dinero::esPositivo($asignado)) {
+            return;
+        }
+        if (strtoupper((string) $nuevos['moneda']) !== strtoupper((string) $actual->moneda)) {
+            throw ValidationException::withMessages(['moneda' => 'El contrato tiene compromisos económicos vinculados: su moneda no puede cambiar.']);
+        }
+        if (Dinero::mayorQue($asignado, (string) $nuevos['valor'])) {
+            throw ValidationException::withMessages(['valor' => 'El valor no puede ser menor que los compromisos económicos vinculados ('.Dinero::formatear($asignado).'). Reduce o libera primero esos compromisos.']);
+        }
     }
 
     private function verificarVersion(Contrato $contrato, int $version): void

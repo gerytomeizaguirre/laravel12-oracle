@@ -3,6 +3,7 @@
 namespace App\Actions\Operaciones;
 
 use App\Actions\Actividades\CancelarActividadesDeOperacion;
+use App\Actions\Presupuestos\CompromisosDeOperacion;
 use App\Actions\Recursos\CancelarReservasPendientes;
 use App\Actions\Seguridad\RegistrarAuditoria;
 use App\Contracts\Proyectos\ControlPreparacionProyecto;
@@ -23,6 +24,7 @@ class CambiarEstadoOperacion
         private VerificarCierreOperacion $cierre,
         private CancelarActividadesDeOperacion $actividades,
         private CancelarReservasPendientes $reservas,
+        private CompromisosDeOperacion $compromisos,
         private AutorizacionOrden $autorizacion,
         private SolicitarRecepcion $recepcion,
         private ControlPreparacionProyecto $preparacionProyecto,
@@ -93,11 +95,14 @@ class CambiarEstadoOperacion
                 $this->anularRecepcionPendiente($actor, $operacion, (string) $motivo);
             }
             $reservasPorCancelar = null;
+            $compromisosPropuestos = [];
             if ($destino === EstadoOperacion::Cancelada) {
                 // RF-077 (M9.4). Orden de bloqueo fijo: operación → actividades → activos M3 → recursos → reservas.
                 $operacion->actividades()->noTerminales()->orderBy('id')->lockForUpdate()->pluck('id');
                 // Rechaza todo si queda algo entregado sin devolver (de cualquier actividad o de la orden).
                 $reservasPorCancelar = $this->reservas->verificarOperacion($actor, $operacion);
+                // M10.2: después de las reservas, presupuesto → compromisos. Rechaza todo si hay compromisos activos.
+                $compromisosPropuestos = $this->compromisos->verificarCancelacion($operacion);
                 // Sus actividades pendientes o en ejecución (y tareas pendientes) se cancelan con ella.
                 $this->actividades->ejecutar($actor, $operacion);
             }
@@ -118,6 +123,7 @@ class CambiarEstadoOperacion
                 // Reservas no entregadas: motivo fijo ligado a la decisión de la orden y a su transición.
                 $this->reservas->cancelar($actor, $reservasPorCancelar, "Cancelada junto con la operación {$operacion->codigo}.",
                     ['origen' => 'operacion', 'transicion_id' => (int) $transicion->id]);
+                $this->compromisos->cancelarPropuestos($actor, $operacion, $compromisosPropuestos);
             }
 
             $this->auditoria->registrarOperacion('operacion.estado_cambiado', $operacion, $actor, ['estado'], [

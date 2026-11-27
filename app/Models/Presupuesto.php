@@ -42,6 +42,12 @@ class Presupuesto extends Model
         return $this->hasMany(VersionPresupuesto::class, 'presupuesto_id');
     }
 
+    /** M10.2: compromisos económicos (solo los activos consumen disponibilidad). @return HasMany<CompromisoPresupuestario, $this> */
+    public function compromisos(): HasMany
+    {
+        return $this->hasMany(CompromisoPresupuestario::class, 'presupuesto_id');
+    }
+
     /** Versión vigente: la de mayor número (puede estar en borrador o pendiente). @return HasOne<VersionPresupuesto, $this> */
     public function versionVigente(): HasOne
     {

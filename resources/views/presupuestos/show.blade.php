@@ -73,7 +73,11 @@
                 <div><dt class="text-slate-500">Estimado (versión {{ $vigente->numero }})</dt><dd class="font-semibold" data-monto="estimado">{{ $moneda }} {{ Dinero::formatear($vigente->total_estimado) }}</dd></div>
                 <div><dt class="text-slate-500">Aprobado</dt><dd class="font-semibold" data-monto="aprobado">
                     @if($autorizada){{ $moneda }} {{ Dinero::formatear($autorizada->total_estimado) }} <span class="font-normal text-slate-600">(versión {{ $autorizada->numero }})</span>@else Sin versión aprobada @endif</dd></div>
-                <div><dt class="text-slate-500">Comprometido</dt><dd class="font-semibold" data-monto="comprometido">No disponible <span class="block text-xs font-normal text-slate-600">Se registrará con compromisos (M10.2).</span></dd></div>
+                <div><dt class="text-slate-500">Comprometido activo</dt><dd class="font-semibold" data-monto="comprometido">{{ $moneda }} {{ Dinero::formatear($resumen['comprometido']) }}</dd></div>
+                <div><dt class="text-slate-500">Disponible para nuevos compromisos</dt><dd class="font-semibold" data-monto="disponible">
+                    @if($resumen['disponible'] !== null){{ $moneda }} {{ Dinero::formatear($resumen['disponible']) }}@else Sin límite autorizado <span class="block text-xs font-normal text-slate-600">Los compromisos pueden proponerse, pero no activarse.</span>@endif</dd></div>
+                <div><dt class="text-slate-500">Gasto real</dt><dd class="font-semibold" data-monto="gasto">No disponible <span class="block text-xs font-normal text-slate-600">Se registrará con gastos y comprobantes (M10.3).</span></dd></div>
+                <div><dt class="text-slate-500">Pagado</dt><dd class="font-semibold" data-monto="pagado">No disponible <span class="block text-xs font-normal text-slate-600">Se registrará con pagos (M10.4).</span></dd></div>
                 <div><dt class="text-slate-500">Estado</dt><dd><span class="inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ring-1 {{ $vigente->estado->clases() }}">{{ $vigente->estado->etiqueta() }}</span></dd></div>
                 <div><dt class="text-slate-500">Versión vigente</dt><dd class="font-semibold">{{ $vigente->numero }}</dd></div>
                 <div><dt class="text-slate-500">Última actualización</dt><dd>{{ $fecha($ultimaActualizacion) }}</dd></div>
@@ -195,6 +199,8 @@
                 </form>
             @endif
         </section>
+
+        @include('presupuestos.partials.compromisos')
 
         @if($puedeDecidir)
             <section id="decision" class="panel mb-6 scroll-mt-6" aria-labelledby="decision-titulo">

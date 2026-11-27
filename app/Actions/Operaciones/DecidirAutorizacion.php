@@ -13,6 +13,8 @@ use App\Models\User;
 use App\Models\VersionPresupuesto;
 use App\Queries\Operaciones\AutorizacionOrden;
 use App\Queries\Presupuestos\AutorizacionPresupuestaria;
+use App\Queries\Presupuestos\DisponibilidadPresupuestaria;
+use App\Support\Presupuestos\Dinero;
 use Illuminate\Database\DetectsConcurrencyErrors;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
@@ -39,6 +41,7 @@ class DecidirAutorizacion
         private AutorizacionOrden $autorizacion,
         private RegistrarAuditoria $auditoria,
         private AutorizacionPresupuestaria $presupuestaria,
+        private DisponibilidadPresupuestaria $disponibilidad,
     ) {}
 
     public function ejecutar(User $actor, Operacion $operacion, SolicitudAutorizacion $solicitud, EstadoSolicitudAutorizacion $decision, ?string $motivo): SolicitudAutorizacion
@@ -87,6 +90,16 @@ class DecidirAutorizacion
             $huellaVigente = $version !== null ? $this->presupuestaria->huella($this->presupuestaria->alcance($version)) : $this->autorizacion->huellaActual($operacion);
             if ($solicitud->huella !== $huellaVigente) {
                 throw ValidationException::withMessages(['decision' => 'El alcance de la orden cambió después de la solicitud: no puede decidirse sobre una versión anterior. Debe reenviarse.']);
+            }
+            // M10.2 §8: no se aprueba un límite inferior a los compromisos activos (bloqueados tras el presupuesto, el
+            // mismo orden que usan los compromisos). Se rechaza antes de escribir: la versión autorizada anterior se conserva.
+            if ($version !== null && $decision === EstadoSolicitudAutorizacion::Aprobada) {
+                $comprometido = $this->disponibilidad->comprometido((int) $presupuesto->id, true);
+                if (Dinero::mayorQue($comprometido, $version->total_estimado)) {
+                    throw ValidationException::withMessages(['decision' => 'No se puede aprobar la versión '.$version->numero.': su total ('
+                        .Dinero::formatear($version->total_estimado).') es menor que los compromisos activos ('.Dinero::formatear($comprometido)
+                        .'). Primero deben reducirse, liberarse o cancelarse compromisos, o devolverse la versión para corregirla.']);
+                }
             }
 
             // Escritura condicional: aunque el motor no bloquee filas (SQLite), una solicitud se decide una sola vez.

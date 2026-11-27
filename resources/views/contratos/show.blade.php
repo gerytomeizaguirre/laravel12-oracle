@@ -5,6 +5,9 @@
         <h2 class="mt-6 font-semibold">Alcance</h2><p class="mt-2 whitespace-pre-line text-sm">{{ $contrato->alcance }}</p>
         <h2 class="mt-6 font-semibold">Partes externas</h2><ul class="mt-2 text-sm">@foreach($contrato->proveedores as $proveedor)<li>{{ $proveedor->razon_social }} · {{ $proveedor->activo ? 'Activo' : 'Inactivo' }}</li>@endforeach</ul>
         <p class="mt-5 text-sm text-slate-600">La formalización acredita un registro documental administrativo. La aprobación jurídica institucional sigue pendiente de definición. Un contrato sin trabajo asignado no acredita ejecutores: la ejecución externa o mixta exige asignar este contrato a entregables del proyecto (M8.3).</p>
+        @if($tienePresupuesto && $contrato->estado === App\Enums\EstadoContrato::Borrador)
+            <p class="mt-3 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">Esta orden tiene presupuesto: antes de formalizar, el valor contractual debe estar cubierto por compromisos activos y autorizados. El documento contractual de la versión actual permite activar el compromiso mientras el contrato está en borrador.</p>
+        @endif
     </section>
     <section class="panel mt-6"><h2 class="text-xl font-semibold">Documentos privados</h2><ul class="mt-3 space-y-2 text-sm">@forelse($contrato->documentos as $documento)<li><a class="enlace" href="{{ route('contratos.documentos.descargar', [$contrato, $documento]) }}">{{ $documento->nombre_original }}</a> · {{ $documento->tipo }} · versión {{ $documento->version_contrato }} · {{ $documento->created_at }}</li>@empty<li class="text-slate-500">Sin documentos.</li>@endforelse</ul>
         @can('documentar', $contrato)<form class="mt-5 space-y-3" method="POST" action="{{ route('contratos.documentos.store', $contrato) }}" enctype="multipart/form-data">@csrf<input type="hidden" name="version" value="{{ $contrato->version }}"><input type="hidden" name="token_envio" value="{{ (string) Illuminate\Support\Str::uuid() }}"><label class="block text-sm">Tipo<select class="campo mt-1 block" name="tipo"><option value="contrato">Contrato</option><option value="anexo">Anexo</option><option value="acta">Acta</option><option value="modificacion">Modificación</option><option value="comercial">Documento comercial</option></select></label><label class="block text-sm">Archivo PDF, JPG o PNG (máximo 10 MB)<input class="mt-1 block" type="file" name="archivo" accept=".pdf,.jpg,.jpeg,.png" required></label>@error('archivo')<p role="alert" class="text-sm text-red-700">{{ $message }}</p>@enderror @error('version')<p role="alert" class="text-sm text-red-700">{{ $message }}</p>@enderror<button class="boton" type="submit">Adjuntar documento</button></form>@endcan
@@ -32,5 +35,22 @@
         </ul>
         <p class="mt-3 text-xs text-slate-500">Registro documental: no es pago, retención, gasto ni obligación liquidada (M10).</p>
     </section>
+    @if($verCompromisos)
+        <section class="panel mt-6 min-w-0" aria-labelledby="compromisos-contrato-titulo">
+            <h2 id="compromisos-contrato-titulo" class="text-xl font-semibold">Compromisos económicos (M10.2)</h2>
+            <p class="mt-2 text-sm text-slate-600">El valor nominal del contrato es informativo: el presupuesto solo cuenta los compromisos activos, sin sumar el valor del contrato otra vez. Gastos y pagos todavía no se registran.</p>
+            @if($compromisos->isEmpty())
+                <p class="mt-3 text-sm text-slate-600">Este contrato no tiene compromisos económicos vinculados.</p>
+            @else
+                <ul class="mt-3 space-y-2 text-sm">
+                    @foreach($compromisos as $c)
+                        <li class="break-words"><span class="font-semibold">{{ $c->codigo }}</span> · {{ $c->concepto }} · vigente {{ $contrato->moneda }} {{ \App\Support\Presupuestos\Dinero::formatear($c->importe_vigente) }}
+                            (original {{ \App\Support\Presupuestos\Dinero::formatear($c->importe_original) }}) · {{ $c->estado->etiqueta() }}</li>
+                    @endforeach
+                </ul>
+            @endif
+            <p class="mt-3"><a class="enlace" href="{{ route('operaciones.presupuesto.show', $contrato->proyecto->operacion) }}#compromisos">Ver presupuesto y compromisos de la orden</a></p>
+        </section>
+    @endif
     <section class="panel mt-6"><h2 class="text-xl font-semibold">Historial contractual</h2><ol class="mt-3 space-y-2 text-sm">@foreach($contrato->versiones as $version)<li>Versión {{ $version->version }} · {{ $version->created_at }} · {{ $version->motivo ?? 'Registro inicial' }}</li>@endforeach</ol></section>
 </x-layouts.cuenta>

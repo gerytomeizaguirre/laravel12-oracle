@@ -177,7 +177,7 @@ RF-027–029 se coordinan con M6: M4 define reglas reutilizables; M6 administra 
 |---|---|---|---|---|---|---|---|
 | RF-079 | P0 | Registrar presupuesto por orden/mantenimiento/proyecto | Importe y partidas vinculadas a trabajo, con aprobación. | CASO | M10 / AC-10 | UX-45–48; ST-15 | N (M10.1, pendiente de validación: un presupuesto por orden; mantenimientos y proyectos usan el de su orden); D-04/D-05 |
 | RF-080 | P0 | Registrar costo estimado y presupuesto aprobado por separado | Se preserva versión estimada y monto autorizado. | FLUJO | M10 / AC-10 | UX-45–48; ST-15 | N (M10.1, pendiente de validación: estimado por versión inmutable; aprobado = última versión aprobada); D-04/D-05 |
-| RF-081 | P0 | Registrar compromisos y contratos | Un monto comprometido no se asume gasto ni pago. | FLUJO | M10 / AC-10 | UX-45–48; ST-15 | N; D-04/D-05 |
+| RF-081 | P0 | Registrar compromisos y contratos | Un monto comprometido no se asume gasto ni pago. | FLUJO | M10 / AC-10 | UX-45–48; ST-15 | N (M10.2, pendiente de validación: compromisos por orden limitados por la versión aprobada, opcionalmente sobre un contrato M8; sin gastos ni pagos); D-04/D-05 |
 | RF-082 | P0 | Registrar gastos reales y comprobantes | Gasto con concepto, fecha, moneda, monto y trabajo; adjunto protegido. | CASO | M10 / AC-10 | UX-46 (F) | N; D-05/D-10 |
 | RF-083 | P0 | Registrar pagos parciales/totales | Pagos vinculados a obligación/gasto/contrato y sin doble conteo. | CASO | M10 / AC-10 | UX-47 (F) | N; D-05 |
 | RF-084 | P0 | Comparar previsto vs real y calcular desviación | Total por trabajo/proceso/activo coincide con movimientos vigentes. | CASO | M10 / AC-10 | UX-45–48; ST-15 | N; D-04/D-05 |
@@ -626,6 +626,61 @@ Sin migraciones. Concurrencia simulada en SQLite: la carrera real en Percona 8.4
 - Consultar: Administrador y Auditor (todas); Supervisor (su alcance de área y proceso). El Operador no consulta importes (regla restrictiva por ratificar).
 - Preparar, versionar y presentar: Administrador y Supervisor del área con el proceso asignado, en órdenes no terminales.
 - Catálogos: solo Administrador.
-- El comprometido se muestra «No disponible» hasta M10.2.
+- Desde M10.2 el resumen muestra el comprometido activo y el disponible (ver M10.2).
 
-RF-081–RF-084 y RF-086 siguen sin implementar; `ControlFinancieroOrden` continúa no verificable y el cierre financiero, bloqueado. La concurrencia se simuló en SQLite (bloqueos, escrituras condicionales, unicidad y triggers) y no está certificada en Percona 8.4. Evidencia: `tests/Feature/Presupuestos/` (`PresupuestosM101Test`, `AutorizacionPresupuestariaM101Test`, `PermisosPresupuestosM101Test`) y `tests/Unit/Presupuestos/DineroTest.php`.
+RF-082–RF-084 y RF-086 siguen sin implementar; `ControlFinancieroOrden` continúa no verificable y el cierre financiero, bloqueado. La concurrencia se simuló en SQLite (bloqueos, escrituras condicionales, unicidad y triggers) y no está certificada en Percona 8.4. Evidencia: `tests/Feature/Presupuestos/` (`PresupuestosM101Test`, `AutorizacionPresupuestariaM101Test`, `PermisosPresupuestosM101Test`) y `tests/Unit/Presupuestos/DineroTest.php`.
+
+### M10.2 — Compromisos económicos, contratos y disponibilidad presupuestaria
+
+**RF-081 (implementado localmente, pendiente de validación).** Un compromiso reserva parte del monto autorizado de una orden para una obligación o adquisición. **No es un gasto ni un pago**: el gasto real (RF-082, M10.3) y los pagos (RF-083, M10.4) siguen «No disponibles» y nunca se derivan de los compromisos. Cada compromiso pertenece a una orden y a su presupuesto. Puede tener una partida de una versión aprobada y un contrato M8 del proyecto de la orden, y lleva código `COM-AAAA-NNNNN`, concepto, referencia opcional, la moneda del presupuesto, importe original (inmutable), importe vigente, estado, responsable, versión autorizada aplicada, motivo de cierre e historial de movimientos.
+
+**Fuente de cada valor.**
+- Estimado: el total de la versión vigente.
+- Autorizado: el total de la última versión aprobada.
+- Comprometido: la suma del importe vigente de los compromisos **activos**.
+- **Disponible = autorizado − comprometido.** Es la capacidad para nuevos compromisos, no dinero en caja.
+- Ejemplo verificado: estimado 12 000, autorizado 10 000, compromisos 3 000 + 2 000 → comprometido 5 000, disponible 5 000.
+- Ejemplo verificado: C1 4 000 y C2 2 000 activos, C3 1 000 cancelado, C4 500 propuesto → comprometido 6 000, disponible 4 000.
+- Los movimientos de ajuste no se suman como compromisos adicionales.
+
+**Estados.** propuesto → activo | cancelado; activo → liberado | cancelado para compromisos no contractuales. Liberado y cancelado son definitivos y dejan el importe vigente en 0, conservando el original, el motivo, el actor y la fecha. La reducción parcial se registra como movimiento. Un compromiso contractual activo no puede reducirse, liberarse ni cancelarse hasta contar con un procedimiento formal verificable que justifique el importe liberado; un motivo libre no basta. Nada se borra.
+
+**Límite (RF-079/080/085).**
+- Activar o incrementar exige una versión aprobada y que el importe quepa en el disponible, revalidado dentro de la transacción. Si no cabe, se rechaza sin escribir nada y se informa el importe solicitado, el disponible y el autorizado, con la sugerencia de presentar una nueva versión.
+- Una versión pendiente no amplía el límite. Ejemplo verificado: V1 10 000 aprobada, V2 12 000 presentada y 8 000 comprometidos → un compromiso de 3 000 se rechaza; tras aprobar V2, se activa.
+- El Administrador tampoco puede omitir el límite. Las excepciones requerirán una política institucional expresa.
+- Sin versión aprobada, el compromiso solo puede quedar propuesto. Una orden sin presupuesto no admite compromisos, y no se crean presupuestos de importe cero ni aprobaciones automáticas.
+
+**Reducción del autorizado (§8).** No se aprueba una versión cuyo total sea menor que los compromisos activos. Su presentación sí se permite, y la versión puede devolverse o rechazarse. El rechazo de la aprobación no modifica la solicitud ni la versión autorizada anterior.
+
+**Partidas.** La partida debe pertenecer a una versión **aprobada** del mismo presupuesto, nunca a un borrador ni a otra orden. Las partidas no tienen límite propio, porque M10.1 aprueba un total. Una versión nueva no cambia la partida histórica de un compromiso. Un compromiso sin partida consume el total; M10.3 deberá asignar el gasto a una partida explícita o al compromiso, sin reasignar los existentes.
+
+**Contratos M8.**
+- Se reutilizan los contratos y proveedores existentes; no hay un segundo registro.
+- El contrato debe pertenecer al proyecto de la misma orden y tener su misma moneda (sin conversiones).
+- Para proponer, el contrato puede estar en borrador o formalizado; para activar o incrementar, debe estar formalizado o en borrador con documento contractual de la versión vigente. Un contrato terminado o cancelado no admite compromisos nuevos.
+- La suma de los compromisos propuestos y activos de un contrato no supera su valor nominal, de modo que la asignación no se duplica.
+- El valor del contrato es informativo y no se suma al comprometido. Ejemplo verificado: contrato 20 000 y autorizado 30 000 → comprometido 20 000, disponible 10 000.
+- Los contratos existentes no generan compromisos; vincularlos es una operación explícita y auditada.
+- En M8, con compromisos vinculados, el contrato no puede bajar su valor por debajo de lo asignado ni cambiar de moneda.
+- Si la orden tiene presupuesto, la formalización del contrato requiere compromisos activos de ese presupuesto que cubran exactamente su valor nominal. Un presupuesto posterior no crea compromisos históricos ficticios y bloquea el inicio de ejecución hasta cubrir los contratos formalizados.
+- Terminar o cancelar un contrato no libera su compromiso. La liberación contractual queda bloqueada hasta definir decisión, evidencia e importe exigible con trazabilidad institucional.
+- Un contrato pertenece a un solo proyecto y orden, así que no hay asignación entre varias órdenes.
+
+**Sin contrato.** Se admiten compromisos internos (materiales, servicio técnico, adquisición prevista, ejecución interna). No se registra consumo de inventario (RF-078) ni gastos por entregas M9.
+
+**Cancelación de órdenes (M5).** Una orden con compromisos activos no se cancela: primero deben liberarse o cancelarse expresamente, con su motivo. Los compromisos propuestos se cancelan con la orden, con un motivo fijo. Sin compromisos, el flujo no cambia, y las reglas de reservas M9.4 se conservan. Una orden terminal no admite nuevas operaciones de compromiso.
+
+**Permisos.**
+- Registrar, activar, ajustar, cerrar y vincular: Administrador y Supervisor del área con el proceso asignado (`gestionarPresupuesto`, en órdenes no terminales).
+- Consultar: quien consulta el presupuesto, también en el detalle del contrato.
+- El Operador no consulta ni escribe, y el Auditor solo lee.
+- Los mensajes con importes solo llegan a quien supera la autorización.
+
+**Idempotencia.** Cada operación lleva un token UUID. El mismo token con el mismo contenido no vuelve a escribir. Se rechaza con otro contenido, con otro compromiso, con otra orden o con otro responsable. Un reenvío no altera fechas, motivos ni importes.
+
+**Dinero.** Importe directo: DECIMAL(15,2), mayor que 0, hasta 13 enteros y 2 decimales, con punto decimal y sin exponentes ni separadores. La aritmética usa `Dinero`, sin float.
+
+**Decisiones institucionales adicionales.** D-05 debe definir si todo contrato nuevo exige presupuesto antes de formalizarse y cómo acreditar la extinción parcial o total de una obligación contractual. Mientras tanto, M8 conserva la formalización documental sin presupuesto, pero no concede por ello autorización económica; con presupuesto registrado, la cobertura contractual se comprueba antes de formalizar y antes de iniciar ejecución. Los contratos históricos permanecen consultables y sin compromisos creados de forma automática.
+
+Pendiente: certificar la concurrencia en Percona 8.4 (carreras A–E simuladas en SQLite), la política de excepciones al límite, la consulta del Operador y los aprobadores económicos (D-04/D-05), y M10.3–M10.5. Evidencia: `tests/Feature/Presupuestos/` (`CompromisosM102Test`, `ContratosCompromisosM102Test`, `PermisosCompromisosM102Test`, `IntegridadCompromisosM102Test`).

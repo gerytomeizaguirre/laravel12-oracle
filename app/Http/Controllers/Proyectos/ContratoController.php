@@ -80,8 +80,13 @@ class ContratoController extends Controller
         Gate::authorize('view', $contrato);
         $contrato->load(['proyecto.operacion', 'proveedores', 'documentos', 'garantias' => fn ($q) => $q->withCount('documentos')->orderByDesc('id'),
             'versiones' => fn ($q) => $q->orderByDesc('version')]);
+        // M10.2: compromisos económicos del contrato, solo para quien puede consultar el presupuesto de la orden.
+        $operacion = $contrato->proyecto->operacion;
+        $verCompromisos = $operacion !== null && request()->user()->can('verPresupuesto', $operacion);
+        $compromisos = $verCompromisos ? $contrato->compromisos()->orderByDesc('id')->get(['id', 'codigo', 'concepto', 'importe_original', 'importe_vigente', 'estado']) : collect();
+        $tienePresupuesto = $verCompromisos && $operacion->presupuesto()->exists();
 
-        return view('contratos.show', compact('contrato'));
+        return view('contratos.show', compact('contrato', 'verCompromisos', 'compromisos', 'tienePresupuesto'));
     }
 
     public function edit(Contrato $contrato): View

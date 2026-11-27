@@ -47,6 +47,28 @@ final class Dinero
         return (string) BigDecimal::of($texto)->toScale(4);
     }
 
+    /** M10.2: importe monetario directo (compromisos y ajustes): > 0, hasta 13 enteros y 2 decimales, sin exceder MAXIMO. */
+    public static function monto(mixed $valor): ?string
+    {
+        $texto = is_string($valor) ? trim($valor) : (is_int($valor) ? (string) $valor : null);
+        if ($texto === null || preg_match('/^\d{1,13}(\.\d{1,2})?$/', $texto) !== 1) {
+            return null;
+        }
+        $numero = BigDecimal::of($texto);
+
+        return $numero->isPositive() && ! $numero->isGreaterThan(self::MAXIMO) ? (string) $numero->toScale(2) : null;
+    }
+
+    public static function restar(string|int|float|null $a, string|int|float|null $b): string
+    {
+        return (string) self::normalizar($a)->minus(self::normalizar($b));
+    }
+
+    public static function mayorQue(string|int|float|null $a, string|int|float|null $b): bool
+    {
+        return self::normalizar($a)->isGreaterThan(self::normalizar($b));
+    }
+
     public static function importe(string $cantidad, string $precio): string
     {
         return (string) BigDecimal::of($cantidad)->multipliedBy($precio)->toScale(2, RoundingMode::HALF_UP);

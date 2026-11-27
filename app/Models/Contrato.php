@@ -50,6 +50,12 @@ class Contrato extends Model
         return $this->hasMany(VersionContrato::class);
     }
 
+    /** M10.2: compromisos económicos vinculados (el valor nominal no se suma aparte). */
+    public function compromisos(): HasMany
+    {
+        return $this->hasMany(CompromisoPresupuestario::class, 'contrato_id');
+    }
+
     public function documentos(): HasMany
     {
         return $this->hasMany(DocumentoContrato::class);

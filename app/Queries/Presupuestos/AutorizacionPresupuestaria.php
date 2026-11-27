@@ -2,7 +2,11 @@
 
 namespace App\Queries\Presupuestos;
 
+use App\Enums\EstadoCompromiso;
+use App\Enums\EstadoContrato;
 use App\Enums\EstadoVersionPresupuesto;
+use App\Models\CompromisoPresupuestario;
+use App\Models\Contrato;
 use App\Models\Operacion;
 use App\Models\Presupuesto;
 use App\Models\VersionPresupuesto;
@@ -60,6 +64,21 @@ class AutorizacionPresupuestaria
             return null;
         }
         if ($presupuesto->versiones()->where('estado', EstadoVersionPresupuesto::Aprobada->value)->exists()) {
+            // Un contrato registrado antes del presupuesto tampoco debe iniciar ejecución sin cobertura real.
+            $contratos = Contrato::query()->whereHas('proyecto', fn ($q) => $q->where('operacion_id', $operacion->id))
+                ->where('estado', EstadoContrato::Formalizado->value)->get(['id', 'valor']);
+            if ($contratos->isNotEmpty()) {
+                $activos = CompromisoPresupuestario::query()->where('presupuesto_id', $presupuesto->id)
+                    ->whereIn('contrato_id', $contratos->pluck('id'))->where('estado', EstadoCompromiso::Activo->value)
+                    ->get(['contrato_id', 'importe_vigente'])->groupBy('contrato_id');
+                foreach ($contratos as $contrato) {
+                    if (! Dinero::iguales(Dinero::sumar(($activos[$contrato->id] ?? collect())->pluck('importe_vigente')),
+                        (string) $contrato->valor)) {
+                        return 'No se puede iniciar la ejecución: hay contratos formalizados sin cobertura completa en compromisos activos del presupuesto autorizado.';
+                    }
+                }
+            }
+
             return null;
         }
         $ultima = $presupuesto->versiones()->orderByDesc('numero')->first(['id', 'numero', 'estado']);

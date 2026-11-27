@@ -7,6 +7,7 @@ use App\Models\Activo;
 use App\Models\Area;
 use App\Models\CatalogoActividad;
 use App\Models\CategoriaPresupuestaria;
+use App\Models\CompromisoPresupuestario;
 use App\Models\Contrato;
 use App\Models\GarantiaContrato;
 use App\Models\Moneda;
@@ -64,6 +65,8 @@ class RegistrarAuditoria
         'presupuesto' => ['moneda_id', 'justificacion', 'version', 'estado', 'total_estimado', 'partida', 'categoria_presupuestaria_id', 'concepto',
             'cantidad', 'unidad', 'precio_unitario', 'importe', 'orden', 'autorizacion'],
         'catalogo_presupuestario' => ['codigo', 'nombre', 'descripcion', 'activo'],
+        // M10.2: compromisos económicos (nombres de campo; concepto, referencia y motivos nunca se copian).
+        'compromiso' => ['codigo', 'concepto', 'importe_original', 'importe_vigente', 'partida_presupuesto_id', 'contrato_id', 'estado', 'motivo'],
         // M8.3: cronograma (nombres de campo; textos libres, responsabilidad y motivos nunca se copian).
         'hito' => ['codigo', 'nombre', 'descripcion', 'resultado_esperado', 'fecha_inicio', 'fecha_fin', 'orden', 'estado', 'motivo', 'version'],
         'entregable' => ['codigo', 'hito_id', 'nombre', 'descripcion', 'criterio_aceptacion', 'fecha_comprometida', 'tipo_ejecucion', 'actividad_id', 'estado', 'motivo', 'version', 'presentacion', 'decision'],
@@ -134,6 +137,10 @@ class RegistrarAuditoria
         'presupuesto' => ['operacion_id', 'moneda_id', 'version_id', 'version_numero', 'version_base_id', 'version_estado', 'total_estimado',
             'partida_id', 'categoria_presupuestaria_id', 'cantidad', 'precio_unitario', 'importe', 'solicitud_id', 'solicitud_numero', 'version_autorizada_id'],
         'catalogo_presupuestario' => ['tipo', 'codigo', 'activo'],
+        // M10.2: identificadores, estados, importes exactos (texto) y versión autorizada aplicada; nunca motivos.
+        'compromiso' => ['codigo', 'operacion_id', 'presupuesto_id', 'partida_presupuesto_id', 'contrato_id', 'contrato_version', 'estado',
+            'movimiento_id', 'importe', 'importe_anterior', 'importe_vigente', 'importe_liberado', 'version_autorizada_id', 'version_numero',
+            'origen', 'transicion_id'],
         'hito' => ['proyecto_id', 'version'],
         'entregable' => ['proyecto_id', 'version', 'presentacion_id', 'decision_id', 'decision', 'evidencia_id'],
         'asignacion_ejecutor' => ['proyecto_id', 'version', 'entregable_id', 'tipo', 'usuario_id', 'proveedor_id', 'contrato_id', 'activa'],
@@ -232,6 +239,12 @@ class RegistrarAuditoria
     public function registrarCatalogoPresupuestario(string $accion, Moneda|CategoriaPresupuestaria $ficha, User $actor, array $campos = [], array $valores = []): void
     {
         $this->insertar($accion, 'catalogo_presupuestario', $ficha->id, null, $actor->id, $campos, $valores + ['tipo' => $ficha instanceof Moneda ? 'moneda' : 'categoria']);
+    }
+
+    /** M10.2: evento sobre un compromiso económico (un evento distinto por tipo de movimiento). */
+    public function registrarCompromiso(string $accion, CompromisoPresupuestario $compromiso, User $actor, array $campos = [], array $valores = []): void
+    {
+        $this->insertar($accion, 'compromiso', $compromiso->id, null, $actor->id, $campos, $valores);
     }
 
     public function registrarContrato(string $accion, Contrato $contrato, User $actor, array $campos = [], array $valores = []): void

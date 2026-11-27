@@ -2,9 +2,12 @@
 
 namespace App\Queries\Presupuestos;
 
+use App\Enums\EstadoContrato;
 use App\Enums\EstadoSolicitudAutorizacion;
 use App\Enums\EstadoVersionPresupuesto;
 use App\Models\CategoriaPresupuestaria;
+use App\Models\CompromisoPresupuestario;
+use App\Models\Contrato;
 use App\Models\Moneda;
 use App\Models\Operacion;
 use App\Models\Presupuesto;
@@ -18,6 +21,8 @@ use App\Models\VersionPresupuesto;
  */
 class PanelPresupuesto
 {
+    public function __construct(private DisponibilidadPresupuestaria $disponibilidad) {}
+
     /** @return array<string, mixed> */
     public function datos(User $actor, Operacion $operacion, ?int $numeroVersion, ?int $partidaEnEdicion): array
     {
@@ -29,7 +34,8 @@ class PanelPresupuesto
 
         $datos = ['operacion' => $operacion, 'presupuesto' => $presupuesto, 'puedeGestionar' => $gestiona, 'versiones' => collect(),
             'version' => null, 'autorizada' => null, 'vigente' => null, 'puedeDecidir' => false, 'partidaEnEdicion' => null,
-            'monedas' => collect(), 'categorias' => collect(), 'ultimaActualizacion' => null];
+            'monedas' => collect(), 'categorias' => collect(), 'ultimaActualizacion' => null, 'resumen' => null, 'compromisos' => collect(),
+            'partidasCompromiso' => collect(), 'contratos' => collect()];
         if ($presupuesto === null) {
             $datos['monedas'] = $gestiona ? Moneda::query()->where('activo', true)->orderBy('codigo')->get(['id', 'codigo', 'nombre']) : collect();
 
@@ -59,6 +65,32 @@ class PanelPresupuesto
             'categorias' => $editable ? CategoriaPresupuestaria::query()->where(fn ($q) => $q->where('activo', true)->orWhereIn('id', $usadas ?: [0]))
                 ->orderBy('nombre')->get(['id', 'codigo', 'nombre', 'activo']) : collect(),
             'ultimaActualizacion' => $versiones->max('updated_at'),
-        ]);
+        ], $this->compromisos($operacion, $presupuesto, $autorizada, $gestiona));
+    }
+
+    /**
+     * M10.2: resumen económico (estimado, autorizado, comprometido, disponible), compromisos con su historial y, para
+     * quien gestiona, las partidas de la versión autorizada y los contratos M8 del proyecto de la orden.
+     *
+     * @return array<string, mixed>
+     */
+    private function compromisos(Operacion $operacion, Presupuesto $presupuesto, ?VersionPresupuesto $autorizada, bool $gestiona): array
+    {
+        $compromisos = CompromisoPresupuestario::query()->where('presupuesto_id', $presupuesto->id)->orderByDesc('id')
+            ->with(['partida:id,version_presupuesto_id,concepto', 'contrato:id,proyecto_id,codigo,referencia,valor,moneda,estado', 'responsable:id,name',
+                'versionAutorizada:id,numero', 'movimientos.actor:id,name', 'movimientos.version:id,numero'])->get();
+        $contratos = collect();
+        if ($gestiona && $operacion->proyecto) {
+            $contratos = Contrato::query()->where('proyecto_id', $operacion->proyecto->id)
+                ->whereIn('estado', [EstadoContrato::Borrador->value, EstadoContrato::Formalizado->value])->orderBy('codigo')
+                ->get(['id', 'codigo', 'referencia', 'valor', 'moneda', 'estado']);
+        }
+
+        return [
+            'resumen' => $this->disponibilidad->resumen($presupuesto),
+            'compromisos' => $compromisos,
+            'partidasCompromiso' => $gestiona && $autorizada ? $autorizada->partidas : collect(),
+            'contratos' => $contratos,
+        ];
     }
 }
