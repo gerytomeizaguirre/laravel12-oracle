@@ -28,10 +28,23 @@ class CambiarEstadoOperacion
         private ControlPreparacionProyecto $preparacionProyecto,
     ) {}
 
+    /** M9.4: true si la última ejecución no cambió nada (cancelación repetida de una orden ya cancelada). */
+    public bool $sinCambios = false;
+
     public function ejecutar(User $actor, Operacion $operacion, EstadoOperacion $destino, ?string $motivo = null): Operacion
     {
+        $this->sinCambios = false;
+
         return DB::transaction(function () use ($actor, $operacion, $destino, $motivo) {
             $operacion = Operacion::query()->lockForUpdate()->findOrFail($operacion->getKey());
+            // M9.4: una cancelación repetida (doble envío, carrera) es idempotente para quien gestiona la orden: no crea
+            // otra transición, no reaudita ni cambia motivos o reservas.
+            if ($destino === EstadoOperacion::Cancelada && $operacion->estado === EstadoOperacion::Cancelada) {
+                Gate::forUser($actor)->authorize('confirmarCancelacion', $operacion);
+                $this->sinCambios = true;
+
+                return $operacion;
+            }
             // Reautorizar sobre la fila bloqueada: el estado o el área pudieron cambiar desde la petición.
             Gate::forUser($actor)->authorize('cambiarEstado', $operacion);
             $origen = $operacion->estado;
@@ -79,11 +92,12 @@ class CambiarEstadoOperacion
             if ($origen === EstadoOperacion::EnRevision && $destino !== EstadoOperacion::Finalizada) {
                 $this->anularRecepcionPendiente($actor, $operacion, (string) $motivo);
             }
+            $reservasPorCancelar = null;
             if ($destino === EstadoOperacion::Cancelada) {
-                // Orden de bloqueo fijo: operación → actividades → recursos → reservas.
+                // RF-077 (M9.4). Orden de bloqueo fijo: operación → actividades → activos M3 → recursos → reservas.
                 $operacion->actividades()->noTerminales()->orderBy('id')->lockForUpdate()->pluck('id');
-                // M5: exige liberar los recursos en uso y cancela las reservas no entregadas (de todas sus actividades).
-                $this->reservas->deOperacion($actor, $operacion);
+                // Rechaza todo si queda algo entregado sin devolver (de cualquier actividad o de la orden).
+                $reservasPorCancelar = $this->reservas->verificarOperacion($actor, $operacion);
                 // Sus actividades pendientes o en ejecución (y tareas pendientes) se cancelan con ella.
                 $this->actividades->ejecutar($actor, $operacion);
             }
@@ -93,12 +107,18 @@ class CambiarEstadoOperacion
                 'fecha_cierre' => $destino === EstadoOperacion::Finalizada ? now() : $operacion->fecha_cierre,
             ])->save();
 
-            $operacion->transiciones()->forceCreate([
+            $transicion = $operacion->transiciones()->forceCreate([
                 'estado_anterior' => $origen,
                 'estado_nuevo' => $destino,
                 'motivo' => $motivo,
                 'user_id' => $actor->id,
             ]);
+
+            if ($reservasPorCancelar !== null) {
+                // Reservas no entregadas: motivo fijo ligado a la decisión de la orden y a su transición.
+                $this->reservas->cancelar($actor, $reservasPorCancelar, "Cancelada junto con la operación {$operacion->codigo}.",
+                    ['origen' => 'operacion', 'transicion_id' => (int) $transicion->id]);
+            }
 
             $this->auditoria->registrarOperacion('operacion.estado_cambiado', $operacion, $actor, ['estado'], [
                 'estado' => ['antes' => $origen->value, 'despues' => $destino->value],

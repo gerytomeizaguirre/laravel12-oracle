@@ -57,6 +57,12 @@ class OperacionPolicy
         return ! $operacion->estado->terminal() && $this->gestiona($actor, $operacion);
     }
 
+    /** M9.4: repetir la cancelación de una orden ya cancelada (sin efectos) solo para quien la gestiona. */
+    public function confirmarCancelacion(User $actor, Operacion $operacion): bool
+    {
+        return $operacion->estado === EstadoOperacion::Cancelada && $this->gestiona($actor, $operacion);
+    }
+
     /** Bitácora de la operación: Administrador y Auditor global; Supervisor en su alcance de gestión. */
     public function verHistorial(User $actor, Operacion $operacion): bool
     {

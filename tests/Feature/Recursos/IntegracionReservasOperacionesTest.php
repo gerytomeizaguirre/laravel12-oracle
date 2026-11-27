@@ -72,7 +72,7 @@ class IntegracionReservasOperacionesTest extends TestCase
         $motivos = $cierre->incumplimientos($this->operacion);
         $this->assertCount(4, $motivos);
         $this->assertStringContainsString('1 reserva sigue pendiente', $motivos[1]);
-        $this->assertStringContainsString('1 recurso sigue en uso', $motivos[1]);
+        $this->assertStringContainsString('1 recurso sigue entregado con unidades pendientes de devolución', $motivos[1]);
         $this->assertStringContainsString('(M7)', $motivos[2]);
         $this->assertStringContainsString('(M10)', $motivos[3]);
 
@@ -159,7 +159,7 @@ class IntegracionReservasOperacionesTest extends TestCase
 
         $this->actingAs($this->laura)->patch(route('actividades.estado', $actividad), ['estado' => 'cancelada', 'motivo' => 'El cliente desistió del trabajo'])
             ->assertSessionHasErrors('estado');
-        $this->assertStringContainsString("No se puede cancelar la actividad: libera primero los recursos en uso ({$enUso->codigo})", session('errors')->first('estado'));
+        $this->assertStringContainsString("No se puede cancelar la actividad porque existen recursos entregados pendientes de devolución ({$enUso->codigo}: pendiente 1)", session('errors')->first('estado'));
         // Rollback completo.
         $this->assertSame(EstadoActividad::EnEjecucion, $actividad->fresh()->estado);
         $this->assertSame(EstadoReserva::Reservada, $pendiente->fresh()->estado);

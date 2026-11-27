@@ -22,6 +22,7 @@ use App\Models\User;
 use App\Queries\Actividades\HistorialAuditoriaActividad;
 use App\Queries\Actividades\ListadoActividades;
 use App\Queries\Catalogo\ActividadesAplicables;
+use App\Queries\Recursos\ImpactoCancelacion;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
@@ -96,7 +97,7 @@ class ActividadController extends Controller
             : "La actividad {$actividad->codigo} ya se había registrado con este formulario; no se creó un duplicado.");
     }
 
-    public function show(Request $request, Actividad $actividad, HistorialAuditoriaActividad $historial, CambiarEstadoActividad $estados): View
+    public function show(Request $request, Actividad $actividad, HistorialAuditoriaActividad $historial, CambiarEstadoActividad $estados, ImpactoCancelacion $impacto): View
     {
         Gate::authorize('view', $actividad);
         $actor = $request->user();
@@ -110,6 +111,8 @@ class ActividadController extends Controller
 
         return view('actividades.show', [
             'actividad' => $actividad,
+            // M9.4 (RF-077): solo para quien puede cancelarla; cuenta todas las reservas vigentes de la actividad.
+            'impactoCancelacion' => $actor->can('cancelar', $actividad) ? $impacto->deActividad($actividad) : null,
             'tareas' => $actividad->tareas()->with('cerradaPor:id,name')->orderBy('orden')->orderBy('id')->get(),
             'transiciones' => $actividad->transiciones()->with('usuario:id,name')->latest('created_at')->latest('id')->get(),
             'reprogramaciones' => $actividad->reprogramaciones()->with('usuario:id,name')->latest('created_at')->latest('id')->get(),
@@ -146,7 +149,9 @@ class ActividadController extends Controller
         $actividad = $cambiar->ejecutar($request->user(), $actividad, $request->destino(), $request->motivo());
 
         return redirect()->route('actividades.show', $actividad)
-            ->with('status', "La actividad {$actividad->codigo} ahora está «{$actividad->estado->etiqueta()}».");
+            ->with('status', $cambiar->sinCambios
+                ? "La actividad {$actividad->codigo} ya estaba cancelada: no se registraron cambios."
+                : "La actividad {$actividad->codigo} ahora está «{$actividad->estado->etiqueta()}».");
     }
 
     public function avance(ActualizarAvanceSolicitud $request, Actividad $actividad, ActualizarAvanceActividad $actualizar): RedirectResponse

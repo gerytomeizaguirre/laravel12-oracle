@@ -105,7 +105,9 @@ class RegistrarAuditoria
             // M9.1: identificadores de contexto y número de versión; observaciones y motivo nunca se copian.
             'proceso_id', 'subarea_id', 'activo_id', 'version',
             // M9.3: movimiento físico (identificadores y cantidades); observaciones y token nunca se copian.
-            'movimiento_id', 'pendiente', 'responsable_id'],
+            'movimiento_id', 'pendiente', 'responsable_id',
+            // M9.4: cancelación causada por una orden o actividad (origen y transición M5); el motivo nunca se copia.
+            'origen_cancelacion', 'transicion_id'],
         // M6.1: alcance, plantilla/versión y responsable como identificadores; periodicidad estructurada y fechas.
         // Nombre y descripción del plan nunca se copian.
         'plan_mantenimiento' => ['codigo', 'activo', 'proceso_id', 'subarea_id', 'activo_id', 'catalogo_actividad_id',

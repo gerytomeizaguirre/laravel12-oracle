@@ -679,7 +679,7 @@ class EntregaDevolucionM93Test extends TestCase
         $this->devolver($this->andamios, $reserva, 2)->assertSessionHasNoErrors();
         $requisito = fn () => collect(app(RequisitosOrden::class)->cierreTecnico($this->operacion->fresh()))->firstWhere('clave', 'recursos');
         $this->assertFalse($requisito()->cumplido());
-        $this->assertStringContainsString('sigue en uso', $requisito()->detalle);
+        $this->assertStringContainsString('pendientes de devolución', $requisito()->detalle);
 
         $this->devolver($this->andamios, $reserva, 4)->assertSessionHasNoErrors();
         $this->assertTrue($requisito()->cumplido());

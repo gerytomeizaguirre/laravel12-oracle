@@ -189,8 +189,13 @@ class CambiarEstadoReserva
         });
     }
 
-    /** Usado también por la cancelación de operaciones (con la operación ya bloqueada). */
-    public function marcarCancelada(User $actor, Reserva $reserva, string $motivo): void
+    /**
+     * Usado también por la cancelación de órdenes y actividades (M9.4, con la reserva ya bloqueada). La referencia
+     * (origen y transición M5) entra en la bitácora; el motivo nunca.
+     *
+     * @param  array{origen?: string, transicion_id?: int}  $referencia
+     */
+    public function marcarCancelada(User $actor, Reserva $reserva, string $motivo, array $referencia = []): void
     {
         $reserva->forceFill([
             'estado' => EstadoReserva::Cancelada,
@@ -198,7 +203,11 @@ class CambiarEstadoReserva
             'cancelada_por_id' => $actor->id,
             'cancelada_at' => now(),
         ])->save();
-        $this->registrar('recurso.reserva_cancelada', $actor, $reserva, EstadoReserva::Reservada);
+        $this->registrar('recurso.reserva_cancelada', $actor, $reserva, EstadoReserva::Reservada, extra: $referencia === [] ? [] : [
+            'origen_cancelacion' => ['antes' => null, 'despues' => $referencia['origen']],
+            'transicion_id' => ['antes' => null, 'despues' => $referencia['transicion_id']],
+            'actividad_id' => ['antes' => null, 'despues' => $reserva->actividad_id],
+        ]);
     }
 
     private function registrarDevolucion(User $actor, Reserva $reserva, int $cantidad, ?int $responsableId, ?string $observaciones,
@@ -326,7 +335,7 @@ class CambiarEstadoReserva
         Gate::forUser($actor)->authorize($habilidad, $reserva);
     }
 
-    private function registrar(string $accion, User $actor, Reserva $reserva, EstadoReserva $anterior, ?MovimientoReserva $movimiento = null): void
+    private function registrar(string $accion, User $actor, Reserva $reserva, EstadoReserva $anterior, ?MovimientoReserva $movimiento = null, array $extra = []): void
     {
         $this->auditoria->registrarRecurso($accion, $reserva->recurso, $actor, ['reserva'], [
             'reserva_id' => ['antes' => null, 'despues' => $reserva->id],
@@ -337,6 +346,6 @@ class CambiarEstadoReserva
             'cantidad' => ['antes' => null, 'despues' => $movimiento->cantidad],
             'pendiente' => ['antes' => null, 'despues' => $movimiento->pendiente_despues],
             'responsable_id' => ['antes' => null, 'despues' => $movimiento->responsable_id],
-        ]));
+        ]) + $extra);
     }
 }

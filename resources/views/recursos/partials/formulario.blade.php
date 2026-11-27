@@ -188,7 +188,7 @@
                 <li>Capacidad total no es disponibilidad: lo disponible se calcula restando reservas reales.</li>
                 <li>El proceso pertenece al área custodio; la subárea, al proceso; el activo, al mismo proceso y subárea.</li>
                 <li>Con reservas vigentes no cambian área, proceso, subárea, activo ni modalidad, y la capacidad no baja de lo comprometido.</li>
-                <li>No pasa a mantenimiento o fuera de servicio con reservas pendientes (cancélalas con motivo) ni con unidades en uso (libéralas).</li>
+                <li>No pasa a mantenimiento o fuera de servicio con reservas pendientes (cancélalas con motivo) ni con unidades entregadas pendientes de devolución (regístrala).</li>
                 <li>Los recursos no se eliminan: se inactivan con motivo y conservan su historial.</li>
             </ul>
         </section>

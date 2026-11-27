@@ -534,7 +534,7 @@ class RecepcionOrdenesTest extends TestCase
         $this->assertStringContainsString('1 reserva sigue pendiente', $this->error('estado'));
 
         $reserva->forceFill(['estado' => EstadoReserva::EnUso, 'activada_at' => now()])->save();
-        $this->actingAs($this->laura)->get(route('operaciones.show', $this->operacion))->assertSee('1 recurso sigue en uso (libéralo)');
+        $this->actingAs($this->laura)->get(route('operaciones.show', $this->operacion))->assertSee('1 recurso sigue entregado con unidades pendientes de devolución (registra su devolución)');
     }
 
     public function test_cambio_de_alcance_tras_la_ejecucion_bloquea_la_recepcion(): void

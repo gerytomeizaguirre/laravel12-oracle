@@ -2,6 +2,7 @@
 
 namespace App\Actions\Recursos;
 
+use App\Models\Activo;
 use App\Models\Recurso;
 use App\Models\Reserva;
 use Closure;
@@ -12,7 +13,7 @@ use Illuminate\Validation\ValidationException;
 
 /**
  * Bloquea las reservas vigentes de una operación o actividad respetando el orden global de bloqueos
- * (operación → actividad → recurso → reservas): primero las filas de sus recursos, por id ascendente,
+ * (operación → actividad → activo M3 → recurso → reservas): primero los activos y las filas de sus recursos, por id ascendente,
  * y después las reservas con lectura bloqueante, que en MySQL (REPEATABLE READ) lee la última versión
  * confirmada aunque la transacción ya tenga una instantánea anterior.
  *
@@ -29,11 +30,19 @@ class BloquearReservas
     public function vigentes(Closure $reservas): Collection
     {
         $ids = $reservas()->vigentes()->distinct()->pluck('recurso_id')->map(fn ($id) => (int) $id)->sort()->values();
+        // M9.4: orden global operación → actividad → activo M3 → recurso → reserva (igual que CrearReserva y
+        // CambiarEstadoReserva): primero los activos M3 que representan esos recursos, por id ascendente.
+        $activos = $ids->isEmpty() ? collect()
+            : Recurso::query()->whereKey($ids->all())->whereNotNull('activo_id')->pluck('activo_id')->map(fn ($id) => (int) $id)->unique()->sort()->values();
+        if ($activos->isNotEmpty()) {
+            Activo::query()->whereKey($activos->all())->orderBy('id')->lockForUpdate()->pluck('id');
+        }
         $recursos = $ids->isEmpty() ? collect()
             : Recurso::query()->whereKey($ids->all())->orderBy('id')->lockForUpdate()->get()->keyBy('id');
 
         $bloqueadas = $reservas()->vigentes()->orderBy('id')->lockForUpdate()->get();
-        if ($bloqueadas->contains(fn (Reserva $r) => ! $recursos->has($r->recurso_id))) {
+        if ($bloqueadas->contains(fn (Reserva $r) => ! $recursos->has($r->recurso_id))
+            || $recursos->contains(fn (Recurso $r) => $r->activo_id !== null && ! $activos->contains((int) $r->activo_id))) {
             throw ValidationException::withMessages([
                 'estado' => 'Las reservas de recursos cambiaron mientras se procesaba la solicitud. Actualiza la página y vuelve a intentarlo.',
             ]);

@@ -70,6 +70,12 @@ class ActividadPolicy
         return $this->update($actor, $actividad);
     }
 
+    /** M9.4: repetir la cancelación de una actividad ya cancelada (sin efectos) solo para quien gestiona su orden. */
+    public function confirmarCancelacion(User $actor, Actividad $actividad): bool
+    {
+        return $actividad->estado === EstadoActividad::Cancelada && $this->gestiona($actor, $actividad->operacion);
+    }
+
     public function gestionarTareas(User $actor, Actividad $actividad): bool
     {
         return $this->update($actor, $actividad);

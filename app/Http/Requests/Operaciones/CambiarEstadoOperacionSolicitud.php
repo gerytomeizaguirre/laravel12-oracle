@@ -11,7 +11,14 @@ class CambiarEstadoOperacionSolicitud extends FormRequest
 {
     public function authorize(): bool
     {
-        return $this->user()?->can('cambiarEstado', $this->route('operacion')) ?? false;
+        $usuario = $this->user();
+        if ($usuario === null) {
+            return false;
+        }
+
+        // M9.4: un reenvío de la cancelación sobre una orden ya cancelada responde sin cambios (no 403) a quien la gestiona.
+        return $usuario->can('cambiarEstado', $this->route('operacion'))
+            || ($this->input('estado') === EstadoOperacion::Cancelada->value && $usuario->can('confirmarCancelacion', $this->route('operacion')));
     }
 
     public function rules(): array

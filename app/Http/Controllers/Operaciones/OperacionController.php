@@ -25,6 +25,7 @@ use App\Models\Actividad;
 use App\Models\Area;
 use App\Models\Evidencia;
 use App\Models\Operacion;
+use App\Models\Recurso;
 use App\Models\Tarea;
 use App\Models\User;
 use App\Queries\Despacho\ContextoDespacho;
@@ -33,6 +34,7 @@ use App\Queries\Operaciones\HistorialAuditoriaOperacion;
 use App\Queries\Operaciones\ListadoOperaciones;
 use App\Queries\Operaciones\OpcionesContextoOrden;
 use App\Queries\Operaciones\RequisitosOrden;
+use App\Queries\Recursos\ImpactoCancelacion;
 use App\Support\Operaciones\RequisitoCierre;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -127,7 +129,7 @@ class OperacionController extends Controller
     }
 
     public function show(Request $request, Operacion $operacion, HistorialAuditoriaOperacion $historial,
-        AutorizacionOrden $autorizacion, VerificarPlanificacion $planificacion, RequisitosOrden $requisitos): View
+        AutorizacionOrden $autorizacion, VerificarPlanificacion $planificacion, RequisitosOrden $requisitos, ImpactoCancelacion $impacto): View
     {
         Gate::authorize('view', $operacion);
         $actor = $request->user();
@@ -157,6 +159,17 @@ class OperacionController extends Controller
         $iniciada = in_array($operacion->estado, [EstadoOperacion::EnEjecucion, EstadoOperacion::EnRevision, EstadoOperacion::Finalizada], true);
         $requisitosCierre = $operacion->estado === EstadoOperacion::EnRevision ? $requisitos->cierreTecnico($operacion) : [];
         $puedeDecidirRecepcion = $recepcionPendiente !== null && $actor->can('decidirRecepcion', $operacion);
+
+        // M9.4 (privacidad): solo se individualizan las reservas cuyo recurso la cuenta puede consultar (mismo criterio
+        // que RecursoPolicy::view). Las demás no llegan a la vista: solo cuentan en los totales globales. La integridad
+        // (cancelación y cierre) evalúa siempre todas las reservas, sin este filtro.
+        $reservas = $operacion->reservas()->visiblePara($actor)
+            ->whereIn('recurso_id', Recurso::query()->visiblePara($actor)->select('recursos.id'))
+            ->with(['recurso:id,codigo,nombre,tipo,unidad,area_id', 'actividad:id,codigo'])
+            ->orderByRaw('case when estado in (?, ?) then 0 else 1 end', [EstadoReserva::EnUso->value, EstadoReserva::Reservada->value])
+            ->orderBy('inicio')->orderBy('id')->get();
+        $impactoCancelacion = $impacto->deOperacion($operacion);
+        $vigentesVisibles = $reservas->filter(fn ($r) => in_array($r->estado->value, EstadoReserva::valoresVigentes(), true))->count();
 
         return view('operaciones.show', [
             'operacion' => $operacion,
@@ -204,11 +217,11 @@ class OperacionController extends Controller
                 ->get(['id', 'codigo', 'operacion_id', 'nombre', 'responsable_id', 'prioridad', 'estado', 'avance_manual', 'fecha_inicio', 'fecha_limite',
                     'catalogo_actividad_id', 'version_catalogo_actividad_id']),
             // Motivos que impiden finalizar, para explicarlos junto al botón (la acción vuelve a comprobarlos).
-            // Reservas de recursos visibles para la cuenta (M5); se gestionan desde el detalle del recurso.
-            'reservas' => $operacion->reservas()->visiblePara($actor)
-                ->with(['recurso:id,codigo,nombre,tipo,unidad,area_id', 'actividad:id,codigo'])
-                ->orderByRaw('case when estado in (?, ?) then 0 else 1 end', [EstadoReserva::EnUso->value, EstadoReserva::Reservada->value])
-                ->orderBy('inicio')->orderBy('id')->get(),
+            // Reservas de recursos que la cuenta puede consultar (M5); se gestionan desde el detalle del recurso.
+            'reservas' => $reservas,
+            // M9.4 (RF-077): efecto de cancelar sobre todas las reservas vigentes (no solo las visibles), sin identidades.
+            'impactoCancelacion' => $impactoCancelacion,
+            'reservasVigentesNoVisibles' => max(0, $impactoCancelacion['por_cancelar'] + $impactoCancelacion['pendientes_devolucion'] - $vigentesVisibles),
             // Como VerificarCierreOperacion: la finalización exige también el control financiero (M10).
             'bloqueosCierre' => array_map(fn (RequisitoCierre $r) => $r->detalle, RequisitosOrden::incumplidos(
                 $requisitosCierre === [] ? [] : [...$requisitosCierre, $requisitos->financiero($operacion)])),
@@ -255,7 +268,9 @@ class OperacionController extends Controller
         $operacion = $cambiar->ejecutar($request->user(), $operacion, $request->destino(), $request->motivo());
 
         return redirect()->route('operaciones.show', $operacion)
-            ->with('status', "La operación {$operacion->codigo} ahora está «{$operacion->estado->etiqueta()}».");
+            ->with('status', $cambiar->sinCambios
+                ? "La operación {$operacion->codigo} ya estaba cancelada: no se registraron cambios."
+                : "La operación {$operacion->codigo} ahora está «{$operacion->estado->etiqueta()}».");
     }
 
     /**

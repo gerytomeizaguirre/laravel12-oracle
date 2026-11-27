@@ -10,6 +10,7 @@ use App\Enums\EstadoTarea;
 use App\Models\Actividad;
 use App\Models\User;
 use App\Queries\Operaciones\AutorizacionOrden;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
@@ -23,12 +24,25 @@ class CambiarEstadoActividad
         private AutorizacionOrden $autorizacion,
     ) {}
 
+    /** M9.4: true si la última ejecución no cambió nada (cancelación repetida). */
+    public bool $sinCambios = false;
+
     public function ejecutar(User $actor, Actividad $actividad, EstadoActividad $destino, ?string $motivo = null): Actividad
     {
+        $this->sinCambios = false;
+
         return DB::transaction(function () use ($actor, $actividad, $destino, $motivo) {
             $actividad = ($this->bloquear)($actividad);
             Gate::forUser($actor)->authorize('view', $actividad);
             $origen = $actividad->estado;
+
+            // M9.4: cancelar una actividad ya cancelada es idempotente para quien gestiona su orden (sin escrituras).
+            if ($destino === EstadoActividad::Cancelada && $origen === EstadoActividad::Cancelada) {
+                Gate::forUser($actor)->authorize('confirmarCancelacion', $actividad);
+                $this->sinCambios = true;
+
+                return $actividad;
+            }
 
             if (! $origen->puedePasarA($destino)) {
                 throw ValidationException::withMessages([
@@ -56,10 +70,13 @@ class CambiarEstadoActividad
                 if (mb_strlen($motivo) < 5) {
                     throw ValidationException::withMessages(['motivo' => 'Indica el motivo de la cancelación (al menos 5 caracteres).']);
                 }
-                // M5: exige liberar los recursos en uso y cancela sus reservas no entregadas con motivo fijo.
-                // Bloqueos: operación → actividad (ya bloqueadas) → recursos → reservas.
-                $this->reservas->deActividad($actor, $actividad);
-                $this->cancelar($actor, $actividad, $motivo, 'Cancelada junto con su actividad.');
+                // RF-077 (M9.4): rechaza si algo de esta actividad sigue entregado sin devolver y, tras la transición,
+                // cancela solo sus reservas no entregadas con motivo fijo. Bloqueos: operación → actividad (ya
+                // bloqueadas) → activos M3 → recursos → reservas.
+                $porCancelar = $this->reservas->verificarActividad($actor, $actividad);
+                $transicion = $this->cancelar($actor, $actividad, $motivo, 'Cancelada junto con su actividad.');
+                $this->reservas->cancelar($actor, $porCancelar, "Cancelada junto con la actividad {$actividad->codigo}.",
+                    ['origen' => 'actividad', 'transicion_id' => (int) $transicion->id]);
 
                 return $actividad;
             }
@@ -113,7 +130,7 @@ class CambiarEstadoActividad
      * Cancela la actividad y sus tareas pendientes conservando la historia. Uso interno: quien llama
      * ya autorizó la acción y bloqueó la operación y la actividad dentro de la transacción.
      */
-    public function cancelar(User $actor, Actividad $actividad, string $motivo, string $motivoTareas): void
+    public function cancelar(User $actor, Actividad $actividad, string $motivo, string $motivoTareas): Model
     {
         $origen = $actividad->estado;
         $tareas = $actividad->tareas()->where('estado', EstadoTarea::Pendiente->value)->lockForUpdate()->pluck('id');
@@ -128,12 +145,14 @@ class CambiarEstadoActividad
         }
 
         $actividad->forceFill(['estado' => EstadoActividad::Cancelada])->save();
-        $this->registrar($actor, $actividad, $origen, $motivo, $tareas->count());
+
+        return $this->registrar($actor, $actividad, $origen, $motivo, $tareas->count());
     }
 
-    private function registrar(User $actor, Actividad $actividad, EstadoActividad $origen, ?string $motivo, int $tareasCanceladas = 0): void
+    /** @return Model transición registrada */
+    private function registrar(User $actor, Actividad $actividad, EstadoActividad $origen, ?string $motivo, int $tareasCanceladas = 0): Model
     {
-        $actividad->transiciones()->forceCreate([
+        $transicion = $actividad->transiciones()->forceCreate([
             'estado_anterior' => $origen,
             'estado_nuevo' => $actividad->estado,
             'motivo' => $motivo,
@@ -146,5 +165,7 @@ class CambiarEstadoActividad
             $valores['tareas'] = ['antes' => null, 'despues' => $tareasCanceladas];
         }
         $this->auditoria->registrarActividad('actividad.estado_cambiado', $actividad, $actor, ['estado'], $valores);
+
+        return $transicion;
     }
 }

@@ -69,6 +69,9 @@
                     @can('cancelar', $actividad)
                         <details class="group rounded-lg border border-red-200" @if(old('estado') === 'cancelada') open @endif>
                             <summary class="cursor-pointer list-none rounded-lg bg-red-50 px-5 py-3 text-sm font-semibold text-red-800 hover:bg-red-100 focus-visible:outline-2 focus-visible:outline-blue-600">Cancelar actividad…</summary>
+                            @if($impactoCancelacion['pendientes_devolucion'] > 0)
+                                <div class="w-80 max-w-full p-4"><x-recursos.aviso-cancelacion :impacto="$impactoCancelacion" entidad="actividad" /></div>
+                            @else
                             <form method="POST" action="{{ route('actividades.estado', $actividad) }}" class="w-80 max-w-full p-4">
                                 @csrf @method('PATCH')
                                 <input type="hidden" name="estado" value="cancelada">
@@ -77,8 +80,10 @@
                                     @if($errors->has('motivo')) aria-invalid="true" aria-describedby="motivo-cancelacion-error" @endif>{{ old('motivo') }}</textarea>
                                 @error('motivo')<p id="motivo-cancelacion-error" class="mt-2 text-sm text-red-700">{{ $message }}</p>@enderror
                                 <p class="mt-2 text-xs text-slate-500">La actividad y sus tareas pendientes quedarán canceladas de forma definitiva, con su historial.</p>
+                                <x-recursos.aviso-cancelacion :impacto="$impactoCancelacion" entidad="actividad" class="mt-2" />
                                 <button type="submit" class="mt-3 inline-flex min-h-11 cursor-pointer items-center rounded-lg bg-red-700 px-4 py-2 text-sm font-semibold text-white hover:bg-red-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600">Confirmar cancelación</button>
                             </form>
+                            @endif
                         </details>
                     @endcan
                 </div>

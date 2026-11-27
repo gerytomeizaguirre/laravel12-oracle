@@ -27,7 +27,7 @@ class ValidarReservasEnPeriodo
         if ($fuera->isNotEmpty()) {
             throw ValidationException::withMessages([
                 'fecha_limite' => 'Las reservas de recursos '.$fuera->take(5)->implode(', ').($fuera->count() > 5 ? '…' : '')
-                    ." quedarían fuera del nuevo período de la {$entidad}. Cancélalas o libéralas antes de cambiar las fechas.",
+                    ." quedarían fuera del nuevo período de la {$entidad}. Cancélalas o registra su devolución antes de cambiar las fechas.",
             ]);
         }
     }

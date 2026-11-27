@@ -104,6 +104,9 @@
                             <summary class="cursor-pointer list-none rounded-lg px-5 py-3 text-sm font-semibold {{ $cancelar ? 'bg-red-50 text-red-800 hover:bg-red-100' : 'bg-amber-50 text-amber-900 hover:bg-amber-100' }} focus-visible:outline-2 focus-visible:outline-blue-600">
                                 {{ $operacion->estado->accionHacia($destino) }}…
                             </summary>
+                            @if($cancelar && $impactoCancelacion['pendientes_devolucion'] > 0)
+                                <div class="w-80 max-w-full p-4"><x-recursos.aviso-cancelacion :impacto="$impactoCancelacion" entidad="orden" /></div>
+                            @else
                             <form method="POST" action="{{ route('operaciones.estado', $operacion) }}" class="w-80 max-w-full p-4">
                                 @csrf @method('PATCH')
                                 <input type="hidden" name="estado" value="{{ $destino->value }}">
@@ -116,10 +119,12 @@
                                 @endif
                                 <p class="mt-2 text-xs text-slate-500">{{ $cancelar ? 'La operación quedará cancelada de forma definitiva y conservará su historial.' : 'La operación volverá a ejecución para completar el trabajo pendiente.' }}
                                     @if($recepcionPendiente) La recepción n.º {{ $recepcionPendiente->numero }}, pendiente, quedará anulada sin decisión. @endif</p>
+                                @if($cancelar)<x-recursos.aviso-cancelacion :impacto="$impactoCancelacion" entidad="orden" class="mt-2" />@endif
                                 <button type="submit" class="mt-3 inline-flex min-h-11 cursor-pointer items-center rounded-lg px-4 py-2 text-sm font-semibold text-white {{ $cancelar ? 'bg-red-700 hover:bg-red-800' : 'bg-amber-700 hover:bg-amber-800' }} focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600">
                                     Confirmar: {{ mb_strtolower($operacion->estado->accionHacia($destino)) }}
                                 </button>
                             </form>
+                            @endif
                         </details>
                     @endforeach
                 </div>
@@ -239,10 +244,24 @@
 
             <section id="reservas" class="panel scroll-mt-6" aria-labelledby="reservas-titulo">
                 <h2 id="reservas-titulo" class="text-lg font-semibold">Reservas de recursos</h2>
-                <p class="mt-1 text-sm text-slate-500">Recursos reservados o en uso para esta operación. Se reservan, entregan y liberan desde el detalle de cada recurso.</p>
+                <p class="mt-1 text-sm text-slate-500">Recursos comprometidos o entregados para esta operación. Se reservan, entregan y devuelven desde el detalle de cada recurso.</p>
+                @if($impactoCancelacion['pendientes_devolucion'] > 0 || $impactoCancelacion['por_cancelar'] > 0)
+                    {{-- M9.4: totales de todas las reservas vigentes de la orden (también las de recursos fuera del alcance de la cuenta). --}}
+                    <p class="mt-3 text-sm text-slate-700">
+                        <span class="font-semibold">{{ $impactoCancelacion['por_cancelar'] }}</span> {{ $impactoCancelacion['por_cancelar'] === 1 ? 'reserva comprometida sin entregar' : 'reservas comprometidas sin entregar' }} ·
+                        <span class="font-semibold {{ $impactoCancelacion['pendientes_devolucion'] > 0 ? 'text-red-700' : '' }}">{{ $impactoCancelacion['pendientes_devolucion'] }}</span>
+                        con unidades pendientes de devolución.
+                        @if($impactoCancelacion['pendientes_devolucion'] > 0)<span class="text-red-700">Mientras existan, la orden no puede cancelarse ni cerrarse.</span>
+                        @else Si la orden se cancela, las comprometidas sin entregar se cancelarán con ella.@endif
+                    </p>
+                    @if($reservasVigentesNoVisibles > 0)
+                        {{-- M9.4 (privacidad): sin códigos, nombres ni cantidades de las reservas de recursos fuera del alcance. --}}
+                        <p class="mt-2 text-xs text-slate-500">Hay reservas de recursos que no tienes autorización para consultar: cuentan en estos totales, pero solo se muestran los detalles de las que puedes consultar.</p>
+                    @endif
+                @endif
                 @if($reservas->isEmpty())
                     <p class="mt-6 rounded-xl bg-slate-50 p-6 text-center text-sm text-slate-500">
-                        Sin reservas de recursos.
+                        {{ $reservasVigentesNoVisibles > 0 ? 'No hay reservas que puedas consultar.' : 'Sin reservas de recursos.' }}
                         @can('viewAny', App\Models\Recurso::class)<a href="{{ route('recursos.index', ['area' => $operacion->area_id]) }}" class="enlace">Consultar recursos del área</a>@endcan
                     </p>
                 @else
@@ -252,15 +271,18 @@
                                 <div class="min-w-0">
                                     <p class="text-xs text-slate-500"><span class="font-mono font-semibold text-slate-700">{{ $reserva->codigo }}</span>
                                         @if($reserva->actividad) · Actividad {{ $reserva->actividad->codigo }}@endif</p>
-                                    @can('view', $reserva->recurso)
-                                        <a href="{{ route('recursos.show', $reserva->recurso) }}#reservas" class="block truncate font-semibold hover:text-blue-700 hover:underline">{{ $reserva->recurso->codigo }} · {{ $reserva->recurso->nombre }}</a>
-                                    @else
-                                        <p class="truncate font-semibold">{{ $reserva->recurso->codigo }} · {{ $reserva->recurso->nombre }}</p>
-                                    @endcan
+                                    {{-- Solo llegan reservas de recursos que la cuenta puede consultar (filtro en el controlador). --}}
+                                    <a href="{{ route('recursos.show', $reserva->recurso) }}#reservas" class="block truncate font-semibold hover:text-blue-700 hover:underline">{{ $reserva->recurso->codigo }} · {{ $reserva->recurso->nombre }}</a>
                                     <p class="text-xs text-slate-500">{{ $reserva->periodoLocal() }} · {{ $reserva->recurso->formatearCantidad($reserva->cantidad) }}
                                         @if($reserva->usoVencido())<span class="font-semibold text-red-700"> · Uso vencido</span>@endif
                                         @if($reserva->vencidaSinEntrega())<span class="font-semibold text-red-700"> · Período terminado sin entrega</span>@endif
                                     </p>
+                                    @if($reserva->estado === App\Enums\EstadoReserva::EnUso)
+                                        <p class="text-xs font-semibold text-red-700">Pendiente de devolución: {{ $reserva->recurso->formatearCantidad($reserva->cantidadPendiente()) }}
+                                            @if($reserva->devolucionParcial()) (devolución parcial registrada) @endif</p>
+                                    @elseif($reserva->estado === App\Enums\EstadoReserva::Reservada)
+                                        <p class="text-xs text-slate-500">Sin entregar: se cancelaría si se cancela la orden{{ $reserva->actividad ? ' o su actividad' : '' }}.</p>
+                                    @endif
                                 </div>
                                 <x-recursos.reserva-estado :estado="$reserva->estado" class="justify-self-start sm:justify-self-end" />
                             </li>

@@ -280,7 +280,9 @@ class RequisitosOrden
 
         return $this->pendiente('recursos', $etiqueta, 'requiere que no queden reservas pendientes ni recursos en uso; '.implode(' y ', array_filter([
             $pendientes > 0 ? $pendientes.($pendientes === 1 ? ' reserva sigue pendiente (cancélala si ya no se usará)' : ' reservas siguen pendientes (cancélalas si ya no se usarán)') : null,
-            $enUso > 0 ? $enUso.($enUso === 1 ? ' recurso sigue en uso (libéralo)' : ' recursos siguen en uso (libéralos)') : null,
+            // M9.4: lo entregado se resuelve registrando la devolución (M9.3), no marcándolo como liberado.
+            $enUso > 0 ? $enUso.($enUso === 1 ? ' recurso sigue entregado con unidades pendientes de devolución (registra su devolución)'
+                : ' recursos siguen entregados con unidades pendientes de devolución (registra sus devoluciones)') : null,
         ])).'.');
     }
 

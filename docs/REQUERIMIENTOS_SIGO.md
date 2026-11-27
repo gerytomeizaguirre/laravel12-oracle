@@ -168,7 +168,7 @@ RF-027–029 se coordinan con M6: M4 define reglas reutilizables; M6 administra 
 | RF-074 | P0 | Relacionar reserva a orden y opcionalmente actividad | Recurso no puede asociarse a trabajo de área no autorizada. | BASE | M9 / AC-09 | UX-42–44; ST-14 | A (M9.2, pendiente de validación); D-12 |
 | RF-075 | P0 | Proteger entregas dentro de período | Una entrega anticipada se rechaza; cualquier ajuste de período se autoriza y revalida sin duplicar ocupación (D-12). | PROP | M9 / AC-09 | UX-42–44; ST-14 | A (M9.3, pendiente de validación: entrega con receptor y hora del servidor, devolución total/parcial, movimientos); D-12 |
 | RF-076 | P0 | Bloquear mantenimiento con unidades reservadas/en uso | Exigir resolver compromisos previos; no borrar historial. | PROP | M9 / AC-09 | UX-42–44; ST-14 | A (M9.3, pendiente de validación); D-12 |
-| RF-077 | P0 | Cancelar futuras reservas al cancelar actividad/orden | Impide cancelar si existe uso en curso sin liberación. | PROP | M9 / AC-09 | UX-42–44; ST-14 | R (preparado en M9.3: la liberación deja movimientos verificables; integración completa en M9.4); D-12 |
+| RF-077 | P0 | Cancelar futuras reservas al cancelar actividad/orden | Impide cancelar si existe uso en curso sin liberación. | PROP | M9 / AC-09 | UX-42–44; ST-14 | A (M9.4, pendiente de validación: bloqueo atómico con entregas pendientes, cancelación de reservas no entregadas con referencia a la transición, idempotencia y avisos en la interfaz); D-12 |
 | RF-078 | P1 | Registrar consumos de materiales si son aprobados | Alcance separado del recurso retornable; no asumir que existe. | PEND | M9 / AC-09 | UX-44; ST-19 alude a repuestos (P) | C; D-12 |
 
 ### M10 — Presupuestos, gastos y pagos
@@ -590,8 +590,18 @@ Evidencia: `tests/Feature/Recursos/MotorReservasM92Test.php`, `ReservasRecursosT
 
 **Ocupación.** Durante el período, la reserva compromete su cantidad completa, aunque haya devoluciones parciales (criterio conservador). Tras el fin, solo ocupan las unidades pendientes. Seguimiento de próximas, vencidas y parciales calculado al consultar, sin cron ni penalizaciones.
 
-**RF-077 preparado** (sin integración completa: M9.4). RF-078, M10 y M11 siguen fuera de alcance.
+**RF-077 preparado** (integración completa en M9.4). RF-078, M10 y M11 siguen fuera de alcance.
 
 Decisiones pendientes: política de custodia y receptores, facultad del Operador (hoy solo lectura), escalamiento de usos vencidos, daño o pérdida en la devolución, y concurrencia real en Percona 8.4 (no ejecutada).
 
 Evidencia: `tests/Feature/Recursos/EntregaDevolucionM93Test.php` y pruebas heredadas de reservas; migración `2027_07_03_000001_movimientos_reservas_m93.php`.
+
+### M9.4 — Integración de reservas con cancelaciones, órdenes y cierre técnico M5
+
+**RF-077 (implementado localmente, pendiente de validación).** Cancelar una orden o una actividad se rechaza por completo, sin cambios, si alguna reserva de su alcance está entregada con unidades pendientes (incluidas devoluciones parciales y reservas en uso heredadas): «No se puede cancelar la orden/actividad porque existen recursos entregados pendientes de devolución». Si no las hay, en la misma transacción se cancelan las reservas no entregadas (futuras, en curso o vencidas sin entrega) con actor, fecha y motivo fijo, conservando período, cantidad y recurso; liberadas y canceladas no cambian. La actividad solo afecta a sus reservas. Una cancelación repetida no duplica transiciones, auditoría ni motivos y lo informa. La bitácora registra origen y transición, nunca el motivo libre.
+
+**Cierre técnico (RF-045/RF-046).** Sigue bloqueado con reservadas, entregadas, parciales o heredadas en uso; no bloquea sin reservas o con todas liberadas/canceladas. Devolver no es recepción técnica ni cierra M6, M7 u M8; el control financiero M10 se mantiene.
+
+**Privacidad.** El detalle de la orden y los mensajes de cancelación solo identifican reservas de recursos que la cuenta puede consultar; las demás cuentan en los totales y bloquean igual, con un mensaje genérico. **Permisos.** Se reutilizan las Policies M5/M9: Administrador sin saltarse entregas pendientes, Supervisor en su alcance, Operador sin facultades nuevas, Auditor solo lectura; IDs ajenos, supervisión revocada, cuentas inactivas y llamadas directas a las acciones se rechazan.
+
+Sin migraciones. Concurrencia simulada en SQLite: la carrera real en Percona 8.4 no se ejecutó (RF-073 no certificado). Evidencia: `tests/Feature/Recursos/CancelacionReservasM94Test.php` y pruebas heredadas actualizadas (`IntegracionReservasOperacionesTest`, `RecepcionOrdenesTest`, `EntregaDevolucionM93Test`).
