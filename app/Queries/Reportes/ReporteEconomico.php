@@ -20,6 +20,7 @@ use App\Models\User;
 use App\Models\VersionPresupuesto;
 use App\Queries\Dashboard\IndicadoresEconomicos;
 use App\Queries\Presupuestos\ConciliacionEconomica;
+use App\Queries\Presupuestos\VigenciaCierreFinanciero;
 use App\Support\Presupuestos\Dinero;
 use App\Support\Reportes\Columna;
 use App\Support\Reportes\FiltrosReporte;
@@ -37,7 +38,7 @@ use Illuminate\Support\Collection;
  */
 class ReporteEconomico extends ReporteConsulta
 {
-    public function __construct(private IndicadoresEconomicos $indicadores) {}
+    public function __construct(private IndicadoresEconomicos $indicadores, private VigenciaCierreFinanciero $vigencia) {}
 
     public function clave(): string
     {
@@ -52,6 +53,12 @@ class ReporteEconomico extends ReporteConsulta
     public function descripcion(): string
     {
         return 'Importes acumulados por orden y moneda a la fecha de generación: presupuesto, compromisos, gasto confirmado, pagos registrados, desviación y estado de conciliación.';
+    }
+
+    /** E2.3C.2 (P5-C1): conteo, filas, huellas de vigencia y totales de una generación comparten fotografía. */
+    public function lecturaConsistente(): bool
+    {
+        return true;
     }
 
     public function autorizado(User $actor): bool
@@ -143,9 +150,12 @@ class ReporteEconomico extends ReporteConsulta
         $pagos = Pago::query()->whereIn('operacion_id', $ids)->where('estado', EstadoPago::Registrado->value)
             ->get(['operacion_id', 'moneda_id', 'importe'])->groupBy('operacion_id');
         $conciliaciones = ConciliacionFinanciera::query()->whereIn('operacion_id', $ids)->orderByDesc('id')
-            ->get(['operacion_id', 'resultado', 'created_at'])->unique('operacion_id')->keyBy('operacion_id');
+            ->get(['operacion_id', 'resultado', 'created_at', 'moneda_id', 'autorizado', 'comprometido', 'gastado', 'pagado'])
+            ->unique('operacion_id')->keyBy('operacion_id');
         $cierres = CierreFinanciero::query()->whereIn('operacion_id', $ids)->orderByDesc('id')
-            ->get(['operacion_id', 'codigo', 'estado'])->unique('operacion_id')->keyBy('operacion_id');
+            ->get(['id', 'operacion_id', 'codigo', 'estado', 'huella'])->unique('operacion_id')->keyBy('operacion_id');
+        // E2.3C (P5): solo las solicitudes pendientes se recalculan (a lo sumo una por orden).
+        $vigencias = $this->vigencia->vigencias($cierres->values());
 
         $filas = [];
         foreach ($modelos as $orden) {
@@ -154,10 +164,7 @@ class ReporteEconomico extends ReporteConsulta
             $g = $gastos->get($orden->id, collect())->groupBy('moneda_id');
             $p = $pagos->get($orden->id, collect())->groupBy('moneda_id');
             $otras = $g->keys()->merge($p->keys())->unique()->reject(fn ($id) => (int) $id === (int) $monedaId)->sort()->values();
-            $comun = ['orden' => $orden->codigo, 'nombre' => $orden->nombre, 'estado' => $orden->estado->etiqueta(),
-                'conciliacion' => self::conciliacion($conciliaciones->get($orden->id)), 'cierre' => self::cierre($cierres->get($orden->id)),
-                '_url' => route('operaciones.presupuesto.show', $orden->id)];
-
+            $actuales = null;
             if ($presupuesto !== null) {
                 $lista = $versiones->get($presupuesto->id, collect());
                 $aprobada = $lista->first(fn ($v) => $v->estado === EstadoVersionPresupuesto::Aprobada);
@@ -165,6 +172,15 @@ class ReporteEconomico extends ReporteConsulta
                 $comprometido = Dinero::sumar($compromisos->get($presupuesto->id, collect())->pluck('importe_vigente'));
                 $gastado = Dinero::sumar($g->get($monedaId, collect())->pluck('importe'));
                 $pagado = Dinero::sumar($p->get($monedaId, collect())->pluck('importe'));
+                $actuales = ['moneda_id' => $monedaId, 'autorizado' => $autorizado, 'comprometido' => $comprometido, 'gastado' => $gastado, 'pagado' => $pagado];
+            }
+            $cierre = $cierres->get($orden->id);
+            $comun = ['orden' => $orden->codigo, 'nombre' => $orden->nombre, 'estado' => $orden->estado->etiqueta(),
+                'conciliacion' => self::conciliacion($conciliaciones->get($orden->id), $actuales),
+                'cierre' => self::cierre($cierre, $cierre === null ? false : ($vigencias[$cierre->id] ?? false)),
+                '_url' => route('operaciones.presupuesto.show', $orden->id)];
+
+            if ($presupuesto !== null) {
                 // Misma regla que ConciliacionEconomica: con importes en otra moneda la desviación no es comparable.
                 $desviacion = $autorizado !== null && $otras->isEmpty() ? Dinero::restar($gastado, $autorizado) : null;
                 $filas[] = $comun + [
@@ -202,9 +218,12 @@ class ReporteEconomico extends ReporteConsulta
                 $totales[] = self::total("{$etiqueta} · {$moneda}", $m[$campo], 'moneda', $moneda);
             }
         }
-        $totales[] = self::total('Solicitudes de cierre pendientes de autorización (no son cierres confirmados)', CierreFinanciero::query()
-            ->where('estado', EstadoCierreFinanciero::PendienteAutorizacion->value)
-            ->whereIn('operacion_id', (clone $consulta)->reorder()->select('operaciones.id'))->count());
+        $cierres = $this->vigencia->contarPendientes((clone $consulta)->reorder()->select('operaciones.id'));
+        $totales[] = self::total('Solicitudes de cierre pendientes de autorización (no son cierres confirmados)', $cierres['vigentes']);
+        if ($cierres['desactualizadas'] > 0) {
+            // E2.3C (P5): solo cuando existen, igual que el aviso del panel; no se cuentan entre las pendientes vigentes.
+            $totales[] = self::total('Solicitudes de cierre pendientes desactualizadas (datos económicos cambiados; requieren nueva evaluación)', $cierres['desactualizadas']);
+        }
         $totales[] = self::total('Cierres financieros confirmados', 'No disponible: sin facultad institucional (D-04/D-05)', 'texto');
 
         return $totales;
@@ -218,17 +237,29 @@ class ReporteEconomico extends ReporteConsulta
         return Dinero::esPositivo($resto) ? $resto : '0.00';
     }
 
-    private static function conciliacion(?ConciliacionFinanciera $c): string
+    /** @param  array<string, mixed>|null  $actuales  importes actuales en la moneda del presupuesto (null sin presupuesto) */
+    private static function conciliacion(?ConciliacionFinanciera $c, ?array $actuales): string
     {
-        return $c === null ? 'Sin evaluación registrada'
-            : $c->resultado->etiqueta().' · evaluada el '.$c->created_at->setTimezone(Operacion::ZONA)->format('d/m/Y H:i');
+        if ($c === null) {
+            return 'Sin evaluación registrada';
+        }
+        $texto = $c->resultado->etiqueta().' · evaluada el '.$c->created_at->setTimezone(Operacion::ZONA)->format('d/m/Y H:i');
+        $cambio = $actuales !== null && ((int) $c->moneda_id !== (int) $actuales['moneda_id']
+            || ($c->autorizado === null) !== ($actuales['autorizado'] === null)
+            || ($c->autorizado !== null && ! Dinero::iguales($c->autorizado, $actuales['autorizado']))
+            || ! Dinero::iguales($c->comprometido, $actuales['comprometido']) || ! Dinero::iguales($c->gastado, $actuales['gastado'])
+            || ! Dinero::iguales($c->pagado, $actuales['pagado']));
+
+        return $cambio ? $texto.' · desactualizada: los importes cambiaron después de esta evaluación' : $texto;
     }
 
-    private static function cierre(?CierreFinanciero $c): string
+    private static function cierre(?CierreFinanciero $c, bool $vigente): string
     {
         return match ($c?->estado) {
             null => 'Sin solicitud de cierre',
-            EstadoCierreFinanciero::PendienteAutorizacion => "Solicitud {$c->codigo} pendiente de autorización (no confirmado)",
+            EstadoCierreFinanciero::PendienteAutorizacion => $vigente
+                ? "Solicitud {$c->codigo} pendiente de autorización (no confirmado)"
+                : "Solicitud {$c->codigo} desactualizada: los datos económicos cambiaron después de solicitarla; requiere nueva evaluación (no confirmado)",
             default => "Solicitud {$c->codigo}: ".$c->estado->etiqueta().' (no confirmado)',
         };
     }

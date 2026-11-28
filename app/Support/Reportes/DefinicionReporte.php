@@ -67,6 +67,16 @@ abstract class DefinicionReporte
      */
     abstract public function totales(User $actor, FiltrosReporte $filtros): array;
 
+    /**
+     * E2.3C.2: true si el conteo, las filas y los totales de una misma solicitud (vista previa o exportación) deben
+     * leerse bajo una sola fotografía (LecturaConsistente). El controlador materializa los datos dentro de ella y genera
+     * HTML, PDF o XLSX después. Por omisión, false: los demás reportes conservan su comportamiento.
+     */
+    public function lecturaConsistente(): bool
+    {
+        return false;
+    }
+
     /** @return list<string> notas de interpretación (se muestran en pantalla, PDF y XLSX) */
     public function notas(): array
     {

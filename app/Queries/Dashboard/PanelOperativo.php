@@ -3,7 +3,6 @@
 namespace App\Queries\Dashboard;
 
 use App\Enums\EstadoActividad;
-use App\Enums\EstadoCierreFinanciero;
 use App\Enums\EstadoOcurrencia;
 use App\Enums\EstadoOperacion;
 use App\Enums\EstadoReserva;
@@ -13,7 +12,6 @@ use App\Enums\EstadoTicket;
 use App\Enums\Prioridad;
 use App\Enums\TipoAutorizacion;
 use App\Models\Actividad;
-use App\Models\CierreFinanciero;
 use App\Models\OcurrenciaMantenimiento;
 use App\Models\Operacion;
 use App\Models\PlanMantenimiento;
@@ -24,13 +22,15 @@ use App\Models\SolicitudAutorizacion;
 use App\Models\Tarea;
 use App\Models\Ticket;
 use App\Models\User;
+use App\Queries\Presupuestos\VigenciaCierreFinanciero;
 use App\Queries\Proyectos\IndicadoresEntregablesProyecto;
 use Illuminate\Database\Eloquent\Builder;
 
 /** Conteos de estado actual. Cada origen se agrega por separado para evitar multiplicaciones por JOIN. */
 class PanelOperativo
 {
-    public function __construct(private IndicadoresEconomicos $economicos, private IndicadoresEntregablesProyecto $avanceProyectos) {}
+    public function __construct(private IndicadoresEconomicos $economicos, private IndicadoresEntregablesProyecto $avanceProyectos,
+        private VigenciaCierreFinanciero $vigencia) {}
 
     public function consultar(User $actor, ?int $areaId, ?int $procesoId): array
     {
@@ -54,6 +54,9 @@ class PanelOperativo
             ->whereIn('recurso_id', (clone $recursos)->select('recursos.id'));
         $proyectosRecientes = (clone $proyectos)->orderByDesc('id')->limit(5)->get(['id', 'codigo', 'operacion_id']);
         $avances = $this->avanceProyectos->paraProyectos($proyectosRecientes);
+
+        // E2.3C (P5): una solicitud cuyos datos económicos cambiaron no se cuenta como pendiente vigente.
+        $cierres = $actor->can('presupuestos.consultar') ? $this->vigencia->contarPendientes((clone $ordenes)->select('operaciones.id')) : null;
 
         return [
             'operaciones' => ['total' => (clone $ordenes)->count(), 'estados' => $this->estados($ordenes, EstadoOperacion::cases()),
@@ -84,8 +87,8 @@ class PanelOperativo
                 ->whereIn('operacion_id', (clone $ordenes)->select('operaciones.id'))->count()],
             'finanzas' => $actor->can('presupuestos.consultar') ? [
                 'monedas' => $this->economicos->consultar($ordenes),
-                'solicitudes_pendientes' => CierreFinanciero::query()->where('estado', EstadoCierreFinanciero::PendienteAutorizacion->value)
-                    ->whereIn('operacion_id', (clone $ordenes)->select('operaciones.id'))->count(),
+                'solicitudes_pendientes' => $cierres['vigentes'],
+                'solicitudes_desactualizadas' => $cierres['desactualizadas'],
                 'mensaje' => 'El cierre financiero definitivo sigue pendiente de autorización institucional.',
             ] : null,
         ];

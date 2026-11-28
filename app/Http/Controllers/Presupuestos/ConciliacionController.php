@@ -9,6 +9,7 @@ use App\Models\CierreFinanciero;
 use App\Models\ConciliacionFinanciera;
 use App\Models\Operacion;
 use App\Queries\Presupuestos\ConciliacionEconomica;
+use App\Support\Concurrencia\LecturaConsistente;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -25,8 +26,12 @@ class ConciliacionController extends Controller
     public function show(Request $request, Operacion $operacion, ConciliacionEconomica $conciliacion): View
     {
         Gate::authorize('verPresupuesto', $operacion);
-        $evaluacion = $conciliacion->evaluar($operacion);
-        $pendiente = CierreFinanciero::query()->where('abierta_operacion_id', $operacion->id)->with('solicitante:id,name')->first();
+        // E2.3C.2 (P5-C1): la orden, la evaluación y la solicitud pendiente se leen en la misma fotografía, para no
+        // comparar una huella calculada con datos de un instante y una solicitud leída en otro.
+        [$evaluacion, $pendiente] = LecturaConsistente::ejecutar(fn () => [
+            $conciliacion->evaluar($operacion->refresh()),
+            CierreFinanciero::query()->where('abierta_operacion_id', $operacion->id)->with('solicitante:id,name')->first(),
+        ]);
         $solicitudes = CierreFinanciero::query()->where('operacion_id', $operacion->id)
             ->with(['solicitante:id,name', 'retiradoPor:id,name'])->orderByDesc('id')->limit(20)->get();
         $evaluaciones = ConciliacionFinanciera::query()->where('operacion_id', $operacion->id)

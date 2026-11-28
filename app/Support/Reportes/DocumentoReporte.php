@@ -41,7 +41,8 @@ final class DocumentoReporte
 
     /**
      * Carga por lotes las unidades contadas antes de exportar, con la misma definición que la vista previa. Si entre lotes
-     * cambian los datos, el documento indica su fecha de generación; no se presenta como una fotografía transaccional.
+     * cambian los datos, el documento indica su fecha de generación; no se presenta como una fotografía transaccional,
+     * salvo en los reportes con lecturaConsistente(), cuyo controlador carga totales y filas en una sola fotografía.
      */
     public function cargar(User $actor, FiltrosReporte $filtros, int $unidades, int $lote = 500): self
     {

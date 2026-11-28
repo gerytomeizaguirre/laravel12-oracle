@@ -10,6 +10,7 @@ use App\Models\Operacion;
 use App\Models\Proceso;
 use App\Models\Proyecto;
 use App\Models\User;
+use App\Support\Concurrencia\LecturaConsistente;
 use App\Support\Reportes\CatalogoReportes;
 use App\Support\Reportes\DefinicionReporte;
 use App\Support\Reportes\DirectorioTemporal;
@@ -44,16 +45,18 @@ class ReporteController extends Controller
         $reporte = $this->autorizar($actor, $clave);
         $filtros = $this->resolver->resolver($reporte, $actor, $request->validated());
         $pagina = (int) ($request->validated('page') ?? 1);
-        $total = $reporte->contar($actor, $filtros);
-        $consulta = ['reporte' => $clave] + $filtros->consulta();
-        $paginas = new LengthAwarePaginator(
+        [$total, $filas, $totales] = $this->leer($reporte, fn () => [
+            $reporte->contar($actor, $filtros),
             $reporte->filas($actor, $filtros, ($pagina - 1) * CatalogoReportes::POR_PAGINA, CatalogoReportes::POR_PAGINA),
-            $total, CatalogoReportes::POR_PAGINA, $pagina, ['path' => route('reportes.index'), 'query' => $consulta],
-        );
+            $reporte->totales($actor, $filtros),
+        ]);
+        $consulta = ['reporte' => $clave] + $filtros->consulta();
+        $paginas = new LengthAwarePaginator($filas, $total, CatalogoReportes::POR_PAGINA, $pagina,
+            ['path' => route('reportes.index'), 'query' => $consulta]);
 
         return view('reportes.index', [
             'disponibles' => $disponibles, 'reporte' => $reporte, 'filtros' => $filtros, 'columnas' => $reporte->columnas($actor),
-            'paginas' => $paginas, 'totales' => $reporte->totales($actor, $filtros), 'descripcionFiltros' => $filtros->descripcion($reporte),
+            'paginas' => $paginas, 'totales' => $totales, 'descripcionFiltros' => $filtros->descripcion($reporte),
             'alcance' => CatalogoReportes::alcance($actor), 'generado' => CarbonImmutable::now(Operacion::ZONA),
             'exportar' => fn (string $formato) => route('reportes.exportar', ['reporte' => $clave, 'formato' => $formato] + $filtros->consulta()),
             'areas' => in_array('area', $reporte->filtros(), true) ? Area::query()->visiblePara($actor)->orderBy('nombre')->get(['id', 'codigo', 'nombre']) : collect(),
@@ -68,14 +71,18 @@ class ReporteController extends Controller
         $definicion = $this->autorizar($actor, $reporte);
         $filtros = $this->resolver->resolver($definicion, $actor, $request->validated());
         $limite = CatalogoReportes::limite($formato);
-        $unidades = $definicion->contar($actor, $filtros);
-        if ($unidades > $limite) {
+        // El conteo y el documento (totales y filas) se materializan juntos; la auditoría y la generación quedan fuera.
+        [$unidades, $documento] = $this->leer($definicion, function () use ($definicion, $actor, $filtros, $limite) {
+            $unidades = $definicion->contar($actor, $filtros);
+
+            return [$unidades, $unidades > $limite ? null : DocumentoReporte::crear($definicion, $actor, $filtros)->cargar($actor, $filtros, $unidades)];
+        });
+        if ($documento === null) {
             $auditoria->registrarExportacion($actor, $reporte, $formato, $unidades, 'rechazada_limite');
 
             return redirect()->route('reportes.index', ['reporte' => $reporte] + $filtros->consulta())->withErrors(['exportacion' => "El reporte tiene {$unidades} {$definicion->unidad()} y el límite para ".strtoupper($formato)." es {$limite}. Reduce el período o añade filtros."]);
         }
 
-        $documento = DocumentoReporte::crear($definicion, $actor, $filtros)->cargar($actor, $filtros, $unidades);
         $contenido = DirectorioTemporal::usar(fn (string $directorio) => $formato === 'pdf'
             ? app(GeneradorPdf::class)->generar($documento, $directorio)
             : file_get_contents(app(GeneradorXlsx::class)->generar($documento, $directorio)));
@@ -89,6 +96,20 @@ class ReporteController extends Controller
             'Cache-Control' => 'no-store, private, max-age=0',
             'Pragma' => 'no-cache',
         ]);
+    }
+
+    /**
+     * E2.3C.2: los reportes que lo declaran leen conteo, filas y totales en una sola fotografía (LecturaConsistente);
+     * los demás se leen como antes. La función solo devuelve datos ya materializados.
+     *
+     * @template T
+     *
+     * @param  callable(): T  $lectura
+     * @return T
+     */
+    private function leer(DefinicionReporte $reporte, callable $lectura): mixed
+    {
+        return $reporte->lecturaConsistente() ? LecturaConsistente::ejecutar($lectura) : $lectura();
     }
 
     /** Reporte inexistente: 404; existente sin autorización para este usuario en este momento: 403 (antes de leer datos). */

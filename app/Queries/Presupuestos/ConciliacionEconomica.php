@@ -18,10 +18,14 @@ use App\Models\Moneda;
 use App\Models\Operacion;
 use App\Models\Pago;
 use App\Models\Presupuesto;
+use App\Models\Proyecto;
+use App\Models\VersionPresupuesto;
 use App\Queries\Operaciones\RequisitosOrden;
+use App\Support\Concurrencia\LecturaConsistente;
 use App\Support\Presupuestos\Dinero;
 use Brick\Math\BigDecimal;
 use Brick\Math\RoundingMode;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Collection;
 
 /**
@@ -41,8 +45,63 @@ class ConciliacionEconomica
 {
     public function __construct(private DisponibilidadPresupuestaria $disponibilidad) {}
 
-    /** @return array<string, mixed> */
+    /**
+     * Evaluación de una orden. Sin $bloquear, recarga la orden dentro de la misma fotografía que sus datos financieros:
+     * un modelo recibido antes de abrirla no puede aportar atributos antiguos a una huella nueva.
+     *
+     * @return array<string, mixed>
+     */
     public function evaluar(Operacion $operacion, bool $incluirTecnico = true, bool $bloquear = false): array
+    {
+        if ($bloquear) {
+            return $this->calcular($operacion, $this->adquirir($operacion, true), $incluirTecnico);
+        }
+
+        return LecturaConsistente::ejecutar(function () use ($operacion, $incluirTecnico) {
+            $actual = Operacion::query()->findOrFail($operacion->getKey());
+
+            return $this->calcular($actual, $this->adquirir($actual, false), $incluirTecnico);
+        });
+    }
+
+    /**
+     * E2.3C.2 (P5-C2): evaluación de varias órdenes con los datos financieros cargados por lotes (una consulta por tabla
+     * para todas las órdenes) y el mismo cálculo que evaluar(); el resultado y la huella de cada orden son idénticos.
+     * El requisito técnico sigue consultándose por orden (RequisitosOrden). Recarga las órdenes por lote dentro de la
+     * misma fotografía de lectura, incluso cuando la colección recibida ya estaba cargada.
+     *
+     * @param  Collection<int, Operacion>  $operaciones
+     * @return array<int, array<string, mixed>> id de orden → evaluación
+     */
+    public function evaluarVarias(Collection $operaciones, bool $incluirTecnico = true): array
+    {
+        if ($operaciones->isEmpty()) {
+            return [];
+        }
+
+        return LecturaConsistente::ejecutar(function () use ($operaciones, $incluirTecnico) {
+            $ids = $operaciones->pluck('id')->unique()->values()->all();
+            $actuales = Operacion::query()->whereIn('id', $ids)->get()->keyBy('id');
+            if ($actuales->count() !== count($ids)) {
+                throw (new ModelNotFoundException)->setModel(Operacion::class, array_diff($ids, $actuales->keys()->all()));
+            }
+            $datos = $this->adquirirVarias($actuales->values());
+            $evaluaciones = [];
+            foreach ($operaciones as $operacion) {
+                $actual = $actuales->get($operacion->id);
+                $evaluaciones[$operacion->id] ??= $this->calcular($actual, $datos[$operacion->id], $incluirTecnico);
+            }
+
+            return $evaluaciones;
+        });
+    }
+
+    /**
+     * Datos financieros de una orden. Con $bloquear sigue el orden de bloqueo de M10.3/M10.4.
+     *
+     * @return array<string, mixed>
+     */
+    private function adquirir(Operacion $operacion, bool $bloquear): array
     {
         $presupuesto = Presupuesto::query()->where('operacion_id', $operacion->id)->when($bloquear, fn ($q) => $q->lockForUpdate())
             ->with('moneda:id,codigo')->first();
@@ -61,17 +120,96 @@ class ConciliacionEconomica
             ->get(['id', 'codigo', 'estado', 'importe', 'gasto_id', 'moneda_id']);
         // Conteos por agregado (sin cargar archivos ni multiplicar filas).
         $comprobantesGasto = ComprobanteGasto::query()->whereIn('gasto_id', $gastos->modelKeys())->toBase()
-            ->selectRaw('gasto_id, count(*) as n')->groupBy('gasto_id')->pluck('n', 'gasto_id');
+            ->selectRaw('gasto_id, count(*) as n')->groupBy('gasto_id')->pluck('n', 'gasto_id')->all();
         $comprobantesPago = ComprobantePago::query()->whereIn('pago_id', $pagos->modelKeys())->toBase()
-            ->selectRaw('pago_id, count(*) as n')->groupBy('pago_id')->pluck('n', 'pago_id');
+            ->selectRaw('pago_id, count(*) as n')->groupBy('pago_id')->pluck('n', 'pago_id')->all();
+        $versiones = $presupuesto === null ? collect() : $presupuesto->versiones()->orderByDesc('numero')
+            ->get(['id', 'numero', 'estado', 'total_estimado']);
+        $autorizada = $presupuesto === null ? null : $this->disponibilidad->versionAutorizada((int) $presupuesto->id);
+
+        return compact('presupuesto', 'contratos', 'compromisos', 'gastos', 'pagos', 'comprobantesGasto', 'comprobantesPago', 'versiones', 'autorizada');
+    }
+
+    /**
+     * Los mismos datos que adquirir() (sin bloqueos) para varias órdenes: mismas columnas, mismos filtros y mismo orden
+     * relativo de filas, repartidos por orden. Cada colección por orden conserva el orden de su consulta individual.
+     *
+     * @param  Collection<int, Operacion>  $operaciones
+     * @return array<int, array<string, mixed>>
+     */
+    private function adquirirVarias(Collection $operaciones): array
+    {
+        $ids = $operaciones->pluck('id')->unique()->values()->all();
+        $presupuestos = Presupuesto::query()->whereIn('operacion_id', $ids)->with('moneda:id,codigo')->get()->keyBy('operacion_id');
+        $presupuestoIds = $presupuestos->modelKeys();
+        $proyectos = Proyecto::query()->whereIn('operacion_id', $ids)->get(['id', 'operacion_id']);
+        $contratosProyecto = Contrato::query()->whereIn('proyecto_id', $proyectos->modelKeys())->get(['id', 'proyecto_id'])->groupBy('proyecto_id');
+        $compromisos = CompromisoPresupuestario::query()->whereIn('presupuesto_id', $presupuestoIds)->orderBy('id')
+            ->get(['id', 'codigo', 'estado', 'importe_vigente', 'contrato_id', 'presupuesto_id'])->groupBy('presupuesto_id');
+        $gastos = Gasto::query()->whereIn('operacion_id', $ids)->orderBy('id')
+            ->get(['id', 'codigo', 'estado', 'importe', 'moneda_id', 'compromiso_presupuestario_id', 'contrato_id', 'operacion_id'])->groupBy('operacion_id');
+        $pagos = Pago::query()->whereIn('operacion_id', $ids)->orderBy('id')
+            ->get(['id', 'codigo', 'estado', 'importe', 'gasto_id', 'moneda_id', 'operacion_id'])->groupBy('operacion_id');
+        $comprobantesGasto = ComprobanteGasto::query()->whereIn('gasto_id', $gastos->flatten()->pluck('id')->all())->toBase()
+            ->selectRaw('gasto_id, count(*) as n')->groupBy('gasto_id')->pluck('n', 'gasto_id')->all();
+        $comprobantesPago = ComprobantePago::query()->whereIn('pago_id', $pagos->flatten()->pluck('id')->all())->toBase()
+            ->selectRaw('pago_id, count(*) as n')->groupBy('pago_id')->pluck('n', 'pago_id')->all();
+        $versiones = VersionPresupuesto::query()->whereIn('presupuesto_id', $presupuestoIds)->orderByDesc('numero')
+            ->get(['id', 'numero', 'estado', 'total_estimado', 'presupuesto_id'])->groupBy('presupuesto_id');
+
+        $porOrden = [];
+        $contratoIds = [];
+        foreach ($operaciones as $operacion) {
+            $presupuesto = $presupuestos->get($operacion->id);
+            $deCompromisos = $presupuesto === null ? collect() : $compromisos->get($presupuesto->id, collect());
+            $deGastos = $gastos->get($operacion->id, collect());
+            $dePagos = $pagos->get($operacion->id, collect());
+            $deVersiones = $presupuesto === null ? collect() : $versiones->get($presupuesto->id, collect())->values();
+            $contratoIds[$operacion->id] = collect([
+                ...$proyectos->where('operacion_id', $operacion->id)->flatMap(fn ($p) => $contratosProyecto->get($p->id, collect())->pluck('id')),
+                ...$deCompromisos->whereNotNull('contrato_id')->pluck('contrato_id'),
+                ...$deGastos->whereNotNull('contrato_id')->pluck('contrato_id'),
+            ])->unique()->sort()->values();
+            $porOrden[$operacion->id] = [
+                'presupuesto' => $presupuesto, 'compromisos' => $deCompromisos->values(), 'gastos' => $deGastos->values(), 'pagos' => $dePagos->values(),
+                'comprobantesGasto' => array_intersect_key($comprobantesGasto, array_flip($deGastos->pluck('id')->all())),
+                'comprobantesPago' => array_intersect_key($comprobantesPago, array_flip($dePagos->pluck('id')->all())),
+                'versiones' => $deVersiones,
+                // Misma fila que DisponibilidadPresupuestaria::versionAutorizada: la aprobada de mayor número.
+                'autorizada' => $deVersiones->first(fn (VersionPresupuesto $v) => $v->estado === EstadoVersionPresupuesto::Aprobada),
+            ];
+        }
+        $contratos = Contrato::query()->whereIn('id', collect($contratoIds)->flatten()->unique()->values())->orderBy('id')
+            ->get(['id', 'codigo', 'estado', 'version', 'valor', 'moneda']);
+        foreach ($porOrden as $id => &$datos) {
+            $propios = array_flip($contratoIds[$id]->all());
+            $datos['contratos'] = $contratos->filter(fn (Contrato $c) => isset($propios[$c->id]))->values();
+        }
+        unset($datos);
+
+        return $porOrden;
+    }
+
+    /**
+     * Cálculo puro (sin consultas financieras) de importes, comprobaciones, resultado y huella: única definición, común a
+     * evaluar() y evaluarVarias(). Solo consulta las monedas ajenas y, con $incluirTecnico, el requisito técnico.
+     *
+     * @param  array<string, mixed>  $datos
+     * @return array<string, mixed>
+     */
+    private function calcular(Operacion $operacion, array $datos, bool $incluirTecnico): array
+    {
+        [
+            'presupuesto' => $presupuesto, 'contratos' => $contratos, 'compromisos' => $compromisos, 'gastos' => $gastos, 'pagos' => $pagos,
+            'comprobantesGasto' => $comprobantesGasto, 'comprobantesPago' => $comprobantesPago, 'versiones' => $versiones, 'autorizada' => $autorizada,
+        ] = $datos;
+        $comprobantesGasto = collect($comprobantesGasto);
+        $comprobantesPago = collect($comprobantesPago);
 
         $aplica = $presupuesto !== null || $gastos->isNotEmpty() || $compromisos->isNotEmpty() || $pagos->isNotEmpty() || $contratos->isNotEmpty();
         $monedaId = $presupuesto?->moneda_id;
         $codigo = $presupuesto?->moneda?->codigo;
-        $versiones = $presupuesto === null ? collect() : $presupuesto->versiones()->orderByDesc('numero')
-            ->get(['id', 'numero', 'estado', 'total_estimado']);
         $vigente = $versiones->first();
-        $autorizada = $presupuesto === null ? null : $this->disponibilidad->versionAutorizada((int) $presupuesto->id);
 
         $confirmados = $gastos->filter(fn (Gasto $g) => $g->estado === EstadoGasto::Confirmado);
         $registrados = $pagos->filter(fn (Pago $p) => $p->estado === EstadoPago::Registrado);
