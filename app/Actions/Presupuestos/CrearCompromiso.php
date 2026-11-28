@@ -24,6 +24,7 @@ class CrearCompromiso
     public function ejecutar(User $actor, Operacion $operacion, array $datos): CompromisoPresupuestario
     {
         $importe = ServicioCompromisos::importe($datos['importe']);
+        $datos['token_envio'] = ServicioCompromisos::token($datos['token_envio']);
         $valores = [
             'concepto' => trim($datos['concepto']),
             'referencia' => ($r = trim((string) ($datos['referencia'] ?? ''))) === '' ? null : $r,

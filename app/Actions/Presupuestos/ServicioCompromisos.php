@@ -119,6 +119,7 @@ class ServicioCompromisos
      */
     public function yaAplicada(?string $token, string $huella, int $compromisoId): bool
     {
+        $token = self::token($token);
         if ($token === null) {
             return false;
         }
@@ -145,7 +146,7 @@ class ServicioCompromisos
         $movimiento = (new MovimientoCompromiso)->forceFill([
             'compromiso_presupuestario_id' => $compromiso->id, 'tipo' => $tipo, 'importe' => $importe,
             'importe_resultante' => (string) Dinero::normalizar($compromiso->importe_vigente), 'version_presupuesto_id' => $versionId,
-            'motivo' => $motivo, 'actor_id' => $actor->id, 'token_envio' => $token, 'huella' => $huella, 'created_at' => now(),
+            'motivo' => $motivo, 'actor_id' => $actor->id, 'token_envio' => self::token($token), 'huella' => $huella, 'created_at' => now(),
         ]);
         $movimiento->save();
 
@@ -155,6 +156,16 @@ class ServicioCompromisos
         ]);
 
         return $movimiento;
+    }
+
+    /**
+     * E2.3D (P6): identificador de envío normalizado (UUID en minúsculas). En Percona la columna usa utf8mb4_unicode_ci
+     * (sin distinguir mayúsculas) y en SQLite se compara por bytes: normalizado, el mismo envío se reconoce igual en
+     * ambos motores y nunca se guardan dos grafías del mismo UUID.
+     */
+    public static function token(?string $token): ?string
+    {
+        return $token === null ? null : strtolower($token);
     }
 
     public static function motivo(?string $motivo): string

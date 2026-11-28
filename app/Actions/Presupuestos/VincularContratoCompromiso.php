@@ -9,6 +9,7 @@ use App\Models\Operacion;
 use App\Models\User;
 use App\Queries\Presupuestos\GastosReales;
 use App\Support\Presupuestos\Dinero;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -22,6 +23,16 @@ class VincularContratoCompromiso
     public function __construct(private ServicioCompromisos $servicio, private GastosReales $gastos) {}
 
     public function ejecutar(User $actor, Operacion $operacion, int $compromisoId, int $contratoId, ?string $token): CompromisoPresupuestario
+    {
+        try {
+            return $this->vincular($actor, $operacion, $compromisoId, $contratoId, $token);
+        } catch (UniqueConstraintViolationException) {
+            // Mismo criterio que las demás operaciones de compromisos: un envío simultáneo con el mismo token.
+            throw ValidationException::withMessages(['token_envio' => 'Esta operación ya fue enviada. Actualiza la página.']);
+        }
+    }
+
+    private function vincular(User $actor, Operacion $operacion, int $compromisoId, int $contratoId, ?string $token): CompromisoPresupuestario
     {
         return DB::transaction(function () use ($actor, $operacion, $compromisoId, $contratoId, $token) {
             [$operacion, $presupuesto] = $this->servicio->bloquear($actor, $operacion);
