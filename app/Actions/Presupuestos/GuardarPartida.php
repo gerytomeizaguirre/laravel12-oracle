@@ -56,7 +56,11 @@ class GuardarPartida
 
                 $token = $datos['token_envio'] ?? null;
                 if ($partidaId === null && $token !== null) {
-                    $previa = PartidaPresupuesto::query()->where('token_envio', $token)->lockForUpdate()->first();
+                    // E2.3A: sin FOR UPDATE sobre un token inexistente (bloqueo de hueco que interbloqueaba partidas de
+                    // órdenes distintas al insertar). La orden bloqueada serializa los reenvíos de la misma versión y la
+                    // instantánea nace después de ese bloqueo; otras carreras las decide el índice UNIQUE (catch inferior).
+                    $previa = PartidaPresupuesto::query()->where('token_envio', $token)->first();
+                    $previa = $previa === null ? null : PartidaPresupuesto::query()->lockForUpdate()->find($previa->id);
                     if ($previa !== null) {
                         if ((int) $previa->version_presupuesto_id !== (int) $version->id || ! $this->mismoContenido($previa, $valores)) {
                             throw ValidationException::withMessages(['token_envio' => 'Este formulario ya fue utilizado con otros datos. Actualiza la página.']);

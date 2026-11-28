@@ -60,6 +60,7 @@ class CrearReserva
         $huella = self::huella($recursoId, (int) $datos['operacion_id'], $actividadId, (int) $datos['cantidad'], $datos['inicio'], $datos['fin']);
 
         try {
+            // Tres intentos totales solo para errores de concurrencia; Laravel propaga un deadlock anidado al dueño de la transacción.
             return DB::transaction(function () use ($actor, $recursoId, $datos, $actividadId, $token, $huella) {
                 $operacion = Operacion::query()->lockForUpdate()->find($datos['operacion_id']);
                 $actividad = $actividadId ? Actividad::query()->lockForUpdate()->find($actividadId) : null;
@@ -71,7 +72,7 @@ class CrearReserva
                 if (! $operacion->procesoAlAlcance($actor)) {
                     throw ValidationException::withMessages(['operacion_id' => 'Selecciona una operación del área custodio del recurso.']);
                 }
-                $existente = Reserva::query()->where('token_envio', $token)->lockForUpdate()->first();
+                $existente = self::porToken($token);
                 if ($existente !== null) {
                     if ((int) $existente->creado_por_id !== (int) $actor->id || (int) $existente->recurso_id !== $recursoId
                         || ! hash_equals((string) $existente->huella_envio, $huella)) {
@@ -117,7 +118,7 @@ class CrearReserva
                 }
 
                 return $reserva->setRelation('recurso', $recurso);
-            });
+            }, attempts: 3);
         } catch (UniqueConstraintViolationException) {
             // La restricción única decide carreras entre conexiones; el reintento solo devuelve datos propios.
             $existente = Reserva::query()->where('token_envio', $token)->first();
@@ -148,6 +149,21 @@ class CrearReserva
 
         // Un vínculo roto (activo inexistente) lo trata impedimentoTecnico() como no disponible.
         return $activoPrevio === null ? $recurso : $recurso->setRelation('activo', $activo);
+    }
+
+    /**
+     * E2.3A: reserva previa del token, sin FOR UPDATE sobre un token inexistente. En InnoDB esa lectura bloqueaba el
+     * hueco del índice único y dos reservas independientes se interbloqueaban al insertar. La instantánea de REPEATABLE
+     * READ nace en la primera lectura simple de la transacción, posterior al bloqueo de la operación (que serializa los
+     * reenvíos del mismo formulario): ve todo lo confirmado antes de obtenerlo. Cualquier otra carrera la decide el
+     * índice UNIQUE (catch de ejecutar(), con lectura nueva fuera de la transacción revertida). Si la fila existe, se
+     * bloquea solo ese registro por su clave primaria, como antes.
+     */
+    private static function porToken(string $token): ?Reserva
+    {
+        $previa = Reserva::query()->where('token_envio', $token)->first();
+
+        return $previa === null ? null : Reserva::query()->lockForUpdate()->find($previa->id);
     }
 
     /** Huella del contenido de la solicitud: el mismo token solo vale para exactamente los mismos datos. */

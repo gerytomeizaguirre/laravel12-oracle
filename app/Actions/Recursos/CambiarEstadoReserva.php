@@ -274,7 +274,12 @@ class CambiarEstadoReserva
      */
     private function movimientoPrevio(User $actor, Reserva $reserva, string $token, string $huella): ?MovimientoReserva
     {
-        $existente = MovimientoReserva::query()->where('token_envio', $token)->lockForUpdate()->first();
+        // E2.3A: sin FOR UPDATE sobre un token inexistente (bloqueo de hueco en movimientos_reserva_token_envio_unique
+        // que interbloqueaba entregas de reservas distintas al insertar el movimiento). La reserva y el recurso ya están
+        // bloqueados (serializan los reenvíos del mismo formulario) y la instantánea nace después; otras carreras las
+        // decide el índice UNIQUE (idempotente(), con lectura nueva). Una fila existente se bloquea por su clave primaria.
+        $existente = MovimientoReserva::query()->where('token_envio', $token)->first();
+        $existente = $existente === null ? null : MovimientoReserva::query()->lockForUpdate()->find($existente->id);
         if ($existente === null) {
             return null;
         }

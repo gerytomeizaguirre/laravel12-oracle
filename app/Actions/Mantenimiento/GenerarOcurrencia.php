@@ -138,10 +138,19 @@ class GenerarOcurrencia
         return $this->resultado('generada', $fecha, $ocurrencia, $operacion->id);
     }
 
+    /**
+     * E2.3A: sin FOR UPDATE sobre una ocurrencia inexistente. En InnoDB esa lectura bloqueaba el hueco de
+     * (plan, fecha) hasta el supremum y dos planes distintos se interbloqueaban al insertar su ocurrencia (el perdedor
+     * acababa en «conflicto» sin generar). Toda escritura de ocurrencias bloquea antes su plan (aquí, OmitirOcurrencia y
+     * GuardarPlanMantenimiento), y esta lectura simple es la primera de la transacción tras ese bloqueo: su instantánea
+     * ve todo lo confirmado. La UNIQUE (plan, fecha) sigue decidiendo cualquier otra carrera. Una fila existente se
+     * bloquea por su clave primaria y se relee en su última versión confirmada, como antes.
+     */
     private function ocurrencia(int $planId, string $fecha): ?OcurrenciaMantenimiento
     {
-        return OcurrenciaMantenimiento::query()->where('plan_mantenimiento_id', $planId)->whereDate('fecha_programada', $fecha)
-            ->lockForUpdate()->first();
+        $previa = OcurrenciaMantenimiento::query()->where('plan_mantenimiento_id', $planId)->whereDate('fecha_programada', $fecha)->first();
+
+        return $previa === null ? null : OcurrenciaMantenimiento::query()->lockForUpdate()->find($previa->id);
     }
 
     /** Inserta la ocurrencia (UNIQUE la protege) o reclama una pendiente con una escritura condicional. */
