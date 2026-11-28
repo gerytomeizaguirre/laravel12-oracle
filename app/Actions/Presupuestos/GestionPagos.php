@@ -40,6 +40,8 @@ class GestionPagos
         if (! Str::isUuid((string) ($datos['token_envio'] ?? ''))) {
             throw ValidationException::withMessages(['token_envio' => 'Token de envío inválido.']);
         }
+        // E2.3D (P6): UUID en minúsculas, igual que en gastos: el mismo envío se reconoce igual en SQLite y Percona.
+        $datos['token_envio'] = GestionGastos::token($datos['token_envio']);
         $importe = Dinero::monto($datos['importe'] ?? null)
             ?? throw ValidationException::withMessages(['importe' => 'Indica un importe positivo con hasta dos decimales.']);
         $fecha = $this->fecha($datos['fecha_pago'] ?? null);
@@ -119,6 +121,8 @@ class GestionPagos
 
     public function registrar(User $actor, Operacion $orden, int $pagoId, int $version, string $token): Pago
     {
+        $token = GestionGastos::token($token);
+
         return $this->unico(fn () => DB::transaction(function () use ($actor, $orden, $pagoId, $version, $token) {
             $orden = $this->bloquear->orden($actor, $orden);
             $presupuesto = $this->bloquear->presupuesto($orden);
@@ -172,6 +176,8 @@ class GestionPagos
 
     public function cancelar(User $actor, Operacion $orden, int $pagoId, string $motivo, string $token): Pago
     {
+        $token = GestionGastos::token($token);
+
         return $this->unico(fn () => DB::transaction(function () use ($actor, $orden, $pagoId, $motivo, $token) {
             $orden = $this->bloquear->orden($actor, $orden);
             $presupuesto = $this->bloquear->presupuesto($orden);

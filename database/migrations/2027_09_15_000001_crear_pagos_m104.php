@@ -81,10 +81,14 @@ return new class extends Migration
 
         $driver = DB::getDriverName();
         $mysql = in_array($driver, ['mysql', 'mariadb'], true);
+        // E2.3D (P6): comparación exacta de textos. SQLite ya compara bytes (colación BINARY); en MySQL/MariaDB las
+        // columnas usan utf8mb4_unicode_ci, que iguala mayúsculas, tildes, formas NFC/NFD y espacios finales. CAST …
+        // AS BINARY compara bytes sin colación ni relleno. En SQLite no se usa: CAST AS BINARY daría afinidad NUMERIC.
+        $exacto = static fn (string $expr): string => $mysql ? "CAST({$expr} AS BINARY)" : $expr;
         $checks = [
-            'pagos' => "NEW.importe > 0 AND NEW.version >= 1 AND NEW.estado IN ('borrador','registrado','cancelado')"
-                ." AND NEW.metodo IN ('transferencia','cheque','efectivo','otro')",
-            'movimientos_pago' => "NEW.tipo IN ('registro','cancelacion')",
+            'pagos' => "NEW.importe > 0 AND NEW.version >= 1 AND {$exacto('NEW.estado')} IN ('borrador','registrado','cancelado')"
+                ." AND {$exacto('NEW.metodo')} IN ('transferencia','cheque','efectivo','otro')",
+            'movimientos_pago' => "{$exacto('NEW.tipo')} IN ('registro','cancelacion')",
         ];
         foreach ($checks as $tabla => $regla) {
             if ($driver === 'sqlite') {
@@ -102,9 +106,10 @@ return new class extends Migration
         $sumaRegistrados = 'COALESCE((SELECT SUM('.$centavos('p.importe').") FROM pagos p WHERE p.gasto_id = NEW.gasto_id AND p.estado = 'registrado' AND p.id <> NEW.id), 0)";
         $reglas = [
             ['pagos_m104_alta', 'BEFORE INSERT ON pagos', "NEW.estado <> 'borrador' OR NEW.registrado_por_id IS NOT NULL OR NEW.huella_referencia IS NOT NULL"],
-            ['pagos_m104_historia', 'BEFORE UPDATE ON pagos', "OLD.estado <> 'borrador' OR NEW.estado NOT IN ('borrador','registrado','cancelado')"
+            // Estado y token comparados de forma exacta (E2.3D P6): un token no cambia ni siquiera de mayúsculas.
+            ['pagos_m104_historia', 'BEFORE UPDATE ON pagos', "{$exacto('OLD.estado')} <> 'borrador' OR {$exacto('NEW.estado')} NOT IN ('borrador','registrado','cancelado')"
                 .' OR NEW.operacion_id <> OLD.operacion_id OR NEW.presupuesto_id <> OLD.presupuesto_id OR NEW.gasto_id <> OLD.gasto_id'
-                .' OR NEW.token_envio <> OLD.token_envio OR NEW.creado_por_id <> OLD.creado_por_id'],
+                ." OR {$exacto('NEW.token_envio')} <> {$exacto('OLD.token_envio')} OR NEW.creado_por_id <> OLD.creado_por_id"],
             ['pagos_m104_saldo', 'BEFORE UPDATE ON pagos', "NEW.estado = 'registrado' AND OLD.estado <> 'registrado' AND "
                 .$sumaRegistrados.' + '.$centavos('NEW.importe').' > (SELECT '.$centavos('g.importe').' FROM gastos g WHERE g.id = NEW.gasto_id)'],
             ['pagos_m104_gasto_confirmado', 'BEFORE UPDATE ON pagos', "NEW.estado = 'registrado' AND OLD.estado <> 'registrado' AND "
