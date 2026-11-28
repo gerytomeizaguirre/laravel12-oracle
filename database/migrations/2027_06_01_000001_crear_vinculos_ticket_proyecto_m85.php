@@ -36,7 +36,24 @@ return new class extends Migration
                     BEGIN SELECT RAISE(ABORT, 'ticket activo inconsistente'); END");
             }
         } elseif (DB::getDriverName() === 'mysql') {
-            DB::statement('ALTER TABLE vinculos_ticket_proyecto ADD CONSTRAINT vinculo_ticket_activo_check CHECK ((ticket_activo_id = ticket_id AND retirado_at IS NULL) OR (ticket_activo_id IS NULL AND retirado_at IS NOT NULL AND retirado_por_id IS NOT NULL AND motivo_retiro IS NOT NULL))');
+            DB::statement(
+    "ALTER TABLE vinculos_ticket_proyecto
+     ADD CONSTRAINT vinculo_ticket_activo_check
+     CHECK (
+         (
+             ticket_activo_id IS NOT NULL
+             AND ticket_activo_id = ticket_id
+             AND retirado_at IS NULL
+         )
+         OR
+         (
+             ticket_activo_id IS NULL
+             AND retirado_at IS NOT NULL
+             AND retirado_por_id IS NOT NULL
+             AND motivo_retiro IS NOT NULL
+         )
+     )"
+);
         }
     }
 
