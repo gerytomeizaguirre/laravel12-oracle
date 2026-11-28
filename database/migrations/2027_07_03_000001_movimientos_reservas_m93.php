@@ -22,9 +22,22 @@ return new class extends Migration
         AND ({n}cantidad_devuelta = 0 OR {n}estado IN ('en_uso', 'liberada'))
         AND ({n}estado <> 'en_uso' OR {n}cantidad_devuelta < {n}cantidad)";
 
-    private const MOVIMIENTO = "{n}tipo IN ('entrega', 'devolucion') AND {n}cantidad > 0 AND {n}pendiente_despues >= 0
-        AND (({n}tipo = 'entrega' AND {n}reserva_entregada_id = {n}reserva_id AND {n}responsable_id IS NOT NULL)
-            OR ({n}tipo = 'devolucion' AND {n}reserva_entregada_id IS NULL))";
+    private const MOVIMIENTO = "{n}tipo IN ('entrega', 'devolucion')
+    AND {n}cantidad > 0
+    AND {n}pendiente_despues >= 0
+    AND (
+        (
+            {n}tipo = 'entrega'
+            AND {n}reserva_entregada_id IS NOT NULL
+            AND {n}reserva_entregada_id = {n}reserva_id
+            AND {n}responsable_id IS NOT NULL
+        )
+        OR
+        (
+            {n}tipo = 'devolucion'
+            AND {n}reserva_entregada_id IS NULL
+        )
+    )";
 
     public function up(): void
     {
