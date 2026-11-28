@@ -35,7 +35,7 @@ class GestionCierreFinanciero
 
     public function evaluar(User $actor, Operacion $orden, string $token): ConciliacionFinanciera
     {
-        $this->exigirToken($token);
+        $token = $this->exigirToken($token);
         $huellaEnvio = hash('sha256', "evaluar|{$actor->id}|{$orden->id}");
 
         return $this->unico(fn () => DB::transaction(function () use ($actor, $orden, $token, $huellaEnvio) {
@@ -55,7 +55,7 @@ class GestionCierreFinanciero
 
     public function solicitar(User $actor, Operacion $orden, string $huellaVista, string $token): CierreFinanciero
     {
-        $this->exigirToken($token);
+        $token = $this->exigirToken($token);
 
         return $this->unico(fn () => DB::transaction(function () use ($actor, $orden, $huellaVista, $token) {
             $orden = $this->bloquear->orden($actor, $orden);
@@ -96,7 +96,7 @@ class GestionCierreFinanciero
 
     public function retirar(User $actor, Operacion $orden, int $cierreId, string $token): CierreFinanciero
     {
-        $this->exigirToken($token);
+        $token = $this->exigirToken($token);
 
         return $this->unico(fn () => DB::transaction(function () use ($actor, $orden, $cierreId, $token) {
             $orden = $this->bloquear->orden($actor, $orden);
@@ -169,11 +169,14 @@ class GestionCierreFinanciero
         ]);
     }
 
-    private function exigirToken(string $token): void
+    /** E2.3D (P6): UUID en minúsculas (ver GestionGastos::token), así el mismo envío se reconoce igual en SQLite y Percona. */
+    private function exigirToken(string $token): string
     {
         if (! Str::isUuid($token)) {
             throw ValidationException::withMessages(['token_envio' => 'Token de envío inválido.']);
         }
+
+        return GestionGastos::token($token);
     }
 
     /** Una carrera sobre un token o sobre la solicitud pendiente única responde como reenvío, no como error 500. */

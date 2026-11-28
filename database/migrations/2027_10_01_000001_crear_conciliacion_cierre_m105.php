@@ -68,11 +68,16 @@ return new class extends Migration
 
         $driver = DB::getDriverName();
         $mysql = in_array($driver, ['mysql', 'mariadb'], true);
+        // E2.3D (P6): comparación exacta de textos. SQLite ya compara bytes (colación BINARY); en MySQL/MariaDB las
+        // columnas usan utf8mb4_unicode_ci, que iguala mayúsculas, tildes, formas NFC/NFD y espacios finales. CAST …
+        // AS BINARY compara bytes sin colación ni relleno. En SQLite no se usa: CAST AS BINARY daría afinidad NUMERIC.
+        $exacto = static fn (string $expr): string => $mysql ? "CAST({$expr} AS BINARY)" : $expr;
         $checks = [
-            'conciliaciones_financieras' => "NEW.resultado IN ('no_aplica','pendiente_conciliacion','bloqueado','conciliado')"
+            'conciliaciones_financieras' => "{$exacto('NEW.resultado')} IN ('no_aplica','pendiente_conciliacion','bloqueado','conciliado')"
                 .' AND NEW.comprometido >= 0 AND NEW.gastado >= 0 AND NEW.pagado >= 0 AND NEW.pendiente_pago >= 0 AND NEW.remanente_compromisos >= 0',
-            'cierres_financieros' => "NEW.estado IN ('pendiente_autorizacion','desactualizado','retirado')",
+            'cierres_financieros' => "{$exacto('NEW.estado')} IN ('pendiente_autorizacion','desactualizado','retirado')",
         ];
+        [$viejo, $nuevo] = [$exacto('OLD.estado'), $exacto('NEW.estado')];
         foreach ($checks as $tabla => $regla) {
             if ($driver === 'sqlite') {
                 foreach (['INSERT', 'UPDATE'] as $evento) {
@@ -86,19 +91,21 @@ return new class extends Migration
             }
         }
 
+        // Estados, resultado, huella, token y código comparados de forma exacta (E2.3D P6).
         $reglas = [
             // Una solicitud nace pendiente, abierta para su orden y sobre una evaluación «conciliado» de la misma orden.
-            ['cierres_financieros_m105_alta', 'BEFORE INSERT ON cierres_financieros', "NEW.estado <> 'pendiente_autorizacion'"
+            ['cierres_financieros_m105_alta', 'BEFORE INSERT ON cierres_financieros', "{$nuevo} <> 'pendiente_autorizacion'"
                 .' OR NEW.abierta_operacion_id IS NULL OR NEW.abierta_operacion_id <> NEW.operacion_id'
                 .' OR (SELECT c.operacion_id FROM conciliaciones_financieras c WHERE c.id = NEW.conciliacion_financiera_id) <> NEW.operacion_id'
-                ." OR (SELECT c.resultado FROM conciliaciones_financieras c WHERE c.id = NEW.conciliacion_financiera_id) <> 'conciliado'"],
+                ." OR (SELECT {$exacto('c.resultado')} FROM conciliaciones_financieras c WHERE c.id = NEW.conciliacion_financiera_id) <> 'conciliado'"],
             // Solo una solicitud pendiente cambia; desactualizada y retirada son definitivas. Identidad e instantáneas inmutables.
-            ['cierres_financieros_m105_historia', 'BEFORE UPDATE ON cierres_financieros', "OLD.estado <> 'pendiente_autorizacion'"
+            ['cierres_financieros_m105_historia', 'BEFORE UPDATE ON cierres_financieros', "{$viejo} <> 'pendiente_autorizacion'"
                 .' OR NEW.operacion_id <> OLD.operacion_id OR NEW.conciliacion_financiera_id <> OLD.conciliacion_financiera_id'
-                .' OR NEW.huella <> OLD.huella OR NEW.token_envio <> OLD.token_envio OR NEW.solicitado_por_id <> OLD.solicitado_por_id'
-                .' OR (OLD.codigo IS NOT NULL AND (NEW.codigo IS NULL OR NEW.codigo <> OLD.codigo))'
-                ." OR (NEW.estado = 'pendiente_autorizacion' AND (NEW.abierta_operacion_id IS NULL OR NEW.abierta_operacion_id <> NEW.operacion_id))"
-                ." OR (NEW.estado <> 'pendiente_autorizacion' AND NEW.abierta_operacion_id IS NOT NULL)"],
+                ." OR {$exacto('NEW.huella')} <> {$exacto('OLD.huella')} OR {$exacto('NEW.token_envio')} <> {$exacto('OLD.token_envio')}"
+                .' OR NEW.solicitado_por_id <> OLD.solicitado_por_id'
+                ." OR (OLD.codigo IS NOT NULL AND (NEW.codigo IS NULL OR {$exacto('NEW.codigo')} <> {$exacto('OLD.codigo')}))"
+                ." OR ({$nuevo} = 'pendiente_autorizacion' AND (NEW.abierta_operacion_id IS NULL OR NEW.abierta_operacion_id <> NEW.operacion_id))"
+                ." OR ({$nuevo} <> 'pendiente_autorizacion' AND NEW.abierta_operacion_id IS NOT NULL)"],
             ['conciliaciones_financieras_m105_no_update', 'BEFORE UPDATE ON conciliaciones_financieras', '1 = 1'],
             ['conciliaciones_financieras_m105_no_delete', 'BEFORE DELETE ON conciliaciones_financieras', '1 = 1'],
             ['cierres_financieros_m105_no_delete', 'BEFORE DELETE ON cierres_financieros', '1 = 1'],
