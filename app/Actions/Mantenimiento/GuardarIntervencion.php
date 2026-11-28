@@ -180,7 +180,9 @@ class GuardarIntervencion
         // «!» evita que los segundos no indicados tomen la hora actual.
         $inicio = CarbonImmutable::createFromFormat('!Y-m-d\TH:i', $datos['inicio_real'], Operacion::ZONA)->utc();
         $fin = CarbonImmutable::createFromFormat('!Y-m-d\TH:i', $datos['fin_real'], Operacion::ZONA)->utc();
-        if ($fin->lessThan($inicio)) {
+        if ($inicio->lessThan(CarbonImmutable::parse(Operacion::INSTANTE_MINIMO_UTC, 'UTC'))) {
+            $errores['inicio_real'] = 'La fecha indicada está fuera del rango temporal admitido para este registro.';
+        } elseif ($fin->lessThan($inicio)) {
             $errores['fin_real'] = 'La finalización real no puede ser anterior al inicio real.';
         } elseif ($fin->greaterThan(CarbonImmutable::now()->addMinute())) {
             $errores['fin_real'] = 'La finalización real no puede estar en el futuro: registra la intervención cuando haya terminado.';

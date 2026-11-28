@@ -73,7 +73,9 @@ class AreaController extends Controller
             'integrantes' => $verIntegrantes
                 ? $area->integrantes()
                     ->select(array_merge(['id', 'name', 'cargo', 'rol', 'activo'], $verContacto ? ['email'] : []))
-                    ->orderByDesc('activo')->orderBy('name')
+                    // E2.3D (P6): desempate por id; nombres iguales (o equivalentes en la colación) no deben repetirse
+                    // ni perderse entre páginas.
+                    ->orderByDesc('activo')->orderBy('name')->orderBy('id')
                     ->paginate(self::INTEGRANTES_POR_PAGINA, ['*'], 'integrantes')->withQueryString()
                 : null,
             'verContacto' => $verContacto,

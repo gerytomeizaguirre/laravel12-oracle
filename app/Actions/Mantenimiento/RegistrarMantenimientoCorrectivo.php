@@ -63,6 +63,9 @@ class RegistrarMantenimientoCorrectivo
         if ($reporte->greaterThan(CarbonImmutable::now()->addMinute())) {
             throw ValidationException::withMessages(['fecha_reporte' => 'La fecha del reporte no puede estar en el futuro.']);
         }
+        if ($reporte->lessThan(CarbonImmutable::parse(Operacion::INSTANTE_MINIMO_UTC, 'UTC'))) {
+            throw ValidationException::withMessages(['fecha_reporte' => 'La fecha indicada está fuera del rango temporal admitido para este registro.']);
+        }
         if ($datos['fecha_inicio'] < $reporte->timezone(Operacion::ZONA)->toDateString()) {
             throw ValidationException::withMessages(['fecha_inicio' => 'La orden no puede comenzar antes del día en que se reportó la falla.']);
         }

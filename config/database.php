@@ -58,6 +58,10 @@ return [
             'prefix' => '',
             'prefix_indexes' => true,
             'strict' => true,
+            // E2.3D (P4): la sesión trabaja en UTC aunque el servidor tenga otra zona (SYSTEM). Las columnas TIMESTAMP
+            // guardan entonces el instante que escribe la aplicación (Carbon en UTC) y no lo desplaza ni rechaza una
+            // zona con horario de verano. No es configurable por entorno: los instantes persistidos son UTC (AGENTS.md).
+            'timezone' => '+00:00',
             'engine' => null,
             'options' => extension_loaded('pdo_mysql') ? array_filter([
                 (PHP_VERSION_ID >= 80500 ? Mysql::ATTR_SSL_CA : PDO::MYSQL_ATTR_SSL_CA) => env('MYSQL_ATTR_SSL_CA'),

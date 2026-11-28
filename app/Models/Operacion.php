@@ -24,6 +24,17 @@ class Operacion extends Model
     /** Zona de presentación propuesta; las fechas de calendario se comparan con el día local. */
     public const ZONA = 'America/Tegucigalpa';
 
+    /**
+     * E2.3D (P4): rango de una columna TIMESTAMP de MySQL/Percona, en UTC:
+     * - límite inferior: 1970-01-01 00:00:01 UTC (este valor);
+     * - límite superior: 2038-01-19 03:14:07 UTC.
+     * Los instantes que escribe el usuario (reporte de falla, inicio/fin real) se validan contra el límite inferior:
+     * fuera de rango, Percona rechaza la escritura (error 1292) aunque SQLite la acepte. Por ahora, el límite superior
+     * no afecta a los registros de mantenimiento examinados, porque rechazan fechas futuras. El riesgo general de 2038
+     * para las columnas TIMESTAMP queda documentado para una revisión de arquitectura posterior.
+     */
+    public const INSTANTE_MINIMO_UTC = '1970-01-01 00:00:01';
+
     protected $table = 'operaciones';
 
     /** Sin asignación masiva: las acciones usan forceFill con datos validados explícitos. */
