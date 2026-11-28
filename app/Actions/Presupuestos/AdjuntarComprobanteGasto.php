@@ -33,6 +33,8 @@ class AdjuntarComprobanteGasto
         if (! Str::isUuid($token) || ! array_key_exists($tipo, self::TIPOS)) {
             throw ValidationException::withMessages(['tipo' => 'Indica un tipo de comprobante válido.']);
         }
+        // E2.3D (P6): mismo UUID en cualquier grafía = mismo envío, igual en SQLite y Percona (ver GestionGastos::token).
+        $token = GestionGastos::token($token);
         $meta = ArchivoComprobante::inspeccionar($archivo);
         $ruta = ArchivoComprobante::rutaNueva('gastos', $gastoId, $meta['extension']);
 

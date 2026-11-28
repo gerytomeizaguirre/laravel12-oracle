@@ -40,6 +40,7 @@ class GestionGastos
             || mb_strlen((string) ($datos['concepto'] ?? '')) > 200 || mb_strlen((string) ($datos['descripcion'] ?? '')) > 3000) {
             throw ValidationException::withMessages(['concepto' => 'Indica un concepto válido y un token de envío.']);
         }
+        $datos['token_envio'] = self::token($datos['token_envio']);
         $importe = Dinero::monto($datos['importe'] ?? null)
             ?? throw ValidationException::withMessages(['importe' => 'Indica un importe positivo con hasta dos decimales.']);
         $fecha = (string) ($datos['fecha_incurrido'] ?? '');
@@ -123,6 +124,8 @@ class GestionGastos
 
     public function confirmar(User $actor, Operacion $orden, int $gastoId, int $version, string $token): Gasto
     {
+        $token = self::token($token);
+
         return $this->unico(fn () => DB::transaction(function () use ($actor, $orden, $gastoId, $version, $token) {
             $orden = $this->bloquear->orden($actor, $orden);
             $presupuesto = $this->bloquear->presupuesto($orden);
@@ -166,6 +169,8 @@ class GestionGastos
 
     public function anular(User $actor, Operacion $orden, int $gastoId, string $motivo, string $token): Gasto
     {
+        $token = self::token($token);
+
         return $this->unico(fn () => DB::transaction(function () use ($actor, $orden, $gastoId, $motivo, $token) {
             $orden = $this->bloquear->orden($actor, $orden);
             $presupuesto = $this->bloquear->presupuesto($orden);
@@ -185,6 +190,16 @@ class GestionGastos
 
             return $gasto;
         }));
+    }
+
+    /**
+     * E2.3D (P6): UUID de idempotencia normalizado a minúsculas, como en M10.2 (ServicioCompromisos::token). En Percona
+     * las columnas usan utf8mb4_unicode_ci (no distinguen mayúsculas) y en SQLite se comparan bytes: normalizado, un
+     * reintento con el mismo UUID se reconoce igual en ambos motores y nunca se guardan dos grafías del mismo UUID.
+     */
+    public static function token(string $token): string
+    {
+        return strtolower($token);
     }
 
     /** Una carrera sobre un token o una decisión única (UNIQUE) responde como reenvío, no como error del servidor. */

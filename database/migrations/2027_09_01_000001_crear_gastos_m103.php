@@ -66,8 +66,13 @@ return new class extends Migration
             $table->unique(['gasto_id', 'tipo']);
         });
         $driver = DB::getDriverName();
-        foreach (['gastos' => "NEW.importe > 0 AND NEW.version >= 1 AND NEW.estado IN ('borrador','confirmado','anulado')",
-            'movimientos_gasto' => "NEW.tipo IN ('confirmacion','anulacion')"] as $tabla => $regla) {
+        // E2.3D (P6): comparación exacta de textos. SQLite ya compara bytes (colación BINARY); en MySQL/MariaDB las
+        // columnas usan utf8mb4_unicode_ci, que iguala mayúsculas, tildes, formas NFC/NFD y espacios finales. CAST …
+        // AS BINARY compara bytes sin colación ni relleno. En SQLite no se usa: CAST AS BINARY daría afinidad NUMERIC.
+        $mysql = in_array($driver, ['mysql', 'mariadb'], true);
+        $exacto = static fn (string $expr): string => $mysql ? "CAST({$expr} AS BINARY)" : $expr;
+        foreach (['gastos' => "NEW.importe > 0 AND NEW.version >= 1 AND {$exacto('NEW.estado')} IN ('borrador','confirmado','anulado')",
+            'movimientos_gasto' => "{$exacto('NEW.tipo')} IN ('confirmacion','anulacion')"] as $tabla => $regla) {
             if ($driver === 'sqlite') {
                 foreach (['INSERT', 'UPDATE'] as $evento) {
                     DB::unprepared("CREATE TRIGGER {$tabla}_m103_".strtolower($evento)." BEFORE {$evento} ON {$tabla} WHEN NOT ({$regla}) BEGIN SELECT RAISE(ABORT, 'gasto inconsistente'); END");
@@ -76,20 +81,26 @@ return new class extends Migration
                 DB::statement("ALTER TABLE {$tabla} ADD CONSTRAINT {$tabla}_m103_check CHECK (".str_replace('NEW.', '', $regla).')');
             }
         }
-        // Inmutabilidad: fuera de «borrador» solo cambia estado (confirmado → anulado) y los datos de anulación, una vez.
+        // Inmutabilidad (estados y campos textuales comparados de forma exacta): fuera de «borrador» solo cambia estado (confirmado → anulado) y los datos de anulación, una vez.
         // Transiciones válidas: borrador → borrador | confirmado; confirmado → confirmado | anulado; anulado es definitivo.
-        $mysql = in_array($driver, ['mysql', 'mariadb'], true);
-        $distinto = fn (string $c) => $mysql ? "NOT (NEW.{$c} <=> OLD.{$c})" : "NEW.{$c} IS NOT OLD.{$c}";
+        // Comparación segura ante NULL (<=> / IS NOT); los campos textuales protegidos, además, exactos en MySQL.
+        $textos = ['codigo', 'concepto', 'descripcion', 'token_envio', 'huella_envio', 'motivo_anulacion'];
+        $distinto = static function (string $c) use ($mysql, $exacto, $textos): string {
+            [$nuevo, $viejo] = in_array($c, $textos, true) ? [$exacto("NEW.{$c}"), $exacto("OLD.{$c}")] : ["NEW.{$c}", "OLD.{$c}"];
+
+            return $mysql ? "NOT ({$nuevo} <=> {$viejo})" : "{$nuevo} IS NOT {$viejo}";
+        };
+        [$viejo, $nuevo] = [$exacto('OLD.estado'), $exacto('NEW.estado')];
         $fijos = ['codigo', 'importe', 'operacion_id', 'presupuesto_id', 'compromiso_presupuestario_id', 'partida_presupuesto_id', 'contrato_id',
             'moneda_id', 'concepto', 'descripcion', 'fecha_incurrido', 'token_envio', 'huella_envio', 'creado_por_id', 'corrige_gasto_id',
             'confirmado_por_id', 'confirmado_at'];
         $anulacion = ['anulado_por_id', 'anulado_at', 'motivo_anulacion'];
         $reglas = [
-            ['gastos_m103_historia', 'BEFORE UPDATE ON gastos', "(OLD.estado <> 'borrador' AND ("
+            ['gastos_m103_historia', 'BEFORE UPDATE ON gastos', "({$viejo} <> 'borrador' AND ("
                 .implode(' OR ', array_map($distinto, $fijos))
-                ." OR (OLD.estado = 'anulado' AND (".implode(' OR ', array_map($distinto, $anulacion)).'))'
-                ." OR NEW.estado NOT IN ('anulado', OLD.estado)))"
-                ." OR (OLD.estado = 'borrador' AND NEW.estado NOT IN ('borrador', 'confirmado'))"],
+                ." OR ({$viejo} = 'anulado' AND (".implode(' OR ', array_map($distinto, $anulacion)).'))'
+                ." OR {$nuevo} NOT IN ('anulado', {$viejo})))"
+                ." OR ({$viejo} = 'borrador' AND {$nuevo} NOT IN ('borrador', 'confirmado'))"],
             ['gastos_m103_no_delete', 'BEFORE DELETE ON gastos', '1 = 1'],
             ['comprobantes_gasto_m103_no_delete', 'BEFORE DELETE ON comprobantes_gasto', '1 = 1'],
             ['movimientos_gasto_m103_no_delete', 'BEFORE DELETE ON movimientos_gasto', '1 = 1'],
