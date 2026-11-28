@@ -15,18 +15,20 @@ use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use RuntimeException;
 use Tests\Feature\Activos\ContextoActivos;
+use Tests\Feature\Concurrencia\SimulaErroresMysql;
 use Tests\TestCase;
 
 /** SQLite temporal sin transacción envolvente: permite ejercitar el reintento de la transacción superior. */
 class ReintentosCrearReservaE231Test extends TestCase
 {
-    use ContextoActivos, ContextoRecursos;
+    use ContextoActivos, ContextoRecursos, SimulaErroresMysql;
 
     protected function setUp(): void
     {
         parent::setUp();
         $this->assertSame(0, Artisan::call('migrate', ['--force' => true]));
         $this->prepararRecursos();
+        $this->configurarConexionMysqlSimulada();
     }
 
     private function crear(?string $token = null): Reserva
@@ -44,14 +46,16 @@ class ReintentosCrearReservaE231Test extends TestCase
         return $datos;
     }
 
+    /** E2.3B.2: interbloqueo MySQL estructurado (1213 / 40001); un texto «Deadlock» sin código ya no se reintenta. */
     private function inyectarInterbloqueo(int $veces, string $tabla): callable
     {
         $intentos = 0;
-        DB::listen(function (QueryExecuted $consulta) use (&$intentos, $veces, $tabla): void {
+        $error = $this->interbloqueo();
+        DB::listen(function (QueryExecuted $consulta) use (&$intentos, $veces, $tabla, $error): void {
             if ($intentos < $veces && str_starts_with(strtolower(ltrim($consulta->sql)), 'insert')
                 && str_contains($consulta->sql, $tabla)) {
                 $intentos++;
-                throw new RuntimeException('Deadlock found when trying to get lock');
+                throw $error;
             }
         });
 

@@ -13,9 +13,9 @@ use App\Models\Recurso;
 use App\Models\Reserva;
 use App\Models\User;
 use App\Queries\Recursos\OcupacionRecurso;
+use App\Support\Concurrencia\TransaccionAcotada;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\UniqueConstraintViolationException;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -60,8 +60,9 @@ class CrearReserva
         $huella = self::huella($recursoId, (int) $datos['operacion_id'], $actividadId, (int) $datos['cantidad'], $datos['inicio'], $datos['fin']);
 
         try {
-            // Tres intentos totales solo para errores de concurrencia; Laravel propaga un deadlock anidado al dueño de la transacción.
-            return DB::transaction(function () use ($actor, $recursoId, $datos, $actividadId, $token, $huella) {
+            // E2.3B.2: tres intentos totales solo ante interbloqueo 1213; una espera agotada 1205 no se repite y la espera
+            // de la sesión queda acotada mientras dura el alta. Dentro de otra transacción, el error llega a su propietario.
+            return TransaccionAcotada::ejecutar(function () use ($actor, $recursoId, $datos, $actividadId, $token, $huella) {
                 $operacion = Operacion::query()->lockForUpdate()->find($datos['operacion_id']);
                 $actividad = $actividadId ? Actividad::query()->lockForUpdate()->find($actividadId) : null;
                 $recurso = self::bloquearRecursoConActivo($recursoId, 'recurso');
@@ -118,7 +119,7 @@ class CrearReserva
                 }
 
                 return $reserva->setRelation('recurso', $recurso);
-            }, attempts: 3);
+            }, (int) config('recursos.reservas.intentos_interbloqueo'), (int) config('recursos.reservas.espera_bloqueo_segundos'));
         } catch (UniqueConstraintViolationException) {
             // La restricción única decide carreras entre conexiones; el reintento solo devuelve datos propios.
             $existente = Reserva::query()->where('token_envio', $token)->first();

@@ -12,8 +12,9 @@ use Tests\Feature\Recursos\ContextoRecursos;
 use Tests\TestCase;
 
 /**
- * E2.3B (P2) sobre el flujo HTTP real de reservas: CrearReserva conserva sus tres intentos (DB::transaction) y solo
- * un conflicto que sobrevive al tercero llega al límite HTTP como 503 controlado. Errores simulados y deterministas.
+ * E2.3B (P2) sobre el flujo HTTP real de reservas: CrearReserva conserva tres intentos ante interbloqueo 1213 y solo
+ * un conflicto que sobrevive al tercero llega al límite HTTP como 503 controlado; un 1205 no se repite (E2.3B.2).
+ * Errores simulados y deterministas.
  */
 class ReservasConcurrenciaHttpE23BTest extends TestCase
 {
@@ -65,16 +66,16 @@ class ReservasConcurrenciaHttpE23BTest extends TestCase
         $this->assertSame(0, DB::table('notifications')->count(), 'Ninguna notificación de una transacción revertida.');
     }
 
-    public function test_espera_agotada_tres_veces_responde_503_json_con_su_tipo(): void
+    public function test_espera_agotada_no_se_repite_y_responde_503_json_con_su_tipo(): void
     {
-        // Laravel reintenta también 1205 (su detector incluye «Lock wait timeout exceeded»): tres esperas en total.
+        // E2.3B.2: un 1205 no se repite (antes, el detector de Laravel lo reintentaba: hasta 3 × 50 s en Percona).
         $inyecciones = $this->inyectarEnInsercion('reservas_recursos', 3, $this->esperaAgotada());
 
         $respuesta = $this->enviar(json: true);
 
         $respuesta->assertStatus(503)->assertJsonPath('tipo', ErrorConcurrencia::ESPERA_AGOTADA)->assertJsonPath('codigo', 'conflicto_concurrencia');
         $this->assertSinDetallesInternos($respuesta->getContent());
-        $this->assertSame(3, $inyecciones());
+        $this->assertSame(1, $inyecciones());
         $this->assertSame([0, 0, 0], [Reserva::query()->count(), $this->auditadas(), DB::transactionLevel()]);
     }
 

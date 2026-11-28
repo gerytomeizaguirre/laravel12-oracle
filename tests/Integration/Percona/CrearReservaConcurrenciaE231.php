@@ -16,6 +16,7 @@ use Illuminate\Contracts\Foundation\Application as ApplicationContract;
 use Illuminate\Database\Events\TransactionBeginning;
 use Illuminate\Database\Events\TransactionCommitting;
 use Illuminate\Database\Events\TransactionRolledBack;
+use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Bootstrap\LoadConfiguration;
 use Illuminate\Foundation\Bootstrap\LoadEnvironmentVariables;
 use Illuminate\Support\Facades\DB;
@@ -113,7 +114,11 @@ function trabajador(array $arg): void
             if ($fallosControlados < 3 && str_starts_with(strtolower(ltrim($evento->sql)), 'insert')
                 && str_contains($evento->sql, 'eventos_auditoria')) {
                 $fallosControlados++;
-                throw new RuntimeException('Deadlock found when trying to get lock (inyección de prueba)');
+                // E2.3B.2: el reintento se decide por código (1213 / 40001), no por el texto del mensaje.
+                $pdo = new PDOException('SQLSTATE[40001]: Serialization failure: 1213 Deadlock found when trying to get lock (inyección de prueba)');
+                $pdo->errorInfo = ['40001', 1213, 'Deadlock found when trying to get lock (inyección de prueba)'];
+                (new ReflectionProperty(Exception::class, 'code'))->setValue($pdo, '40001');
+                throw new QueryException($evento->connectionName, $evento->sql, $evento->bindings, $pdo);
             }
         });
     }
