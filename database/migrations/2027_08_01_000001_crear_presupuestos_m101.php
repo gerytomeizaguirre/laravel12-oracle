@@ -93,19 +93,44 @@ return new class extends Migration
         });
 
         $driver = DB::connection($this->getConnection())->getDriverName();
+        // Comparación exacta de textos: SQLite ya compara bytes (colación BINARY de las columnas); en MySQL/MariaDB las
+        // columnas usan utf8mb4_unicode_ci, que iguala mayúsculas, tildes, formas NFC/NFD y espacios finales. CAST …
+        // AS BINARY compara bytes sin colación ni relleno. En SQLite no se usa: CAST AS BINARY daría afinidad NUMERIC.
+        $mysql = in_array($driver, ['mysql', 'mariadb'], true);
+        $exacto = static fn (string $expr): string => $mysql ? "CAST({$expr} AS BINARY)" : $expr;
         foreach (['partidas_presupuesto' => ['partidas_m101', self::PARTIDA], 'versiones_presupuesto' => ['versiones_m101', self::VERSION]] as $tabla => [$nombre, $condicion]) {
             if ($driver === 'sqlite') {
                 foreach (['INSERT', 'UPDATE'] as $evento) {
                     DB::unprepared("CREATE TRIGGER {$nombre}_".strtolower($evento)." BEFORE {$evento} ON {$tabla}
                         WHEN NOT (".str_replace('{n}', 'NEW.', $condicion).") BEGIN SELECT RAISE(ABORT, 'presupuesto inconsistente'); END");
                 }
-            } elseif (in_array($driver, ['mysql', 'mariadb'], true)) {
+            } elseif ($mysql) {
+                // Estados exactos también en el CHECK de MySQL (sin colación).
+                $condicion = str_replace('{n}estado IN', $exacto('estado').' IN', $condicion);
                 DB::statement("ALTER TABLE {$tabla} ADD CONSTRAINT {$nombre}_check CHECK (".str_replace('{n}', '', $condicion).')');
             }
         }
 
         // Inmutabilidad: las partidas solo cambian en un borrador; una versión decidida no cambia de estado ni de
         // total; ninguna versión ni partida de una versión no editable se elimina.
+        // SQL portable y seguro ante NULL: ni SQLite ni MySQL consideran NULL <> valor como verdadero. Las columnas de
+        // texto (justificacion, token_envio) se comparan de forma exacta; los controles de NULL no cambian.
+        $textos = ['justificacion', 'token_envio'];
+        $distinto = static function (string $campo) use ($textos, $exacto): string {
+            [$viejo, $nuevo] = in_array($campo, $textos, true) ? [$exacto("OLD.{$campo}"), $exacto("NEW.{$campo}")] : ["OLD.{$campo}", "NEW.{$campo}"];
+
+            return "({$viejo} <> {$nuevo} OR (OLD.{$campo} IS NULL AND NEW.{$campo} IS NOT NULL) OR (OLD.{$campo} IS NOT NULL AND NEW.{$campo} IS NULL))";
+        };
+        // Estados exactos: la decisión sobre una presentada es exactamente aprobada, devuelta o rechazada.
+        $viejo = $exacto('OLD.estado');
+        $nuevo = $exacto('NEW.estado');
+        $camposPresentada = [
+            'id', 'presupuesto_id', 'numero', 'total_estimado', 'justificacion', 'version_base_id',
+            'token_envio', 'creada_por_id', 'presentada_por_id', 'presentada_at',
+            'solicitud_autorizacion_id', 'created_at',
+        ];
+        $cambioPresentada = implode(' OR ', array_map($distinto, $camposPresentada));
+
         $reglas = [
             ['partidas_m101_bloqueo_insert', 'BEFORE INSERT ON partidas_presupuesto',
                 "(SELECT estado FROM versiones_presupuesto WHERE id = NEW.version_presupuesto_id) <> 'borrador'"],
@@ -114,8 +139,9 @@ return new class extends Migration
             ['partidas_m101_bloqueo_delete', 'BEFORE DELETE ON partidas_presupuesto',
                 "(SELECT estado FROM versiones_presupuesto WHERE id = OLD.version_presupuesto_id) <> 'borrador'"],
             ['versiones_m101_inmutables', 'BEFORE UPDATE ON versiones_presupuesto',
-                "OLD.estado IN ('aprobada', 'devuelta', 'rechazada') OR (OLD.estado = 'presentada' AND NEW.estado NOT IN ('presentada', 'aprobada', 'devuelta', 'rechazada'))"
-                ." OR (OLD.estado <> 'borrador' AND NEW.total_estimado <> OLD.total_estimado) OR NEW.presupuesto_id <> OLD.presupuesto_id OR NEW.numero <> OLD.numero"],
+                "{$viejo} IN ('aprobada', 'devuelta', 'rechazada') OR ({$viejo} = 'presentada' AND ("
+                ."NEW.estado IS NULL OR {$nuevo} NOT IN ('aprobada', 'devuelta', 'rechazada') OR {$cambioPresentada}))"
+                ." OR ({$viejo} <> 'borrador' AND {$distinto('total_estimado')}) OR {$distinto('presupuesto_id')} OR {$distinto('numero')}"],
             ['versiones_m101_sin_borrado', 'BEFORE DELETE ON versiones_presupuesto', '1 = 1'],
         ];
         foreach ($reglas as [$nombre, $momento, $condicion]) {
