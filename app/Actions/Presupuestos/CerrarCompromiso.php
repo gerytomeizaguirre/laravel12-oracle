@@ -5,13 +5,10 @@ namespace App\Actions\Presupuestos;
 use App\Enums\EstadoCompromiso;
 use App\Enums\TipoMovimientoCompromiso;
 use App\Models\CompromisoPresupuestario;
-use App\Models\Operacion;
 use App\Models\Presupuesto;
 use App\Models\User;
 use App\Queries\Presupuestos\GastosReales;
 use App\Support\Presupuestos\Dinero;
-use Illuminate\Database\UniqueConstraintViolationException;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -19,36 +16,20 @@ use Illuminate\Validation\ValidationException;
  * un compromiso, con actor, fecha y motivo. Conserva identidad, importe original e historial; el saldo vigente
  * vuelve a estar disponible. Sin gastos registrados (M10.3), todo el saldo es liberable; en M10.3 solo lo no gastado.
  * Cancelar no altera el contrato M8: su validez solo cambia con una transición contractual real.
+ *
+ * D-14: no hay entrada directa. La liberación o cancelación la autoriza un aprobador independiente
+ * (GestionCierreCompromiso); la única excepción es la cancelación derivada de los compromisos propuestos al cancelar la
+ * orden (CompromisosDeOperacion), que no reservan disponibilidad.
  */
 class CerrarCompromiso
 {
     public function __construct(private ServicioCompromisos $servicio, private GastosReales $gastos) {}
 
-    public function ejecutar(User $actor, Operacion $operacion, int $compromisoId, TipoMovimientoCompromiso $tipo, ?string $motivo, ?string $token): CompromisoPresupuestario
+    /** Reglas comunes para solicitar y para ejecutar (con el compromiso bloqueado). */
+    public function exigirCerrable(CompromisoPresupuestario $compromiso, TipoMovimientoCompromiso $tipo): void
     {
         if (! in_array($tipo, [TipoMovimientoCompromiso::Liberacion, TipoMovimientoCompromiso::Cancelacion], true)) {
             throw ValidationException::withMessages(['tipo' => 'Elige liberar o cancelar.']);
-        }
-        $motivo = ServicioCompromisos::motivo($motivo);
-
-        try {
-            return DB::transaction(function () use ($actor, $operacion, $compromisoId, $tipo, $motivo, $token) {
-                [, $presupuesto] = $this->servicio->bloquear($actor, $operacion);
-
-                return $this->cerrar($actor, $presupuesto, $compromisoId, $tipo, $motivo, $token);
-            });
-        } catch (UniqueConstraintViolationException) {
-            throw ValidationException::withMessages(['token_envio' => 'Esta operación ya fue enviada. Actualiza la página.']);
-        }
-    }
-
-    /** Requiere la orden y el presupuesto ya bloqueados (también lo usa la cancelación de la orden). */
-    public function cerrar(User $actor, Presupuesto $presupuesto, int $compromisoId, TipoMovimientoCompromiso $tipo, string $motivo, ?string $token): CompromisoPresupuestario
-    {
-        $compromiso = $this->servicio->compromiso($presupuesto, $compromisoId);
-        $huella = $this->servicio->huella($tipo, (int) $compromiso->id, [$motivo]);
-        if ($this->servicio->yaAplicada($token, $huella, (int) $compromiso->id)) {
-            return $compromiso;
         }
         $permitidos = $tipo === TipoMovimientoCompromiso::Liberacion ? [EstadoCompromiso::Activo] : [EstadoCompromiso::Propuesto, EstadoCompromiso::Activo];
         if (! in_array($compromiso->estado, $permitidos, true)) {
@@ -60,6 +41,17 @@ class CerrarCompromiso
         if ($compromiso->estado === EstadoCompromiso::Activo && Dinero::esPositivo($this->gastos->totalCompromiso($compromiso->id, true))) {
             throw ValidationException::withMessages(['estado' => 'El compromiso respalda gastos confirmados. La obligación debe resolverse antes de liberarlo o cancelarlo.']);
         }
+    }
+
+    /** Requiere la orden y el presupuesto ya bloqueados (también lo usa la cancelación de la orden). */
+    public function cerrar(User $actor, Presupuesto $presupuesto, int $compromisoId, TipoMovimientoCompromiso $tipo, string $motivo, ?string $token): CompromisoPresupuestario
+    {
+        $compromiso = $this->servicio->compromiso($presupuesto, $compromisoId);
+        $huella = $this->servicio->huella($tipo, (int) $compromiso->id, [$motivo]);
+        if ($this->servicio->yaAplicada($token, $huella, (int) $compromiso->id)) {
+            return $compromiso;
+        }
+        $this->exigirCerrable($compromiso, $tipo);
         $antes = $compromiso->estado;
         $saldo = (string) Dinero::normalizar($compromiso->importe_vigente);
         $destino = $tipo === TipoMovimientoCompromiso::Liberacion ? EstadoCompromiso::Liberado : EstadoCompromiso::Cancelado;

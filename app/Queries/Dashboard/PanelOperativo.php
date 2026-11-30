@@ -37,6 +37,9 @@ class PanelOperativo
         $ordenes = Operacion::query()->visiblePara($actor)
             ->when($areaId, fn (Builder $q) => $q->where('area_id', $areaId))
             ->when($procesoId, fn (Builder $q) => $q->where('proceso_id', $procesoId));
+        $ordenesFinancieras = Operacion::query()->finanzasVisiblesPara($actor)
+            ->when($areaId, fn (Builder $q) => $q->where('area_id', $areaId))
+            ->when($procesoId, fn (Builder $q) => $q->where('proceso_id', $procesoId));
         $actividades = Actividad::query()->visiblePara($actor)
             ->whereIn('operacion_id', (clone $ordenes)->select('operaciones.id'));
         $tickets = Ticket::query()->visiblePara($actor)
@@ -56,7 +59,7 @@ class PanelOperativo
         $avances = $this->avanceProyectos->paraProyectos($proyectosRecientes);
 
         // E2.3C (P5): una solicitud cuyos datos económicos cambiaron no se cuenta como pendiente vigente.
-        $cierres = $actor->can('presupuestos.consultar') ? $this->vigencia->contarPendientes((clone $ordenes)->select('operaciones.id')) : null;
+        $cierres = $actor->can('presupuestos.consultar') ? $this->vigencia->contarPendientes((clone $ordenesFinancieras)->select('operaciones.id')) : null;
 
         return [
             'operaciones' => ['total' => (clone $ordenes)->count(), 'estados' => $this->estados($ordenes, EstadoOperacion::cases()),
@@ -86,7 +89,7 @@ class PanelOperativo
                 ->where('tipo', TipoAutorizacion::Tecnica->value)
                 ->whereIn('operacion_id', (clone $ordenes)->select('operaciones.id'))->count()],
             'finanzas' => $actor->can('presupuestos.consultar') ? [
-                'monedas' => $this->economicos->consultar($ordenes),
+                'monedas' => $this->economicos->consultar($ordenesFinancieras),
                 'solicitudes_pendientes' => $cierres['vigentes'],
                 'solicitudes_desactualizadas' => $cierres['desactualizadas'],
                 'mensaje' => 'El cierre financiero definitivo sigue pendiente de autorización institucional.',

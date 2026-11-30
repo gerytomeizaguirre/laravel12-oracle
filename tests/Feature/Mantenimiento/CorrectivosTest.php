@@ -371,7 +371,7 @@ class CorrectivosTest extends TestCase
         // Segunda recepción conforme por el aprobador independiente.
         $this->actingAs($this->laura)->post(route('operaciones.recepciones.store', $orden), [])->assertSessionHasNoErrors();
         $segunda = RecepcionOrden::query()->where('numero', 2)->sole();
-        $this->actingAs($this->diego)->patch(route('operaciones.recepciones.decidir', [$orden, $segunda]), ['decision' => 'conforme'])->assertSessionHasNoErrors();
+        $this->actingAs($this->diego)->patch(route('operaciones.recepciones.decidir', [$orden, $segunda]), ['decision' => 'conforme', 'declara_sin_incidencias' => '1'])->assertSessionHasNoErrors();
         $this->assertSame(EstadoRecepcion::Conforme, $segunda->fresh()->estado);
         $this->assertTrue(app(RequisitosOrden::class)->conformidadVigente($orden->fresh()));
         $this->actingAs($this->laura)->get(route('operaciones.show', $orden))
@@ -453,10 +453,10 @@ class CorrectivosTest extends TestCase
 
         // Ni quien solicitó, ni quien ejecutó, ni el Administrador, ni el Auditor deciden la conformidad.
         foreach ([$this->laura, $this->pedro, $this->administrador, $this->ana] as $usuario) {
-            $this->actingAs($usuario)->patch(route('operaciones.recepciones.decidir', [$orden, $recepcion]), ['decision' => 'conforme'])->assertForbidden();
+            $this->actingAs($usuario)->patch(route('operaciones.recepciones.decidir', [$orden, $recepcion]), ['decision' => 'conforme', 'declara_sin_incidencias' => '1'])->assertForbidden();
         }
         $this->assertSame(EstadoRecepcion::Pendiente, $recepcion->fresh()->estado);
-        $this->actingAs($this->diego)->patch(route('operaciones.recepciones.decidir', [$orden, $recepcion]), ['decision' => 'conforme'])->assertSessionHasNoErrors();
+        $this->actingAs($this->diego)->patch(route('operaciones.recepciones.decidir', [$orden, $recepcion]), ['decision' => 'conforme', 'declara_sin_incidencias' => '1'])->assertSessionHasNoErrors();
 
         // Consulta: quien ve la orden ve el correctivo; un operador ajeno no.
         foreach ([$this->administrador, $this->ana, $this->laura, $this->diego, $this->pedro] as $usuario) {
@@ -509,7 +509,7 @@ class CorrectivosTest extends TestCase
         $this->completar($orden);
         $this->actingAs($this->laura)->post(route('operaciones.recepciones.store', $orden), [])->assertSessionHasNoErrors();
         $recepcion = RecepcionOrden::query()->sole();
-        $this->actingAs($this->diego)->patch(route('operaciones.recepciones.decidir', [$orden, $recepcion]), ['decision' => 'conforme'])->assertSessionHasNoErrors();
+        $this->actingAs($this->diego)->patch(route('operaciones.recepciones.decidir', [$orden, $recepcion]), ['decision' => 'conforme', 'declara_sin_incidencias' => '1'])->assertSessionHasNoErrors();
         foreach ([$this->tablero, $this->ups, $ajeno] as $equipo) {
             $this->actingAs($this->laura)->get(route('activos.show', $equipo))->assertOk()->assertDontSee($orden->codigo);
         }

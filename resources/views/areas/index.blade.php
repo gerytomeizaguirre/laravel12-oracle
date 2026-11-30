@@ -1,3 +1,4 @@
+@php($esAuditor = auth()->user()->rolDefinido() === \App\Enums\Rol::Auditor)
 <x-layouts.cuenta title="Áreas y departamentos" seccion="Organización">
     <div class="mb-7 flex flex-wrap items-end justify-between gap-4">
         <div>
@@ -13,6 +14,7 @@
 
     <x-avisos />
 
+    @unless($esAuditor)
     <dl class="mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         @foreach([
             ['Áreas registradas', $contadores['total'], 'text-slate-900', 'En tu alcance'],
@@ -27,6 +29,7 @@
             </div>
         @endforeach
     </dl>
+    @endunless
 
     <form method="GET" action="{{ route('areas.index') }}" role="search" aria-label="Filtrar áreas"
         class="mb-6 grid gap-4 rounded-2xl border border-slate-100 bg-white p-5 shadow-sm md:grid-cols-2 xl:grid-cols-[minmax(0,2fr)_repeat(3,minmax(0,1fr))_auto]">
@@ -44,6 +47,7 @@
                 <option value="inactivas" @selected($filtros['estado'] === 'inactivas')>Inactivas</option>
             </select>
         </div>
+        @unless($esAuditor)
         <div>
             <label for="responsable" class="mb-2 block text-sm font-medium">Responsable</label>
             <select id="responsable" name="responsable" class="campo">
@@ -52,6 +56,7 @@
                 <option value="sin" @selected($filtros['responsable'] === 'sin')>Sin responsable</option>
             </select>
         </div>
+        @endunless
         <div>
             <label for="orden" class="mb-2 block text-sm font-medium">Ordenar por</label>
             <select id="orden" name="orden" class="campo">
@@ -100,6 +105,7 @@
                         </div>
                         <x-areas.estado :area="$area" />
                     </div>
+                    @unless($esAuditor)
                     <p class="mt-3 line-clamp-2 min-h-10 text-sm leading-5 text-slate-600">{{ $area->descripcion ?: 'Sin descripción registrada.' }}</p>
                     <div class="mt-4 flex items-center justify-between gap-3 rounded-xl bg-slate-50 px-4 py-3 text-sm">
                         <span class="text-xs text-slate-500">Responsable</span>
@@ -109,6 +115,7 @@
                         <div class="flex flex-col-reverse"><dt class="text-xs text-slate-500">Integrantes activos</dt><dd class="text-2xl font-bold">{{ $area->integrantes_activos_count }}</dd></div>
                         <div class="flex flex-col-reverse"><dt class="text-xs text-slate-500">Supervisores</dt><dd class="text-2xl font-bold text-blue-700">{{ $area->supervisores_count }}</dd></div>
                     </dl>
+                    @endunless
                     <div class="mt-auto flex flex-wrap items-center justify-between gap-2 pt-5">
                         <a href="{{ route('areas.show', $area) }}" class="rounded-lg bg-blue-50 px-4 py-2 text-sm font-semibold text-blue-800 hover:bg-blue-100 focus-visible:outline-2 focus-visible:outline-blue-600"
                             aria-label="Ver detalle del área {{ $area->nombre }}">Ver detalle de área</a>

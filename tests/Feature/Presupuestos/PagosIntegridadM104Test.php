@@ -8,6 +8,7 @@ use App\Enums\EstadoPago;
 use App\Models\ComprobantePago;
 use App\Models\MovimientoPago;
 use App\Models\Operacion;
+use App\Models\SolicitudAnulacionGasto;
 use App\Queries\Presupuestos\PagosRealizados;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -94,8 +95,7 @@ class PagosIntegridadM104Test extends TestCase
         $pago = $this->borradorPago($gasto, '100');
         DB::table('pagos')->where('id', $pago->id)->update(['estado' => 'cancelado']);
         $otro = $this->borradorPago($gasto, '100', ['referencia' => 'TRF-E']);
-        $this->post(route('operaciones.presupuesto.gastos.anular', [$this->operacion, $gasto]), ['token_envio' => (string) Str::uuid(),
-            'motivo_anulacion' => 'Factura duplicada del proveedor'])->assertSessionHasNoErrors();
+        $this->anularGasto($gasto, 'Factura duplicada del proveedor')->assertSessionHasNoErrors();
         $this->assertSame(EstadoPago::Cancelado, $otro->fresh()->estado);
         $this->rechaza(fn () => DB::statement("UPDATE pagos SET estado = 'registrado' WHERE id = ?", [$otro->id]), 'pago ');
         // Un borrador de un gasto anulado (si existiera por escritura directa) tampoco puede registrarse.
@@ -112,17 +112,15 @@ class PagosIntegridadM104Test extends TestCase
         $compromiso = $this->compromisoActivo('3000');
         $pagado = $this->gastoConfirmado('1000', $compromiso->id);
         $this->pagoRegistrado($pagado, '100');
-        $this->actingAs($this->laura)->post(route('operaciones.presupuesto.gastos.anular', [$this->operacion, $pagado]), [
-            'token_envio' => (string) Str::uuid(), 'motivo_anulacion' => 'Factura con datos erróneos',
-        ])->assertSessionHasErrors('motivo_anulacion');
+        // D-08: con pagos registrados ni siquiera se abre la solicitud.
+        $this->solicitarAnulacionGasto($pagado, 'Factura con datos erróneos')->assertSessionHasErrors('motivo_anulacion');
+        $this->assertSame(0, SolicitudAnulacionGasto::query()->count());
         $this->assertSame(EstadoGasto::Confirmado, $pagado->fresh()->estado);
         $this->rechaza(fn () => DB::table('gastos')->where('id', $pagado->id)->update(['estado' => 'anulado']), 'pagos registrados');
 
         $conBorrador = $this->gastoConfirmado('500', $compromiso->id);
         $borrador = $this->borradorPago($conBorrador, '200');
-        $this->post(route('operaciones.presupuesto.gastos.anular', [$this->operacion, $conBorrador]), [
-            'token_envio' => (string) Str::uuid(), 'motivo_anulacion' => 'Factura con datos erróneos',
-        ])->assertSessionHasNoErrors();
+        $this->anularGasto($conBorrador, 'Factura con datos erróneos')->assertSessionHasNoErrors();
         $this->assertSame(EstadoGasto::Anulado, $conBorrador->fresh()->estado);
         $this->assertSame(EstadoPago::Cancelado, $borrador->fresh()->estado);
         $this->assertStringContainsString($conBorrador->codigo, $borrador->fresh()->motivo_cancelacion);
@@ -160,8 +158,7 @@ class PagosIntegridadM104Test extends TestCase
         $pago = $this->borradorPago($gasto, '500');
         $this->evidencia($pago)->assertSessionHasNoErrors();
         // Gana la anulación: el borrador queda cancelado y el registro posterior se rechaza.
-        $this->post(route('operaciones.presupuesto.gastos.anular', [$this->operacion, $gasto]), ['token_envio' => (string) Str::uuid(),
-            'motivo_anulacion' => 'Servicio no prestado'])->assertSessionHasNoErrors();
+        $this->anularGasto($gasto, 'Servicio no prestado')->assertSessionHasNoErrors();
         $this->registrarPago($pago)->assertSessionHasErrors('version');
         $this->assertSame('0.00', app(PagosRealizados::class)->pagadoGasto($gasto->id));
     }
@@ -250,14 +247,15 @@ class PagosIntegridadM104Test extends TestCase
         $this->cancelarPago($cancelable)->assertSessionHasNoErrors();
 
         $eventos = DB::table('eventos_auditoria')->where('entidad_tipo', 'pago')->where('entidad_id', $pago->id)->orderBy('id')->get();
-        $this->assertSame(['pago.creado', 'pago.borrador_actualizado', 'pago.comprobante_agregado', 'pago.registrado'], $eventos->pluck('accion')->all());
+        $this->assertSame(['pago.creado', 'pago.borrador_actualizado', 'pago.comprobante_agregado',
+            'pago.autorizacion_solicitada', 'pago.autorizado', 'pago.registrado'], $eventos->pluck('accion')->all());
         $this->assertSame(['pago.creado', 'pago.cancelado'], DB::table('eventos_auditoria')->where('entidad_tipo', 'pago')
             ->where('entidad_id', $cancelable->id)->orderBy('id')->pluck('accion')->all());
         $todo = DB::table('eventos_auditoria')->where('entidad_tipo', 'pago')->get()->map(fn ($e) => json_encode($e))->implode(' ');
         foreach (['CONFIDENCIAL', 'TRF-OTRA', 'Nota privada', 'Secreta', 'cuenta 123', 'pagos/', 'preparado por error'] as $prohibido) {
             $this->assertStringNotContainsString($prohibido, $todo);
         }
-        $registro = json_decode($eventos[3]->valores, true);
+        $registro = json_decode($eventos[5]->valores, true);
         $this->assertSame(['antes' => 'borrador', 'despues' => 'registrado'], $registro['estado']);
         $this->assertSame(['260.00', true, $gasto->id], [$registro['importe'], $registro['con_referencia'], $registro['gasto_id']]);
         $this->assertSame(hash('sha256', '%PDF-1.4 cuenta 123'), json_decode($eventos[2]->valores, true)['sha256']);

@@ -104,6 +104,8 @@
                 <button class="boton justify-self-start" type="submit">Guardar cambios</button>
             </form>
         </section>
+    @endif
+    @if($puedeConfirmar && $gasto->estado === EstadoGasto::Borrador)
         <section class="panel mb-6" aria-labelledby="confirmar-gasto-titulo">
             <h2 id="confirmar-gasto-titulo" class="text-lg font-semibold">Confirmar costo incurrido</h2>
             <p class="mt-1 text-sm text-slate-600">Requiere compromiso activo con saldo suficiente, al menos un comprobante y una fecha que ya ocurrió. Una vez confirmado, el gasto no se edita: se corrige anulándolo y registrando uno nuevo.</p>
@@ -138,21 +140,58 @@
         @endif
     </section>
 
-    @if($puedeGestionar && $gasto->estado === EstadoGasto::Confirmado)
+    @if($gasto->estado === EstadoGasto::Confirmado && ($puedeGestionar || $solicitudAnulacion))
         <section class="panel mb-6" aria-labelledby="anular-gasto-titulo">
             <h2 id="anular-gasto-titulo" class="text-lg font-semibold">Anular con trazabilidad</h2>
-            <p class="mt-1 text-sm text-slate-600">La anulación conserva el expediente y sus comprobantes, resta el importe del gasto neto y no libera ni reduce el compromiso. No se permite si el gasto tiene pagos registrados como efectuados; sus borradores de pago se cancelan con historial.</p>
-            <form method="POST" action="{{ route('operaciones.presupuesto.gastos.anular', [$operacion, $gasto]) }}" class="mt-3 grid max-w-xl gap-3" onsubmit="return confirm('¿Anular el gasto {{ $gasto->codigo }}? Esta decisión conserva el historial y no puede revertirse.')">
-                @csrf
-                <input type="hidden" name="token_envio" value="{{ $token }}">
-                <div><label for="motivo-anulacion" class="font-medium">Motivo de anulación</label>
-                    <textarea class="campo mt-1" id="motivo-anulacion" name="motivo_anulacion" required minlength="5" maxlength="2000" @error('motivo_anulacion') aria-invalid="true" aria-describedby="motivo-anulacion-error" @enderror>{{ old('motivo_anulacion') }}</textarea>
-                    @error('motivo_anulacion')<p id="motivo-anulacion-error" class="text-sm text-red-700">{{ $message }}</p>@enderror</div>
-                <button class="boton justify-self-start bg-red-700 hover:bg-red-800" type="submit">Anular gasto</button>
-            </form>
+            <p class="mt-1 text-sm text-slate-600">La anulación conserva el expediente y sus comprobantes, resta el importe del gasto neto y no libera ni reduce el compromiso. No se permite si el gasto tiene pagos registrados como efectuados; sus borradores de pago se cancelan con historial. La solicita el gestor y la autoriza un revisor independiente (D-08).</p>
+            @foreach(['solicitud', 'token_envio'] as $clave)
+                @error($clave)<div role="alert" class="mt-3 rounded-lg bg-red-50 p-3 text-sm text-red-900">{{ $message }}</div>@enderror
+            @endforeach
+            @if($solicitudAnulacion)
+                <div class="mt-3 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm" data-anulacion-pendiente>
+                    <p><strong>Anulación pendiente de autorización</strong>, solicitada por {{ $solicitudAnulacion->solicitante?->name }} el {{ $instante($solicitudAnulacion->solicitado_at) }}. El gasto sigue confirmado.</p>
+                    <p class="mt-1 whitespace-pre-line">Motivo: {{ $solicitudAnulacion->motivo }}</p>
+                </div>
+                @if($puedeAutorizarAnulacion)
+                    <form method="POST" action="{{ route('operaciones.presupuesto.gastos.anulaciones.autorizar', [$operacion, $gasto, $solicitudAnulacion->id]) }}" class="mt-3"
+                          onsubmit="return confirm('¿Autorizar la anulación del gasto {{ $gasto->codigo }}? Es definitiva y conserva el historial.')">
+                        @csrf
+                        <input type="hidden" name="token_envio" value="{{ $token }}">
+                        <button class="boton bg-red-700 hover:bg-red-800" type="submit">Autorizar anulación<span class="sr-only"> de {{ $gasto->codigo }}</span></button>
+                    </form>
+                @elseif(auth()->user()->can('autorizarAnulacionGasto', $operacion))
+                    <p class="mt-3 text-sm text-slate-700" data-revisor-incompatible>Tienes designación de revisor, pero solicitaste esta anulación, participaste en el registro del gasto o lo confirmaste: debe autorizarla otro revisor.</p>
+                @endif
+                @if($puedeGestionar)
+                    <form method="POST" action="{{ route('operaciones.presupuesto.gastos.anulaciones.retirar', [$operacion, $gasto, $solicitudAnulacion->id]) }}" class="mt-3">
+                        @csrf
+                        <input type="hidden" name="token_envio" value="{{ (string) \Illuminate\Support\Str::uuid() }}">
+                        <button class="enlace" type="submit">Retirar solicitud de anulación</button>
+                    </form>
+                @endif
+            @elseif($puedeGestionar)
+                <form method="POST" action="{{ route('operaciones.presupuesto.gastos.anular', [$operacion, $gasto]) }}" class="mt-3 grid max-w-xl gap-3" onsubmit="return confirm('¿Solicitar la anulación del gasto {{ $gasto->codigo }}? Un revisor independiente deberá autorizarla.')">
+                    @csrf
+                    <input type="hidden" name="token_envio" value="{{ $token }}">
+                    <div><label for="motivo-anulacion" class="font-medium">Motivo de anulación</label>
+                        <textarea class="campo mt-1" id="motivo-anulacion" name="motivo_anulacion" required minlength="5" maxlength="2000" @error('motivo_anulacion') aria-invalid="true" aria-describedby="motivo-anulacion-error" @enderror>{{ old('motivo_anulacion') }}</textarea>
+                        @error('motivo_anulacion')<p id="motivo-anulacion-error" class="text-sm text-red-700">{{ $message }}</p>@enderror</div>
+                    <button class="boton justify-self-start bg-red-700 hover:bg-red-800" type="submit">Solicitar anulación</button>
+                </form>
+            @endif
         </section>
     @endif
 
+    @if($anulaciones->isNotEmpty())
+        <section class="panel mb-6" aria-labelledby="anulaciones-titulo">
+            <h2 id="anulaciones-titulo" class="text-lg font-semibold">Solicitudes de anulación</h2>
+            <ul class="mt-2 space-y-2 text-sm">
+                @foreach($anulaciones as $a)
+                    <li class="rounded-lg bg-slate-50 p-2">{{ ['solicitada' => 'Pendiente', 'autorizada' => 'Autorizada', 'retirada' => 'Retirada'][$a->estado] ?? $a->estado }} · solicitada por {{ $a->solicitante?->name }} ({{ $instante($a->solicitado_at) }})@if($a->autorizador) · autorizada por {{ $a->autorizador->name }} ({{ $instante($a->autorizado_at) }})@endif</li>
+                @endforeach
+            </ul>
+        </section>
+    @endif
     @if($puedeGestionar && $gasto->estado === EstadoGasto::Anulado && ! $gasto->correccion)
         <p class="mb-6"><a class="enlace" href="{{ route('operaciones.presupuesto.gastos.index', ['operacion' => $operacion, 'corrige' => $gasto->id]) }}#crear-gasto">Registrar el gasto corregido con historial</a></p>
     @endif

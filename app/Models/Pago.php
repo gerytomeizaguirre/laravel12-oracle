@@ -99,4 +99,9 @@ class Pago extends Model
     {
         return $this->hasMany(MovimientoPago::class);
     }
+
+    public function solicitudes(): HasMany
+    {
+        return $this->hasMany(SolicitudPago::class);
+    }
 }

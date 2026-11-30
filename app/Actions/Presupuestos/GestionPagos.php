@@ -33,7 +33,7 @@ use Illuminate\Validation\ValidationException;
 class GestionPagos
 {
     public function __construct(private BloquearPresupuesto $bloquear, private PagosRealizados $pagos,
-        private RegistrarAuditoria $auditoria) {}
+        private RegistrarAuditoria $auditoria, private TramitarSolicitudPago $solicitudes) {}
 
     public function guardar(User $actor, Operacion $orden, array $datos, ?int $pagoId = null): Pago
     {
@@ -108,6 +108,7 @@ class GestionPagos
                 $pago->forceFill(['codigo' => sprintf('PAG-%d-%06d', now(Operacion::ZONA)->year, $pago->id)])->save();
                 $evento = 'pago.creado';
             } else {
+                $this->solicitudes->invalidar($pago, $actor);
                 $pago->forceFill($atributos + ['version' => $pago->version + 1, 'token_ultima_edicion' => $datos['token_envio'],
                     'huella_ultima_edicion' => $huella, 'editado_por_id' => $actor->id])->save();
                 $evento = 'pago.borrador_actualizado';
@@ -137,6 +138,7 @@ class GestionPagos
             if ($pago->estado !== EstadoPago::Borrador || $pago->version !== $version) {
                 throw ValidationException::withMessages(['version' => 'El borrador de pago cambió o ya no es registrable. Recarga la ficha.']);
             }
+            $solicitud = $this->solicitudes->exigirAutorizacion($pago);
             if ($gasto->estado !== EstadoGasto::Confirmado) {
                 throw ValidationException::withMessages(['gasto_id' => 'Solo se paga un gasto confirmado y vigente.']);
             }
@@ -168,6 +170,7 @@ class GestionPagos
             }
             $pago->forceFill(['estado' => EstadoPago::Registrado, 'registrado_por_id' => $actor->id, 'registrado_at' => now(),
                 'huella_referencia' => $huellaReferencia])->save();
+            $solicitud->forceFill(['abierta_pago_id' => null])->save();
             $this->movimiento($pago, $actor, 'registro', $token, $huella, EstadoPago::Borrador);
 
             return $pago;
@@ -193,6 +196,7 @@ class GestionPagos
             if (mb_strlen($motivo) < 5 || mb_strlen($motivo) > 500) {
                 throw ValidationException::withMessages(['motivo_cancelacion' => 'Indica un motivo de entre 5 y 500 caracteres.']);
             }
+            $this->solicitudes->invalidar($pago, $actor);
             $this->cerrarBorrador($pago, $actor, $motivo, $token, $huella);
 
             return $pago;
@@ -205,13 +209,20 @@ class GestionPagos
      */
     public function resolverAnulacionGasto(User $actor, Gasto $gasto): void
     {
-        if (Dinero::esPositivo($this->pagos->pagadoGasto($gasto->id, true))) {
-            throw ValidationException::withMessages(['motivo_anulacion' => 'El gasto tiene pagos registrados como efectuados: no puede anularse mientras esos desembolsos no tengan una resolución formal (devolución o anulación acreditada, pendiente de D-05).']);
-        }
+        $this->exigirSinPagosRegistrados($gasto);
         $borradores = Pago::query()->where('gasto_id', $gasto->id)->where('estado', EstadoPago::Borrador->value)->orderBy('id')->lockForUpdate()->get();
         foreach ($borradores as $pago) {
             $motivo = "Cancelado por la anulación del gasto {$gasto->codigo}.";
+            $this->solicitudes->invalidar($pago, $actor);
             $this->cerrarBorrador($pago, $actor, $motivo, null, hash('sha256', "anulacion-gasto|{$gasto->id}|{$pago->id}"));
+        }
+    }
+
+    /** D-08: también se comprueba al solicitar la anulación, para no abrir solicitudes que no podrían autorizarse. */
+    public function exigirSinPagosRegistrados(Gasto $gasto): void
+    {
+        if (Dinero::esPositivo($this->pagos->pagadoGasto($gasto->id, true))) {
+            throw ValidationException::withMessages(['motivo_anulacion' => 'El gasto tiene pagos registrados como efectuados: no puede anularse mientras esos desembolsos no tengan una resolución formal (devolución o anulación acreditada, pendiente de D-05).']);
         }
     }
 

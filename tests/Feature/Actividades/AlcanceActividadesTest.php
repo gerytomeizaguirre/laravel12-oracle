@@ -21,18 +21,23 @@ class AlcanceActividadesTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        $this->withoutVite();
         $this->prepararContexto();
         $this->propia = $this->actividad(EstadoActividad::EnEjecucion, ['nombre' => 'Actividad de Pedro']);
         $otraOperacion = Operacion::factory()->en($this->otraArea, $this->otroSupervisor)->create(['nombre' => 'Inventario de Logística']);
         $this->ajena = Actividad::factory()->en($otraOperacion, $this->otroOperador)->create(['nombre' => 'Actividad de Marta']);
     }
 
-    public function test_administrador_y_auditor_consultan_todas(): void
+    public function test_administrador_consulta_todas(): void
     {
-        foreach ([$this->admin, $this->auditor] as $actor) {
-            $this->actingAs($actor)->get(route('actividades.index'))->assertOk()->assertSee('Actividad de Pedro')->assertSee('Actividad de Marta');
-            $this->get(route('actividades.show', $this->ajena))->assertOk();
-        }
+        $this->actingAs($this->admin)
+            ->get(route('actividades.index'))
+            ->assertOk()
+            ->assertSee('Actividad de Pedro')
+            ->assertSee('Actividad de Marta');
+
+        $this->get(route('actividades.show', $this->ajena))
+            ->assertOk();
     }
 
     public function test_supervisor_solo_ve_las_de_operaciones_de_su_alcance(): void
@@ -71,16 +76,36 @@ class AlcanceActividadesTest extends TestCase
         $this->get(route('actividades.index'))->assertSee('Todavía no tienes actividades asignadas');
     }
 
-    public function test_el_auditor_consulta_sin_acciones_de_negocio(): void
+    public function test_auditor_sin_asignacion_no_consulta_ni_modifica(): void
     {
-        $tarea = Tarea::factory()->create(['actividad_id' => $this->propia->id]);
-        $this->actingAs($this->auditor)->get(route('actividades.show', $this->propia))->assertOk()
-            ->assertDontSee('Editar actividad')->assertDontSee('Acciones del ciclo de vida')->assertDontSee('Agregar tarea')
-            ->assertDontSee('Registrar nota')->assertDontSee('Subir evidencia')->assertSee('Historial de auditoría');
+        $tarea = Tarea::factory()->create([
+            'actividad_id' => $this->propia->id,
+        ]);
+
+        $this->actingAs($this->auditor)
+            ->get(route('actividades.index'))
+            ->assertOk()
+            ->assertDontSee('Actividad de Pedro')
+            ->assertDontSee('Actividad de Marta');
+
+        $this->get(route('actividades.show', $this->propia))
+            ->assertForbidden();
+
         $this->get(route('actividades.create'))->assertForbidden();
-        $this->patch(route('actividades.tareas.completar', [$this->propia, $tarea]))->assertForbidden();
-        $this->post(route('actividades.notas.store', $this->propia), ['contenido' => 'Nota del auditor'])->assertForbidden();
-        $this->patch(route('actividades.avance', $this->propia), ['avance' => 50])->assertForbidden();
+
+        $this->patch(
+            route('actividades.tareas.completar', [$this->propia, $tarea])
+        )->assertForbidden();
+
+        $this->post(
+            route('actividades.notas.store', $this->propia),
+            ['contenido' => 'Nota no autorizada']
+        )->assertForbidden();
+
+        $this->patch(
+            route('actividades.avance', $this->propia),
+            ['avance' => 50]
+        )->assertForbidden();
     }
 
     public function test_una_tarea_de_otra_actividad_responde_404_aunque_se_conozca_su_id(): void

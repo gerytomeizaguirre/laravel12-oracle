@@ -13,6 +13,7 @@ use App\Models\SolicitudAutorizacion;
 use App\Models\User;
 use App\Queries\Notificaciones\DestinatariosAviso;
 use App\Queries\Presupuestos\AutorizacionPresupuestaria;
+use App\Queries\Presupuestos\ParticipacionPresupuesto;
 use App\Support\Presupuestos\Dinero;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
@@ -31,6 +32,8 @@ class PresentarPresupuesto
         private RegistrarAuditoria $auditoria,
         private NotificarEvento $notificar,
         private DestinatariosAviso $destinatarios,
+        private ParticipacionPresupuesto $participacion,
+        private AvisarSinDecisorIndependiente $sinDecisor,
     ) {}
 
     public function ejecutar(User $actor, Operacion $operacion, int $versionId, ?string $observaciones): SolicitudAutorizacion
@@ -90,10 +93,14 @@ class PresentarPresupuesto
                 $this->auditoria->registrarOperacion('operacion.autorizacion_solicitada', $operacion, $actor, ['autorizacion'], [
                     'solicitud_id' => $solicitud->id, 'solicitud_tipo' => TipoAutorizacion::Presupuestaria->value, 'solicitud_numero' => $solicitud->numero,
                 ]);
-                // M11.2: aviso sin importes a los aprobadores que podrán decidirla (no quien preparó o presentó la versión).
+                // M11.2: aviso sin importes a los aprobadores que podrán decidirla (sin quienes participaron en la versión, D5).
+                $decisores = $this->destinatarios->decisoresPresupuesto($operacion,
+                    [(int) $actor->id, (int) $solicitud->solicitada_por_id, ...$this->participacion->participantes($version)]);
                 $this->notificar->despuesDelCommit('autorizacion.solicitada', 'operacion', $operacion->id, 'solicitud-'.$solicitud->id,
-                    $this->destinatarios->decisoresAutorizacion($operacion, [$actor->id, (int) $version->creada_por_id]), $actor,
+                    $decisores, $actor,
                     "Autorización presupuestaria pendiente · {$operacion->codigo}", "Solicitud n.º {$solicitud->numero} pendiente de decisión.");
+                // D6: sin decisor independiente, la solicitud queda pendiente y se avisa al Administrador.
+                $this->sinDecisor->avisarSiFalta($operacion, $actor, 'solicitud-'.$solicitud->id, $decisores);
 
                 return $solicitud;
             });

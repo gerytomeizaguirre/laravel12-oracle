@@ -306,4 +306,39 @@ class InspeccionesTest extends TestCase
         $this->expectException(LogicException::class);
         $inspeccion->forceFill(['resultado' => 'no_conforme'])->save();
     }
+
+    /**
+     * Fase 6, integración de B-01 (D-02): el Auditor consulta inspecciones y descarga sus fotos privadas solo con
+     * asignación vigente al proceso. La inactivación conserva el acceso histórico; la revocación lo retira de inmediato.
+     */
+    public function test_b01_auditor_consulta_inspecciones_y_fotos_solo_con_asignacion_vigente(): void
+    {
+        $this->actingAs($this->supervisor)->post(route('inspecciones.store'), $this->envio())->assertSessionHasNoErrors();
+        $inspeccion = Inspeccion::query()->sole();
+        $foto = FotoInspeccion::query()->sole();
+        $ficha = route('inspecciones.show', $inspeccion);
+        $descarga = route('inspecciones.foto', [$inspeccion, $foto]);
+
+        $ajeno = $this->lectorCon('auditor', $this->otroProceso);
+        $sinAsignacion = User::factory()->rol('auditor')->create();
+        foreach ([$ajeno, $sinAsignacion] as $usuario) {
+            $this->actingAs($usuario)->get($ficha)->assertForbidden();
+            $this->actingAs($usuario)->get($descarga)->assertForbidden();
+            $this->actingAs($usuario)->get(route('inspecciones.index'))->assertOk()->assertDontSee($ficha);
+        }
+
+        $this->actingAs($this->auditor)->get(route('inspecciones.index'))->assertOk()->assertSee($ficha);
+        $this->actingAs($this->auditor)->get($ficha)->assertOk()->assertSee('GEN-001');
+        $this->actingAs($this->auditor)->get($descarga)->assertOk()->assertDownload('voltimetro.jpg');
+        $this->actingAs($this->auditor)->get(route('inspecciones.create'))->assertForbidden();
+
+        $this->proceso->forceFill(['activo' => false])->save();
+        $this->actingAs($this->auditor)->get($ficha)->assertOk();
+        $this->actingAs($this->auditor)->get($descarga)->assertOk();
+
+        DB::table('proceso_usuario')->where('proceso_id', $this->proceso->id)->where('user_id', $this->auditor->id)->update(['activo' => false]);
+        $this->actingAs($this->auditor)->get($ficha)->assertForbidden();
+        $this->actingAs($this->auditor)->get($descarga)->assertForbidden();
+        $this->actingAs($this->auditor)->get(route('inspecciones.index'))->assertOk()->assertDontSee($ficha);
+    }
 }

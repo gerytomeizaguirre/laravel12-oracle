@@ -12,6 +12,7 @@ use App\Models\Gasto;
 use App\Models\Operacion;
 use App\Models\PartidaPresupuesto;
 use App\Models\Presupuesto;
+use App\Models\SolicitudAnulacionGasto;
 use App\Queries\Presupuestos\GastosReales;
 use App\Queries\Presupuestos\PagosRealizados;
 use Illuminate\Http\RedirectResponse;
@@ -26,7 +27,7 @@ class GastoController extends Controller
 {
     public function index(Request $request, Operacion $operacion, GastosReales $totales, PagosRealizados $pagos): View
     {
-        Gate::authorize('verPresupuesto', $operacion);
+        Gate::authorize('verDetalleEconomico', $operacion);
         $presupuesto = Presupuesto::query()->where('operacion_id', $operacion->id)->with('moneda')->firstOrFail();
         $filtros = $request->validate(['estado' => ['nullable', Rule::in(['borrador', 'confirmado', 'anulado'])],
             'buscar' => ['nullable', 'string', 'max:100']]);
@@ -52,7 +53,7 @@ class GastoController extends Controller
 
     public function show(Request $request, Operacion $operacion, int $gasto, PagosRealizados $pagos): View
     {
-        Gate::authorize('verPresupuesto', $operacion);
+        Gate::authorize('verDetalleEconomico', $operacion);
         $registro = Gasto::query()->whereKey($gasto)->where('operacion_id', $operacion->id)
             ->with(['comprobantes' => fn ($q) => $q->orderBy('id'), 'movimientos' => fn ($q) => $q->with('actor:id,name')->orderBy('id'),
                 'compromiso:id,codigo,importe_vigente,estado', 'contrato:id,codigo', 'partida:id,concepto', 'moneda:id,codigo',
@@ -67,6 +68,15 @@ class GastoController extends Controller
 
         return view('presupuestos.gasto', ['operacion' => $operacion, 'gasto' => $registro,
             'puedeGestionar' => $puedeGestionar, 'compromisos' => $compromisos, 'partidas' => $partidas,
+            // D5 (B-05): la misma participación que exige GestionGastos al confirmar (registro, edición o comprobantes).
+            'puedeConfirmar' => $request->user()->can('confirmarGasto', $operacion)
+                && ! in_array((int) $request->user()->id, app(GestionGastos::class)->participantesGasto($registro), true),
+            // D-08: solicitud de anulación abierta y si este usuario podría autorizarla (la Action revalida con bloqueos).
+            'solicitudAnulacion' => $abierta = SolicitudAnulacionGasto::query()->where('abierta_gasto_id', $registro->id)->with('solicitante:id,name')->first(),
+            'puedeAutorizarAnulacion' => $abierta !== null && $request->user()->can('autorizarAnulacionGasto', $operacion)
+                && $abierta->solicitado_por_id !== (int) $request->user()->id
+                && ! in_array((int) $request->user()->id, app(GestionGastos::class)->incompatiblesAnulacion($registro), true),
+            'anulaciones' => SolicitudAnulacionGasto::query()->where('gasto_id', $registro->id)->with(['solicitante:id,name', 'autorizador:id,name'])->orderBy('id')->get(),
             'pagos' => $registro->pagos()->with('moneda:id,codigo')->orderBy('id')->get(),
             'pagado' => $pagos->pagadoGasto($registro->id), 'pendientePago' => $pagos->pendienteGasto($registro),
             'token' => (string) Str::uuid()]);
@@ -91,20 +101,40 @@ class GastoController extends Controller
 
     public function confirmar(Request $request, Operacion $operacion, int $gasto, GestionGastos $gestion): RedirectResponse
     {
-        Gate::authorize('gestionarPresupuesto', $operacion);
+        Gate::authorize('confirmarGasto', $operacion);
         $datos = $request->validate(['token_envio' => ['required', 'uuid'], 'version' => ['required', 'integer', 'min:1']]);
         $gestion->confirmar($request->user(), $operacion, $gasto, (int) $datos['version'], $datos['token_envio']);
 
         return redirect()->route('operaciones.presupuesto.gastos.show', [$operacion, $gasto])->with('status', 'Gasto confirmado como costo incurrido; no se registró ningún pago.');
     }
 
+    /** D-08: el gestor solicita la anulación; el gasto no cambia hasta que la autorice un revisor independiente. */
     public function anular(Request $request, Operacion $operacion, int $gasto, GestionGastos $gestion): RedirectResponse
     {
         Gate::authorize('gestionarPresupuesto', $operacion);
         $datos = $request->validate(['token_envio' => ['required', 'uuid'], 'motivo_anulacion' => ['required', 'string', 'min:5', 'max:2000']]);
-        $gestion->anular($request->user(), $operacion, $gasto, $datos['motivo_anulacion'], $datos['token_envio']);
+        $gestion->solicitarAnulacion($request->user(), $operacion, $gasto, $datos['motivo_anulacion'], $datos['token_envio']);
 
-        return redirect()->route('operaciones.presupuesto.gastos.show', [$operacion, $gasto])->with('status', 'Gasto anulado con historial. El compromiso no se modificó.');
+        return redirect()->route('operaciones.presupuesto.gastos.show', [$operacion, $gasto])
+            ->with('status', 'Anulación solicitada. El gasto sigue confirmado hasta que la autorice un revisor independiente.');
+    }
+
+    public function autorizarAnulacion(Request $request, Operacion $operacion, int $gasto, int $solicitud, GestionGastos $gestion): RedirectResponse
+    {
+        Gate::authorize('autorizarAnulacionGasto', $operacion);
+        $datos = $request->validate(['token_envio' => ['required', 'uuid']]);
+        $gestion->autorizarAnulacion($request->user(), $operacion, $gasto, $solicitud, $datos['token_envio']);
+
+        return redirect()->route('operaciones.presupuesto.gastos.show', [$operacion, $gasto])->with('status', 'Anulación autorizada: gasto anulado con historial. El compromiso no se modificó.');
+    }
+
+    public function retirarAnulacion(Request $request, Operacion $operacion, int $gasto, int $solicitud, GestionGastos $gestion): RedirectResponse
+    {
+        Gate::authorize('gestionarPresupuesto', $operacion);
+        $datos = $request->validate(['token_envio' => ['required', 'uuid']]);
+        $gestion->retirarAnulacion($request->user(), $operacion, $gasto, $solicitud, $datos['token_envio']);
+
+        return redirect()->route('operaciones.presupuesto.gastos.show', [$operacion, $gasto])->with('status', 'Solicitud de anulación retirada; se conserva en el historial.');
     }
 
     public function comprobante(Request $request, Operacion $operacion, int $gasto, AdjuntarComprobanteGasto $adjuntar): RedirectResponse
@@ -119,7 +149,7 @@ class GastoController extends Controller
 
     public function descargar(Operacion $operacion, int $gasto, int $comprobante)
     {
-        Gate::authorize('verPresupuesto', $operacion);
+        Gate::authorize('verDetalleEconomico', $operacion);
         $registro = Gasto::query()->whereKey($gasto)->where('operacion_id', $operacion->id)->firstOrFail();
         $archivo = ComprobanteGasto::query()->whereKey($comprobante)->where('gasto_id', $registro->id)->firstOrFail();
         abort_unless(Storage::disk(ComprobanteGasto::DISCO)->exists($archivo->ruta), 404);

@@ -78,7 +78,7 @@ trait ContextoConciliacion
         $this->actingAs($this->pedro)->patch(route('actividades.estado', $this->tarea), ['estado' => 'completada'])->assertSessionHasNoErrors();
         $this->actingAs($this->laura)->post(route('operaciones.recepciones.store', $this->operacion), [])->assertSessionHasNoErrors();
         $recepcion = $this->operacion->recepciones()->orderByDesc('numero')->firstOrFail();
-        $this->actingAs($this->sofia)->patch(route('operaciones.recepciones.decidir', [$this->operacion, $recepcion]), ['decision' => 'conforme'])->assertSessionHasNoErrors();
+        $this->actingAs($this->sofia)->patch(route('operaciones.recepciones.decidir', [$this->operacion, $recepcion]), ['decision' => 'conforme', 'declara_sin_incidencias' => '1'])->assertSessionHasNoErrors();
         $this->flushSession();
     }
 

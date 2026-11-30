@@ -92,7 +92,7 @@ class ConciliacionIntegridadM105Test extends TestCase
         // A: dos solicitudes con tokens distintos sobre los mismos datos: la segunda ve la primera tras el bloqueo.
         $accion->solicitar($this->laura, $this->operacion, $huella, (string) Str::uuid());
         try {
-            $accion->solicitar($this->admin, $this->operacion, $huella, (string) Str::uuid());
+            $accion->solicitar($this->sofia, $this->operacion, $huella, (string) Str::uuid());
             $this->fail('La segunda solicitud debÃ­a rechazarse.');
         } catch (ValidationException $e) {
             $this->assertStringContainsString('Ya existe una solicitud', json_encode($e->errors(), JSON_UNESCAPED_UNICODE));

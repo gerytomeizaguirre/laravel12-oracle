@@ -265,11 +265,11 @@ class CreacionOrdenesTest extends TestCase
         $this->proceso->usuarios()->attach($this->otroSupervisor, ['activo' => true]);
         $this->actingAs($this->otroSupervisor)->get(route('operaciones.show', $orden))->assertForbidden();
 
-        // Auditor sin asignación: consulta global de operaciones, pero sin nombres del proceso ajeno.
-        $this->actingAs($this->auditor)->get(route('operaciones.show', $orden))->assertOk()
-            ->assertSee('un proceso que no tienes asignado')->assertDontSee(['Servicios eléctricos', 'TAB · Tableros']);
+        // Auditor (B-01, D-02): sin asignación no consulta la orden ni la ve en el listado; asignado, ve su contexto.
+        $this->actingAs($this->auditor)->get(route('operaciones.show', $orden))->assertForbidden();
+        $this->get(route('operaciones.index'))->assertOk()->assertDontSee($orden->codigo);
         $this->proceso->usuarios()->attach($this->auditor, ['activo' => true]);
-        $this->get(route('operaciones.show', $orden))->assertSee('ELEC · Servicios eléctricos');
+        $this->get(route('operaciones.show', $orden))->assertOk()->assertSee('ELEC · Servicios eléctricos');
     }
 
     public function test_supervisor_y_responsable_deben_tener_asignado_el_proceso(): void
@@ -401,9 +401,11 @@ class CreacionOrdenesTest extends TestCase
 
         $this->get(route('operaciones.show', $orden))->assertOk()
             ->assertSee('Proceso: ELEC · Servicios eléctricos')->assertSee('Subárea: TAB · Tableros')->assertSee('Activo: GEN-001 · Generador principal');
-        // Auditor sin el proceso: el evento indica que hubo contexto sin revelar nombres.
+        // Auditor (B-01, D-02): sin el proceso no alcanza la orden ni su historial; asignado, ve el contexto completo.
+        $this->actingAs($this->auditor)->get(route('operaciones.show', $orden))->assertForbidden();
+        $this->proceso->usuarios()->attach($this->auditor, ['activo' => true]);
         $this->actingAs($this->auditor)->get(route('operaciones.show', $orden))->assertOk()
-            ->assertSee('Proceso: fuera de tu alcance')->assertDontSee('Servicios eléctricos')->assertDontSee('Generador principal');
+            ->assertSee('Proceso: ELEC · Servicios eléctricos')->assertSee('Activo: GEN-001 · Generador principal');
     }
 
     public function test_formulario_filtra_supervisores_por_proceso_asignado(): void

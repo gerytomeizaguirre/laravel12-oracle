@@ -1,4 +1,5 @@
 <x-layouts.cuenta :title="$ticket->codigo" seccion="Tickets">
+    @php($ordenCorrectivaOculta = $ticket->ordenCorrectiva && ! auth()->user()->can('view', $ticket->ordenCorrectiva->operacion))
     <a class="enlace text-sm" href="{{ route('tickets.index') }}">← Bandeja de tickets</a>
     <div class="mb-6 mt-4"><p class="text-sm text-slate-500">{{ $ticket->codigo }} · {{ $ticket->estado->etiqueta() }}</p><h1 class="mt-1 text-3xl font-bold">{{ $ticket->titulo }}</h1></div>
     <x-avisos />
@@ -70,7 +71,11 @@
     <section class="panel mt-6" id="derivacion" aria-labelledby="titulo-derivacion">
         <h2 class="text-lg font-semibold" id="titulo-derivacion">Mantenimiento correctivo</h2>
         @if($correctivo = $ticket->ordenCorrectiva)
-            <p class="mt-2 text-sm">Orden {{ $correctivo->operacion->codigo }} · {{ $correctivo->operacion->estado->etiqueta() }}. El ticket conserva su estado y la orden requiere planificación y autorización técnica.</p>
+            @can('view', $correctivo->operacion)
+                <p class="mt-2 text-sm">Orden {{ $correctivo->operacion->codigo }} · {{ $correctivo->operacion->estado->etiqueta() }}. El ticket conserva su estado y la orden requiere planificación y autorización técnica.</p>
+            @else
+                <p class="mt-2 text-sm">La orden correctiva vinculada pertenece a un expediente fuera de tu alcance.</p>
+            @endcan
             @php($derivacion = $ticket->seguimientos->first(fn ($seguimiento) => $seguimiento->tipo === \App\Enums\TipoSeguimientoTicket::Derivacion))
             @if($derivacion)<p class="mt-2 text-sm text-slate-600">Derivada por {{ $derivacion->autor->name }} el {{ $derivacion->created_at->timezone(\App\Models\Operacion::ZONA)->format('d/m/Y H:i') }}.</p>@endif
             @can('view', $correctivo->operacion)<a class="enlace mt-3 inline-block" href="{{ route('operaciones.show', $correctivo->operacion) }}">Ver orden correctiva</a>@endcan
@@ -112,10 +117,10 @@
     <section class="panel mt-6" id="resolucion" aria-labelledby="titulo-resolucion">
         <h2 class="text-lg font-semibold" id="titulo-resolucion">Resolución y verificación</h2>
         @if($vigenciaTecnica && $vigenciaTecnica['estado'] !== \App\Enums\EstadoRequisito::Cumplido)
-            <p class="mt-3 rounded-lg bg-amber-50 p-3 text-sm text-amber-900" role="status">Orden vinculada: {{ $vigenciaTecnica['detalle'] }}</p>
+            <p class="mt-3 rounded-lg bg-amber-50 p-3 text-sm text-amber-900" role="status">Orden vinculada: {{ $ordenCorrectivaOculta ? 'La recepción técnica está pendiente o no es verificable para este expediente.' : $vigenciaTecnica['detalle'] }}</p>
         @endif
         @if($vigenciaCierre && $vigenciaCierre['estado'] !== \App\Enums\EstadoRequisito::Cumplido)
-            <p class="mt-3 rounded-lg bg-red-50 p-3 text-sm text-red-900" role="alert">La verificación anterior perdió vigencia: {{ $vigenciaCierre['detalle'] }} El control de incidencias de la orden está bloqueado.</p>
+            <p class="mt-3 rounded-lg bg-red-50 p-3 text-sm text-red-900" role="alert">La verificación anterior perdió vigencia: {{ $ordenCorrectivaOculta ? 'La orden vinculada requiere una nueva comprobación técnica.' : $vigenciaCierre['detalle'] }} El control de incidencias de la orden está bloqueado.</p>
             @can('reabrirResolucion', $ticket)
                 <form method="POST" action="{{ route('tickets.reabrir', $ticket) }}" class="mt-4 space-y-3" data-envio-unico novalidate>
                     @csrf @method('PATCH')<input type="hidden" name="version" value="{{ $ticket->version }}">
@@ -242,7 +247,11 @@
                     <p class="font-semibold">{{ $seguimiento->tipo->etiqueta() }}
                         @if($seguimiento->estado_nuevo) · {{ $seguimiento->estado_anterior?->etiqueta() }} → {{ $seguimiento->estado_nuevo->etiqueta() }}@endif
                     </p>
-                    <p class="mt-1 whitespace-pre-wrap">{{ $seguimiento->nota }}</p>
+                    @if($seguimiento->tipo === \App\Enums\TipoSeguimientoTicket::Derivacion && $ticket->ordenCorrectiva && ! auth()->user()->can('view', $ticket->ordenCorrectiva->operacion))
+                        <p class="mt-1 whitespace-pre-wrap">Orden correctiva generada. El expediente de la orden está fuera de tu alcance.</p>
+                    @else
+                        <p class="mt-1 whitespace-pre-wrap">{{ $seguimiento->nota }}</p>
+                    @endif
                     @if($seguimiento->evidencia)
                         <a class="enlace mt-2 inline-block" href="{{ route('tickets.evidencias.show', [$ticket, $seguimiento, $seguimiento->evidencia]) }}">Descargar evidencia · {{ $seguimiento->evidencia->nombre_original }}</a>
                     @endif

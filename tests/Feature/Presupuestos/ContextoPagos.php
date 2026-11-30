@@ -2,10 +2,12 @@
 
 namespace Tests\Feature\Presupuestos;
 
+use App\Enums\EstadoPago;
 use App\Models\ComprobantePago;
 use App\Models\Gasto;
 use App\Models\Operacion;
 use App\Models\Pago;
+use App\Models\SolicitudPago;
 use App\Models\User;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Str;
@@ -28,9 +30,10 @@ trait ContextoPagos
             'token_envio' => (string) Str::uuid(), 'tipo' => 'factura',
             'archivo' => UploadedFile::fake()->createWithContent('factura.pdf', '%PDF-1.4 factura '.Str::uuid()),
         ])->assertSessionHasNoErrors();
-        $this->post(route('operaciones.presupuesto.gastos.confirmar', [$this->operacion, $gasto]), [
+        $this->actingAs($this->sofia)->post(route('operaciones.presupuesto.gastos.confirmar', [$this->operacion, $gasto]), [
             'token_envio' => (string) Str::uuid(), 'version' => $gasto->fresh()->version,
         ])->assertSessionHasNoErrors();
+        $this->actingAs($actor);
         $this->flushSession();
 
         return $gasto->fresh();
@@ -62,9 +65,29 @@ trait ContextoPagos
 
     protected function registrarPago(Pago $pago, ?User $actor = null, ?string $token = null): TestResponse
     {
+        if (($actor ?? $this->laura)->can('gestionarPresupuesto', $this->operacion) &&
+            $pago->fresh()->estado === EstadoPago::Borrador &&
+            ! SolicitudPago::query()->where('abierta_pago_id', $pago->id)->where('estado', 'autorizada')->exists()) {
+            $this->autorizarBorradorPago($pago);
+        }
+
         return $this->actingAs($actor ?? $this->laura)->post(route('operaciones.presupuesto.pagos.registrar', [$this->operacion, $pago]), [
             'token_envio' => $token ?? (string) Str::uuid(), 'version' => $pago->fresh()->version,
         ]);
+    }
+
+    protected function autorizarBorradorPago(Pago $pago): SolicitudPago
+    {
+        $this->actingAs($this->laura)->post(route('operaciones.presupuesto.pagos.solicitar', [$this->operacion, $pago]), [
+            'token_envio' => (string) Str::uuid(), 'version' => $pago->fresh()->version,
+        ])->assertSessionHasNoErrors();
+        $solicitud = SolicitudPago::query()->where('abierta_pago_id', $pago->id)->firstOrFail();
+        $this->actingAs($this->sofia)->post(route('operaciones.presupuesto.pagos.autorizar', [$this->operacion, $pago, $solicitud]), [
+            'token_envio' => (string) Str::uuid(),
+        ])->assertSessionHasNoErrors();
+        $this->flushSession();
+
+        return $solicitud->fresh();
     }
 
     protected function cancelarPago(Pago $pago, ?User $actor = null, ?string $token = null): TestResponse

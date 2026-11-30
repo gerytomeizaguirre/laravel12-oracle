@@ -3,8 +3,10 @@
 namespace Tests\Feature\Presupuestos;
 
 use App\Actions\Operaciones\DecidirAutorizacion;
+use App\Actions\Presupuestos\GestionarDesignacionEconomica;
 use App\Contracts\Operaciones\ControlFinancieroOrden;
 use App\Enums\EstadoOperacion;
+use App\Enums\EstadoRequisito;
 use App\Enums\EstadoSolicitudAutorizacion;
 use App\Enums\EstadoVersionPresupuesto;
 use App\Enums\TipoAutorizacion;
@@ -14,7 +16,7 @@ use App\Models\Proyecto;
 use App\Models\SolicitudAutorizacion;
 use App\Models\User;
 use App\Queries\Operaciones\AutorizacionOrden;
-use App\Queries\Operaciones\FinanzasNoDisponibles;
+use App\Queries\Presupuestos\ControlFinancieroCierre;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -255,8 +257,9 @@ class AutorizacionPresupuestariaM101Test extends TestCase
         $this->actingAs($this->laura)->get(route('operaciones.presupuesto.show', $orden))->assertOk()
             ->assertSee('Orden central del proyecto')->assertSee(route('proyectos.show', $proyecto), false);
 
-        // M10.2–M10.5 siguen sin datos: el control financiero del cierre permanece no verificable.
-        $this->assertInstanceOf(FinanzasNoDisponibles::class, app(ControlFinancieroOrden::class));
+        // B-08: sin cierre financiero confirmado por un conciliador independiente, el requisito queda pendiente.
+        $this->assertInstanceOf(ControlFinancieroCierre::class, app(ControlFinancieroOrden::class));
+        $this->assertSame(EstadoRequisito::Pendiente, app(ControlFinancieroOrden::class)->requisito($this->operacion->fresh())->estado);
     }
 
     public function test_alta_simultanea_y_numeracion_duplicada_las_impide_la_base(): void
@@ -285,6 +288,12 @@ class AutorizacionPresupuestariaM101Test extends TestCase
         $this->area->supervisores()->attach($sofia2->id);
         $this->procesoOrden->usuarios()->attach($sofia2, ['activo' => true]);
         $this->actingAs($this->admin)->post(route('areas.aprobadores.store', $this->area), ['user_id' => $sofia2->id])->assertSessionHasNoErrors();
+        app(GestionarDesignacionEconomica::class)->designar($this->admin, [
+            'user_id' => $sofia2->id, 'facultad' => 'aprobador', 'area_id' => $this->area->id,
+            'proceso_id' => $this->procesoOrden->id, 'excepcional' => false,
+            'vigente_desde' => now()->format('Y-m-d H:i:s'),
+            'motivo' => 'Segunda aprobadora independiente para la carrera de decisiones.',
+        ]);
 
         app(DecidirAutorizacion::class)->ejecutar($this->sofia, $this->operacion, $solicitud, EstadoSolicitudAutorizacion::Aprobada, null);
         try {

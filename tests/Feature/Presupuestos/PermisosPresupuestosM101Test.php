@@ -3,11 +3,13 @@
 namespace Tests\Feature\Presupuestos;
 
 use App\Actions\Presupuestos\CrearPresupuesto;
+use App\Actions\Presupuestos\GestionarDesignacionEconomica;
 use App\Actions\Presupuestos\GuardarPartida;
 use App\Enums\EstadoOperacion;
 use App\Models\Operacion;
 use App\Models\PartidaPresupuesto;
 use App\Models\Presupuesto;
+use App\Models\User;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -29,16 +31,35 @@ class PermisosPresupuestosM101Test extends TestCase
         $this->prepararPresupuestos();
     }
 
-    public function test_administrador_gestiona_y_auditor_solo_consulta(): void
+    public function test_administrador_no_gestiona_y_auditor_solo_consulta(): void
     {
-        $this->crear($this->admin)->assertSessionHasNoErrors();
-        $this->partida([], $this->admin)->assertSessionHasNoErrors();
+        $this->crear($this->admin)->assertForbidden();
+        $this->crear()->assertSessionHasNoErrors();
+        $this->partida([], $this->admin)->assertForbidden();
+        $this->partida()->assertSessionHasNoErrors();
         $this->actingAs($this->auditor)->get(route('operaciones.presupuesto.show', $this->operacion))->assertOk()
             ->assertSee('100.00')->assertDontSee('Añadir partida')->assertDontSee('Presentar para autorización')->assertDontSee('Registrar decisión');
         $this->partida([], $this->auditor)->assertForbidden();
         $this->presentar($this->auditor)->assertForbidden();
         $this->nuevaVersion($this->auditor)->assertForbidden();
         $this->assertSame(1, PartidaPresupuesto::query()->count());
+    }
+
+    /** B-01 (D-02): sin asignación vigente al proceso de la orden, el Auditor no consulta importes; la revocación lo retira. */
+    public function test_b01_auditor_sin_asignacion_no_consulta_el_presupuesto(): void
+    {
+        // El Administrador queda excluido de los actos económicos (B-02): prepara la gestora designada.
+        $this->crear()->assertSessionHasNoErrors();
+        $this->partida()->assertSessionHasNoErrors();
+        $ruta = route('operaciones.presupuesto.show', $this->operacion);
+
+        $sinAsignacion = User::factory()->rol('auditor')->create();
+        $this->actingAs($sinAsignacion)->get($ruta)->assertForbidden();
+        $this->actingAs($sinAsignacion)->get(route('operaciones.show', $this->operacion))->assertForbidden();
+
+        $this->actingAs($this->auditor)->get($ruta)->assertOk()->assertSee('100.00');
+        DB::table('proceso_usuario')->where('proceso_id', $this->procesoOrden->id)->where('user_id', $this->auditor->id)->update(['activo' => false]);
+        $this->actingAs($this->auditor)->get($ruta)->assertForbidden();
     }
 
     public function test_operador_no_consulta_importes_ni_ve_el_presupuesto_en_la_orden(): void
@@ -97,6 +118,12 @@ class PermisosPresupuestosM101Test extends TestCase
     {
         $ajena = Operacion::factory()->en($this->otraArea, $this->otroSupervisor)->estado(EstadoOperacion::Planificada)
             ->create(['fecha_inicio' => '2026-12-01', 'fecha_limite' => '2026-12-31']);
+        app(GestionarDesignacionEconomica::class)->designar($this->admin, [
+            'user_id' => $this->otroSupervisor->id, 'facultad' => 'gestor', 'area_id' => $this->otraArea->id,
+            'operacion_id' => $ajena->id, 'excepcional' => false,
+            'vigente_desde' => now()->format('Y-m-d H:i:s'),
+            'motivo' => 'Gestión del presupuesto de la orden ajena.',
+        ]);
         $this->actingAs($this->otroSupervisor)->post(route('operaciones.presupuesto.store', $ajena), ['moneda_id' => $this->moneda->id, 'token_envio' => (string) Str::uuid()])
             ->assertSessionHasNoErrors();
         $version = Presupuesto::query()->where('operacion_id', $ajena->id)->sole()->versiones()->sole();

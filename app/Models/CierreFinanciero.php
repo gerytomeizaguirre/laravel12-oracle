@@ -8,8 +8,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use LogicException;
 
 /**
- * M10.5: solicitud de revisión del cierre financiero de una orden. No representa un cierre confirmado: esa decisión
- * requiere una facultad institucional todavía no definida (D-04/D-05). Sin borrado.
+ * M10.5: solicitud de cierre financiero de una orden. B-08: el conciliador designado e independiente la confirma
+ * (estado «confirmado», definitivo). Sin borrado.
  */
 class CierreFinanciero extends Model
 {
@@ -19,7 +19,8 @@ class CierreFinanciero extends Model
 
     protected function casts(): array
     {
-        return ['estado' => EstadoCierreFinanciero::class, 'solicitado_at' => 'datetime', 'desactualizado_at' => 'datetime', 'retirado_at' => 'datetime'];
+        return ['estado' => EstadoCierreFinanciero::class, 'solicitado_at' => 'datetime', 'desactualizado_at' => 'datetime', 'retirado_at' => 'datetime',
+            'confirmado_at' => 'datetime', 'devuelto_at' => 'datetime'];
     }
 
     protected static function booted(): void
@@ -50,5 +51,20 @@ class CierreFinanciero extends Model
     public function retiradoPor(): BelongsTo
     {
         return $this->belongsTo(User::class, 'retirado_por_id');
+    }
+
+    public function confirmadoPor(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'confirmado_por_id');
+    }
+
+    public function devueltoPor(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'devuelto_por_id');
+    }
+
+    public function esNoAplica(): bool
+    {
+        return $this->justificacion_no_aplica !== null;
     }
 }

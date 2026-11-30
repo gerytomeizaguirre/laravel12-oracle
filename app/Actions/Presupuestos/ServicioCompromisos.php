@@ -102,7 +102,8 @@ class ServicioCompromisos
             throw ValidationException::withMessages(['contrato_id' => "La moneda del contrato ({$contrato->moneda}) no coincide con la del presupuesto ({$presupuesto->moneda->codigo}): no se aplican conversiones."]);
         }
         $asignado = Dinero::sumar(CompromisoPresupuestario::query()->where('contrato_id', $contrato->id)
-            ->whereIn('estado', [EstadoCompromiso::Propuesto->value, EstadoCompromiso::Activo->value])
+            ->whereIn('estado', [EstadoCompromiso::Propuesto->value, EstadoCompromiso::Activo->value,
+                EstadoCompromiso::Cumplido->value])
             ->when($excluir !== null, fn ($q) => $q->whereKeyNot($excluir))->lockForUpdate()->toBase()->pluck('importe_vigente'));
         $libre = Dinero::restar($contrato->valor, $asignado);
         if (Dinero::mayorQue($importe, $libre)) {

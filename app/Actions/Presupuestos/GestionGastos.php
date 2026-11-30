@@ -3,9 +3,11 @@
 namespace App\Actions\Presupuestos;
 
 use App\Actions\Seguridad\RegistrarAuditoria;
+use App\Enums\ActoDesignacion;
 use App\Enums\EstadoCompromiso;
 use App\Enums\EstadoContrato;
 use App\Enums\EstadoGasto;
+use App\Enums\FacultadEconomica;
 use App\Models\CompromisoPresupuestario;
 use App\Models\Contrato;
 use App\Models\Gasto;
@@ -13,7 +15,10 @@ use App\Models\MovimientoGasto;
 use App\Models\Operacion;
 use App\Models\PartidaPresupuesto;
 use App\Models\Presupuesto;
+use App\Models\SolicitudAnulacionGasto;
 use App\Models\User;
+use App\Queries\Notificaciones\DestinatariosAviso;
+use App\Queries\Presupuestos\FacultadesEconomicas;
 use App\Queries\Presupuestos\GastosReales;
 use App\Support\Presupuestos\Dinero;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -22,7 +27,8 @@ use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 /**
- * M10.3 (RF-082): gastos reales de una orden. Borrador → confirmado → anulado; la corrección es anulación + gasto nuevo
+ * M10.3 (RF-082): gastos reales de una orden. Borrador → confirmado → anulado (D-08: anulación solicitada por el gestor y
+ * autorizada por un revisor independiente); la corrección es anulación + gasto nuevo
  * con `corrige_gasto_id` (sin importes negativos ni edición del confirmado). Confirmar exige un compromiso activo de la
  * orden (M10.2), al menos un comprobante privado, fecha no futura y que Σ gastos confirmados del compromiso no supere su
  * importe vigente. Un gasto nunca reduce, libera ni modifica el compromiso, ni registra pagos (M10.4).
@@ -32,7 +38,9 @@ use Illuminate\Validation\ValidationException;
 class GestionGastos
 {
     public function __construct(private BloquearPresupuesto $bloquear, private GastosReales $totales,
-        private RegistrarAuditoria $auditoria, private GestionPagos $pagos) {}
+        private RegistrarAuditoria $auditoria, private GestionPagos $pagos, private FacultadesEconomicas $facultades,
+        private RevocarDesignacionesEconomicas $revocaciones, private AvisarSinDecisorIndependiente $sinDecisor,
+        private DestinatariosAviso $destinatarios) {}
 
     public function guardar(User $actor, Operacion $orden, array $datos, ?int $gastoId = null): Gasto
     {
@@ -112,11 +120,16 @@ class GestionGastos
                 $gasto->forceFill($atributos + ['version' => $gasto->version + 1, 'token_ultima_edicion' => $datos['token_envio'],
                     'huella_ultima_edicion' => $huella, 'editado_por_id' => $actor->id])->save();
                 $evento = 'gasto.borrador_actualizado';
+                // D4: la excepción para confirmar la versión anterior no se traslada a la editada.
+                $this->revocaciones->agotarActo($actor, ActoDesignacion::ConfirmacionGasto, (int) $gasto->id);
             }
             $this->auditoria->registrarGasto($evento, $gasto, $actor, ['importe', 'estado', 'compromiso_presupuestario_id', 'partida_presupuesto_id', 'fecha_incurrido'],
                 ['codigo' => $gasto->codigo, 'operacion_id' => $orden->id, 'compromiso_presupuestario_id' => $compromiso?->id,
                     'partida_presupuesto_id' => $partida?->id, 'contrato_id' => $compromiso?->contrato_id, 'importe' => $importe,
                     'estado' => EstadoGasto::Borrador->value, 'corrige_gasto_id' => $correccion]);
+            // D6: sin revisor independiente elegible, el borrador queda pendiente y se avisa al Administrador.
+            $this->sinDecisor->avisarSiFalta($orden, $actor, 'gasto-'.$gasto->id.'-v'.$gasto->version,
+                $this->destinatarios->revisoresGasto($orden, $this->participantesGasto($gasto)));
 
             return $gasto;
         }));
@@ -127,15 +140,23 @@ class GestionGastos
         $token = self::token($token);
 
         return $this->unico(fn () => DB::transaction(function () use ($actor, $orden, $gastoId, $version, $token) {
-            $orden = $this->bloquear->orden($actor, $orden);
+            $orden = $this->bloquear->orden($actor, $orden, 'confirmarGasto');
             $presupuesto = $this->bloquear->presupuesto($orden);
             $gasto = Gasto::query()->whereKey($gastoId)->where('presupuesto_id', $presupuesto->id)->lockForUpdate()->firstOrFail();
+            // D5: quien registró, editó o adjuntó comprobantes al borrador no lo confirma.
+            if (in_array((int) $actor->id, $this->participantesGasto($gasto), true)) {
+                throw ValidationException::withMessages(['estado' => 'El gasto requiere confirmación de un revisor independiente de quien lo registró, editó o adjuntó sus comprobantes.']);
+            }
             $huella = hash('sha256', "confirmar|{$actor->id}|{$orden->id}|{$gasto->id}|{$version}");
             if ($this->repetido($gasto, 'confirmacion', $token, $huella, $actor)) {
                 return $gasto;
             }
             if ($gasto->version !== $version) {
                 throw ValidationException::withMessages(['version' => 'El borrador cambió. Recarga la ficha.']);
+            }
+            // Revalidación con filas bloqueadas: designación ordinaria o excepción ligada a esta versión del gasto (D4).
+            if (! $this->facultades->tieneParaActo($actor, $orden, ActoDesignacion::ConfirmacionGasto, (int) $gasto->id, (int) $gasto->version)) {
+                throw ValidationException::withMessages(['estado' => 'No tienes una designación económica vigente para confirmar este gasto.']);
             }
             if ($gasto->estado !== EstadoGasto::Borrador || $gasto->fecha_incurrido->toDateString() > Operacion::hoy()) {
                 throw ValidationException::withMessages(['estado' => 'Solo se confirma un gasto borrador cuya fecha ya ocurrió.']);
@@ -162,34 +183,148 @@ class GestionGastos
             }
             $gasto->forceFill(['estado' => EstadoGasto::Confirmado, 'confirmado_por_id' => $actor->id, 'confirmado_at' => now()])->save();
             $this->movimiento($gasto, $actor, 'confirmacion', $token, $huella, EstadoGasto::Borrador);
+            $this->revocaciones->agotarActo($actor, ActoDesignacion::ConfirmacionGasto, (int) $gasto->id);
 
             return $gasto;
         }));
     }
 
-    public function anular(User $actor, Operacion $orden, int $gastoId, string $motivo, string $token): Gasto
+    /**
+     * D-08: el gestor solicita la anulación de un gasto confirmado, con motivo. No cambia el gasto: lo anula la
+     * autorización independiente (autorizarAnulacion). Una solicitud abierta por gasto.
+     */
+    public function solicitarAnulacion(User $actor, Operacion $orden, int $gastoId, string $motivo, string $token): SolicitudAnulacionGasto
     {
         $token = self::token($token);
+        $motivo = trim($motivo);
 
-        return $this->unico(fn () => DB::transaction(function () use ($actor, $orden, $gastoId, $motivo, $token) {
+        return $this->unicaSolicitud(fn () => DB::transaction(function () use ($actor, $orden, $gastoId, $motivo, $token) {
             $orden = $this->bloquear->orden($actor, $orden);
             $presupuesto = $this->bloquear->presupuesto($orden);
             $gasto = Gasto::query()->whereKey($gastoId)->where('presupuesto_id', $presupuesto->id)->lockForUpdate()->firstOrFail();
-            $huella = hash('sha256', "anular|{$actor->id}|{$orden->id}|{$gasto->id}|{$motivo}");
-            if ($this->repetido($gasto, 'anulacion', $token, $huella, $actor)) {
+            $huella = self::huellaAnulacion($gasto, $motivo);
+            if (($previa = SolicitudAnulacionGasto::query()->where('token_envio', $token)->first()) !== null) {
+                // Reintento: mismo gasto, autor y motivo (el estado pudo cambiar si ya se autorizó).
+                if ($previa->gasto_id !== $gasto->id || $previa->solicitado_por_id !== (int) $actor->id || $previa->motivo !== $motivo) {
+                    throw ValidationException::withMessages(['token_envio' => 'Este formulario se utilizó con otros datos.']);
+                }
+
+                return $previa;
+            }
+            if (MovimientoGasto::query()->where('token_envio', $token)->exists()) {
+                throw ValidationException::withMessages(['token_envio' => 'Este token pertenece a otra operación.']);
+            }
+            if ($gasto->estado !== EstadoGasto::Confirmado || mb_strlen($motivo) < 5 || mb_strlen($motivo) > 2000) {
+                throw ValidationException::withMessages(['motivo_anulacion' => 'Solo puede anularse un gasto confirmado, con motivo de al menos cinco caracteres.']);
+            }
+            if (SolicitudAnulacionGasto::query()->where('abierta_gasto_id', $gasto->id)->exists()) {
+                throw ValidationException::withMessages(['motivo_anulacion' => 'Ya hay una solicitud de anulación pendiente para este gasto.']);
+            }
+            $this->pagos->exigirSinPagosRegistrados($gasto);
+            $solicitud = (new SolicitudAnulacionGasto)->forceFill([
+                'gasto_id' => $gasto->id, 'abierta_gasto_id' => $gasto->id, 'motivo' => $motivo, 'huella' => $huella,
+                'estado' => SolicitudAnulacionGasto::SOLICITADA, 'solicitado_por_id' => $actor->id, 'solicitado_at' => now(),
+                'token_envio' => $token,
+            ]);
+            $solicitud->save();
+            $this->auditoria->registrarGasto('gasto.anulacion_solicitada', $gasto, $actor, ['estado', 'motivo'], [
+                'codigo' => $gasto->codigo, 'operacion_id' => $gasto->operacion_id, 'solicitud_id' => $solicitud->id,
+            ]);
+            // D6: sin revisor independiente elegible, la solicitud queda pendiente y se avisa al Administrador.
+            $this->sinDecisor->avisarSiFalta($orden, $actor, 'anulacion-gasto-'.$solicitud->id,
+                $this->destinatarios->autorizadoresAnulacionGasto($orden, [(int) $actor->id, ...$this->incompatiblesAnulacion($gasto)]));
+
+            return $solicitud;
+        }));
+    }
+
+    /**
+     * D-08: el revisor independiente autoriza la anulación solicitada y, en la misma transacción, el gasto pasa a anulado
+     * (P1: transición registrada; el contenido del gasto no cambia). Revalida con filas bloqueadas la facultad, las
+     * incompatibilidades (solicitante, participantes del gasto y, por D-08-bis, quien lo confirmó) y la ausencia de pagos
+     * registrados.
+     */
+    public function autorizarAnulacion(User $actor, Operacion $orden, int $gastoId, int $solicitudId, string $token): Gasto
+    {
+        $token = self::token($token);
+
+        return $this->unico(fn () => DB::transaction(function () use ($actor, $orden, $gastoId, $solicitudId, $token) {
+            $orden = $this->bloquear->orden($actor, $orden, 'autorizarAnulacionGasto');
+            $presupuesto = $this->bloquear->presupuesto($orden);
+            $gasto = Gasto::query()->whereKey($gastoId)->where('presupuesto_id', $presupuesto->id)->lockForUpdate()->firstOrFail();
+            $solicitud = SolicitudAnulacionGasto::query()->whereKey($solicitudId)->where('gasto_id', $gasto->id)->lockForUpdate()->firstOrFail();
+            if ($solicitud->estado === SolicitudAnulacionGasto::AUTORIZADA && $solicitud->token_decision === $token
+                && $solicitud->autorizado_por_id === (int) $actor->id) {
                 return $gasto;
             }
-            if ($gasto->estado !== EstadoGasto::Confirmado || mb_strlen(trim($motivo)) < 5) {
-                throw ValidationException::withMessages(['motivo_anulacion' => 'Solo puede anularse un gasto confirmado, con motivo de al menos cinco caracteres.']);
+            if (SolicitudAnulacionGasto::query()->where('token_decision', $token)->exists()
+                || MovimientoGasto::query()->where('token_envio', $token)->exists()) {
+                throw ValidationException::withMessages(['token_envio' => 'Este token pertenece a otra decisión.']);
+            }
+            if (! $solicitud->abierta() || $gasto->estado !== EstadoGasto::Confirmado
+                || ! hash_equals($solicitud->huella, self::huellaAnulacion($gasto, $solicitud->motivo))) {
+                throw ValidationException::withMessages(['solicitud' => 'La solicitud de anulación ya fue resuelta o el gasto cambió. Recarga la ficha.']);
+            }
+            // D5 y D-08-bis: no autoriza quien la solicitó, quien registró, editó o adjuntó comprobantes del gasto, ni quien
+            // lo confirmó (estaría revisando su propia confirmación).
+            if ($solicitud->solicitado_por_id === (int) $actor->id || in_array((int) $actor->id, $this->incompatiblesAnulacion($gasto), true)) {
+                throw ValidationException::withMessages(['solicitud' => 'La anulación requiere la autorización de un revisor distinto de quien la solicitó, de quien registró, editó o adjuntó comprobantes del gasto y de quien lo confirmó.']);
+            }
+            if (! $this->facultades->tiene($actor, $orden, FacultadEconomica::Conciliador)) {
+                throw ValidationException::withMessages(['solicitud' => 'No tienes una designación vigente de revisor para autorizar esta anulación.']);
             }
             // M10.4: con pagos registrados no se anula; los borradores de pago del gasto se cancelan en esta transacción.
             $this->pagos->resolverAnulacionGasto($actor, $gasto);
+            $solicitud->forceFill(['estado' => SolicitudAnulacionGasto::AUTORIZADA, 'abierta_gasto_id' => null,
+                'autorizado_por_id' => $actor->id, 'autorizado_at' => now(), 'token_decision' => $token])->save();
             $gasto->forceFill(['estado' => EstadoGasto::Anulado, 'anulado_por_id' => $actor->id,
-                'anulado_at' => now(), 'motivo_anulacion' => trim($motivo)])->save();
-            $this->movimiento($gasto, $actor, 'anulacion', $token, $huella, EstadoGasto::Confirmado);
+                'anulado_at' => now(), 'motivo_anulacion' => $solicitud->motivo])->save();
+            $this->movimiento($gasto, $actor, 'anulacion', $token,
+                hash('sha256', "anular|{$actor->id}|{$orden->id}|{$gasto->id}|{$solicitud->id}"), EstadoGasto::Confirmado);
 
             return $gasto;
         }));
+    }
+
+    /** D-08: el gestor retira una solicitud de anulación pendiente; se conserva en el historial. */
+    public function retirarAnulacion(User $actor, Operacion $orden, int $gastoId, int $solicitudId, string $token): SolicitudAnulacionGasto
+    {
+        $token = self::token($token);
+
+        return $this->unicaSolicitud(fn () => DB::transaction(function () use ($actor, $orden, $gastoId, $solicitudId, $token) {
+            $orden = $this->bloquear->orden($actor, $orden);
+            $presupuesto = $this->bloquear->presupuesto($orden);
+            $gasto = Gasto::query()->whereKey($gastoId)->where('presupuesto_id', $presupuesto->id)->lockForUpdate()->firstOrFail();
+            $solicitud = SolicitudAnulacionGasto::query()->whereKey($solicitudId)->where('gasto_id', $gasto->id)->lockForUpdate()->firstOrFail();
+            if ($solicitud->estado === SolicitudAnulacionGasto::RETIRADA && $solicitud->token_retiro === $token) {
+                return $solicitud;
+            }
+            if (! $solicitud->abierta()) {
+                throw ValidationException::withMessages(['solicitud' => 'La solicitud de anulación ya fue resuelta.']);
+            }
+            $solicitud->forceFill(['estado' => SolicitudAnulacionGasto::RETIRADA, 'abierta_gasto_id' => null,
+                'retirado_por_id' => $actor->id, 'retirado_at' => now(), 'token_retiro' => $token])->save();
+            $this->auditoria->registrarGasto('gasto.anulacion_retirada', $gasto, $actor, ['estado'], [
+                'codigo' => $gasto->codigo, 'operacion_id' => $gasto->operacion_id, 'solicitud_id' => $solicitud->id,
+            ]);
+
+            return $solicitud;
+        }));
+    }
+
+    private static function huellaAnulacion(Gasto $gasto, string $motivo): string
+    {
+        return hash('sha256', json_encode([$gasto->id, $gasto->estado->value, $gasto->version, (string) $gasto->importe, $motivo],
+            JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE));
+    }
+
+    private function unicaSolicitud(\Closure $operacion): SolicitudAnulacionGasto
+    {
+        try {
+            return $operacion();
+        } catch (UniqueConstraintViolationException) {
+            throw ValidationException::withMessages(['token_envio' => 'La solicitud ya se registró. Recarga la ficha.']);
+        }
     }
 
     /**
@@ -197,6 +332,31 @@ class GestionGastos
      * las columnas usan utf8mb4_unicode_ci (no distinguen mayúsculas) y en SQLite se comparan bytes: normalizado, un
      * reintento con el mismo UUID se reconoce igual en ambos motores y nunca se guardan dos grafías del mismo UUID.
      */
+    /**
+     * @return list<int> autor y editores del borrador (el gasto guarda el último; la bitácora, todos) y quienes
+     *                   adjuntaron sus comprobantes (B-05: adjuntar el respaldo también modifica el expediente que se confirma).
+     */
+    public function participantesGasto(Gasto $gasto): array
+    {
+        $editores = DB::table('eventos_auditoria')->where('entidad_tipo', 'gasto')->where('entidad_id', $gasto->id)
+            ->whereIn('accion', ['gasto.creado', 'gasto.borrador_actualizado'])->whereNotNull('actor_id')
+            ->distinct()->pluck('actor_id')->map(fn ($id) => (int) $id)->all();
+        $adjuntaron = $gasto->comprobantes()->distinct()->pluck('registrado_por_id')->map(fn ($id) => (int) $id)->all();
+
+        return array_values(array_unique(array_filter([(int) $gasto->creado_por_id, (int) $gasto->editado_por_id, ...$editores, ...$adjuntaron])));
+    }
+
+    /**
+     * D-08 y D-08-bis: personas que no pueden autorizar la anulación del gasto (además del solicitante): los
+     * participantes del expediente y quien lo confirmó originalmente.
+     *
+     * @return list<int>
+     */
+    public function incompatiblesAnulacion(Gasto $gasto): array
+    {
+        return array_values(array_unique(array_filter([...$this->participantesGasto($gasto), (int) $gasto->confirmado_por_id])));
+    }
+
     public static function token(string $token): string
     {
         return strtolower($token);

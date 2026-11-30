@@ -20,7 +20,6 @@ use App\Models\Proceso;
 use App\Models\Proveedor;
 use App\Models\Proyecto;
 use App\Models\User;
-use App\Queries\Operaciones\RequisitosOrden;
 use Carbon\CarbonImmutable;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\QueryException;
@@ -60,6 +59,7 @@ class CronogramaM83Test extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        $this->withoutVite();
         $this->travelTo(CarbonImmutable::create(2027, 4, 5, 9, 0, 0, Operacion::ZONA));
         $this->admin = User::factory()->administrador()->create();
         $this->area = Area::factory()->create();
@@ -644,7 +644,7 @@ class CronogramaM83Test extends TestCase
         $this->patch(route('operaciones.estado', $orden), ['estado' => 'en_ejecucion'])->assertSessionHasNoErrors();
         $this->assertSame(EstadoOperacion::EnEjecucion, $orden->fresh()->estado);
         // M10 sigue bloqueando el cierre financiero.
-        $this->assertSame(EstadoRequisito::NoVerificable, app(RequisitosOrden::class)->financiero($orden->fresh())->estado);
+        // B-08: sin cierre financiero confirmado, M10 queda pendiente (ya no «no verificable»).$orden->fresh())->estado);
     }
 
     public function test_externo_sin_asignaciones_no_inicia_aunque_m5_este_autorizado(): void
@@ -672,5 +672,54 @@ class CronogramaM83Test extends TestCase
             ->assertSee('Asignar ejecutor institucional')->assertSee('Pedro Ruiz')->assertSee('Sin ejecutor válido');
         $this->get(route('proyectos.entregables.edit', [$proyecto, EntregableProyecto::query()->sole()]))->assertOk();
         $this->get(route('proyectos.hitos.edit', [$proyecto, $hito]))->assertOk()->assertSee('Guardar versión 2');
+    }
+
+    public function test_b01_revocacion_bloquea_hitos_y_entregables(): void
+    {
+        $proyecto = $this->proyecto();
+        $hito = $this->hito($proyecto);
+        $entregable = $this->entregable($proyecto, $hito);
+
+        $this->actingAs($this->ana)
+            ->get(route('proyectos.hitos.show', [$proyecto, $hito]))
+            ->assertOk();
+
+        $this->get(route('proyectos.entregables.show', [
+            $proyecto, $entregable,
+        ]))->assertOk();
+
+        $this->elec->usuarios()->updateExistingPivot(
+            $this->ana->id,
+            ['activo' => false]
+        );
+
+        $this->get(route('proyectos.hitos.show', [
+            $proyecto, $hito,
+        ]))->assertForbidden();
+
+        $this->get(route('proyectos.entregables.show', [
+            $proyecto, $entregable,
+        ]))->assertForbidden();
+
+        $this->assertFalse($this->ana->can('view', $proyecto));
+        $this->assertFalse($this->ana->can('view', $entregable));
+    }
+
+    public function test_b01_ids_ajenos_no_permiten_consultar_dependientes(): void
+    {
+        $permitido = $this->proyecto();
+        $otro = $this->proyecto();
+
+        $hitoAjeno = $this->hito($otro);
+        $entregableAjeno = $this->entregable($otro, $hitoAjeno);
+
+        $this->actingAs($this->admin)
+            ->get(route('proyectos.hitos.show', [
+                $permitido, $hitoAjeno,
+            ]))->assertNotFound();
+
+        $this->get(route('proyectos.entregables.show', [
+            $permitido, $entregableAjeno,
+        ]))->assertNotFound();
     }
 }

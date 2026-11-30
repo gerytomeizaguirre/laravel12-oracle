@@ -231,4 +231,44 @@ class CodigosQrTest extends TestCase
         }
         $this->fail('Se esperaba que la base o el modelo rechazaran la operación.');
     }
+
+    /**
+     * Fase 6, integración de B-01 (D-02): el QR no amplía el alcance del Auditor. Sin asignación vigente al proceso de la
+     * ficha, el escaneo y la búsqueda manual responden igual que un código inexistente; un recurso sin proceso nunca resuelve.
+     */
+    public function test_b01_el_qr_de_activos_y_recursos_ajenos_no_resuelve_para_el_auditor_sin_asignacion(): void
+    {
+        $this->recurso->forceFill(['proceso_id' => $this->proceso->id])->save();
+        $recursoSinProceso = Recurso::factory()->en($this->area)->create(['codigo' => 'REC-SIN-PROC', 'nombre' => 'Escalera']);
+        $tokenActivo = $this->generar($this->equipo)->tokenParaEtiqueta();
+        $tokenRecurso = $this->generar($this->recurso)->tokenParaEtiqueta();
+        $tokenSinProceso = $this->generar($recursoSinProceso)->tokenParaEtiqueta();
+        $ajeno = $this->lectorCon('auditor', $this->proceso(['codigo' => 'AGUA']));
+
+        foreach ([$tokenActivo, $tokenRecurso, $tokenSinProceso] as $token) {
+            $this->actingAs($ajeno)->get(route('qr.resolver', $token))->assertNotFound();
+            $this->actingAs($ajeno)->post(route('qr.buscar'), ['codigo' => $token])->assertSessionHasErrors(['codigo' => QrController::NO_DISPONIBLE]);
+        }
+        foreach (['GEN-001', 'REC-TAL-01', 'REC-SIN-PROC'] as $codigo) {
+            $this->actingAs($ajeno)->post(route('qr.buscar'), ['codigo' => $codigo])->assertSessionHasErrors(['codigo' => QrController::NO_DISPONIBLE]);
+        }
+        $this->actingAs($ajeno)->get(route('activos.show', $this->equipo))->assertForbidden();
+        $this->actingAs($ajeno)->get(route('recursos.show', $this->recurso))->assertForbidden();
+        $this->actingAs($ajeno)->get(route('qr.activo', $this->equipo))->assertForbidden();
+        $this->actingAs($ajeno)->get(route('qr.recurso.svg', $this->recurso))->assertForbidden();
+
+        // Con asignación vigente resuelven el activo y el recurso del proceso; el recurso sin proceso, no.
+        $this->actingAs($this->auditor)->get(route('qr.resolver', $tokenActivo))->assertRedirect(route('activos.show', $this->equipo));
+        $this->actingAs($this->auditor)->get(route('qr.resolver', $tokenRecurso))->assertRedirect(route('recursos.show', $this->recurso));
+        $this->actingAs($this->auditor)->get(route('recursos.show', $this->recurso))->assertOk();
+        $this->actingAs($this->auditor)->get(route('qr.resolver', $tokenSinProceso))->assertNotFound();
+
+        // Proceso inactivo: se conserva la consulta histórica; revocación: deja de resolver de inmediato.
+        $this->proceso->forceFill(['activo' => false])->save();
+        $this->actingAs($this->auditor)->get(route('qr.resolver', $tokenActivo))->assertRedirect(route('activos.show', $this->equipo));
+        DB::table('proceso_usuario')->where('proceso_id', $this->proceso->id)->where('user_id', $this->auditor->id)->update(['activo' => false]);
+        $this->actingAs($this->auditor)->get(route('qr.resolver', $tokenActivo))->assertNotFound();
+        $this->actingAs($this->auditor)->get(route('qr.resolver', $tokenRecurso))->assertNotFound();
+        $this->actingAs($this->auditor)->get(route('activos.show', $this->equipo))->assertForbidden();
+    }
 }

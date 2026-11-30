@@ -18,6 +18,8 @@ class AvisoInterno extends Notification
         'ticket.asignado' => 'Asignación de ticket',
         'autorizacion.solicitada' => 'Solicitud de autorización',
         'autorizacion.decidida' => 'Decisión de autorización',
+        // D6: decisión económica pendiente sin persona independiente elegible (aviso al Administrador, sin importes).
+        'economico.sin_decisor' => 'Decisión económica sin decisor independiente',
         'recepcion.solicitada' => 'Solicitud de recepción técnica',
         'reserva.registrada' => 'Reserva para tu actividad',
         'reserva.cancelada' => 'Reserva cancelada',

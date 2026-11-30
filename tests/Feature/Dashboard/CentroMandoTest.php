@@ -133,4 +133,41 @@ class CentroMandoTest extends TestCase
         $this->actingAs($admin)->get(route('centro-mando', ['desde' => '2026-01-01', 'hasta' => '2026-12-31']))->assertOk();
         $this->actingAs($admin)->post(route('centro-mando'))->assertStatus(405);
     }
+
+    /**
+     * Fase 6, integración de B-01 (D-02): los indicadores del Auditor solo cuentan órdenes, activos y planes de procesos
+     * con asignación vigente; nunca órdenes sin proceso. La inactivación conserva el alcance; la revocación lo retira.
+     */
+    public function test_b01_indicadores_del_auditor_limitados_a_procesos_asignados(): void
+    {
+        $proceso = $this->proceso(['codigo' => 'ELEC']);
+        $otro = $this->proceso(['codigo' => 'HID']);
+        $tipo = $this->tipo([$proceso, $otro]);
+        $this->activo($proceso, $tipo, ['codigo' => 'GEN-001', 'estado_tecnico' => EstadoTecnico::Averiado]);
+        $this->activo($otro, $tipo, ['codigo' => 'BOM-009', 'estado_tecnico' => EstadoTecnico::FueraDeServicio]);
+        Operacion::factory()->create(['proceso_id' => $proceso->id, 'fecha_inicio' => '2026-11-20', 'fecha_limite' => '2026-12-05']);
+        Operacion::factory()->create(['proceso_id' => $otro->id, 'fecha_inicio' => '2026-12-01', 'fecha_limite' => '2026-12-20']);
+        Operacion::factory()->create(['proceso_id' => null, 'fecha_inicio' => '2026-12-01', 'fecha_limite' => '2026-12-20']);
+
+        $sinAsignacion = User::factory()->rol('auditor')->create();
+        $vacio = $this->consultar($sinAsignacion);
+        $this->assertSame([0, 0], [$vacio['trabajo']['pendientes'], $vacio['activos']['total']]);
+        $this->actingAs($sinAsignacion)->get(route('centro-mando'))->assertOk()
+            ->assertSeeInOrder(['data-pendientes', '0'], false)->assertDontSee('GEN-001')->assertDontSee('BOM-009');
+        $this->actingAs($sinAsignacion)->get(route('centro-mando', ['proceso' => $proceso->id]))->assertSessionHasErrors('filtros');
+
+        $auditor = $this->lectorCon('auditor', $proceso);
+        $propio = $this->consultar($auditor);
+        $this->assertSame([1, 1, 1], [$propio['trabajo']['pendientes'], $propio['trabajo']['vencidas'], $propio['activos']['total']]);
+        $this->actingAs($auditor)->get(route('centro-mando'))->assertOk()->assertSee('GEN-001')->assertDontSee('BOM-009');
+        $this->actingAs($auditor)->get(route('centro-mando', ['proceso' => $otro->id]))->assertSessionHasErrors('filtros');
+        $this->assertSame(3, $this->consultar(User::factory()->administrador()->create())['trabajo']['pendientes']);
+
+        $proceso->forceFill(['activo' => false])->save();
+        $this->assertSame(1, $this->consultar($auditor)['trabajo']['pendientes']);
+        DB::table('proceso_usuario')->where('proceso_id', $proceso->id)->where('user_id', $auditor->id)->update(['activo' => false]);
+        $revocado = $this->consultar($auditor->fresh());
+        $this->assertSame([0, 0], [$revocado['trabajo']['pendientes'], $revocado['activos']['total']]);
+        $this->actingAs($auditor)->get(route('centro-mando'))->assertOk()->assertDontSee('GEN-001');
+    }
 }

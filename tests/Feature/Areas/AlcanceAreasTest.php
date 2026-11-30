@@ -2,7 +2,6 @@
 
 namespace Tests\Feature\Areas;
 
-use App\Enums\Rol;
 use App\Models\Area;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -25,6 +24,7 @@ class AlcanceAreasTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        $this->withoutVite();
         $this->mantenimiento = Area::factory()->create(['codigo' => 'AREA-MNT', 'nombre' => 'Mantenimiento']);
         $this->logistica = Area::factory()->create(['codigo' => 'AREA-LOG', 'nombre' => 'Logística']);
         $this->tecnologia = Area::factory()->create(['codigo' => 'AREA-TEC', 'nombre' => 'Tecnología']);
@@ -57,14 +57,20 @@ class AlcanceAreasTest extends TestCase
         $this->assertGuest();
     }
 
-    public function test_administrador_y_auditor_ven_todas_las_areas(): void
+    public function test_administrador_ve_todas_las_areas(): void
     {
-        foreach ([Rol::Administrador, Rol::Auditor] as $rol) {
-            $this->actingAs(User::factory()->rol($rol->value)->create())->get(route('areas.index'))
-                ->assertSee('Mantenimiento')->assertSee('Logística')->assertSee('Tecnología')
-                ->assertViewHas('contadores', fn (array $c) => $c['total'] === 3 && $c['integrantes'] === 3);
-            $this->get(route('areas.show', $this->tecnologia))->assertOk()->assertSee('Javier Ruiz');
-        }
+        $this->actingAs(User::factory()->administrador()->create())
+            ->get(route('areas.index'))
+            ->assertOk()
+            ->assertSee($this->mantenimiento->nombre)
+            ->assertSee($this->logistica->nombre)
+            ->assertSee($this->tecnologia->nombre)
+            ->assertViewHas('contadores', fn (array $c) => $c['total'] === 3 && $c['integrantes'] === 3
+            );
+
+        $this->get(route('areas.show', $this->tecnologia))
+            ->assertOk()
+            ->assertSee('Javier Ruiz');
     }
 
     public function test_supervisor_ve_sus_areas_a_cargo_y_su_area_principal_y_nada_mas(): void
@@ -106,11 +112,21 @@ class AlcanceAreasTest extends TestCase
         $this->get(route('areas.show', $this->mantenimiento))->assertForbidden();
     }
 
-    public function test_auditor_consulta_sin_datos_de_contacto_y_con_historial(): void
+    public function test_auditor_sin_proceso_asignado_no_consulta_areas_ajenas(): void
     {
-        $this->actingAs(User::factory()->rol('auditor')->create())->get(route('areas.show', $this->mantenimiento))->assertOk()
-            ->assertSee('Ana Torres')->assertDontSee('ana.torres@example.test')
-            ->assertSee('Historial de auditoría')->assertDontSee('Editar datos del área');
+        $this->actingAs(User::factory()->rol('auditor')->create());
+
+        $this->get(route('areas.index'))
+            ->assertOk()
+            ->assertDontSee($this->mantenimiento->nombre)
+            ->assertDontSee($this->logistica->nombre)
+            ->assertDontSee($this->tecnologia->nombre)
+            ->assertViewHas('contadores', fn (array $c) => $c['total'] === 0
+                && ! array_key_exists('integrantes', $c)
+            );
+
+        $this->get(route('areas.show', $this->mantenimiento))
+            ->assertForbidden();
     }
 
     public function test_administrador_ve_contacto_de_integrantes(): void
@@ -136,11 +152,17 @@ class AlcanceAreasTest extends TestCase
         $this->assertTrue($this->tecnologia->fresh()->activo);
     }
 
-    public function test_cambiar_el_rol_actualiza_el_alcance_en_la_siguiente_peticion(): void
+    public function test_cambiar_el_rol_a_auditor_no_concede_acceso_global(): void
     {
-        $this->actingAs($this->operador)->get(route('areas.show', $this->tecnologia))->assertForbidden();
+        $this->actingAs($this->operador)
+            ->get(route('areas.show', $this->tecnologia))
+            ->assertForbidden();
+
         $this->operador->forceFill(['rol' => 'auditor'])->save();
-        $this->actingAs($this->operador->fresh())->get(route('areas.show', $this->tecnologia))->assertOk();
+
+        $this->actingAs($this->operador->fresh())
+            ->get(route('areas.show', $this->tecnologia))
+            ->assertForbidden();
     }
 
     public function test_identificadores_invalidos_devuelven_404(): void

@@ -8,6 +8,7 @@ use App\Models\Actividad;
 use App\Models\Evidencia;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
@@ -111,11 +112,132 @@ class AlmacenamientoEvidenciasTest extends TestCase
         $this->act->forceFill(['estado' => EstadoActividad::Completada])->save();
         $this->operacion->forceFill(['estado' => EstadoOperacion::Cancelada])->save();
 
-        foreach ([$this->pedro, $this->laura, $this->auditor] as $actor) {
+        foreach ([$this->pedro, $this->laura] as $actor) {
             $this->actingAs($actor)->get(route('actividades.evidencias.show', [$this->act, $evidencia]))->assertOk();
         }
+        $this->actingAs($this->auditor)
+            ->get(route('actividades.evidencias.show', [$this->act, $evidencia]))
+            ->assertForbidden();
+
         $this->actingAs($this->otroSupervisor)->get(route('actividades.evidencias.show', [$this->act, $evidencia]))->assertForbidden();
         $this->actingAs($this->pedro)->post(route('actividades.evidencias.store', $this->act), ['archivo' => $this->pdf()])->assertForbidden();
         $this->assertSame(1, Evidencia::count());
+    }
+
+    public function test_auditor_descarga_solo_con_asignacion_y_revocacion_bloquea(): void
+    {
+        $this->actingAs($this->pedro)
+            ->post(route('actividades.evidencias.store', $this->act), [
+                'archivo' => $this->pdf(),
+            ])
+            ->assertSessionHasNoErrors();
+
+        $evidencia = $this->act->evidencias()->sole();
+        $ruta = route('actividades.evidencias.show', [$this->act, $evidencia]);
+
+        $this->actingAs($this->auditor)
+            ->get($ruta)
+            ->assertForbidden();
+
+        $proceso = DB::table('procesos')->insertGetId([
+            'codigo' => 'B01-EVI-001',
+            'nombre' => 'B01 Proceso de evidencias',
+            'area_id' => $this->area->id,
+            'activo' => true,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $this->operacion->forceFill([
+            'proceso_id' => $proceso,
+        ])->save();
+
+        DB::table('proceso_usuario')->insert([
+            'proceso_id' => $proceso,
+            'user_id' => $this->auditor->id,
+            'activo' => true,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $this->get($ruta)
+            ->assertOk()
+            ->assertDownload('Acta.pdf');
+
+        DB::table('procesos')
+            ->where('id', $proceso)
+            ->update([
+                'activo' => false,
+                'updated_at' => now(),
+            ]);
+
+        $this->get($ruta)->assertOk();
+
+        DB::table('proceso_usuario')
+            ->where('proceso_id', $proceso)
+            ->where('user_id', $this->auditor->id)
+            ->update([
+                'activo' => false,
+                'updated_at' => now(),
+            ]);
+
+        $this->get($ruta)->assertForbidden();
+    }
+
+    public function test_evidencia_de_otra_actividad_responde_404_para_auditor(): void
+    {
+        $otra = Actividad::factory()
+            ->en($this->operacion, $this->pedro)
+            ->estado(EstadoActividad::EnEjecucion)
+            ->create([
+                'nombre' => 'B01 Actividad adicional',
+            ]);
+
+        $this->actingAs($this->pedro)
+            ->post(route('actividades.evidencias.store', $otra), [
+                'archivo' => $this->pdf(),
+            ])
+            ->assertSessionHasNoErrors();
+
+        $evidencia = $otra->evidencias()->sole();
+
+        $this->get(route('actividades.evidencias.show', [
+            $this->act,
+            $evidencia,
+        ]))->assertNotFound();
+
+        $proceso = DB::table('procesos')->insertGetId([
+            'codigo' => 'B01-EVI-002',
+            'nombre' => 'B01 Proceso compartido',
+            'area_id' => $this->area->id,
+            'activo' => true,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $this->operacion->forceFill([
+            'proceso_id' => $proceso,
+        ])->save();
+
+        DB::table('proceso_usuario')->insert([
+            'proceso_id' => $proceso,
+            'user_id' => $this->auditor->id,
+            'activo' => true,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $this->actingAs($this->auditor)
+            ->get(route('actividades.evidencias.show', [
+                $otra,
+                $evidencia,
+            ]))
+            ->assertOk()
+            ->assertDownload('Acta.pdf');
+
+        $this->get(route('actividades.evidencias.show', [
+            $this->act,
+            $evidencia,
+        ]))->assertNotFound();
     }
 }

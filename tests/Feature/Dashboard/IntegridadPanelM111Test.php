@@ -86,7 +86,7 @@ class IntegridadPanelM111Test extends TestCase
                 'archivo' => UploadedFile::fake()->createWithContent($tipo.'.pdf', '%PDF-1.4 '.$tipo.' '.Str::uuid()),
             ])->assertSessionHasNoErrors();
         }
-        $this->post(route('operaciones.presupuesto.gastos.confirmar', [$this->operacion, $gasto]), [
+        $this->actingAs($this->sofia)->post(route('operaciones.presupuesto.gastos.confirmar', [$this->operacion, $gasto]), [
             'token_envio' => (string) Str::uuid(), 'version' => $gasto->fresh()->version,
         ])->assertSessionHasNoErrors();
         $this->flushSession();
@@ -138,9 +138,7 @@ class IntegridadPanelM111Test extends TestCase
         $conBorrador = $this->gastoConfirmado('1000.25', $compromiso->id);
         $this->borradorPago($conBorrador, '500', ['proveedor_id' => $proveedor->id]);
         $anulado = $this->gastoConfirmado('300', $compromiso->id);
-        $this->actingAs($this->laura)->post(route('operaciones.presupuesto.gastos.anular', [$this->operacion, $anulado]), [
-            'token_envio' => (string) Str::uuid(), 'motivo_anulacion' => 'Factura duplicada por el proveedor',
-        ])->assertSessionHasNoErrors();
+        $this->anularGasto($anulado, 'Factura duplicada por el proveedor')->assertSessionHasNoErrors();
         $this->flushSession();
 
         // Área B con su propio proceso y una orden de su supervisor.
@@ -202,8 +200,16 @@ class IntegridadPanelM111Test extends TestCase
     public function test_aislamiento_por_rol_area_y_proceso(): void
     {
         $ruta = route('dashboard');
-        // Administrador y Auditor: global, con finanzas; el Auditor sin formularios de modificación.
+        // Administrador: global, con finanzas. Auditor (B-01, D-02): con la asignación revocada no ve nada; con los
+        // procesos asignados ve sus órdenes y finanzas, sin formularios de modificación.
         $this->actingAs($this->admin)->get($ruta)->assertOk()->assertSee('12345.67')->assertSee('OP-AREA-B-001');
+        $this->procesoOrden->usuarios()->updateExistingPivot($this->auditor->id, ['activo' => false]);
+        $this->assertSame(0, $this->panel($this->auditor)['operaciones']['total']);
+        $this->actingAs($this->auditor)->get($ruta)->assertOk()->assertDontSee('12345.67')->assertDontSee('OP-AREA-B-001');
+        $this->procesoOrden->usuarios()->updateExistingPivot($this->auditor->id, ['activo' => true]);
+        $this->assertSame(3, $this->panel($this->auditor)['operaciones']['total']);
+        $this->actingAs($this->auditor)->get($ruta)->assertOk()->assertSee('12345.67')->assertDontSee('OP-AREA-B-001');
+        $this->procesoB->usuarios()->attach($this->auditor, ['activo' => true]);
         $auditor = $this->actingAs($this->auditor)->get($ruta)->assertOk()->assertSee('12345.67');
         $this->assertSame(4, $this->panel($this->auditor)['operaciones']['total']);
         $this->assertStringNotContainsString('conciliacion/evaluaciones', $auditor->getContent());

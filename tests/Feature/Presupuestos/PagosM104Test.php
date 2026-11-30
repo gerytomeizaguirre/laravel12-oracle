@@ -5,10 +5,11 @@ namespace Tests\Feature\Presupuestos;
 use App\Contracts\Operaciones\ControlFinancieroOrden;
 use App\Enums\EstadoGasto;
 use App\Enums\EstadoPago;
+use App\Enums\EstadoRequisito;
 use App\Models\Gasto;
 use App\Models\Operacion;
 use App\Models\Pago;
-use App\Queries\Operaciones\FinanzasNoDisponibles;
+use App\Queries\Presupuestos\ControlFinancieroCierre;
 use App\Queries\Presupuestos\GastosReales;
 use App\Queries\Presupuestos\PagosRealizados;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -82,7 +83,8 @@ class PagosM104Test extends TestCase
         $this->assertSame('8000.00', $this->pagos()->totalOrden($this->operacion->id));
         // Cubrir el gasto no cierra la orden ni habilita el cierre financiero.
         $this->assertSame('planificada', $this->operacion->fresh()->estado->value);
-        $this->assertInstanceOf(FinanzasNoDisponibles::class, app(ControlFinancieroOrden::class));
+        $this->assertInstanceOf(ControlFinancieroCierre::class, app(ControlFinancieroOrden::class));
+        $this->assertSame(EstadoRequisito::Pendiente, app(ControlFinancieroOrden::class)->requisito($this->operacion->fresh())->estado);
         $this->actingAs($this->laura)->get(route('operaciones.presupuesto.gastos.show', [$this->operacion, $gasto]))->assertOk()
             ->assertSee('Gasto completamente pagado. La orden no se cierra por ello.');
     }
@@ -116,9 +118,7 @@ class PagosM104Test extends TestCase
         $this->enviarPago($borrador, '100')->assertSessionHasErrors('gasto_id');
 
         $anulado = $this->gastoConfirmado('400', $compromiso->id);
-        $this->post(route('operaciones.presupuesto.gastos.anular', [$this->operacion, $anulado]), [
-            'token_envio' => (string) Str::uuid(), 'motivo_anulacion' => 'Factura duplicada del proveedor',
-        ])->assertSessionHasNoErrors();
+        $this->anularGasto($anulado, 'Factura duplicada del proveedor')->assertSessionHasNoErrors();
         $this->enviarPago($anulado, '100')->assertSessionHasErrors('gasto_id');
 
         // ID de gasto inexistente o ajeno al presupuesto de la orden: no se resuelve.
@@ -257,7 +257,7 @@ class PagosM104Test extends TestCase
         $this->enviarPago($gasto, '200', $datos)->assertSessionHasNoErrors();
         $this->assertSame(1, Pago::query()->count());
         $this->enviarPago($gasto, '250', $datos)->assertSessionHasErrors('token_envio');
-        $this->enviarPago($gasto, '200', $datos, $this->admin)->assertSessionHasErrors('token_envio');
+        $this->enviarPago($gasto, '200', $datos, $this->sofia)->assertSessionHasErrors('token_envio');
         $pago = Pago::query()->sole();
 
         $this->evidencia($pago)->assertSessionHasNoErrors();
@@ -265,7 +265,7 @@ class PagosM104Test extends TestCase
         $this->registrarPago($pago, null, $registro)->assertSessionHasNoErrors();
         $this->registrarPago($pago, null, $registro)->assertSessionHasNoErrors();
         $this->registrarPago($pago, null, (string) Str::uuid())->assertSessionHasErrors('token_envio');
-        $this->registrarPago($pago, $this->admin, $registro)->assertSessionHasErrors('token_envio');
+        $this->registrarPago($pago, $this->sofia, $registro)->assertSessionHasErrors('token_envio');
         $this->assertSame(1, $pago->movimientos()->count());
         $this->assertSame('200.00', $this->pagos()->pagadoGasto($gasto->id));
 
@@ -337,9 +337,10 @@ class PagosM104Test extends TestCase
             $this->cancelarPago($borrador, $actor)->assertForbidden();
             $this->evidencia($borrador, null, $actor)->assertForbidden();
         }
-        // Administrador gestiona, pero no omite reglas: no puede sobrepagar.
-        $this->enviarPago($gasto, '100', [], $this->admin)->assertSessionHasErrors('importe');
-        $this->enviarPago($gasto, '2.35', [], $this->admin)->assertSessionHasNoErrors();
+        // Administrador no gestiona pagos; otra gestora designada tampoco omite el saldo.
+        $this->enviarPago($gasto, '100', [], $this->admin)->assertForbidden();
+        $this->enviarPago($gasto, '100', [], $this->sofia)->assertSessionHasErrors('importe');
+        $this->enviarPago($gasto, '2.35', [], $this->sofia)->assertSessionHasNoErrors();
         $this->assertSame(EstadoPago::Borrador, $borrador->fresh()->estado);
     }
 

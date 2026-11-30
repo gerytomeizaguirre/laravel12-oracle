@@ -705,7 +705,7 @@ class CancelacionReservasM94Test extends TestCase
             ->assertDontSee('Confirmar cancelación');
 
         // Operador y Auditor no ven el formulario ni el aviso.
-        $this->actingAs($this->auditor)->get(route('actividades.show', $actividad))->assertOk()->assertDontSee('no puede cancelarse porque');
+        $this->actingAs($this->auditor)->get(route('actividades.show', $actividad))->assertForbidden();
     }
 
     public function test_el_detalle_de_la_orden_no_hace_consultas_por_reserva(): void

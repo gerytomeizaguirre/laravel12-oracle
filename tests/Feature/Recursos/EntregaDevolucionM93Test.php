@@ -430,10 +430,11 @@ class EntregaDevolucionM93Test extends TestCase
 
         $this->assertSame([0, 3, 0, 0], [$reservada->fresh()->cantidadPendiente(), $enUso->fresh()->cantidadPendiente(), $liberada->fresh()->cantidadPendiente(), $cancelada->fresh()->cantidadPendiente()]);
         $this->assertSame(3, app(OcupacionRecurso::class)->enUso($this->andamios->id));
-        foreach ([$this->laura, $this->auditor, $this->admin] as $lector) {
+        foreach ([$this->laura, $this->admin] as $lector) {
             $this->actingAs($lector)->get(route('recursos.show', $this->andamios))->assertOk()
                 ->assertSee('Entrega anterior a M9.3 (dato histórico)')->assertSee('Liberada antes de M9.3: sin movimientos registrados.')->assertSee('Histórica cancelada');
         }
+        $this->actingAs($this->auditor)->get(route('recursos.show', $this->andamios))->assertForbidden();
         $this->assertSame(0, MovimientoReserva::query()->count());
 
         // Regularización de la en uso heredada con el procedimiento autorizado (devolución con responsable).
@@ -600,8 +601,7 @@ class EntregaDevolucionM93Test extends TestCase
         $this->actingAs($this->laura)->get(route('recursos.show', $this->andamios))->assertOk()
             ->assertSee('Registrar devolución…')->assertSee('Registrar entrega…')
             ->assertSee('Pendiente: 4 cuerpos')->assertSee('Dos cuerpos con desgaste')->assertSee('Con devolución parcial: 1');
-        $this->actingAs($this->auditor)->get(route('recursos.show', $this->andamios))->assertOk()
-            ->assertDontSee('Registrar devolución…')->assertDontSee('Registrar entrega…')->assertSee('Pendiente: 4 cuerpos');
+        $this->actingAs($this->auditor)->get(route('recursos.show', $this->andamios))->assertForbidden();
     }
 
     // --- Mantenimiento y fuera de servicio ----------------------------------------------------------

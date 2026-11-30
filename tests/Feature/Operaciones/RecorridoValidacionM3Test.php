@@ -5,6 +5,7 @@ namespace Tests\Feature\Operaciones;
 use App\Enums\EstadoOperacion;
 use App\Models\Area;
 use App\Models\Operacion;
+use App\Models\Proceso;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -150,8 +151,13 @@ class RecorridoValidacionM3Test extends TestCase
         $this->actingAs($operador)->get(route('operaciones.index'))->assertSee('No hay operaciones vinculadas a tus asignaciones');
         $this->get(route('operaciones.show', $operacion))->assertForbidden();
 
-        // Auditor: consulta global, sin edición ni cambios de estado.
+        // Auditor (B-01, D-02): sin asignación no consulta; con asignación vigente al proceso, solo lectura.
         $auditor = User::factory()->rol('auditor')->create();
+        $this->actingAs($auditor)->get(route('operaciones.show', $operacion))->assertForbidden();
+        $proceso = new Proceso;
+        $proceso->forceFill(['codigo' => 'M3-REC', 'nombre' => 'Proceso del recorrido', 'area_id' => $this->area->id, 'activo' => true])->save();
+        $operacion->forceFill(['proceso_id' => $proceso->id])->save();
+        $proceso->usuarios()->attach($auditor, ['activo' => true]);
         $this->actingAs($auditor)->get(route('operaciones.show', $operacion))->assertOk()
             ->assertDontSee('Editar operación')->assertDontSee('Acciones del ciclo de vida');
         $this->get(route('operaciones.edit', $operacion))->assertForbidden();

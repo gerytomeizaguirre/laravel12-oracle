@@ -53,11 +53,10 @@ class ComparacionExactaGastosM103Test extends TestCase
         $gasto = Gasto::query()->latest('id')->firstOrFail();
         $this->post(route('operaciones.presupuesto.gastos.comprobantes.store', [$this->operacion, $gasto]), ['token_envio' => (string) Str::uuid(),
             'tipo' => 'factura', 'archivo' => UploadedFile::fake()->createWithContent('factura.pdf', '%PDF-1.4 '.Str::uuid())])->assertSessionHasNoErrors();
-        $this->post(route('operaciones.presupuesto.gastos.confirmar', [$this->operacion, $gasto]), ['token_envio' => (string) Str::uuid(),
+        $this->actingAs($this->sofia)->post(route('operaciones.presupuesto.gastos.confirmar', [$this->operacion, $gasto]), ['token_envio' => (string) Str::uuid(),
             'version' => $gasto->fresh()->version])->assertSessionHasNoErrors();
         if ($anular) {
-            $this->post(route('operaciones.presupuesto.gastos.anular', [$this->operacion, $gasto]), ['token_envio' => (string) Str::uuid(),
-                'motivo_anulacion' => self::MOTIVO])->assertSessionHasNoErrors();
+            $this->anularGasto($gasto, self::MOTIVO)->assertSessionHasNoErrors();
         }
         $this->flushSession();
 

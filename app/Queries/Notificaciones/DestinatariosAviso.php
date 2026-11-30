@@ -2,9 +2,12 @@
 
 namespace App\Queries\Notificaciones;
 
+use App\Enums\FacultadEconomica;
 use App\Enums\Rol;
+use App\Models\DesignacionEconomica;
 use App\Models\Operacion;
 use App\Models\User;
+use App\Queries\Presupuestos\FacultadesEconomicas;
 use Illuminate\Support\Facades\Gate;
 
 /**
@@ -18,6 +21,67 @@ class DestinatariosAviso
     public function decisoresAutorizacion(Operacion $operacion, array $excluidos): array
     {
         return $this->candidatos($operacion, $excluidos, 'decidirAutorizacion');
+    }
+
+    /**
+     * D-04 §2.4: aprobadores económicos con designación ordinaria vigente que la Policy dejaría decidir, sin quienes
+     * participaron en la versión (D5). Sin límites monetarios (D3). Una lista vacía activa el aviso de D6.
+     *
+     * @param  list<int>  $excluidos
+     * @return list<int>
+     */
+    public function decisoresPresupuesto(Operacion $operacion, array $excluidos): array
+    {
+        return $this->designados($operacion, $excluidos, FacultadEconomica::Aprobador, 'decidirPresupuesto');
+    }
+
+    /** @param  list<int>  $excluidos  solicitante y autor del pago */
+    public function decisoresPago(Operacion $operacion, array $excluidos): array
+    {
+        return $this->designados($operacion, $excluidos, FacultadEconomica::Aprobador, 'autorizarPago');
+    }
+
+    /** @param  list<int>  $excluidos  autor del gasto */
+    public function revisoresGasto(Operacion $operacion, array $excluidos): array
+    {
+        return $this->designados($operacion, $excluidos, FacultadEconomica::Conciliador, 'confirmarGasto');
+    }
+
+    /** @param  list<int>  $excluidos  solicitante del cierre y quienes autorizaron pagos de la orden (B-08) */
+    public function conciliadoresCierre(Operacion $operacion, array $excluidos): array
+    {
+        return $this->designados($operacion, $excluidos, FacultadEconomica::Conciliador, 'decidirCierreFinanciero');
+    }
+
+    /** @param  list<int>  $excluidos  solicitante, participantes del gasto y quien lo confirmó (D-08, D-08-bis) */
+    public function autorizadoresAnulacionGasto(Operacion $operacion, array $excluidos): array
+    {
+        return $this->designados($operacion, $excluidos, FacultadEconomica::Conciliador, 'autorizarAnulacionGasto');
+    }
+
+    /** @param  list<int>  $excluidos  solicitante de la liberación o cancelación (D-14) */
+    public function autorizadoresCierreCompromiso(Operacion $operacion, array $excluidos): array
+    {
+        return $this->designados($operacion, $excluidos, FacultadEconomica::Aprobador, 'autorizarCierreCompromiso');
+    }
+
+    /** @return list<int> */
+    private function designados(Operacion $operacion, array $excluidos, FacultadEconomica $facultad, string $habilidad): array
+    {
+        $ids = DesignacionEconomica::query()->where('area_id', $operacion->area_id)->where('excepcional', false)
+            ->where('facultad', $facultad->value)->where('activa', true)->distinct()->pluck('user_id');
+
+        return User::query()->whereKey($ids)->where('activo', true)->whereNotIn('id', $excluidos ?: [0])
+            ->orderBy('id')->get()->filter(fn (User $u) => Gate::forUser($u)->allows($habilidad, $operacion)
+                && app(FacultadesEconomicas::class)->tiene($u, $operacion, $facultad))
+            ->map(fn (User $u) => (int) $u->id)->values()->all();
+    }
+
+    /** D6: Administradores activos que reciben el aviso de decisión sin persona independiente elegible. */
+    public function administradores(): array
+    {
+        return User::query()->where('activo', true)->where('rol', Rol::Administrador->value)->orderBy('id')
+            ->pluck('id')->map(fn ($id) => (int) $id)->all();
     }
 
     /** @param  list<int>  $excluidos */

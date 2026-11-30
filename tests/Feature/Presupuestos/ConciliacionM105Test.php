@@ -2,10 +2,12 @@
 
 namespace Tests\Feature\Presupuestos;
 
+use App\Contracts\Operaciones\ControlFinancieroOrden;
 use App\Enums\EstadoCierreFinanciero;
 use App\Enums\EstadoComprobacion;
 use App\Enums\EstadoCompromiso;
 use App\Enums\EstadoOperacion;
+use App\Enums\EstadoRequisito;
 use App\Enums\ResultadoConciliacion;
 use App\Models\CierreFinanciero;
 use App\Models\ConciliacionFinanciera;
@@ -67,7 +69,7 @@ class ConciliacionM105Test extends TestCase
         $this->assertSame('15000.00', $compromiso->fresh()->importe_vigente);
         $this->assertSame(EstadoCompromiso::Activo, $compromiso->fresh()->estado);
         $this->actingAs($this->laura)->get(route('operaciones.conciliacion.show', $this->operacion))->assertOk()
-            ->assertSeeInOrder(['Autorizado', 'XTS 20,000.00', 'Comprometido (activos)', 'XTS 15,000.00', 'Disponible para comprometer', 'XTS 5,000.00',
+            ->assertSeeInOrder(['Autorizado', 'XTS 20,000.00', 'Comprometido neto', 'XTS 15,000.00', 'Disponible para comprometer', 'XTS 5,000.00',
                 'Gasto real confirmado', 'XTS 8,000.00', 'Pagado (registrado)', 'XTS 5,000.00', 'Pendiente de pago', 'XTS 3,000.00'])
             ->assertSee('−XTS 12,000.00')->assertSee('−60.00 %')->assertDontSee('Solicitar revisión del cierre</button>', false);
     }
@@ -87,9 +89,10 @@ class ConciliacionM105Test extends TestCase
         $this->assertStringContainsString('2,000.00 comprometidos sin gasto reconocido', $this->detalle('compromisos'));
         $this->assertSame('10000.00', $compromiso->fresh()->importe_vigente);
 
-        // Reducirlo con su motivo (flujo M10.2) lo deja completamente respaldado; nadie lo libera para «mostrar cero».
-        $this->ajustarCompromiso($compromiso, 'reduccion', '2000')->assertSessionHasNoErrors();
-        $this->assertSame(EstadoComprobacion::Correcto, $this->comprobacion('compromisos'));
+        // Con gastos confirmados, un motivo solo no acredita la autorización necesaria para liberar el remanente.
+        $this->ajustarCompromiso($compromiso, 'reduccion', '2000')->assertSessionHasErrorsIn('compromiso', 'importe');
+        $this->assertSame(EstadoComprobacion::Pendiente, $this->comprobacion('compromisos'));
+        $this->assertSame('10000.00', $compromiso->fresh()->importe_vigente);
         $this->assertSame(EstadoCompromiso::Activo, $compromiso->fresh()->estado);
     }
 
@@ -111,9 +114,7 @@ class ConciliacionM105Test extends TestCase
         $this->autorizado('5000');
         $compromiso = $this->compromisoActivo('1000');
         $original = $this->gastoConfirmado('1000', $compromiso->id);
-        $this->actingAs($this->laura)->post(route('operaciones.presupuesto.gastos.anular', [$this->operacion, $original]), [
-            'token_envio' => (string) Str::uuid(), 'motivo_anulacion' => 'Factura emitida por un importe incorrecto',
-        ])->assertSessionHasNoErrors();
+        $this->anularGasto($original, 'Factura emitida por un importe incorrecto')->assertSessionHasNoErrors();
         $corregido = $this->gastoConfirmado('800', $compromiso->id);
         $this->pagoRegistrado($corregido, '500');
 
@@ -182,14 +183,16 @@ class ConciliacionM105Test extends TestCase
         $this->assertFalse($c['aplica']);
         $this->assertSame(ResultadoConciliacion::NoAplica, $c['resultado']);
         $this->evaluarHttp()->assertSessionHasNoErrors();
-        $this->solicitarHttp()->assertSessionHasErrors('cierre');
+        // B-08 (D-05 §3.6): «no aplica» exige la justificación del gestor (además del cierre técnico y la confirmación).
+        $this->solicitarHttp()->assertSessionHasErrors('justificacion');
         $this->assertSame(0, Presupuesto::query()->count());
         $this->assertSame(0, CierreFinanciero::query()->count());
         $this->assertSame(ResultadoConciliacion::NoAplica, ConciliacionFinanciera::query()->sole()->resultado);
         $this->actingAs($this->laura)->get(route('operaciones.conciliacion.show', $this->operacion))->assertOk()
             ->assertSee('No aplica (sin presupuesto ni movimientos)')->assertSee('No se crea un presupuesto por cero');
         // La finalización sigue bloqueada: ausencia de gastos no es aprobación financiera.
-        $this->assertSame(EstadoComprobacion::Bloqueado, $this->comprobacion('autorizacion'));
+        $this->assertSame(EstadoComprobacion::Pendiente, $this->comprobacion('autorizacion'));
+        $this->assertSame(EstadoRequisito::Pendiente, app(ControlFinancieroOrden::class)->requisito($this->operacion->fresh())->estado);
     }
 
     public function test_contrato_del_proyecto_sin_compromiso_ni_gasto_no_desaparece_de_la_conciliacion(): void
@@ -256,7 +259,7 @@ class ConciliacionM105Test extends TestCase
 
         $this->actingAs($this->laura)->get(route('operaciones.conciliacion.show', $this->operacion))->assertOk()
             ->assertSee('Conciliado (pendiente de autorización)')->assertSee('Solicitar revisión del cierre</button>', false)
-            ->assertSee('no existe una facultad institucional definida');
+            ->assertSee('El cierre lo confirma un conciliador designado');
         $this->solicitarHttp(confirmar: false)->assertSessionHasErrors('confirmacion');
         $this->solicitarHttp()->assertSessionHasNoErrors();
         $cierre = CierreFinanciero::query()->sole();
@@ -271,12 +274,13 @@ class ConciliacionM105Test extends TestCase
         $this->solicitarHttp()->assertSessionHasErrors('cierre');
         $this->assertSame(1, CierreFinanciero::query()->count());
 
-        // Nadie confirma: ni Administrador, ni la aprobadora técnica, ni quien prepara, ni Auditor.
-        foreach ([$this->admin, $this->sofia, $this->laura, $this->auditor, $this->otroSupervisor, $this->pedro] as $actor) {
+        // B-08: solo la conciliadora designada (Sofía) puede confirmar; ni el Administrador, ni la gestora que solicitó, ni el Auditor.
+        $this->assertTrue(Gate::forUser($this->sofia)->allows('decidirCierreFinanciero', $this->operacion->fresh()));
+        foreach ([$this->admin, $this->laura, $this->auditor, $this->otroSupervisor, $this->pedro] as $actor) {
             $this->assertFalse(Gate::forUser($actor)->allows('decidirCierreFinanciero', $this->operacion->fresh()));
         }
         $this->pasarA('finalizada')->assertSessionHasErrors('estado');
-        $this->assertStringContainsString('D-04/D-05', (string) session('errors')->first('estado'));
+        $this->assertStringContainsString('espera la confirmación de un conciliador', (string) session('errors')->first('estado'));
         $this->assertSame(EstadoOperacion::EnRevision, $this->operacion->fresh()->estado);
 
         $acciones = DB::table('eventos_auditoria')->whereIn('entidad_tipo', ['conciliacion', 'cierre_financiero'])->orderBy('id')->pluck('accion')->all();
@@ -328,14 +332,14 @@ class ConciliacionM105Test extends TestCase
         $this->evaluarHttp(token: $t)->assertSessionHasNoErrors();
         $this->evaluarHttp(token: $t)->assertSessionHasNoErrors();
         $this->assertSame(1, ConciliacionFinanciera::query()->count());
-        $this->evaluarHttp($this->admin, $t)->assertSessionHasErrors('token_envio');
+        $this->evaluarHttp($this->sofia, $t)->assertSessionHasErrors('token_envio');
 
         $huella = $this->conciliacion()['huella'];
         $s = (string) Str::uuid();
         $this->solicitarHttp(huella: $huella, token: $s)->assertSessionHasNoErrors();
         $this->solicitarHttp(huella: $huella, token: $s)->assertSessionHasNoErrors();
         $this->assertSame(1, CierreFinanciero::query()->count());
-        $this->solicitarHttp($this->admin, $huella, $s)->assertSessionHasErrors('token_envio');
+        $this->solicitarHttp($this->sofia, $huella, $s)->assertSessionHasErrors('token_envio');
         $this->solicitarHttp(token: 'no-es-uuid')->assertSessionHasErrors('token_envio');
 
         $cierre = CierreFinanciero::query()->sole();
@@ -366,11 +370,13 @@ class ConciliacionM105Test extends TestCase
             $this->solicitarHttp($actor)->assertForbidden();
         }
         $this->assertSame(0, ConciliacionFinanciera::query()->count());
-        // El Administrador prepara, pero no decide.
-        $this->evaluarHttp($this->admin)->assertSessionHasNoErrors();
-        $this->solicitarHttp($this->admin)->assertSessionHasNoErrors();
+        // El Administrador administra designaciones, pero no prepara decisiones financieras.
+        $this->evaluarHttp($this->admin)->assertForbidden();
+        $this->solicitarHttp($this->admin)->assertForbidden();
+        $this->evaluarHttp($this->laura)->assertSessionHasNoErrors();
+        $this->solicitarHttp($this->laura)->assertSessionHasNoErrors();
         $cierre = CierreFinanciero::query()->sole();
-        $this->actingAs($this->admin)->get($ruta)->assertOk()->assertSee('Retirar solicitud')->assertDontSee('Confirmar cierre');
+        $this->actingAs($this->admin)->get($ruta)->assertOk()->assertDontSee('Retirar solicitud')->assertDontSee('Confirmar cierre');
         foreach ([$this->pedro, $this->auditor, $this->otroSupervisor] as $actor) {
             $this->retirarHttp($cierre, $actor)->assertForbidden();
         }

@@ -194,10 +194,13 @@ class HistorialMovimientosReservaE22Test extends TestCase
         $nombres = array_map('basename', glob(database_path('migrations/*.php')));
         sort($nombres, SORT_STRING);
 
-        // Solo migraciones de fases posteriores, revisadas, se ordenan después de esta (Fase 4: medición y uso;
-        // Fase 5: códigos QR e inspecciones dinámicas).
-        $this->assertSame(['2027_12_01_000001_crear_medicion_y_uso_d03_d08.php', '2028_01_10_000001_crear_codigos_qr_d09.php',
-            '2028_01_20_000001_crear_inspecciones_dinamicas.php'], array_values(array_slice($nombres, array_search(self::MIGRACION, $nombres, true) + 1)));
+        // Solo migraciones de fases posteriores, revisadas, se ordenan después de esta (D-04/D-05: designaciones
+        // económicas, solicitudes de pago y estado cumplido; Fase 4: medición y uso; Fase 5: códigos QR e inspecciones).
+        $this->assertSame(['2027_11_01_000001_crear_designaciones_economicas_d04.php', '2027_11_01_000002_crear_solicitudes_pago_d05.php',
+            '2027_11_01_000003_preparar_estado_cumplido_d05.php', '2027_12_01_000001_crear_medicion_y_uso_d03_d08.php',
+            '2028_01_10_000001_crear_codigos_qr_d09.php', '2028_01_20_000001_crear_inspecciones_dinamicas.php',
+            '2028_02_01_000001_habilitar_cierre_financiero_b08.php', '2028_02_02_000001_crear_autorizaciones_anulacion_cierre_compromiso.php'],
+            array_values(array_slice($nombres, array_search(self::MIGRACION, $nombres, true) + 1)));
         $this->assertGreaterThan(0, strcmp(self::MIGRACION, '2027_10_15_000001_crear_notificaciones_m112.php'));
     }
 

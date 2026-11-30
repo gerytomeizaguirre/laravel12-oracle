@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Presupuestos;
 
 use App\Actions\Presupuestos\AdjuntarComprobantePago;
 use App\Actions\Presupuestos\GestionPagos;
+use App\Actions\Presupuestos\TramitarSolicitudPago;
 use App\Enums\EstadoPago;
 use App\Enums\MetodoPago;
 use App\Http\Controllers\Controller;
@@ -28,7 +29,7 @@ class PagoController extends Controller
 {
     public function index(Request $request, Operacion $operacion, PagosRealizados $pagos, GastosReales $gastos): View
     {
-        Gate::authorize('verPresupuesto', $operacion);
+        Gate::authorize('verDetalleEconomico', $operacion);
         $presupuesto = Presupuesto::query()->where('operacion_id', $operacion->id)->with('moneda:id,codigo')->firstOrFail();
         $filtros = $request->validate(['estado' => ['nullable', Rule::enum(EstadoPago::class)], 'gasto' => ['nullable', 'integer', 'min:1']]);
         $listado = Pago::query()->where('operacion_id', $operacion->id)
@@ -53,9 +54,10 @@ class PagoController extends Controller
 
     public function show(Request $request, Operacion $operacion, int $pago, PagosRealizados $pagos): View
     {
-        Gate::authorize('verPresupuesto', $operacion);
+        Gate::authorize('verDetalleEconomico', $operacion);
         $registro = Pago::query()->whereKey($pago)->where('operacion_id', $operacion->id)
             ->with(['comprobantes' => fn ($q) => $q->orderBy('id'), 'movimientos' => fn ($q) => $q->with('actor:id,name')->orderBy('id'),
+                'solicitudes' => fn ($q) => $q->orderByDesc('id'),
                 'gasto:id,codigo,concepto,importe,estado,fecha_incurrido,contrato_id', 'compromiso:id,codigo', 'contrato:id,codigo,valor,moneda',
                 'proveedor:id,razon_social', 'moneda:id,codigo', 'creadoPor:id,name', 'registradoPor:id,name', 'canceladoPor:id,name'])->firstOrFail();
         $puedeGestionar = $request->user()->can('gestionarPresupuesto', $operacion);
@@ -64,6 +66,10 @@ class PagoController extends Controller
 
         return view('presupuestos.pago', [
             'operacion' => $operacion, 'pago' => $registro, 'puedeGestionar' => $puedeGestionar, 'proveedores' => $proveedores,
+            // D5 (B-06): la misma participación que excluye TramitarSolicitudPago (autor y editores del borrador).
+            'puedeAutorizar' => $request->user()->can('autorizarPago', $operacion)
+                && ! in_array((int) $request->user()->id, TramitarSolicitudPago::participantesPago($registro), true),
+            'solicitudActual' => $registro->solicitudes->first(fn ($s) => $s->abierta_pago_id === $registro->id),
             'pagadoGasto' => $pagos->pagadoGasto($registro->gasto_id), 'pendienteGasto' => $pagos->pendienteGasto($registro->gasto),
             'metodos' => MetodoPago::cases(), 'token' => (string) Str::uuid(),
         ]);
@@ -97,6 +103,24 @@ class PagoController extends Controller
             ->with('status', 'Pago registrado como efectuado (declaración auditada; no es una verificación bancaria). El gasto y el compromiso no cambiaron.');
     }
 
+    public function solicitar(Request $request, Operacion $operacion, int $pago, TramitarSolicitudPago $tramitar): RedirectResponse
+    {
+        Gate::authorize('gestionarPresupuesto', $operacion);
+        $datos = $request->validate(['token_envio' => ['required', 'uuid'], 'version' => ['required', 'integer', 'min:1']]);
+        $tramitar->solicitar($request->user(), $operacion, $pago, (int) $datos['version'], $datos['token_envio']);
+
+        return redirect()->route('operaciones.presupuesto.pagos.show', [$operacion, $pago])->with('status', 'Solicitud de autorización de pago registrada.');
+    }
+
+    public function autorizar(Request $request, Operacion $operacion, int $pago, int $solicitud, TramitarSolicitudPago $tramitar): RedirectResponse
+    {
+        Gate::authorize('autorizarPago', $operacion);
+        $datos = $request->validate(['token_envio' => ['required', 'uuid']]);
+        $tramitar->autorizar($request->user(), $operacion, $pago, $solicitud, $datos['token_envio']);
+
+        return redirect()->route('operaciones.presupuesto.pagos.show', [$operacion, $pago])->with('status', 'Pago autorizado para esta versión; aún no se ha registrado un desembolso.');
+    }
+
     public function cancelar(Request $request, Operacion $operacion, int $pago, GestionPagos $gestion): RedirectResponse
     {
         Gate::authorize('gestionarPresupuesto', $operacion);
@@ -118,7 +142,7 @@ class PagoController extends Controller
 
     public function descargar(Operacion $operacion, int $pago, int $comprobante): StreamedResponse
     {
-        Gate::authorize('verPresupuesto', $operacion);
+        Gate::authorize('verDetalleEconomico', $operacion);
         $registro = Pago::query()->whereKey($pago)->where('operacion_id', $operacion->id)->firstOrFail();
         $archivo = ComprobantePago::query()->whereKey($comprobante)->where('pago_id', $registro->id)->firstOrFail();
         abort_unless(Storage::disk(ArchivoComprobante::DISCO)->exists($archivo->ruta), 404);

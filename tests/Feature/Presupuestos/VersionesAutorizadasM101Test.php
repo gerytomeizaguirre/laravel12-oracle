@@ -3,9 +3,11 @@
 namespace Tests\Feature\Presupuestos;
 
 use App\Actions\Operaciones\DecidirAutorizacion;
+use App\Actions\Presupuestos\GestionarDesignacionEconomica;
 use App\Enums\EstadoOperacion;
 use App\Enums\EstadoSolicitudAutorizacion;
 use App\Enums\EstadoVersionPresupuesto;
+use App\Models\DesignacionEconomica;
 use App\Models\Operacion;
 use App\Models\PartidaPresupuesto;
 use App\Models\SolicitudAutorizacion;
@@ -218,6 +220,10 @@ class VersionesAutorizadasM101Test extends TestCase
         }
         // Designación revocada entre la presentación y la decisión.
         $this->actingAs($this->admin)->patch(route('areas.aprobadores.revocar', [$this->area, $this->sofia]))->assertSessionHasNoErrors();
+        $designacion = DesignacionEconomica::query()->where('user_id', $this->sofia->id)
+            ->where('facultad', 'aprobador')->firstOrFail();
+        app(GestionarDesignacionEconomica::class)->revocar(
+            $this->admin, $designacion, 'Revocación económica antes de decidir la versión.');
         try {
             $decidir($this->sofia);
             $this->fail('Una aprobadora revocada no debía decidir.');

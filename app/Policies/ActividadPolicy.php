@@ -10,11 +10,12 @@ use App\Models\Actividad;
 use App\Models\Operacion;
 use App\Models\User;
 use App\Queries\Operaciones\AutorizacionOrden;
+use Illuminate\Support\Facades\Gate;
 
 /**
  * Matriz de ARQUITECTURA_SIGO.md: Administrador gestiona global; Supervisor crea, asigna y supervisa
  * actividades y tareas en sus áreas a cargo; Operador actualiza avance, tareas y evidencias de sus
- * actividades sin reasignarlas; Auditor consulta global. Las reglas de negocio que dependen del estado
+ * actividades sin reasignarlas; Auditor consulta actividades de operaciones autorizadas. Las reglas de negocio que dependen del estado
  * de la operación o del avance se comprueban en las acciones con mensajes explicativos.
  */
 class ActividadPolicy
@@ -28,7 +29,9 @@ class ActividadPolicy
     public function view(User $actor, Actividad $actividad): bool
     {
         return match ($actor->tienePermiso('actividades.consultar') ? $actor->rolDefinido() : null) {
-            Rol::Administrador, Rol::Auditor => true,
+            Rol::Administrador => true,
+            Rol::Auditor => Gate::forUser($actor)
+                ->allows('view', $actividad->operacion),
             Rol::Supervisor => ($actor->supervisaArea((int) $actividad->operacion->area_id)
                 || (int) $actividad->operacion->supervisor_id === $actor->id) && $actividad->operacion->procesoAlAlcance($actor),
             Rol::Operador => $actividad->esResponsable($actor),
@@ -137,10 +140,11 @@ class ActividadPolicy
             && trim((string) $transicion->motivo) !== '';
     }
 
-    /** Bitácora de la actividad: Auditor global; Administrador y Supervisor en su alcance de gestión. */
+    /** Bitácora de la actividad: Auditor en su alcance; Administrador y Supervisor en su alcance de gestión. */
     public function verHistorial(User $actor, Actividad $actividad): bool
     {
-        return ($actor->tienePermiso('actividades.consultar') && $actor->rolDefinido() === Rol::Auditor)
+        return ($actor->rolDefinido() === Rol::Auditor
+                && $this->view($actor, $actividad))
             || $this->gestiona($actor, $actividad->operacion);
     }
 

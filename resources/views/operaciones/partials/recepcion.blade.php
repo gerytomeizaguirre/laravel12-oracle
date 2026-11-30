@@ -93,6 +93,11 @@
                         </div>
                         @if($errors->has('decision'))<p id="decision-recepcion-error" class="mt-2 text-sm text-red-700">{{ $errors->first('decision') }}</p>@endif
                     </fieldset>
+                    <label class="mt-4 flex items-start gap-2 text-sm text-slate-700">
+                        <input type="checkbox" name="declara_sin_incidencias" value="1" class="mt-1" @checked(old('declara_sin_incidencias'))>
+                        <span>Si declaro conforme, confirmo que no conozco incidencias pendientes sin registrar relacionadas con esta orden. Esta declaración no sustituye la verificación automática de tickets.</span>
+                    </label>
+                    @if($errors->has('declara_sin_incidencias'))<p class="mt-2 text-sm text-red-700" role="alert">{{ $errors->first('declara_sin_incidencias') }}</p>@endif
                     <label for="motivo-recepcion" class="mb-2 mt-4 block text-sm font-medium">Motivo u observación <span class="font-normal text-slate-500">(obligatorio para devolver o rechazar)</span></label>
                     <textarea id="motivo-recepcion" name="motivo" rows="3" maxlength="2000" class="campo"
                         @if($errors->has('motivo')) aria-invalid="true" aria-describedby="motivo-recepcion-error" @endif>{{ old('motivo') }}</textarea>

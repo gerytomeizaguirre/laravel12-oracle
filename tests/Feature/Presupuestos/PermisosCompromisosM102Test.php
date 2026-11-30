@@ -4,8 +4,8 @@ namespace Tests\Feature\Presupuestos;
 
 use App\Actions\Presupuestos\ActivarCompromiso;
 use App\Actions\Presupuestos\AjustarCompromiso;
-use App\Actions\Presupuestos\CerrarCompromiso;
 use App\Actions\Presupuestos\CrearCompromiso;
+use App\Actions\Presupuestos\GestionCierreCompromiso;
 use App\Enums\EstadoCompromiso;
 use App\Enums\TipoMovimientoCompromiso;
 use App\Models\CompromisoPresupuestario;
@@ -101,17 +101,19 @@ class PermisosCompromisosM102Test extends TestCase
         $this->assertSinCambios();
     }
 
-    public function test_administrador_gestiona_pero_no_omite_el_limite(): void
+    public function test_administrador_no_gestiona_y_supervisor_designado_no_omite_el_limite(): void
     {
-        $this->registrarCompromiso('6543.22', [], $this->admin)->assertSessionHasNoErrors();
+        $this->registrarCompromiso('6543.22', [], $this->admin)->assertForbidden();
+        $this->registrarCompromiso('6543.22', [], $this->laura)->assertSessionHasNoErrors();
         $suyo = $this->ultimoCompromiso();
-        $this->activarCompromiso($suyo, $this->admin)->assertSessionHasNoErrors();
+        $this->activarCompromiso($suyo, $this->admin)->assertForbidden();
+        $this->activarCompromiso($suyo, $this->laura)->assertSessionHasNoErrors();
         $this->assertMontos('10000', '0');
 
-        $this->activarCompromiso($this->propuesto, $this->admin)->assertSessionHasErrorsIn('compromiso', 'importe');
-        $this->ajustarCompromiso($suyo, 'incremento', '0.01', $this->admin)->assertSessionHasErrorsIn('compromiso', 'importe');
+        $this->activarCompromiso($this->propuesto, $this->laura)->assertSessionHasErrorsIn('compromiso', 'importe');
+        $this->ajustarCompromiso($suyo, 'incremento', '0.01', $this->laura)->assertSessionHasErrorsIn('compromiso', 'importe');
         $this->assertMontos('10000', '0');
-        $this->expectException(ValidationException::class);
+        $this->expectException(AuthorizationException::class);
         app(ActivarCompromiso::class)->ejecutar($this->admin, $this->operacion, $this->propuesto->id, null);
     }
 
@@ -121,7 +123,8 @@ class PermisosCompromisosM102Test extends TestCase
             fn () => app(CrearCompromiso::class)->ejecutar($this->pedro, $this->operacion, ['concepto' => 'Directa', 'importe' => '10', 'token_envio' => (string) Str::uuid()]),
             fn () => app(ActivarCompromiso::class)->ejecutar($this->auditor, $this->operacion, $this->propuesto->id, null),
             fn () => app(AjustarCompromiso::class)->ejecutar($this->otroSupervisor, $this->operacion, $this->activo->id, TipoMovimientoCompromiso::Incremento, '1', 'Llamada directa', null),
-            fn () => app(CerrarCompromiso::class)->ejecutar($this->pedro, $this->operacion, $this->activo->id, TipoMovimientoCompromiso::Cancelacion, 'Llamada directa', null),
+            fn () => app(GestionCierreCompromiso::class)->solicitar($this->pedro, $this->operacion, $this->activo->id, TipoMovimientoCompromiso::Cancelacion, 'Llamada directa', (string) Str::uuid()),
+            fn () => app(GestionCierreCompromiso::class)->autorizar($this->auditor, $this->operacion, $this->activo->id, 1, (string) Str::uuid()),
         ];
         foreach ($llamadas as $llamada) {
             try {

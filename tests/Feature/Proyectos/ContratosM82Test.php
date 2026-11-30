@@ -67,6 +67,39 @@ class ContratosM82Test extends TestCase
         return Contrato::query()->latest('id')->firstOrFail();
     }
 
+    public function test_auditor_ve_proveedor_y_contrato_solo_mientras_tiene_proceso_asignado(): void
+    {
+        $this->withoutVite();
+        $orden = $this->proyecto->operacion;
+        $proceso = DB::table('procesos')->insertGetId([
+            'codigo' => 'B01-CONTRATOS', 'nombre' => 'Contratos B01', 'area_id' => $orden->area_id,
+            'activo' => true, 'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $orden->forceFill(['proceso_id' => $proceso])->save();
+        $auditor = User::factory()->rol('auditor')->create();
+        DB::table('proceso_usuario')->insert([
+            'proceso_id' => $proceso, 'user_id' => $auditor->id, 'activo' => true,
+            'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $visible = $this->proveedor();
+        $ajeno = $this->proveedor(['razon_social' => 'Proveedor B01 sin contrato']);
+        $contrato = $this->contrato($visible);
+        $this->flushSession();
+
+        $this->actingAs($auditor)->get(route('proveedores.index'))->assertOk()
+            ->assertSee($visible->razon_social)->assertDontSee($ajeno->razon_social);
+        $this->get(route('proveedores.show', $visible))->assertOk();
+        $this->get(route('proveedores.show', $ajeno))->assertForbidden();
+        $this->get(route('contratos.index'))->assertOk()->assertSee($contrato->codigo)->assertDontSee($ajeno->razon_social);
+        $this->get(route('contratos.show', $contrato))->assertOk();
+        $this->post(route('proveedores.store'), [])->assertForbidden();
+        DB::table('procesos')->where('id', $proceso)->update(['activo' => false]);
+        $this->get(route('contratos.show', $contrato))->assertOk();
+        DB::table('proceso_usuario')->where('proceso_id', $proceso)->where('user_id', $auditor->id)->update(['activo' => false]);
+        $this->get(route('contratos.show', $contrato))->assertForbidden();
+        $this->get(route('proveedores.show', $visible))->assertForbidden();
+    }
+
     public function test_proveedor_unico_y_reenvio_idempotente(): void
     {
         $token = (string) Str::uuid();
@@ -142,6 +175,16 @@ class ContratosM82Test extends TestCase
     {
         $contrato = $this->contrato($this->proveedor());
         $auditor = User::factory()->rol('auditor')->create();
+        $orden = $this->proyecto->operacion;
+        $proceso = DB::table('procesos')->insertGetId([
+            'codigo' => 'B01-LECTURA', 'nombre' => 'Lectura contractual', 'area_id' => $orden->area_id,
+            'activo' => true, 'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $orden->forceFill(['proceso_id' => $proceso])->save();
+        DB::table('proceso_usuario')->insert([
+            'proceso_id' => $proceso, 'user_id' => $auditor->id, 'activo' => true,
+            'created_at' => now(), 'updated_at' => now(),
+        ]);
         $operador = User::factory()->rol('operador')->create();
         $this->actingAs($auditor)->get(route('contratos.show', $contrato))->assertOk();
         $this->post(route('contratos.documentos.store', $contrato), [])->assertForbidden();

@@ -104,7 +104,7 @@ class CatalogoRecursosTest extends TestCase
     public function test_alcance_del_listado_y_del_detalle_por_rol(): void
     {
         $this->actingAs($this->admin)->get(route('recursos.index'))->assertOk()->assertSee('EQ-00001')->assertSee('VE-00003');
-        $this->actingAs($this->auditor)->get(route('recursos.index'))->assertOk()->assertSee('EQ-00001')->assertSee('VE-00003')->assertDontSee('Nuevo recurso');
+        $this->actingAs($this->auditor)->get(route('recursos.index'))->assertOk()->assertDontSee('EQ-00001')->assertDontSee('VE-00003')->assertDontSee('Nuevo recurso');
         $this->actingAs($this->laura)->get(route('recursos.index'))->assertOk()->assertSee('EQ-00001')->assertDontSee('VE-00003');
         $this->actingAs($this->laura)->get(route('recursos.show', $this->ajeno))->assertForbidden();
         $this->actingAs($this->otroSupervisor)->get(route('recursos.show', $this->taladro))->assertForbidden();

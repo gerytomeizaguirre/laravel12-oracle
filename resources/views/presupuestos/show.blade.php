@@ -76,9 +76,12 @@
                 <div><dt class="text-slate-500">Comprometido activo</dt><dd class="font-semibold" data-monto="comprometido">{{ $moneda }} {{ Dinero::formatear($resumen['comprometido']) }}</dd></div>
                 <div><dt class="text-slate-500">Disponible para nuevos compromisos</dt><dd class="font-semibold" data-monto="disponible">
                     @if($resumen['disponible'] !== null){{ $moneda }} {{ Dinero::formatear($resumen['disponible']) }}@else Sin límite autorizado <span class="block text-xs font-normal text-slate-600">Los compromisos pueden proponerse, pero no activarse.</span>@endif</dd></div>
+                {{-- D9/D4 (D-04 §2.4.2): gastos y pagos solo para quien ve el detalle económico de la orden. --}}
+                @can('verDetalleEconomico', $operacion)
                 <div><dt class="text-slate-500">Gasto real confirmado</dt><dd class="font-semibold" data-monto="gasto">{{ $moneda }} {{ Dinero::formatear($resumen['gastado']) }} <a class="enlace block text-xs font-normal" href="{{ route('operaciones.presupuesto.gastos.index', $operacion) }}">Ver gastos y comprobantes</a></dd></div>
                 <div><dt class="text-slate-500">Pagado</dt><dd class="font-semibold" data-monto="pagado">{{ $moneda }} {{ Dinero::formatear($resumen['pagado']) }} <a class="enlace block text-xs font-normal" href="{{ route('operaciones.presupuesto.pagos.index', $operacion) }}">Ver pagos</a></dd></div>
                 <div><dt class="text-slate-500">Pendiente de pago</dt><dd class="font-semibold" data-monto="pendiente-pago">{{ $moneda }} {{ Dinero::formatear($resumen['pendiente_pago']) }} <span class="block text-xs font-normal text-slate-600">Gasto confirmado menos pagado.</span></dd></div>
+                @endcan
                 <div><dt class="text-slate-500">Estado</dt><dd><span class="inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ring-1 {{ $vigente->estado->clases() }}">{{ $vigente->estado->etiqueta() }}</span></dd></div>
                 <div><dt class="text-slate-500">Versión vigente</dt><dd class="font-semibold">{{ $vigente->numero }}</dd></div>
                 <div><dt class="text-slate-500">Última actualización</dt><dd>{{ $fecha($ultimaActualizacion) }}</dd></div>
@@ -201,7 +204,10 @@
             @endif
         </section>
 
-        @include('presupuestos.partials.compromisos')
+        {{-- Los compromisos identifican contratos M8: fuera de la lectura D9 y de la excepción sobre la solicitud presupuestaria. --}}
+        @can('verDetalleEconomico', $operacion)
+            @include('presupuestos.partials.compromisos')
+        @endcan
 
         @if($puedeDecidir)
             <section id="decision" class="panel mb-6 scroll-mt-6" aria-labelledby="decision-titulo">

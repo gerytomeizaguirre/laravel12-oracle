@@ -15,7 +15,7 @@ use App\Models\User;
  *   y los que coordina (con asignación vigente al proceso); edita los de sus áreas a cargo.
  * - Operador: solo consulta los proyectos que coordina o en los que tiene una asignación interna activa (M8.3), con
  *   asignación vigente al proceso. No registra, edita ni planifica.
- * - Auditor: consulta proyectos e historial; nunca modifica.
+ * - Auditor: consulta proyectos de procesos asignados e historial; nunca modifica.
  *
  * Cada permiso se evalúa por sí mismo: poder ver la orden central no da acceso al proyecto, ni a la inversa.
  */
@@ -32,7 +32,8 @@ class ProyectoPolicy
         $orden = $proyecto->operacion;
 
         return match ($actor->tienePermiso('proyectos.consultar') ? $actor->rolDefinido() : null) {
-            Rol::Administrador, Rol::Auditor => true,
+            Rol::Administrador => true,
+            Rol::Auditor => $orden->procesoAlAlcance($actor),
             Rol::Supervisor => ($actor->supervisaArea((int) $orden->area_id) || (int) $orden->supervisor_id === $actor->id
                 || (int) $proyecto->coordinador_id === $actor->id || $proyecto->tieneEjecutorInterno($actor)) && $orden->procesoAlAlcance($actor),
             Rol::Operador => ((int) $proyecto->coordinador_id === $actor->id || $proyecto->tieneEjecutorInterno($actor)) && $orden->procesoAlAlcance($actor),
@@ -67,7 +68,8 @@ class ProyectoPolicy
     /** Historial de versiones y de auditoría del proyecto. */
     public function verHistorial(User $actor, Proyecto $proyecto): bool
     {
-        return ($actor->tienePermiso('proyectos.consultar') && $actor->rolDefinido() === Rol::Auditor)
+        return ($actor->rolDefinido() === Rol::Auditor
+                && $this->view($actor, $proyecto))
             || $this->gestiona($actor, $proyecto);
     }
 

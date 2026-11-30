@@ -44,7 +44,8 @@ class AutorizacionOrdenesTest extends TestCase
         $this->procesoOrden = $this->proceso(['codigo' => 'ELEC', 'nombre' => 'Servicios eléctricos', 'area_id' => $this->area->id]);
         $this->sofia = User::factory()->rol('supervisor')->create(['name' => 'Sofía Herrera']);
         $this->area->supervisores()->attach($this->sofia->id);
-        foreach ([$this->laura, $this->pedro, $this->sofia] as $usuario) {
+        // B-01 (D-02): el Auditor consulta la orden por su asignación explícita al proceso.
+        foreach ([$this->laura, $this->pedro, $this->sofia, $this->auditor] as $usuario) {
             $this->procesoOrden->usuarios()->attach($usuario, ['activo' => true]);
         }
         $this->operacion->forceFill(['proceso_id' => $this->procesoOrden->id])->save();

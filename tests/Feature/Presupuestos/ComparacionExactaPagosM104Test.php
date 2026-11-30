@@ -148,7 +148,7 @@ class ComparacionExactaPagosM104Test extends TestCase
         $this->assertSame(strtolower($token), Pago::query()->sole()->token_envio);
 
         $this->enviarPago($this->gasto, '250', ['token_envio' => $segunda($token)] + $datos)->assertSessionHasErrors('token_envio');
-        $this->enviarPago($this->gasto, '200', ['token_envio' => $segunda($token)] + $datos, $this->admin)->assertSessionHasErrors('token_envio');
+        $this->enviarPago($this->gasto, '200', ['token_envio' => $segunda($token)] + $datos, $this->sofia)->assertSessionHasErrors('token_envio');
         $this->assertSame([1, '200.00'], [Pago::query()->count(), Pago::query()->sole()->importe]);
     }
 
@@ -182,7 +182,7 @@ class ComparacionExactaPagosM104Test extends TestCase
         $this->assertCount(1, Storage::disk('privado')->allFiles('pagos'));
 
         $this->evidencia($pago, $archivo('%PDF-1.4 otra constancia'), null, $segunda($token))->assertSessionHasErrors('token_envio');
-        $this->evidencia($pago, $archivo(), $this->admin, $segunda($token))->assertSessionHasErrors('token_envio');
+        $this->evidencia($pago, $archivo(), $this->sofia, $segunda($token))->assertSessionHasErrors('token_envio');
         $this->assertSame(1, ComprobantePago::query()->count());
         $this->assertCount(1, Storage::disk('privado')->allFiles('pagos'));
     }
@@ -214,7 +214,7 @@ class ComparacionExactaPagosM104Test extends TestCase
         $registro = $this->uuid();
         $this->registrarPago($pago, null, $registro)->assertSessionHasNoErrors();
         $this->flushSession();
-        $this->registrarPago($pago, $this->admin, strtoupper($registro))->assertSessionHasErrors('token_envio');
+        $this->registrarPago($pago, $this->sofia, strtoupper($registro))->assertSessionHasErrors('token_envio');
         $this->flushSession();
 
         $otro = $this->borradorPago($this->gasto, '100');

@@ -3,7 +3,10 @@
 namespace App\Actions\Operaciones;
 
 use App\Actions\Notificaciones\NotificarEvento;
+use App\Actions\Presupuestos\BloquearPresupuesto;
+use App\Actions\Presupuestos\RevocarDesignacionesEconomicas;
 use App\Actions\Seguridad\RegistrarAuditoria;
+use App\Enums\ActoDesignacion;
 use App\Enums\EstadoSolicitudAutorizacion;
 use App\Enums\EstadoVersionPresupuesto;
 use App\Enums\TipoAutorizacion;
@@ -15,6 +18,8 @@ use App\Models\VersionPresupuesto;
 use App\Queries\Operaciones\AutorizacionOrden;
 use App\Queries\Presupuestos\AutorizacionPresupuestaria;
 use App\Queries\Presupuestos\DisponibilidadPresupuestaria;
+use App\Queries\Presupuestos\FacultadesEconomicas;
+use App\Queries\Presupuestos\ParticipacionPresupuesto;
 use App\Support\Presupuestos\Dinero;
 use Illuminate\Database\DetectsConcurrencyErrors;
 use Illuminate\Database\QueryException;
@@ -44,6 +49,9 @@ class DecidirAutorizacion
         private AutorizacionPresupuestaria $presupuestaria,
         private DisponibilidadPresupuestaria $disponibilidad,
         private NotificarEvento $notificar,
+        private FacultadesEconomicas $facultades,
+        private ParticipacionPresupuesto $participacion,
+        private RevocarDesignacionesEconomicas $revocaciones,
     ) {}
 
     public function ejecutar(User $actor, Operacion $operacion, SolicitudAutorizacion $solicitud, EstadoSolicitudAutorizacion $decision, ?string $motivo): SolicitudAutorizacion
@@ -73,9 +81,18 @@ class DecidirAutorizacion
         return DB::transaction(function () use ($actor, $operacion, $solicitud, $decision, $motivo) {
             $operacion = Operacion::query()->lockForUpdate()->findOrFail($operacion->getKey());
             $tipo = SolicitudAutorizacion::query()->whereKey($solicitud->getKey())->where('operacion_id', $operacion->id)->firstOrFail()->tipo;
+            if ($tipo === TipoAutorizacion::Presupuestaria) {
+                // B-08: con el cierre financiero confirmado no se decide una versión que cambiaría el autorizado.
+                BloquearPresupuesto::exigirSinCierreConfirmado($operacion);
+            }
             [$presupuesto, $version] = $tipo === TipoAutorizacion::Presupuestaria ? $this->bloquearVersion($operacion, (int) $solicitud->getKey()) : [null, null];
             $solicitud = SolicitudAutorizacion::query()->whereKey($solicitud->getKey())->where('operacion_id', $operacion->id)->lockForUpdate()->firstOrFail();
-            Gate::forUser($actor)->authorize('decidirAutorizacion', $operacion);
+            Gate::forUser($actor)->authorize($tipo === TipoAutorizacion::Presupuestaria ? 'decidirPresupuesto' : 'decidirAutorizacion', $operacion);
+            // D-04 §2.4: revalidación con filas bloqueadas; sin límites monetarios (D3). La facultad puede ser ordinaria
+            // o una excepción ligada a esta solicitud concreta (D4).
+            if ($version !== null && ! $this->facultades->tieneParaActo($actor, $operacion, ActoDesignacion::SolicitudPresupuestaria, (int) $solicitud->id)) {
+                throw ValidationException::withMessages(['decision' => 'No tienes una designación económica vigente para decidir esta solicitud.']);
+            }
 
             // Separación de funciones: quien solicita no decide su propia solicitud (sin excepciones definidas, D-04).
             if ((int) $solicitud->solicitada_por_id === $actor->id) {
@@ -86,8 +103,9 @@ class DecidirAutorizacion
             if ($solicitud->estado !== EstadoSolicitudAutorizacion::Pendiente || (int) $ultima !== $solicitud->numero) {
                 throw ValidationException::withMessages(['decision' => "La solicitud n.º {$solicitud->numero} ya no está pendiente: fue resuelta o sustituida. Actualiza la página."]);
             }
-            if ($version !== null && in_array($actor->id, [(int) $version->creada_por_id, (int) $version->presentada_por_id], true)) {
-                throw ValidationException::withMessages(['decision' => 'No puedes decidir un presupuesto que preparaste o presentaste tú: debe resolverlo otro aprobador designado.']);
+            // D5: participación real en la preparación (creación, presentación, justificación o partidas de esta versión).
+            if ($version !== null && $this->participacion->preparo($actor, $version)) {
+                throw ValidationException::withMessages(['decision' => 'No puedes decidir un presupuesto en cuya preparación participaste: debe resolverlo otro aprobador designado.']);
             }
             $huellaVigente = $version !== null ? $this->presupuestaria->huella($this->presupuestaria->alcance($version)) : $this->autorizacion->huellaActual($operacion);
             if ($solicitud->huella !== $huellaVigente) {
@@ -123,6 +141,8 @@ class DecidirAutorizacion
 
             if ($version !== null) {
                 $this->decidirVersion($actor, $presupuesto, $version, $solicitud, $decision);
+                // D4/D11: la excepción ligada a esta solicitud se agota al decidirse, aunque no haya vencido.
+                $this->revocaciones->agotarActo($actor, ActoDesignacion::SolicitudPresupuestaria, (int) $solicitud->id);
             }
             // M11.2: aviso al solicitante con el resultado (sin motivo ni importes); una decisión por solicitud.
             $this->notificar->despuesDelCommit('autorizacion.decidida', 'operacion', $operacion->id, 'solicitud-'.$solicitud->id.'-'.$decision->value,

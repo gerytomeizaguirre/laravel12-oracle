@@ -5,6 +5,7 @@ namespace Tests\Feature\Actividades;
 use App\Enums\EstadoActividad;
 use App\Models\Actividad;
 use App\Models\Evidencia;
+use App\Models\Proceso;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
@@ -121,13 +122,21 @@ class SeguimientoActividadTest extends TestCase
         $evidencia = $this->act->evidencias()->sole();
         $url = route('actividades.evidencias.show', [$this->act, $evidencia]);
 
-        foreach ([$this->pedro, $this->laura, $this->admin, $this->auditor] as $actor) {
+        foreach ([$this->pedro, $this->laura, $this->admin] as $actor) {
             $respuesta = $this->actingAs($actor)->get($url)->assertOk()->assertDownload('Informe de lectura.pdf');
             $this->assertSame('nosniff', $respuesta->headers->get('X-Content-Type-Options'));
         }
         foreach ([User::factory()->create(['area_id' => $this->area->id]), $this->otroOperador, $this->otroSupervisor] as $actor) {
             $this->actingAs($actor)->get($url)->assertForbidden();
         }
+
+        // B-01 (D-02): el Auditor descarga solo con asignación vigente al proceso de la orden.
+        $this->actingAs($this->auditor)->get($url)->assertForbidden();
+        $proceso = new Proceso;
+        $proceso->forceFill(['codigo' => 'SEG-EVI', 'nombre' => 'Proceso de evidencias', 'area_id' => $this->area->id, 'activo' => true])->save();
+        $this->operacion->forceFill(['proceso_id' => $proceso->id])->save();
+        $proceso->usuarios()->attach($this->auditor, ['activo' => true]);
+        $this->actingAs($this->auditor)->get($url)->assertOk()->assertDownload('Informe de lectura.pdf');
 
         // Evidencia de otra actividad bajo esta URL: 404 aunque se conozca su ID.
         $otra = Actividad::factory()->en($this->operacion, $this->pedro)->create();

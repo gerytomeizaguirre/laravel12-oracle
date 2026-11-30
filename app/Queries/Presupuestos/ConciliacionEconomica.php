@@ -32,9 +32,9 @@ use Illuminate\Support\Collection;
  * M10.5 (RF-084, RF-086, UX-48): conciliación económica de una orden, calculada a partir de las fuentes de M10.1–M10.4.
  * No crea otra fuente de verdad: cada magnitud sale de una sola tabla y nunca de un JOIN entre tablas uno-a-muchos.
  * - estimado: versión vigente; autorizado: última versión aprobada (DisponibilidadPresupuestaria);
- * - comprometido: compromisos «activo» (importe vigente); disponible = autorizado − comprometido (definición M10.2);
+ * - comprometido: compromisos «activo» o «cumplido» (importe neto vigente); disponible = autorizado − comprometido;
  * - gastado: gastos «confirmado»; pagado: pagos «registrado»; pendiente de pago = gastado − pagado (nunca negativo);
- * - remanente comprometido sin gasto = Σ max(0, vigente − gastos confirmados imputados) de cada compromiso activo;
+ * - remanente comprometido sin gasto = Σ max(0, vigente − gastos confirmados imputados) de compromisos activos y cumplidos;
  * - desviación = gastado − autorizado; porcentaje = desviación / autorizado × 100, 2 decimales HALF_UP («No
  *   calculable» si el autorizado no existe o es cero). Una desviación negativa no es ahorro.
  * Las comprobaciones son de servidor; la huella SHA-256 identifica los datos evaluados para detectar solicitudes
@@ -217,16 +217,18 @@ class ConciliacionEconomica
         $otrasMonedas = $this->otrasMonedas($confirmados, $registrados, $monedaId);
 
         $autorizado = $autorizada === null ? null : (string) Dinero::normalizar($autorizada->total_estimado);
-        $comprometido = Dinero::sumar($compromisos->where('estado', EstadoCompromiso::Activo)->pluck('importe_vigente'));
+        $comprometido = Dinero::sumar($compromisos->filter(fn ($c) => in_array($c->estado,
+            [EstadoCompromiso::Activo, EstadoCompromiso::Cumplido], true))->pluck('importe_vigente'));
         $gastado = Dinero::sumar($enMoneda($confirmados)->pluck('importe'));
         $pagado = Dinero::sumar($enMoneda($registrados)->pluck('importe'));
         $pendiente = Dinero::esPositivo(Dinero::restar($gastado, $pagado)) ? Dinero::restar($gastado, $pagado) : '0.00';
         $gastadoPorCompromiso = $confirmados->groupBy('compromiso_presupuestario_id')->map(fn ($g) => Dinero::sumar($g->pluck('importe')));
-        $remanentes = $compromisos->where('estado', EstadoCompromiso::Activo)->mapWithKeys(function (CompromisoPresupuestario $c) use ($gastadoPorCompromiso) {
-            $resto = Dinero::restar($c->importe_vigente, $gastadoPorCompromiso->get($c->id, '0'));
+        $remanentes = $compromisos->filter(fn ($c) => in_array($c->estado,
+            [EstadoCompromiso::Activo, EstadoCompromiso::Cumplido], true))->mapWithKeys(function (CompromisoPresupuestario $c) use ($gastadoPorCompromiso) {
+                $resto = Dinero::restar($c->importe_vigente, $gastadoPorCompromiso->get($c->id, '0'));
 
-            return [$c->id => Dinero::esPositivo($resto) ? $resto : '0.00'];
-        });
+                return [$c->id => Dinero::esPositivo($resto) ? $resto : '0.00'];
+            });
         $comparable = $autorizado !== null && $otrasMonedas === [];
         $desviacion = $comparable ? Dinero::restar($gastado, $autorizado) : null;
 
@@ -257,8 +259,9 @@ class ConciliacionEconomica
         if ($incluirTecnico) {
             $comprobaciones[] = $this->tecnico($operacion);
         }
-        $comprobaciones[] = self::comprobacion('autorizacion', 'Autorización del cierre', EstadoComprobacion::Bloqueado,
-            'No existe una facultad institucional definida para confirmar cierres financieros (D-04/D-05): la solicitud puede registrarse, pero queda pendiente de autorización. Ser Administrador o aprobador técnico no concede esa facultad.');
+        // Informativa: no interviene en el resultado ni depende del estado de la solicitud (B-08).
+        $comprobaciones[] = self::comprobacion('autorizacion', 'Autorización del cierre', EstadoComprobacion::Pendiente,
+            'El cierre financiero lo confirma un conciliador designado, distinto de quien lo solicita y de quien autorizó pagos de la orden (D-05 §3.5). Ser Administrador o aprobador técnico no concede esa facultad.');
 
         $verificables = array_filter($comprobaciones, fn ($c) => $c['clave'] !== 'autorizacion');
         $estados = array_column($verificables, 'estado');
@@ -381,14 +384,16 @@ class ConciliacionEconomica
         if ($compromisos->isEmpty()) {
             return self::comprobacion('compromisos', $etiqueta, EstadoComprobacion::NoAplica, 'La orden no tiene compromisos.');
         }
-        $inactivos = $compromisos->reject(fn ($c) => $c->estado === EstadoCompromiso::Activo)->pluck('id');
+        $inactivos = $compromisos->reject(fn ($c) => in_array($c->estado,
+            [EstadoCompromiso::Activo, EstadoCompromiso::Cumplido], true))->pluck('id');
         $huerfanos = $confirmados->filter(fn ($g) => $g->compromiso_presupuestario_id === null || $inactivos->contains($g->compromiso_presupuestario_id));
         if ($huerfanos->isNotEmpty()) {
             return self::comprobacion('compromisos', $etiqueta, EstadoComprobacion::Bloqueado,
-                'Gastos confirmados sin compromiso activo que los respalde: '.$huerfanos->pluck('codigo')->implode(', ').'.');
+                'Gastos confirmados sin compromiso vigente o cumplido que los respalde: '.$huerfanos->pluck('codigo')->implode(', ').'.');
         }
         $propuestos = $compromisos->where('estado', EstadoCompromiso::Propuesto);
-        $conResto = $compromisos->where('estado', EstadoCompromiso::Activo)->filter(fn ($c) => Dinero::esPositivo($remanentes[$c->id]));
+        $conResto = $compromisos->filter(fn ($c) => in_array($c->estado,
+            [EstadoCompromiso::Activo, EstadoCompromiso::Cumplido], true) && Dinero::esPositivo($remanentes[$c->id]));
         $motivos = [];
         if ($propuestos->isNotEmpty()) {
             $motivos[] = 'compromisos propuestos sin resolver ('.$propuestos->pluck('codigo')->implode(', ').'): actívalos o cancélalos';
@@ -403,7 +408,7 @@ class ConciliacionEconomica
         }
 
         return self::comprobacion('compromisos', $etiqueta, EstadoComprobacion::Correcto,
-            'Los compromisos activos están completamente respaldados por gastos confirmados; su historial se conserva y no se liberan para mostrar cero.');
+            'Los compromisos activos y cumplidos están completamente respaldados por gastos confirmados; su historial se conserva y no se liberan para mostrar cero.');
     }
 
     private function gastos(Collection $gastos, Collection $confirmados): array

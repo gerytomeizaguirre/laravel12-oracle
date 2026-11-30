@@ -175,14 +175,24 @@ class Operacion extends Model
      */
     public function procesoAlAlcance(User $usuario): bool
     {
-        return $this->proceso_id === null || $usuario->rolDefinido() === Rol::Administrador
-            || $usuario->tieneProcesoAsignado((int) $this->proceso_id);
+        return match ($usuario->rolDefinido()) {
+            Rol::Administrador => true,
+            Rol::Auditor => $this->proceso_id !== null
+                && $usuario->tieneProcesoAsignado((int) $this->proceso_id),
+            default => $this->proceso_id === null
+                || $usuario->tieneProcesoAsignado((int) $this->proceso_id),
+        };
     }
 
     /** Equivalente en consulta de procesoAlAlcance. */
     public function scopeConProcesoAlAlcance(Builder $consulta, User $usuario): void
     {
-        if ($usuario->rolDefinido() !== Rol::Administrador) {
+        if ($usuario->rolDefinido() === Rol::Auditor) {
+            $consulta->whereIn(
+                $this->qualifyColumn('proceso_id'),
+                $usuario->consultaProcesosAsignados()
+            );
+        } elseif ($usuario->rolDefinido() !== Rol::Administrador) {
             $consulta->where(fn (Builder $q) => $q->whereNull($this->qualifyColumn('proceso_id'))
                 ->orWhereIn($this->qualifyColumn('proceso_id'), $usuario->consultaProcesosAsignados()));
         }
@@ -190,7 +200,7 @@ class Operacion extends Model
 
     /**
      * Limita la consulta a lo que la cuenta puede ver (mismo criterio que OperacionPolicy::view).
-     * Administrador y Auditor: todas. Supervisor: las de sus áreas a cargo y las que supervisa o supervisó,
+     * Administrador: todas; Auditor: procesos asignados. Supervisor: las de sus áreas a cargo y las que supervisa o supervisó,
      * y si tienen proceso, solo de procesos asignados (M5.2). Operador: solo las vinculadas a sus
      * asignaciones (actividades de las que es o fue responsable).
      */
@@ -199,12 +209,46 @@ class Operacion extends Model
         $rol = $usuario->tienePermiso('operaciones.consultar') ? $usuario->rolDefinido() : null;
 
         match ($rol) {
-            Rol::Administrador, Rol::Auditor => null,
+            Rol::Administrador => null,
+            Rol::Auditor => $consulta->whereIn(
+                $this->qualifyColumn('proceso_id'),
+                $usuario->consultaProcesosAsignados()
+            ),
             Rol::Supervisor => $consulta->where(fn (Builder $q) => $q
                 ->whereIn($this->qualifyColumn('area_id'), $usuario->idsAreasSupervisadas() ?: [0])
                 ->orWhere($this->qualifyColumn('supervisor_id'), $usuario->id))->conProcesoAlAlcance($usuario),
             Rol::Operador => $consulta->whereIn($this->qualifyColumn('id'),
                 Actividad::query()->select('operacion_id')->where('responsable_id', $usuario->id)),
+            default => $consulta->whereRaw('1 = 0'),
+        };
+    }
+
+    /** D-04: la consulta de importes exige un alcance financiero; el alcance operativo no basta. */
+    public function scopeFinanzasVisiblesPara(Builder $consulta, User $usuario): void
+    {
+        if (! $usuario->tienePermiso('presupuestos.consultar')) {
+            $consulta->whereRaw('1 = 0');
+
+            return;
+        }
+        match ($usuario->rolDefinido()) {
+            Rol::Administrador => null,
+            Rol::Auditor => $consulta->whereIn($this->qualifyColumn('proceso_id'), $usuario->consultaProcesosAsignados()),
+            Rol::Supervisor => $consulta->whereExists(function ($q) use ($usuario) {
+                $q->selectRaw('1')->from('designaciones_economicas as de')
+                    ->whereColumn('de.area_id', $this->qualifyColumn('area_id'))
+                    // D4: una designación excepcional nunca habilita listados; solo designaciones ordinarias.
+                    ->where('de.user_id', $usuario->id)->where('de.activa', true)->where('de.excepcional', false)
+                    ->whereIn('de.facultad', ['gestor', 'aprobador', 'conciliador'])
+                    ->where('de.vigente_desde', '<=', now())
+                    ->where(fn ($v) => $v->whereNull('de.vigente_hasta')->orWhere('de.vigente_hasta', '>', now()))
+                    ->where(fn ($v) => $v->whereNull('de.proceso_id')->orWhereColumn('de.proceso_id', $this->qualifyColumn('proceso_id')))
+                    ->where(fn ($v) => $v->whereNull('de.operacion_id')->orWhereColumn('de.operacion_id', $this->qualifyColumn('id')))
+                    ->where(fn ($v) => $v->where('de.excepcional', true)
+                        ->orWhere(fn ($normal) => $normal
+                            ->whereIn($this->qualifyColumn('area_id'), $usuario->idsAreasSupervisadas() ?: [0])
+                            ->whereIn($this->qualifyColumn('proceso_id'), $usuario->consultaProcesosAsignados())));
+            }),
             default => $consulta->whereRaw('1 = 0'),
         };
     }

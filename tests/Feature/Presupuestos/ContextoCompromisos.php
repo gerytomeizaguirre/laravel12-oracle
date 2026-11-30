@@ -2,11 +2,16 @@
 
 namespace Tests\Feature\Presupuestos;
 
+use App\Actions\Presupuestos\GestionarDesignacionEconomica;
+use App\Enums\FacultadEconomica;
 use App\Models\CompromisoPresupuestario;
 use App\Models\Contrato;
+use App\Models\Gasto;
 use App\Models\Operacion;
 use App\Models\Proveedor;
 use App\Models\Proyecto;
+use App\Models\SolicitudAnulacionGasto;
+use App\Models\SolicitudCierreCompromiso;
 use App\Models\User;
 use App\Models\VersionPresupuesto;
 use App\Queries\Presupuestos\DisponibilidadPresupuestaria;
@@ -84,7 +89,20 @@ trait ContextoCompromisos
         return $compromiso->fresh();
     }
 
+    /** D-14: una reducción se solicita y, si queda abierta, la autoriza Sofía (aprobadora designada); el incremento es directo. */
     protected function ajustarCompromiso(CompromisoPresupuestario $compromiso, string $tipo, string $importe, ?User $actor = null, ?string $token = null, string $motivo = 'Ajuste del alcance contratado'): TestResponse
+    {
+        $respuesta = $this->solicitarAjusteCompromiso($compromiso, $tipo, $importe, $actor, $token, $motivo);
+        $solicitud = $tipo === 'reduccion' ? SolicitudCierreCompromiso::query()->where('abierta_compromiso_presupuestario_id', $compromiso->id)->first() : null;
+        if ($solicitud === null || $solicitud->solicitado_por_id === $this->sofia->id) {
+            return $respuesta;
+        }
+        $this->flushSession();
+
+        return $this->autorizarCierreCompromiso($compromiso, $solicitud);
+    }
+
+    protected function solicitarAjusteCompromiso(CompromisoPresupuestario $compromiso, string $tipo, string $importe, ?User $actor = null, ?string $token = null, string $motivo = 'Ajuste del alcance contratado'): TestResponse
     {
         return $this->actingAs($actor ?? $this->laura)->from(route('operaciones.presupuesto.show', $this->operacion))
             ->post(route('operaciones.presupuesto.compromisos.ajustar', [$this->operacion, $compromiso->id]), [
@@ -92,12 +110,87 @@ trait ContextoCompromisos
             ]);
     }
 
+    /**
+     * D-14: solicitud del gestor y, si queda abierta, autorización de Sofía (aprobadora designada). Devuelve la respuesta
+     * de la autorización cuando la hubo (sus errores son los de las reglas de cierre) o la de la solicitud.
+     */
     protected function cerrarCompromiso(CompromisoPresupuestario $compromiso, string $tipo = 'cancelacion', ?User $actor = null, ?string $token = null, string $motivo = 'La obligación se anuló formalmente'): TestResponse
+    {
+        $respuesta = $this->solicitarCierreCompromiso($compromiso, $tipo, $actor, $token, $motivo);
+        $solicitud = SolicitudCierreCompromiso::query()->where('abierta_compromiso_presupuestario_id', $compromiso->id)->first();
+        if ($solicitud === null || $solicitud->solicitado_por_id === $this->sofia->id) {
+            return $respuesta;
+        }
+        $this->flushSession();
+
+        return $this->autorizarCierreCompromiso($compromiso, $solicitud);
+    }
+
+    protected function solicitarCierreCompromiso(CompromisoPresupuestario $compromiso, string $tipo = 'cancelacion', ?User $actor = null, ?string $token = null, string $motivo = 'La obligación se anuló formalmente'): TestResponse
     {
         return $this->actingAs($actor ?? $this->laura)->from(route('operaciones.presupuesto.show', $this->operacion))
             ->post(route('operaciones.presupuesto.compromisos.cerrar', [$this->operacion, $compromiso->id]), [
                 'tipo' => $tipo, 'motivo' => $motivo, 'token_envio' => $token ?? (string) Str::uuid(),
             ]);
+    }
+
+    protected function autorizarCierreCompromiso(CompromisoPresupuestario $compromiso, SolicitudCierreCompromiso $solicitud, ?User $actor = null, ?string $token = null): TestResponse
+    {
+        return $this->actingAs($actor ?? $this->sofia)->from(route('operaciones.presupuesto.show', $this->operacion))
+            ->post(route('operaciones.presupuesto.compromisos.cierres.autorizar', [$this->operacion, $compromiso->id, $solicitud->id]), [
+                'token_envio' => $token ?? (string) Str::uuid(),
+            ]);
+    }
+
+    /**
+     * D-08 y D-08-bis: solicitud de anulación del gestor y, si queda abierta, autorización de una revisora independiente
+     * (Conciliadora designada que no registró, editó, adjuntó ni confirmó el gasto). Sofía confirma los gastos del
+     * escenario, por lo que queda excluida de autorizar su anulación.
+     */
+    protected function anularGasto(Gasto $gasto, string $motivo = 'Registrado por error en la orden', ?User $actor = null, ?string $token = null): TestResponse
+    {
+        $this->revisoraAnulaciones();
+        $respuesta = $this->solicitarAnulacionGasto($gasto, $motivo, $actor, $token);
+        $solicitud = SolicitudAnulacionGasto::query()->where('abierta_gasto_id', $gasto->id)->first();
+        if ($solicitud === null || $solicitud->solicitado_por_id === $this->revisoraAnulaciones()->id) {
+            return $respuesta;
+        }
+        $this->flushSession();
+
+        return $this->autorizarAnulacionGasto($gasto, $solicitud);
+    }
+
+    protected function solicitarAnulacionGasto(Gasto $gasto, string $motivo = 'Registrado por error en la orden', ?User $actor = null, ?string $token = null): TestResponse
+    {
+        return $this->actingAs($actor ?? $this->laura)->post(route('operaciones.presupuesto.gastos.anular', [$this->operacion, $gasto]), [
+            'token_envio' => $token ?? (string) Str::uuid(), 'motivo_anulacion' => $motivo,
+        ]);
+    }
+
+    /** Conciliadora designada del área y del proceso de la orden, ajena a los gastos del escenario (se crea una sola vez). */
+    protected function revisoraAnulaciones(): User
+    {
+        $revisora = User::query()->where('email', 'revisora.anulaciones@sigo.test')->first();
+        if ($revisora !== null) {
+            return $revisora;
+        }
+        $revisora = User::factory()->rol('supervisor')->create(['name' => 'Rebeca Revisora', 'email' => 'revisora.anulaciones@sigo.test']);
+        $this->area->supervisores()->attach($revisora->id);
+        $this->procesoOrden->usuarios()->attach($revisora, ['activo' => true]);
+        app(GestionarDesignacionEconomica::class)->designar($this->admin, [
+            'user_id' => $revisora->id, 'facultad' => FacultadEconomica::Conciliador->value, 'area_id' => $this->area->id,
+            'proceso_id' => $this->procesoOrden->id, 'excepcional' => false,
+            'vigente_desde' => now()->format('Y-m-d H:i:s'), 'motivo' => 'Revisora independiente de anulaciones del escenario.',
+        ]);
+
+        return $revisora;
+    }
+
+    protected function autorizarAnulacionGasto(Gasto $gasto, SolicitudAnulacionGasto $solicitud, ?User $actor = null, ?string $token = null): TestResponse
+    {
+        return $this->actingAs($actor ?? $this->revisoraAnulaciones())->post(route('operaciones.presupuesto.gastos.anulaciones.autorizar', [$this->operacion, $gasto, $solicitud->id]), [
+            'token_envio' => $token ?? (string) Str::uuid(),
+        ]);
     }
 
     protected function vincularContrato(CompromisoPresupuestario $compromiso, Contrato $contrato, ?User $actor = null, ?string $token = null): TestResponse

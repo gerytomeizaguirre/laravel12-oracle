@@ -106,6 +106,20 @@
                 <button class="boton justify-self-start" type="submit">Guardar cambios</button>
             </form>
         </section>
+        <section class="panel mb-6" aria-labelledby="solicitud-pago-titulo">
+            <h2 id="solicitud-pago-titulo" class="text-lg font-semibold">Autorización independiente</h2>
+            @if($solicitudActual)
+                <p class="mt-2 text-sm">Solicitud #{{ $solicitudActual->id }}: {{ $solicitudActual->estado }}. La autorización corresponde exclusivamente a la versión {{ $solicitudActual->version_pago }}.</p>
+            @else
+                <form method="POST" action="{{ route('operaciones.presupuesto.pagos.solicitar', [$operacion, $pago]) }}" class="mt-3">
+                    @csrf
+                    <input type="hidden" name="token_envio" value="{{ $token }}">
+                    <input type="hidden" name="version" value="{{ $pago->version }}">
+                    <button class="boton" type="submit">Solicitar autorización del pago</button>
+                </form>
+            @endif
+        </section>
+        @if($solicitudActual?->estado === 'autorizada')
         <section class="panel mb-6" aria-labelledby="registrar-pago-titulo">
             <h2 id="registrar-pago-titulo" class="text-lg font-semibold">Registrar como efectuado</h2>
             <p class="mt-1 text-sm text-slate-600">Declaras, con tu usuario, que el desembolso ocurrió. Requiere gasto confirmado con saldo suficiente, evidencia adjunta, fecha ya ocurrida y referencia en transferencia o cheque. Después no se edita ni se revierte.</p>
@@ -116,6 +130,7 @@
                 <button class="boton" type="submit">Registrar pago efectuado</button>
             </form>
         </section>
+        @endif
         <section class="panel mb-6" aria-labelledby="cancelar-pago-titulo">
             <h2 id="cancelar-pago-titulo" class="text-lg font-semibold">Cancelar borrador</h2>
             <form method="POST" action="{{ route('operaciones.presupuesto.pagos.cancelar', [$operacion, $pago]) }}" class="mt-3 grid max-w-xl gap-3" onsubmit="return confirm('¿Cancelar el borrador {{ $pago->codigo }}? Se conserva el historial.')">
@@ -129,12 +144,28 @@
         </section>
     @endif
 
+    @if($puedeAutorizar && $pago->estado === EstadoPago::Borrador && $solicitudActual?->estado === 'solicitada'
+        && $solicitudActual->solicitado_por_id !== auth()->id() && $pago->creado_por_id !== auth()->id())
+        <section class="panel mb-6" aria-labelledby="autorizar-pago-titulo">
+            <h2 id="autorizar-pago-titulo" class="text-lg font-semibold">Decidir autorización del pago</h2>
+            <p class="mt-2 text-sm">Comprueba el gasto, el importe y la versión vigente antes de autorizar. Autorizar no registra un desembolso.</p>
+            <form method="POST" action="{{ route('operaciones.presupuesto.pagos.autorizar', [$operacion, $pago, $solicitudActual]) }}" class="mt-3">
+                @csrf
+                <input type="hidden" name="token_envio" value="{{ $token }}">
+                <button class="boton" type="submit">Autorizar solicitud</button>
+            </form>
+        </section>
+    @endif
+
     <section class="panel" aria-labelledby="historial-pago-titulo">
         <h2 id="historial-pago-titulo" class="text-lg font-semibold">Historial</h2>
         <ol class="mt-3 space-y-2 text-sm">
             <li>Borrador preparado · {{ $pago->creadoPor?->name }} · {{ $instante($pago->created_at) }}</li>
             @foreach($pago->movimientos as $movimiento)
                 <li>{{ $etiquetasMovimiento[$movimiento->tipo] ?? $movimiento->tipo }} · {{ $movimiento->actor?->name }} · {{ $instante($movimiento->created_at) }}</li>
+            @endforeach
+            @foreach($pago->solicitudes as $solicitud)
+                <li>Autorización #{{ $solicitud->id }} · {{ $solicitud->estado }} · versión {{ $solicitud->version_pago }} · {{ $instante($solicitud->solicitado_at) }}</li>
             @endforeach
         </ol>
     </section>

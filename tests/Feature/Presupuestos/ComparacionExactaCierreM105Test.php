@@ -154,7 +154,7 @@ class ComparacionExactaCierreM105Test extends TestCase
         $this->evaluarHttp(token: $primera($t))->assertSessionHasNoErrors();
         $this->evaluarHttp(token: $segunda($t))->assertSessionHasNoErrors();
         $this->assertSame([strtolower($t)], ConciliacionFinanciera::query()->pluck('token_envio')->all());
-        $this->evaluarHttp($this->admin, $segunda($t))->assertSessionHasErrors('token_envio');
+        $this->evaluarHttp($this->sofia, $segunda($t))->assertSessionHasErrors('token_envio');
         $this->assertSame(1, ConciliacionFinanciera::query()->count());
 
         $huella = $this->conciliacion()['huella'];
@@ -163,7 +163,7 @@ class ComparacionExactaCierreM105Test extends TestCase
         $this->solicitarHttp(huella: $huella, token: $segunda($s))->assertSessionHasNoErrors();
         $cierre = CierreFinanciero::query()->sole();
         $this->assertSame(strtolower($s), $cierre->token_envio);
-        $this->solicitarHttp($this->admin, $huella, $segunda($s))->assertSessionHasErrors('token_envio');
+        $this->solicitarHttp($this->sofia, $huella, $segunda($s))->assertSessionHasErrors('token_envio');
         $this->solicitarHttp(huella: str_repeat('f', 64), token: $segunda($s))->assertSessionHasErrors('token_envio');
 
         $r = $this->uuid();
@@ -180,7 +180,7 @@ class ComparacionExactaCierreM105Test extends TestCase
         $r = $this->uuid();
         $this->retirarHttp($cierre, token: $r)->assertSessionHasNoErrors();
         $this->flushSession();
-        $this->retirarHttp($cierre, $this->admin, strtoupper($r))->assertSessionHasErrors('token_envio');
+        $this->retirarHttp($cierre, $this->sofia, strtoupper($r))->assertSessionHasErrors('token_envio');
         $this->flushSession();
 
         $otra = $this->solicitud();

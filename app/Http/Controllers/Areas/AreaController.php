@@ -58,8 +58,12 @@ class AreaController extends Controller
     {
         Gate::authorize('view', $area);
         $actor = $request->user();
-        $area->load(['responsable:id,name,cargo', 'creadoPor:id,name'])
-            ->loadCount(['integrantes as integrantes_activos_count' => fn ($q) => $q->where('activo', true)]);
+        $esAuditor = $actor->rolDefinido() === Rol::Auditor;
+
+        if (! $esAuditor) {
+            $area->load(['responsable:id,name,cargo', 'creadoPor:id,name'])
+                ->loadCount(['integrantes as integrantes_activos_count' => fn ($q) => $q->where('activo', true)]);
+        }
 
         $verIntegrantes = $actor->can('verIntegrantes', $area);
         $verContacto = $actor->can('verContacto', $area);
@@ -80,8 +84,8 @@ class AreaController extends Controller
                 : null,
             'verContacto' => $verContacto,
             // M5.3: designaciones vigentes de aprobadores técnicos (ids) y si la cuenta puede gestionarlas.
-            'aprobadores' => DB::table('aprobadores_area')->where('area_id', $area->id)->where('activo', true)->pluck('user_id')->map(fn ($id) => (int) $id)->all(),
-            'gestionaAprobadores' => $actor->can('gestionarAprobadores', $area),
+            'aprobadores' => $esAuditor ? [] : DB::table('aprobadores_area')->where('area_id', $area->id)->where('activo', true)->pluck('user_id')->map(fn ($id) => (int) $id)->all(),
+            'gestionaAprobadores' => ! $esAuditor && $actor->can('gestionarAprobadores', $area),
             'historial' => $actor->can('verHistorial', $area) ? $historial->recientes($area) : null,
         ]);
     }

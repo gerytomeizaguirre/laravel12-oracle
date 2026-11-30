@@ -120,14 +120,20 @@ class Actividad extends Model
 
     /**
      * Limita la consulta a lo que la cuenta puede ver (mismo criterio que ActividadPolicy::view).
-     * Administrador y Auditor: todas. Supervisor: las de operaciones de su alcance. Operador: las suyas.
+     * Administrador: todas; Auditor: operaciones de su alcance. Supervisor: las de operaciones de su alcance. Operador: las suyas.
      */
     public function scopeVisiblePara(Builder $consulta, User $usuario): void
     {
         $rol = $usuario->tienePermiso('actividades.consultar') ? $usuario->rolDefinido() : null;
 
         match ($rol) {
-            Rol::Administrador, Rol::Auditor => null,
+            Rol::Administrador => null,
+            Rol::Auditor => $consulta->whereIn(
+                $this->qualifyColumn('operacion_id'),
+                Operacion::query()
+                    ->visiblePara($usuario)
+                    ->select('operaciones.id')
+            ),
             Rol::Supervisor => $consulta->whereIn($this->qualifyColumn('operacion_id'), Operacion::query()->visiblePara($usuario)->select('operaciones.id')),
             Rol::Operador => $consulta->where($this->qualifyColumn('responsable_id'), $usuario->id),
             default => $consulta->whereRaw('1 = 0'),

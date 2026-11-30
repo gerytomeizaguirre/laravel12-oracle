@@ -40,7 +40,7 @@ class RegistrarAuditoria
             'qr'],
         'catalogo_actividad' => ['codigo', 'nombre', 'descripcion', 'objetivo', 'indicaciones', 'evidencia_requerida', 'evidencia_detalle',
             'periodicidad', 'criterios', 'activo', 'aplicabilidad'],
-        'usuario' => ['name', 'email', 'telefono', 'cargo', 'rol', 'activo', 'area_id'],
+        'usuario' => ['name', 'email', 'telefono', 'cargo', 'rol', 'activo', 'area_id', 'designacion_economica'],
         'area' => ['codigo', 'nombre', 'descripcion', 'responsable_id', 'activo', 'supervisores', 'aprobadores'],
         'operacion' => ['codigo', 'nombre', 'objetivo', 'descripcion', 'area_id', 'supervisor_id', 'prioridad', 'fecha_inicio', 'fecha_limite', 'estado',
             'proceso_id', 'subarea_id', 'activo_id', 'autorizacion', 'recepcion',
@@ -81,7 +81,7 @@ class RegistrarAuditoria
         'catalogo_presupuestario' => ['codigo', 'nombre', 'descripcion', 'activo'],
         // M10.2: compromisos económicos (nombres de campo; concepto, referencia y motivos nunca se copian).
         'compromiso' => ['codigo', 'concepto', 'importe_original', 'importe_vigente', 'partida_presupuesto_id', 'contrato_id', 'estado', 'motivo'],
-        'gasto' => ['codigo', 'operacion_id', 'compromiso_presupuestario_id', 'partida_presupuesto_id', 'contrato_id', 'importe', 'estado', 'comprobante', 'fecha_incurrido'],
+        'gasto' => ['codigo', 'operacion_id', 'compromiso_presupuestario_id', 'partida_presupuesto_id', 'contrato_id', 'importe', 'estado', 'comprobante', 'fecha_incurrido', 'motivo'],
         // M10.4: pagos (nombres de campo; referencia, observación y motivo nunca se copian como valor).
         'pago' => ['importe', 'fecha_pago', 'metodo', 'referencia', 'proveedor_id', 'estado', 'comprobante'],
         // M10.5: conciliación (fotografía) y solicitud de cierre financiero.
@@ -118,7 +118,10 @@ class RegistrarAuditoria
         'catalogo_actividad' => ['codigo', 'activo', 'version', 'periodicidad', 'tiempo_unidad', 'tiempo_intervalo', 'uso_unidad',
             'uso_intervalo', 'combinacion', 'evidencia_requerida', 'criterios', 'aplicacion_id', 'nivel', 'proceso_id', 'subarea_id',
             'tipo_activo_id', 'activo_id', 'aplicacion_activa'],
-        'usuario' => ['rol', 'activo', 'area_id'],
+        // D-04 §2.4: parámetros de la designación económica como identificadores, fechas y estados; el motivo queda
+        // en el evento de la designación, no en la bitácora.
+        'usuario' => ['rol', 'activo', 'area_id', 'designacion_id', 'facultad', 'proceso_id', 'operacion_id', 'excepcional',
+            'acto_tipo', 'acto_id', 'acto_version', 'vigente_desde', 'vigente_hasta', 'designacion_activa', 'causa'],
         // M5.3: designación de aprobadores como identificador y estado de la designación.
         'area' => ['codigo', 'activo', 'responsable_id', 'supervisores', 'aprobador_id', 'aprobador_activo'],
         // M5.1: contexto de la orden y plantilla/versión del catálogo solo como identificadores.
@@ -177,16 +180,16 @@ class RegistrarAuditoria
         // M10.2: identificadores, estados, importes exactos (texto) y versión autorizada aplicada; nunca motivos.
         'compromiso' => ['codigo', 'operacion_id', 'presupuesto_id', 'partida_presupuesto_id', 'contrato_id', 'contrato_version', 'estado',
             'movimiento_id', 'importe', 'importe_anterior', 'importe_vigente', 'importe_liberado', 'version_autorizada_id', 'version_numero',
-            'origen', 'transicion_id'],
+            'origen', 'transicion_id', 'solicitud_id', 'tipo'],
         'gasto' => ['codigo', 'operacion_id', 'compromiso_presupuestario_id', 'partida_presupuesto_id', 'contrato_id', 'importe', 'estado',
-            'comprobante_id', 'movimiento_id', 'corrige_gasto_id', 'tipo', 'tamano', 'mime', 'sha256'],
+            'comprobante_id', 'movimiento_id', 'corrige_gasto_id', 'tipo', 'tamano', 'mime', 'sha256', 'solicitud_id'],
         'pago' => ['codigo', 'operacion_id', 'gasto_id', 'compromiso_presupuestario_id', 'contrato_id', 'proveedor_id', 'importe',
             'metodo', 'con_referencia', 'estado', 'movimiento_id', 'comprobante_id', 'tipo', 'tamano', 'mime', 'sha256'],
         // M10.5: identificadores, resultado, importes exactos (texto) y huella; nunca detalles de comprobantes,
         // nombres, rutas, referencias bancarias ni textos libres.
         'conciliacion' => ['operacion_id', 'resultado', 'moneda_id', 'version_autorizada_id', 'autorizado', 'comprometido', 'gastado',
             'pagado', 'pendiente_pago', 'desviacion', 'desviacion_pct', 'huella'],
-        'cierre_financiero' => ['codigo', 'operacion_id', 'cierre_id', 'conciliacion_id', 'estado', 'huella'],
+        'cierre_financiero' => ['codigo', 'operacion_id', 'cierre_id', 'conciliacion_id', 'estado', 'huella', 'resultado'],
         'hito' => ['proyecto_id', 'version'],
         'entregable' => ['proyecto_id', 'version', 'presentacion_id', 'decision_id', 'decision', 'evidencia_id'],
         'asignacion_ejecutor' => ['proyecto_id', 'version', 'entregable_id', 'tipo', 'usuario_id', 'proveedor_id', 'contrato_id', 'activa'],

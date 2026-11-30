@@ -72,7 +72,7 @@ class CatalogoReportes
     {
         return match ($actor->rolDefinido()) {
             Rol::Administrador => 'Administrador: todas las áreas y procesos.',
-            Rol::Auditor => 'Auditor: consulta de todas las áreas y procesos, sin modificar registros.',
+            Rol::Auditor => 'Auditor: consulta de los procesos asignados explícitamente, sin modificar registros.',
             Rol::Supervisor => 'Supervisor: áreas a tu cargo y procesos asignados explícitamente.',
             Rol::Operador => 'Operador: registros vinculados a tu trabajo asignado, sin información económica.',
             default => 'Sin alcance.',

@@ -63,16 +63,15 @@ class GastosIntegridadM103Test extends TestCase
 
     private function confirmar(Gasto $gasto, $actor = null): TestResponse
     {
-        return $this->actingAs($actor ?? $this->laura)->post(route('operaciones.presupuesto.gastos.confirmar', [$this->operacion, $gasto]), [
+        return $this->actingAs($actor ?? $this->sofia)->post(route('operaciones.presupuesto.gastos.confirmar', [$this->operacion, $gasto]), [
             'token_envio' => (string) Str::uuid(), 'version' => $gasto->fresh()->version,
         ]);
     }
 
     private function anular(Gasto $gasto, $actor = null): TestResponse
     {
-        return $this->actingAs($actor ?? $this->laura)->post(route('operaciones.presupuesto.gastos.anular', [$this->operacion, $gasto]), [
-            'token_envio' => (string) Str::uuid(), 'motivo_anulacion' => 'Factura emitida con datos erróneos',
-        ]);
+        // D-08: solicitud del gestor y autorización de la revisora independiente.
+        return $this->anularGasto($gasto, 'Factura emitida con datos erróneos', $actor);
     }
 
     private function confirmado(string $importe, int $compromisoId, array $otros = []): Gasto
@@ -117,15 +116,17 @@ class GastosIntegridadM103Test extends TestCase
         $this->assertMontos('12000', '8000');
     }
 
-    public function test_administrador_no_omite_el_saldo_del_compromiso_ni_el_comprobante(): void
+    public function test_administrador_no_registra_gastos_y_el_revisor_no_omite_el_saldo_ni_el_comprobante(): void
     {
         $this->autorizado('10000');
         $c1 = $this->compromisoActivo('1000');
-        $this->borrador('1000.01', $c1->id, [], $this->admin)->assertSessionHasNoErrors();
+        $this->borrador('1000.01', $c1->id, [], $this->admin)->assertForbidden();
+        $this->borrador('1000.01', $c1->id)->assertSessionHasNoErrors();
         $gasto = Gasto::query()->latest('id')->firstOrFail();
-        $this->confirmar($gasto, $this->admin)->assertSessionHasErrors('comprobante');
-        $this->adjuntar($gasto, null, $this->admin)->assertSessionHasNoErrors();
-        $this->confirmar($gasto, $this->admin)->assertSessionHasErrors('importe');
+        $this->confirmar($gasto, $this->admin)->assertForbidden();
+        $this->confirmar($gasto)->assertSessionHasErrors('comprobante');
+        $this->adjuntar($gasto)->assertSessionHasNoErrors();
+        $this->confirmar($gasto)->assertSessionHasErrors('importe');
         $this->assertSame(EstadoGasto::Borrador, $gasto->fresh()->estado);
     }
 
@@ -164,14 +165,14 @@ class GastosIntegridadM103Test extends TestCase
         $this->anular($gasto)->assertSessionHasNoErrors();
 
         $eventos = DB::table('eventos_auditoria')->where('entidad_tipo', 'gasto')->where('entidad_id', $gasto->id)->orderBy('id')->get();
-        $this->assertSame(['gasto.creado', 'gasto.comprobante_agregado', 'gasto.confirmado', 'gasto.anulado'], $eventos->pluck('accion')->all());
+        $this->assertSame(['gasto.creado', 'gasto.comprobante_agregado', 'gasto.confirmado', 'gasto.anulacion_solicitada', 'gasto.anulado'], $eventos->pluck('accion')->all());
         $todo = $eventos->pluck('valores')->implode(' ');
         foreach (['Repuesto de interruptor', 'Nota interna', 'Confidencial', 'contenido secreto', 'datos erróneos', 'gastos/'] as $prohibido) {
             $this->assertStringNotContainsString($prohibido, $todo);
         }
         $adjunto = json_decode($eventos[1]->valores, true);
         $this->assertSame(['application/pdf', hash('sha256', '%PDF-1.4 contenido secreto')], [$adjunto['mime'], $adjunto['sha256']]);
-        $this->assertSame(['antes' => 'confirmado', 'despues' => 'anulado'], json_decode($eventos[3]->valores, true)['estado']);
+        $this->assertSame(['antes' => 'confirmado', 'despues' => 'anulado'], json_decode($eventos[4]->valores, true)['estado']);
         $this->assertSame('250.00', json_decode($eventos[2]->valores, true)['importe']);
     }
 
@@ -233,7 +234,7 @@ class GastosIntegridadM103Test extends TestCase
         $this->adjuntar($original, UploadedFile::fake()->createWithContent('f.pdf', $contenido))->assertSessionHasNoErrors();
         $this->confirmar($original)->assertSessionHasNoErrors();
         $this->anular($original)->assertSessionHasNoErrors();
-        $this->anular($original)->assertSessionHasErrors('token_envio');
+        $this->anular($original)->assertSessionHasErrors('motivo_anulacion');
 
         $otro = $this->nuevoGasto('50', $c1->id);
         $this->adjuntar($otro, UploadedFile::fake()->createWithContent('f.pdf', $contenido))->assertSessionHasErrors('archivo');
@@ -323,7 +324,7 @@ class GastosIntegridadM103Test extends TestCase
         $this->actingAs($this->laura)->get(route('operaciones.presupuesto.gastos.comprobantes.download', [$this->operacion, $ajeno, $archivo]))->assertNotFound();
         $this->anular($ajeno)->assertNotFound();
         try {
-            app(GestionGastos::class)->anular($this->laura, $this->operacion, $ajeno->id, 'Intento cruzado', (string) Str::uuid());
+            app(GestionGastos::class)->solicitarAnulacion($this->laura, $this->operacion, $ajeno->id, 'Intento cruzado', (string) Str::uuid());
             $this->fail('El gasto de otra orden no debía resolverse.');
         } catch (ModelNotFoundException) {
         }

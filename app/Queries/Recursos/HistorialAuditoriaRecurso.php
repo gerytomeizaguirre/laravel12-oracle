@@ -5,6 +5,7 @@ namespace App\Queries\Recursos;
 use App\Enums\CategoriaRecurso;
 use App\Enums\EstadoRecurso;
 use App\Enums\EstadoReserva;
+use App\Enums\Rol;
 use App\Enums\TipoRecurso;
 use App\Models\Activo;
 use App\Models\Area;
@@ -37,14 +38,31 @@ class HistorialAuditoriaRecurso
         'observaciones' => 'observaciones'];
 
     /** @return Collection<int, object{etiqueta: string, detalle: ?string, actor: ?string, fecha: Carbon}> */
-    public function recientes(Recurso $recurso, int $limite = 20): Collection
+    public function recientes(Recurso $recurso, int $limite = 20, ?User $actor = null): Collection
     {
-        $eventos = DB::table('eventos_auditoria as e')
+        $consulta = DB::table('eventos_auditoria as e')
             ->leftJoin('users as a', 'a.id', '=', 'e.actor_id')
             ->where('e.entidad_tipo', 'recurso')->where('e.entidad_id', $recurso->id)
             ->orderByDesc('e.created_at')->orderByDesc('e.id')
-            ->limit($limite)
-            ->get(['e.accion', 'e.campos', 'e.valores', 'e.created_at', 'a.name as actor']);
+            ->select(['e.accion', 'e.campos', 'e.valores', 'e.created_at', 'a.name as actor']);
+
+        if ($actor?->rolDefinido() === Rol::Auditor) {
+            $eventos = collect();
+            $pagina = 1;
+            do {
+                $lote = (clone $consulta)->forPage($pagina++, 100)->get();
+                $ids = $lote->filter(fn (object $e) => str_starts_with($e->accion, 'recurso.reserva_'))
+                    ->map(fn (object $e) => json_decode((string) $e->valores, true)['reserva_id']['despues'] ?? null)
+                    ->filter()->unique()->all();
+                $visibles = Reserva::query()->visiblePara($actor)->where('recurso_id', $recurso->id)
+                    ->whereKey($ids)->pluck('id')->flip();
+                $eventos = $eventos->concat($lote->filter(fn (object $e) => ! str_starts_with($e->accion, 'recurso.reserva_')
+                    || $visibles->has(json_decode((string) $e->valores, true)['reserva_id']['despues'] ?? null)));
+            } while ($eventos->count() < $limite && $lote->count() === 100);
+            $eventos = $eventos->take($limite);
+        } else {
+            $eventos = $consulta->limit($limite)->get();
+        }
 
         // Códigos resueltos al mostrar; la bitácora solo guarda identificadores.
         $valores = $eventos->map(fn (object $e) => json_decode((string) $e->valores, true) ?: []);

@@ -2,6 +2,7 @@
 
 namespace App\Actions\Presupuestos;
 
+use App\Models\CierreFinanciero;
 use App\Models\Operacion;
 use App\Models\Presupuesto;
 use App\Models\User;
@@ -17,12 +18,27 @@ use Illuminate\Validation\ValidationException;
  */
 class BloquearPresupuesto
 {
-    public function orden(User $actor, Operacion $operacion, string $habilidad = 'gestionarPresupuesto'): Operacion
+    /**
+     * B-08 (D-05 §3.5): con la orden bloqueada, un cierre financiero confirmado impide nuevos movimientos económicos
+     * ordinarios. La reapertura financiera y el ajuste poscierre (§3.7) no tienen mecanismo ratificado. Solo la
+     * evaluación de la conciliación (fotografía de lectura) pasa $permitirCerrada.
+     */
+    public function orden(User $actor, Operacion $operacion, string $habilidad = 'gestionarPresupuesto', bool $permitirCerrada = false): Operacion
     {
         $operacion = Operacion::query()->lockForUpdate()->findOrFail($operacion->getKey());
         Gate::forUser($actor)->authorize($habilidad, $operacion);
+        if (! $permitirCerrada) {
+            self::exigirSinCierreConfirmado($operacion);
+        }
 
         return $operacion;
+    }
+
+    public static function exigirSinCierreConfirmado(Operacion $operacion): void
+    {
+        if (CierreFinanciero::query()->where('cerrada_operacion_id', $operacion->id)->exists()) {
+            throw ValidationException::withMessages(['cierre' => 'La orden tiene el cierre financiero confirmado: no admite nuevos movimientos económicos. La reapertura financiera y los ajustes posteriores al cierre todavía no tienen un procedimiento aprobado (D-05 §3.7).']);
+        }
     }
 
     public function presupuesto(Operacion $operacion): Presupuesto

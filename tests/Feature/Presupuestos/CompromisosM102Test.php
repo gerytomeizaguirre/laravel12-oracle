@@ -4,6 +4,7 @@ namespace Tests\Feature\Presupuestos;
 
 use App\Contracts\Operaciones\ControlFinancieroOrden;
 use App\Enums\EstadoCompromiso;
+use App\Enums\EstadoRequisito;
 use App\Enums\EstadoVersionPresupuesto;
 use App\Enums\TipoMovimientoCompromiso;
 use App\Models\CompromisoPresupuestario;
@@ -11,7 +12,7 @@ use App\Models\Gasto;
 use App\Models\MovimientoCompromiso;
 use App\Models\Operacion;
 use App\Models\Presupuesto;
-use App\Queries\Operaciones\FinanzasNoDisponibles;
+use App\Queries\Presupuestos\ControlFinancieroCierre;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -206,7 +207,8 @@ class CompromisosM102Test extends TestCase
         $this->assertSame(EstadoCompromiso::Liberado, $liberar->estado);
         $this->assertSame('4000.00', $liberar->importe_original);
         $this->assertSame('0.00', $liberar->importe_vigente);
-        $this->assertSame($this->laura->id, (int) $liberar->cerrado_por_id);
+        // D-14: el cierre lo registra quien lo autoriza (Sofía, aprobadora), con el motivo de la solicitud de Laura.
+        $this->assertSame($this->sofia->id, (int) $liberar->cerrado_por_id);
         $this->assertNotNull($liberar->cerrado_at);
         $this->assertSame('Servicio concluido y recibido', $liberar->motivo_cierre);
         $this->assertSame('4000.00', $liberar->movimientos->last()->importe);
@@ -431,14 +433,17 @@ class CompromisosM102Test extends TestCase
         $this->cerrarCompromiso($c, 'liberacion', motivo: 'Cierre con motivo confidencial')->assertSessionHasNoErrors();
 
         $eventos = DB::table('eventos_auditoria')->where('entidad_tipo', 'compromiso')->where('entidad_id', $c->id)->orderBy('id')->get();
-        $this->assertSame(['compromiso.creado', 'compromiso.activado', 'compromiso.incrementado', 'compromiso.reducido', 'compromiso.liberado'], $eventos->pluck('accion')->all());
-        $this->assertTrue($eventos->every(fn ($e) => (int) $e->actor_id === $this->laura->id));
+        $this->assertSame(['compromiso.creado', 'compromiso.activado', 'compromiso.incrementado', 'compromiso.cierre_solicitado', 'compromiso.reducido',
+            'compromiso.cierre_autorizado', 'compromiso.cierre_solicitado', 'compromiso.liberado', 'compromiso.cierre_autorizado'], $eventos->pluck('accion')->all());
+        // D-14: la reducción, la liberación y sus autorizaciones son de Sofía; lo demás, de Laura.
+        $this->assertTrue($eventos->every(fn ($e) => (int) $e->actor_id === (in_array($e->accion, ['compromiso.reducido', 'compromiso.liberado', 'compromiso.cierre_autorizado'], true)
+            ? $this->sofia->id : $this->laura->id)));
         $todo = $eventos->pluck('valores')->implode(' ').$eventos->pluck('campos')->implode(' ');
         $this->assertStringNotContainsString('confidencial', $todo);
         $this->assertStringNotContainsString('Adquisición', $todo);
         $incremento = json_decode($eventos[2]->valores, true);
         $this->assertSame(['500.00', '3000.00', '3500.00'], [$incremento['importe'], $incremento['importe_anterior'], $incremento['importe_vigente']]);
-        $liberado = json_decode($eventos[4]->valores, true);
+        $liberado = json_decode($eventos[7]->valores, true);
         $this->assertSame(['antes' => 'activo', 'despues' => 'liberado'], $liberado['estado']);
         $this->assertSame('3300.00', $liberado['importe_liberado']);
 
@@ -516,6 +521,7 @@ class CompromisosM102Test extends TestCase
         // M10.4: la tabla de pagos existe, pero un compromiso nunca genera pagos.
         $this->assertContains('pagos', $tablas->all());
         $this->assertSame(0, DB::table('pagos')->count());
-        $this->assertInstanceOf(FinanzasNoDisponibles::class, app(ControlFinancieroOrden::class));
+        $this->assertInstanceOf(ControlFinancieroCierre::class, app(ControlFinancieroOrden::class));
+        $this->assertSame(EstadoRequisito::Pendiente, app(ControlFinancieroOrden::class)->requisito($this->operacion->fresh())->estado);
     }
 }

@@ -73,7 +73,7 @@ class ConflictoDecisionRecepcionTest extends TestCase
         $this->assertSame(0, DB::transactionLevel());
 
         $this->actingAs($this->sofia)->from(route('operaciones.show', $this->operacion))
-            ->patch(route('operaciones.recepciones.decidir', [$this->operacion, $this->solicitud]), ['decision' => 'conforme'])
+            ->patch(route('operaciones.recepciones.decidir', [$this->operacion, $this->solicitud]), ['decision' => 'conforme', 'declara_sin_incidencias' => '1'])
             ->assertRedirect(route('operaciones.show', $this->operacion))
             ->assertSessionHasErrors(['decision' => DecidirRecepcion::CONFLICTO]);
 

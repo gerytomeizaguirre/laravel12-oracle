@@ -98,7 +98,7 @@ class RecursoController extends Controller
         $consultaDisponibilidad = null;
         $errorDisponibilidad = null;
         $valoresConsulta = ['desde' => '', 'hasta' => '', 'cantidad_consulta' => 1];
-        if ($request->hasAny(['desde', 'hasta', 'cantidad_consulta'])) {
+        if ($actor->rolDefinido() !== Rol::Auditor && $request->hasAny(['desde', 'hasta', 'cantidad_consulta'])) {
             $validador = Validator::make($request->query(), [
                 'desde' => ['required', 'date_format:Y-m-d\\TH:i'],
                 'hasta' => ['required', 'date_format:Y-m-d\\TH:i', 'after:desde'],
@@ -133,17 +133,17 @@ class RecursoController extends Controller
             'valoresConsulta' => $valoresConsulta,
             'tokenReserva' => (string) Str::uuid(),
             'ordenesVisibles' => $ordenesVisibles,
-            'ocupadaAhora' => $ocupacion->actualPorRecurso([$recurso->id])[$recurso->id] ?? 0,
-            'enUso' => $ocupacion->enUso($recurso->id),
+            'ocupadaAhora' => $actor->rolDefinido() === Rol::Auditor ? null : ($ocupacion->actualPorRecurso([$recurso->id])[$recurso->id] ?? 0),
+            'enUso' => $actor->rolDefinido() === Rol::Auditor ? null : $ocupacion->enUso($recurso->id),
             'vigentes' => $reservas->filter(fn ($r) => ! $r->estado->terminal())->values(),
             'historicas' => $reservas->filter(fn ($r) => $r->estado->terminal())->sortByDesc('updated_at')->values(),
             // Total de reservas pendientes del recurso (aunque no todas sean visibles para la cuenta).
-            'pendientesTotales' => $recurso->reservas()->where('estado', EstadoReserva::Reservada->value)->count(),
+            'pendientesTotales' => $actor->rolDefinido() === Rol::Auditor ? null : $recurso->reservas()->where('estado', EstadoReserva::Reservada->value)->count(),
             'operaciones' => $puedeReservar ? $this->operacionesReservables($recurso, $actor) : collect(),
             'puedeReservar' => $puedeReservar,
             // M9.1: el enlace a la ficha M3 se muestra solo a quien puede consultar el activo.
             'activoVisible' => $recurso->activo !== null && $actor->can('view', $recurso->activo),
-            'historial' => $actor->can('verHistorial', $recurso) ? $historial->recientes($recurso) : null,
+            'historial' => $actor->can('verHistorial', $recurso) ? $historial->recientes($recurso, 20, $actor) : null,
         ]);
     }
 

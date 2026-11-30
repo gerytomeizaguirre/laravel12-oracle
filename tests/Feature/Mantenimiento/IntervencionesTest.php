@@ -28,6 +28,7 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use LogicException;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Feature\Catalogo\ContextoCatalogo;
 use Tests\Feature\Operaciones\ConAutorizacionTecnica;
 use Tests\TestCase;
@@ -300,7 +301,7 @@ class IntervencionesTest extends TestCase
 
         $this->actingAs($this->laura)->post(route('operaciones.recepciones.store', $orden), [])->assertSessionHasNoErrors();
         $segunda = RecepcionOrden::query()->where('numero', 2)->sole();
-        $this->actingAs($this->diego)->patch(route('operaciones.recepciones.decidir', [$orden, $segunda]), ['decision' => 'conforme'])->assertSessionHasNoErrors();
+        $this->actingAs($this->diego)->patch(route('operaciones.recepciones.decidir', [$orden, $segunda]), ['decision' => 'conforme', 'declara_sin_incidencias' => '1'])->assertSessionHasNoErrors();
         $this->assertSame(EstadoRecepcion::Conforme, $segunda->fresh()->estado);
         $this->assertTrue($requisitos->conformidadVigente($orden->fresh()));
 
@@ -333,10 +334,47 @@ class IntervencionesTest extends TestCase
         // Pedro registró la intervención: aunque ya no sea responsable de actividad y sea aprobador, no la certifica.
         $this->assertFalse($this->pedro->fresh()->can('revisarRecepcion', $orden->fresh()));
         $recepcion = RecepcionOrden::query()->sole();
-        $this->actingAs($this->pedro->fresh())->patch(route('operaciones.recepciones.decidir', [$orden, $recepcion]), ['decision' => 'conforme'])->assertForbidden();
+        $this->actingAs($this->pedro->fresh())->patch(route('operaciones.recepciones.decidir', [$orden, $recepcion]), ['decision' => 'conforme', 'declara_sin_incidencias' => '1'])->assertForbidden();
         $this->assertSame(EstadoRecepcion::Pendiente, $recepcion->fresh()->estado);
-        $this->actingAs($this->diego)->patch(route('operaciones.recepciones.decidir', [$orden, $recepcion]), ['decision' => 'conforme'])->assertSessionHasNoErrors();
+        $this->actingAs($this->diego)->patch(route('operaciones.recepciones.decidir', [$orden, $recepcion]), ['decision' => 'conforme', 'declara_sin_incidencias' => '1'])->assertSessionHasNoErrors();
         $this->assertSame(EstadoRecepcion::Conforme, $recepcion->fresh()->estado);
+    }
+
+    public static function identidadesIncompatiblesDeIntervencion(): array
+    {
+        return [
+            'ejecutor actual' => ['intervenciones_mantenimiento', 'ejecutor_id'],
+            'registrador' => ['intervenciones_mantenimiento', 'registrada_por_id'],
+            'actualizador' => ['intervenciones_mantenimiento', 'actualizada_por_id'],
+            'autor de revisión histórica' => ['revisiones_intervencion', 'autor_id'],
+            'ejecutor de revisión histórica' => ['revisiones_intervencion', 'ejecutor_id'],
+        ];
+    }
+
+    #[DataProvider('identidadesIncompatiblesDeIntervencion')]
+    public function test_participante_de_intervencion_no_declara_conforme_aunque_sea_revisor_designado(string $tabla, string $campo): void
+    {
+        $orden = $this->enEjecucion($this->preventiva);
+        $this->registrar($this->pedro, $orden)->assertSessionHasNoErrors();
+        $orden->actividades()->update(['estado' => EstadoActividad::Completada->value, 'fecha_completada' => now()]);
+        $this->actingAs($this->laura)->post(route('operaciones.recepciones.store', $orden), [])->assertSessionHasNoErrors();
+        $recepcion = RecepcionOrden::query()->sole();
+        $this->assertTrue($this->diego->can('revisarRecepcion', $orden->fresh()));
+
+        $intervencion = $orden->intervencion()->sole();
+        $id = $tabla === 'revisiones_intervencion' ? $intervencion->revisiones()->sole()->id : $intervencion->id;
+        $anterior = DB::table($tabla)->where('id', $id)->value($campo);
+        // Fixture aislado: representa a una persona que participó antes de obtener su designación de revisor.
+        DB::table($tabla)->where('id', $id)->update([$campo => $this->diego->id]);
+
+        $this->assertFalse($this->diego->can('revisarRecepcion', $orden->fresh()));
+        $this->actingAs($this->diego)->patch(route('operaciones.recepciones.decidir', [$orden, $recepcion]), [
+            'decision' => 'conforme', 'declara_sin_incidencias' => '1',
+        ])->assertForbidden();
+        $this->assertSame(EstadoRecepcion::Pendiente, $recepcion->fresh()->estado);
+
+        DB::table($tabla)->where('id', $id)->update([$campo => $anterior]);
+        $this->assertTrue($this->diego->can('revisarRecepcion', $orden->fresh()));
     }
 
     public function test_orden_preventiva_sin_intervencion_no_solicita_recepcion(): void
@@ -420,7 +458,7 @@ class IntervencionesTest extends TestCase
 
         $this->actingAs($this->laura)->post(route('operaciones.recepciones.store', $orden), [])->assertSessionHasNoErrors();
         $recepcion = RecepcionOrden::query()->where('operacion_id', $orden->id)->sole();
-        $this->actingAs($this->diego)->patch(route('operaciones.recepciones.decidir', [$orden, $recepcion]), ['decision' => 'conforme'])->assertSessionHasNoErrors();
+        $this->actingAs($this->diego)->patch(route('operaciones.recepciones.decidir', [$orden, $recepcion]), ['decision' => 'conforme', 'declara_sin_incidencias' => '1'])->assertSessionHasNoErrors();
         $this->assertSame(EstadoRecepcion::Conforme, $recepcion->fresh()->estado);
 
         // No aparece en el historial de ningún activo, ni siquiera de los de su subárea.

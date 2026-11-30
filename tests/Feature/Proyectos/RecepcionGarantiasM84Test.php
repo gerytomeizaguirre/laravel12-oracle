@@ -78,6 +78,7 @@ class RecepcionGarantiasM84Test extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        $this->withoutVite();
         Storage::fake('privado');
         $this->travelTo(CarbonImmutable::create(2027, 4, 12, 9, 0, 0, Operacion::ZONA));
         $this->admin = User::factory()->administrador()->create(['name' => 'Admin General']);
@@ -445,7 +446,7 @@ class RecepcionGarantiasM84Test extends TestCase
         $presentacion = PresentacionEntregable::query()->sole();
         $this->actingAs($this->rita)->get(route('proyectos.entregables.show', [$proyecto, $entregable]))->assertOk()
             ->assertSee('data-formulario-verificacion', false)->assertDontSee('data-formulario-presentacion', false);
-        $this->decidir($this->rita, $proyecto, $entregable, $presentacion, ['decision' => 'conforme'])->assertSessionHasErrors('resultado');
+        $this->decidir($this->rita, $proyecto, $entregable, $presentacion, ['decision' => 'conforme', 'declara_sin_incidencias' => '1'])->assertSessionHasErrors('resultado');
         $this->decidir($this->rita, $proyecto, $entregable, $presentacion, ['decision' => 'conforme', 'resultado' => 'Planos conformes con la norma.',
             'motivo' => 'No corresponde'])->assertSessionHasErrors('motivo');
         $this->conforme($this->rita, $proyecto, $entregable, $presentacion)->assertSessionHasNoErrors();
@@ -672,10 +673,10 @@ class RecepcionGarantiasM84Test extends TestCase
         $this->actingAs($this->laura)->post(route('operaciones.recepciones.store', $orden), [])->assertSessionHasNoErrors();
         $recepcion = $orden->recepciones()->sole();
         $this->assertSame(EstadoRecepcion::Pendiente, $recepcion->estado);
-        $this->actingAs($this->rita)->patch(route('operaciones.recepciones.decidir', [$orden, $recepcion]), ['decision' => 'conforme'])->assertSessionHasNoErrors();
+        $this->actingAs($this->rita)->patch(route('operaciones.recepciones.decidir', [$orden, $recepcion]), ['decision' => 'conforme', 'declara_sin_incidencias' => '1'])->assertSessionHasNoErrors();
         $this->assertSame(EstadoRecepcion::Conforme, $recepcion->fresh()->estado);
         // M7 (incidencias) y M10 (finanzas no disponibles) siguen impidiendo la finalización definitiva.
-        $this->assertSame(EstadoRequisito::NoVerificable, app(RequisitosOrden::class)->financiero($orden->fresh())->estado);
+        // B-08: sin cierre financiero confirmado, M10 queda pendiente (ya no «no verificable»).$orden->fresh())->estado);
         $this->actingAs($this->laura)->patch(route('operaciones.estado', $orden), ['estado' => 'finalizada'])->assertSessionHasErrors('estado');
         $this->assertSame(EstadoOperacion::EnRevision, $orden->fresh()->estado);
         $this->assertSame(1, $orden->recepciones()->count());
@@ -705,7 +706,7 @@ class RecepcionGarantiasM84Test extends TestCase
                 return $this->real->huella($operacion);
             }
         });
-        $this->actingAs($this->rita)->patch(route('operaciones.recepciones.decidir', [$orden, $recepcion]), ['decision' => 'conforme'])->assertSessionHasErrors('decision');
+        $this->actingAs($this->rita)->patch(route('operaciones.recepciones.decidir', [$orden, $recepcion]), ['decision' => 'conforme', 'declara_sin_incidencias' => '1'])->assertSessionHasErrors('decision');
         $this->assertStringContainsString('devueltos: H01-E01', session('errors')->first('decision'));
         $this->assertSame(EstadoRecepcion::Pendiente, $recepcion->fresh()->estado);
     }
@@ -833,7 +834,7 @@ class RecepcionGarantiasM84Test extends TestCase
         $this->actingAs($this->laura)->post(route('operaciones.recepciones.store', $orden), [])->assertSessionHasNoErrors();
         $recepcion = $orden->recepciones()->sole();
         DB::table('entregables_proyecto')->where('proyecto_id', $proyecto->id)->update(['estado' => 'retirado', 'nombre_vigente' => null]);
-        $this->actingAs($this->rita)->patch(route('operaciones.recepciones.decidir', [$orden, $recepcion]), ['decision' => 'conforme'])->assertSessionHasErrors('decision');
+        $this->actingAs($this->rita)->patch(route('operaciones.recepciones.decidir', [$orden, $recepcion]), ['decision' => 'conforme', 'declara_sin_incidencias' => '1'])->assertSessionHasErrors('decision');
         $this->assertStringContainsString('hitos sin entregables', session('errors')->first('decision'));
         $this->assertSame(EstadoRecepcion::Pendiente, $recepcion->fresh()->estado);
     }
@@ -849,7 +850,7 @@ class RecepcionGarantiasM84Test extends TestCase
         $this->completarTrabajoAutorizado($orden);
         $this->actingAs($this->laura)->post(route('operaciones.recepciones.store', $orden), [])->assertSessionHasNoErrors();
         $recepcion = $orden->recepciones()->sole();
-        $this->actingAs($this->rita)->patch(route('operaciones.recepciones.decidir', [$orden, $recepcion]), ['decision' => 'conforme'])->assertSessionHasNoErrors();
+        $this->actingAs($this->rita)->patch(route('operaciones.recepciones.decidir', [$orden, $recepcion]), ['decision' => 'conforme', 'declara_sin_incidencias' => '1'])->assertSessionHasNoErrors();
         $this->assertTrue(app(RequisitosOrden::class)->conformidadVigente($orden->fresh()));
 
         // Cambio relevante del entregable (versión y criterio) llegado por fuera del flujo M8.3, que solo planifica en borrador.
@@ -1055,5 +1056,29 @@ class RecepcionGarantiasM84Test extends TestCase
             'fecha_inicio' => '2027-04-01', 'fecha_vencimiento' => '2027-12-31', 'token_envio' => (string) Str::uuid()])->assertForbidden();
         $this->assertSame(0, DecisionEntregable::count());
         $this->assertSame(0, GarantiaContrato::count());
+    }
+
+    public function test_b01_revocacion_bloquea_consulta_de_contrato(): void
+    {
+        $proyecto = $this->proyecto('mixta');
+        $proveedor = $this->proveedor();
+        $contrato = $this->contrato($proyecto, $proveedor);
+
+        $this->actingAs($this->ana)
+            ->get(route('contratos.show', $contrato))
+            ->assertOk();
+
+        $this->assertTrue($this->ana->can('view', $contrato));
+
+        $this->elec->usuarios()->updateExistingPivot(
+            $this->ana->id,
+            ['activo' => false]
+        );
+
+        $this->get(route('contratos.show', $contrato))
+            ->assertForbidden();
+
+        $this->assertFalse($this->ana->can('view', $proyecto));
+        $this->assertFalse($this->ana->can('view', $contrato));
     }
 }

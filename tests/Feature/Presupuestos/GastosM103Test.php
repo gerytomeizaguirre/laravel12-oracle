@@ -5,11 +5,13 @@ namespace Tests\Feature\Presupuestos;
 use App\Actions\Presupuestos\GestionGastos;
 use App\Contracts\Operaciones\ControlFinancieroOrden;
 use App\Enums\EstadoGasto;
+use App\Enums\EstadoRequisito;
 use App\Models\ComprobanteGasto;
 use App\Models\Gasto;
 use App\Models\MovimientoGasto;
 use App\Models\Operacion;
-use App\Queries\Operaciones\FinanzasNoDisponibles;
+use App\Models\SolicitudAnulacionGasto;
+use App\Queries\Presupuestos\ControlFinancieroCierre;
 use App\Queries\Presupuestos\GastosReales;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\QueryException;
@@ -55,7 +57,7 @@ class GastosM103Test extends TestCase
 
     private function confirmar(Gasto $gasto): void
     {
-        $this->actingAs($this->laura)->post(route('operaciones.presupuesto.gastos.confirmar', [$this->operacion, $gasto]), [
+        $this->actingAs($this->sofia)->post(route('operaciones.presupuesto.gastos.confirmar', [$this->operacion, $gasto]), [
             'token_envio' => (string) Str::uuid(), 'version' => $gasto->fresh()->version,
         ])->assertSessionHasNoErrors();
     }
@@ -79,7 +81,7 @@ class GastosM103Test extends TestCase
         $gasto = $this->borrador('4000', $compromiso->id);
         $this->assertSame(EstadoGasto::Borrador, $gasto->estado);
         $this->assertSame('0.00', app(GastosReales::class)->totalOrden($this->operacion->id));
-        $this->actingAs($this->laura)->post(route('operaciones.presupuesto.gastos.confirmar', [$this->operacion, $gasto]), [
+        $this->actingAs($this->sofia)->post(route('operaciones.presupuesto.gastos.confirmar', [$this->operacion, $gasto]), [
             'token_envio' => (string) Str::uuid(), 'version' => $gasto->fresh()->version,
         ])->assertSessionHasErrors('comprobante');
         $archivo = $this->documento($gasto);
@@ -90,7 +92,8 @@ class GastosM103Test extends TestCase
         $this->assertMontos('7000', '3000');
         $this->actingAs($this->laura)->get(route('operaciones.presupuesto.show', $this->operacion))->assertOk()
             ->assertSee('Gasto real confirmado')->assertSee('XTS 4,000.00');
-        $this->assertInstanceOf(FinanzasNoDisponibles::class, app(ControlFinancieroOrden::class));
+        $this->assertInstanceOf(ControlFinancieroCierre::class, app(ControlFinancieroOrden::class));
+        $this->assertSame(EstadoRequisito::Pendiente, app(ControlFinancieroOrden::class)->requisito($this->operacion->fresh())->estado);
         // M10.4: confirmar un gasto no registra ningún pago.
         $this->assertSame(0, DB::table('pagos')->count());
     }
@@ -101,7 +104,7 @@ class GastosM103Test extends TestCase
         $compromiso = $this->compromisoActivo('6000');
         $sinVinculo = $this->borrador('1000');
         $this->documento($sinVinculo);
-        $this->actingAs($this->laura)->post(route('operaciones.presupuesto.gastos.confirmar', [$this->operacion, $sinVinculo]), [
+        $this->actingAs($this->sofia)->post(route('operaciones.presupuesto.gastos.confirmar', [$this->operacion, $sinVinculo]), [
             'token_envio' => (string) Str::uuid(), 'version' => $sinVinculo->fresh()->version,
         ])->assertSessionHasErrors('compromiso_presupuestario_id');
         foreach (['2000', '3500'] as $importe) {
@@ -111,7 +114,7 @@ class GastosM103Test extends TestCase
         }
         $exceso = $this->borrador('501', $compromiso->id);
         $this->documento($exceso);
-        $this->actingAs($this->laura)->post(route('operaciones.presupuesto.gastos.confirmar', [$this->operacion, $exceso]), [
+        $this->actingAs($this->sofia)->post(route('operaciones.presupuesto.gastos.confirmar', [$this->operacion, $exceso]), [
             'token_envio' => (string) Str::uuid(), 'version' => $exceso->fresh()->version,
         ])->assertSessionHasErrors('importe');
         $this->assertSame('5500.00', app(GastosReales::class)->totalCompromiso($compromiso->id));
@@ -125,11 +128,15 @@ class GastosM103Test extends TestCase
         $gasto = $this->borrador('1000', $compromiso->id);
         $archivo = $this->documento($gasto);
         $this->confirmar($gasto);
+        // D-08: solicitud y autorización, cada una idempotente con su token.
         $token = (string) Str::uuid();
-        $ruta = route('operaciones.presupuesto.gastos.anular', [$this->operacion, $gasto]);
-        $datos = ['token_envio' => $token, 'motivo_anulacion' => 'Comprobante incorrecto'];
-        $this->actingAs($this->laura)->post($ruta, $datos)->assertSessionHasNoErrors();
-        $this->actingAs($this->laura)->post($ruta, $datos)->assertSessionHasNoErrors();
+        $this->solicitarAnulacionGasto($gasto, 'Comprobante incorrecto', token: $token)->assertSessionHasNoErrors();
+        $this->solicitarAnulacionGasto($gasto, 'Comprobante incorrecto', token: $token)->assertSessionHasNoErrors();
+        $this->assertSame(EstadoGasto::Confirmado, $gasto->fresh()->estado);
+        $solicitud = SolicitudAnulacionGasto::query()->sole();
+        $decision = (string) Str::uuid();
+        $this->autorizarAnulacionGasto($gasto, $solicitud, token: $decision)->assertSessionHasNoErrors();
+        $this->autorizarAnulacionGasto($gasto, $solicitud, token: $decision)->assertSessionHasNoErrors();
         $this->assertSame(EstadoGasto::Anulado, $gasto->fresh()->estado);
         $this->assertSame('0.00', app(GastosReales::class)->totalOrden($this->operacion->id));
         $this->assertSame(2, MovimientoGasto::query()->where('gasto_id', $gasto->id)->count());
@@ -221,12 +228,12 @@ class GastosM103Test extends TestCase
         $gasto = $this->borrador('100', $compromiso->id, ['fecha_incurrido' => now(Operacion::ZONA)->addDay()->toDateString()]);
         $this->documento($gasto);
         $ruta = route('operaciones.presupuesto.gastos.confirmar', [$this->operacion, $gasto]);
-        $this->actingAs($this->laura)->post($ruta, ['version' => 1, 'token_envio' => (string) Str::uuid()])->assertSessionHasErrors('estado');
+        $this->actingAs($this->sofia)->post($ruta, ['version' => 1, 'token_envio' => (string) Str::uuid()])->assertSessionHasErrors('estado');
         $datos = ['concepto' => 'Costo corregido', 'fecha_incurrido' => Operacion::hoy(), 'importe' => '100',
             'compromiso_presupuestario_id' => $compromiso->id, 'version' => 1, 'token_envio' => (string) Str::uuid()];
         $this->actingAs($this->laura)->put(route('operaciones.presupuesto.gastos.update', [$this->operacion, $gasto]), $datos)->assertSessionHasNoErrors();
-        $this->actingAs($this->laura)->post($ruta, ['version' => 1, 'token_envio' => (string) Str::uuid()])->assertSessionHasErrors('version');
-        $this->actingAs($this->laura)->post($ruta, ['version' => 2, 'token_envio' => (string) Str::uuid()])->assertSessionHasNoErrors();
+        $this->actingAs($this->sofia)->post($ruta, ['version' => 1, 'token_envio' => (string) Str::uuid()])->assertSessionHasErrors('version');
+        $this->actingAs($this->sofia)->post($ruta, ['version' => 2, 'token_envio' => (string) Str::uuid()])->assertSessionHasNoErrors();
         $this->assertSame('100.00', app(GastosReales::class)->totalOrden($this->operacion->id));
     }
 
@@ -238,9 +245,9 @@ class GastosM103Test extends TestCase
         $this->documento($gasto);
         $ruta = route('operaciones.presupuesto.gastos.confirmar', [$this->operacion, $gasto]);
         $datos = ['version' => $gasto->version, 'token_envio' => (string) Str::uuid()];
-        $this->actingAs($this->laura)->post($ruta, $datos)->assertSessionHasNoErrors();
-        $this->actingAs($this->laura)->post($ruta, $datos)->assertSessionHasNoErrors();
-        $this->actingAs($this->laura)->post($ruta, ['version' => $gasto->version, 'token_envio' => (string) Str::uuid()])
+        $this->actingAs($this->sofia)->post($ruta, $datos)->assertSessionHasNoErrors();
+        $this->actingAs($this->sofia)->post($ruta, $datos)->assertSessionHasNoErrors();
+        $this->actingAs($this->sofia)->post($ruta, ['version' => $gasto->version, 'token_envio' => (string) Str::uuid()])
             ->assertSessionHasErrors('token_envio');
         $this->assertSame(1, MovimientoGasto::query()->where('gasto_id', $gasto->id)->count());
         $this->assertSame('125.50', app(GastosReales::class)->totalOrden($this->operacion->id));
@@ -399,9 +406,7 @@ class GastosM103Test extends TestCase
         $original = $this->borrador('1000', $compromiso->id);
         $this->documento($original);
         $this->confirmar($original);
-        $this->actingAs($this->laura)->post(route('operaciones.presupuesto.gastos.anular', [$this->operacion, $original]), [
-            'motivo_anulacion' => 'Importe corregido por comprobación', 'token_envio' => (string) Str::uuid(),
-        ])->assertSessionHasNoErrors();
+        $this->anularGasto($original, 'Importe corregido por comprobación')->assertSessionHasNoErrors();
         $nuevo = $this->borrador('800', $compromiso->id, ['corrige_gasto_id' => $original->id]);
         $this->documento($nuevo);
         $this->confirmar($nuevo);

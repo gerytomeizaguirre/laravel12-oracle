@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Presupuestos;
 
+use App\Actions\Presupuestos\GestionarDesignacionEconomica;
 use App\Enums\EstadoActividad;
 use App\Enums\EstadoOperacion;
 use App\Models\Actividad;
@@ -58,7 +59,22 @@ trait ContextoPresupuestos
         $this->moneda = Moneda::query()->where('codigo', 'XTS')->sole();
         $this->materiales = CategoriaPresupuestaria::query()->where('codigo', 'MAT')->sole();
         $this->manoObra = CategoriaPresupuestaria::query()->where('codigo', 'MO')->sole();
+        foreach ($this->designacionesDelEscenario() ? [[$this->laura, 'gestor'], [$this->sofia, 'gestor'], [$this->sofia, 'aprobador'], [$this->sofia, 'conciliador']] : [] as [$usuario, $facultad]) {
+            app(GestionarDesignacionEconomica::class)->designar($this->admin, [
+                'user_id' => $usuario->id, 'facultad' => $facultad, 'area_id' => $this->area->id,
+                'proceso_id' => $this->procesoOrden->id, 'excepcional' => false,
+                'vigente_desde' => now()->format('Y-m-d H:i:s'),
+                'motivo' => 'Designación explícita del escenario de regresión.',
+            ]);
+        }
+        // B-01 (D-02): el Auditor consulta la orden por su asignación explícita al proceso, no de forma global.
+        $this->procesoOrden->usuarios()->attach($this->auditor, ['activo' => true]);
         $this->flushSession();
+    }
+
+    protected function designacionesDelEscenario(): bool
+    {
+        return true;
     }
 
     protected function catalogo(string $tipo, string $codigo, string $nombre): TestResponse

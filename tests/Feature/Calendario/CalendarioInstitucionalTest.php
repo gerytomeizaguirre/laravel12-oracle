@@ -7,6 +7,7 @@ use App\Enums\EstadoOperacion;
 use App\Enums\EstadoReserva;
 use App\Models\Actividad;
 use App\Models\Operacion;
+use App\Models\Proceso;
 use App\Models\Recurso;
 use App\Models\Reserva;
 use App\Models\Tarea;
@@ -112,12 +113,23 @@ class CalendarioInstitucionalTest extends TestCase
         $this->assertNotContains("operacion-{$this->ajena->id}-inicio-2026-12-02", $this->ids($this->eventos($this->admin, area: $this->area->id)));
     }
 
-    public function test_auditor_consulta_global_sin_acciones(): void
+    /** B-01 (D-02): el Auditor ve solo fechas de procesos con asignación vigente, nunca de órdenes sin proceso; sin acciones. */
+    public function test_auditor_consulta_solo_procesos_asignados_sin_acciones(): void
     {
+        $this->assertSame([], $this->ids($this->eventos($this->auditor)));
+        $this->actingAs($this->auditor)->get(route('calendario', ['fecha' => '2026-12-01']))->assertOk()
+            ->assertDontSee('OP-AJENA')->assertDontSee('ACT-PROPIA');
+
+        $proceso = new Proceso;
+        $proceso->forceFill(['codigo' => 'LOG', 'nombre' => 'Logística', 'area_id' => $this->otraArea->id, 'activo' => true])->save();
+        $this->ajena->forceFill(['proceso_id' => $proceso->id])->save();
+        $proceso->usuarios()->attach($this->auditor, ['activo' => true]);
+
         $ids = $this->ids($this->eventos($this->auditor));
         $this->assertContains("actividad-{$this->actividadAjena->id}-limite-2026-12-04", $ids);
+        $this->assertEmpty(array_filter($ids, fn ($id) => str_starts_with($id, "operacion-{$this->operacion->id}-")));
         $this->actingAs($this->auditor)->get(route('calendario', ['fecha' => '2026-12-01']))->assertOk()
-            ->assertDontSee('Crear')->assertDontSee('Aprobar');
+            ->assertSee('OP-AJENA')->assertDontSee('ACT-PROPIA')->assertDontSee('Crear')->assertDontSee('Aprobar');
     }
 
     /** @return array<string, array{0: array<string, mixed>}> */

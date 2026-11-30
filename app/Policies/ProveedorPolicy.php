@@ -15,7 +15,9 @@ class ProveedorPolicy
 
     public function view(User $actor, Proveedor $proveedor): bool
     {
-        return $this->viewAny($actor);
+        return $this->viewAny($actor)
+            && ($actor->rolDefinido() !== Rol::Auditor || $proveedor->contratos()
+                ->whereHas('proyecto', fn ($q) => $q->visiblePara($actor))->exists());
     }
 
     public function create(User $actor): bool

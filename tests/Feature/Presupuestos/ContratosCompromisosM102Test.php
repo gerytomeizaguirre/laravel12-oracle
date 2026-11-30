@@ -3,7 +3,7 @@
 namespace Tests\Feature\Presupuestos;
 
 use App\Actions\Presupuestos\AjustarCompromiso;
-use App\Actions\Presupuestos\CerrarCompromiso;
+use App\Actions\Presupuestos\GestionCierreCompromiso;
 use App\Enums\EstadoCompromiso;
 use App\Enums\EstadoContrato;
 use App\Enums\TipoMovimientoCompromiso;
@@ -205,8 +205,8 @@ class ContratosCompromisosM102Test extends TestCase
         $this->actingAs($this->laura)->get(route('operaciones.presupuesto.show', $this->operacion))
             ->assertOk()->assertSee('El compromiso contractual activo conserva su saldo.');
 
-        foreach ([fn () => app(CerrarCompromiso::class)->ejecutar($this->laura, $this->operacion, $c->id,
-            TipoMovimientoCompromiso::Liberacion, 'Liberación sin soporte', null),
+        foreach ([fn () => app(GestionCierreCompromiso::class)->solicitar($this->laura, $this->operacion, $c->id,
+            TipoMovimientoCompromiso::Liberacion, 'Liberación sin soporte', (string) Str::uuid()),
             fn () => app(AjustarCompromiso::class)->ejecutar($this->laura, $this->operacion, $c->id,
                 TipoMovimientoCompromiso::Reduccion, '1000', 'Reducción sin soporte', null)] as $accion) {
             try {

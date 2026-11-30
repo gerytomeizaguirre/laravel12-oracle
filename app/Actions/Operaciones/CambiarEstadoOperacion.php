@@ -4,6 +4,7 @@ namespace App\Actions\Operaciones;
 
 use App\Actions\Actividades\CancelarActividadesDeOperacion;
 use App\Actions\Presupuestos\CompromisosDeOperacion;
+use App\Actions\Presupuestos\RevocarDesignacionesEconomicas;
 use App\Actions\Recursos\CancelarReservasPendientes;
 use App\Actions\Seguridad\RegistrarAuditoria;
 use App\Contracts\Proyectos\ControlPreparacionProyecto;
@@ -129,6 +130,10 @@ class CambiarEstadoOperacion
             $this->auditoria->registrarOperacion('operacion.estado_cambiado', $operacion, $actor, ['estado'], [
                 'estado' => ['antes' => $origen->value, 'despues' => $destino->value],
             ]);
+            // D11 (causa 5): las designaciones vinculadas a una orden terminal se revocan en la misma transacción.
+            if ($destino->terminal()) {
+                app(RevocarDesignacionesEconomicas::class)->porOrdenTerminal($actor, $operacion);
+            }
 
             return $operacion;
         });

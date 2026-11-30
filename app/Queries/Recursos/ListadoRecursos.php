@@ -6,6 +6,7 @@ use App\Enums\CategoriaRecurso;
 use App\Enums\EstadoRecurso;
 use App\Enums\EstadoReserva;
 use App\Enums\EstadoTecnico;
+use App\Enums\Rol;
 use App\Models\Area;
 use App\Models\Operacion;
 use App\Models\Proceso;
@@ -60,9 +61,9 @@ class ListadoRecursos
         $pagina = $consulta->paginate(self::POR_PAGINA)->withQueryString();
 
         $ids = $pagina->getCollection()->pluck('id')->map(fn ($id) => (int) $id)->all();
-        $ocupadas = $filtros['desde'] !== null
+        $ocupadas = $usuario->rolDefinido() === Rol::Auditor ? [] : ($filtros['desde'] !== null
             ? $this->ocupacion->porRecurso($ids, $filtros['desde'], $filtros['hasta'])
-            : $this->ocupacion->actualPorRecurso($ids);
+            : $this->ocupacion->actualPorRecurso($ids));
         $usos = $ids === [] ? collect() : Reserva::query()->visiblePara($usuario)->whereIn('recurso_id', $ids)
             ->where('estado', EstadoReserva::EnUso->value)->with('operacion:id,codigo,nombre')
             ->orderBy('inicio')->get(['id', 'codigo', 'recurso_id', 'operacion_id', 'fin', 'estado', 'cantidad'])->groupBy('recurso_id');
@@ -92,7 +93,8 @@ class ListadoRecursos
             'total' => (int) $fila->total,
             'disponibles' => (int) $fila->disponibles,
             'en_uso' => Recurso::query()->visiblePara($usuario)
-                ->whereHas('reservas', fn (Builder $q) => $q->where('estado', EstadoReserva::EnUso->value))->count(),
+                ->whereHas('reservas', fn (Builder $q) => $q->where('estado', EstadoReserva::EnUso->value)
+                    ->when($usuario->rolDefinido() === Rol::Auditor, fn (Builder $r) => $r->visiblePara($usuario)))->count(),
             'no_disponibles' => (int) $fila->total - (int) $fila->disponibles,
             'por_categoria' => collect(CategoriaRecurso::cases())->mapWithKeys(fn (CategoriaRecurso $c) => [$c->value => (int) ($porCategoria[$c->value] ?? 0)])->all(),
         ];

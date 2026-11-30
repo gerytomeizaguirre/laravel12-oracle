@@ -140,13 +140,14 @@ class GestionContratos
     }
 
     /**
-     * M10.2: con compromisos propuestos o activos vinculados, el contrato no cambia de moneda ni baja su valor por
+     * M10.2/D-05: con compromisos propuestos, activos o cumplidos vinculados, el contrato no cambia de moneda ni baja su valor por
      * debajo de lo asignado (orden de bloqueo: contrato → compromisos, el mismo que usan los compromisos).
      */
     private function verificarCompromisos(Contrato $actual, array $nuevos): void
     {
         $asignado = Dinero::sumar(CompromisoPresupuestario::query()->where('contrato_id', $actual->id)
-            ->whereIn('estado', [EstadoCompromiso::Propuesto->value, EstadoCompromiso::Activo->value])->lockForUpdate()->toBase()->pluck('importe_vigente'));
+            ->whereIn('estado', [EstadoCompromiso::Propuesto->value, EstadoCompromiso::Activo->value,
+                EstadoCompromiso::Cumplido->value])->lockForUpdate()->toBase()->pluck('importe_vigente'));
         if (! Dinero::esPositivo($asignado)) {
             return;
         }

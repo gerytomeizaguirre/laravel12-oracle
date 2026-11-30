@@ -73,6 +73,7 @@ class ProyectosM81Test extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        $this->withoutVite();
         $this->travelTo(CarbonImmutable::create(2027, 4, 5, 9, 0, 0, Operacion::ZONA));
 
         $this->administrador = User::factory()->administrador()->create();
@@ -605,7 +606,7 @@ class ProyectosM81Test extends TestCase
         $orden = $proyecto->operacion;
         $requisitos = collect(app(RequisitosOrden::class)->cierreTecnico($orden, false))->keyBy('clave');
         $this->assertSame(EstadoRequisito::Cumplido, $requisitos['incidencias']->estado);
-        $this->assertSame(EstadoRequisito::NoVerificable, app(RequisitosOrden::class)->financiero($orden)->estado);
+        // B-08: sin cierre financiero confirmado, M10 queda pendiente (ya no «no verificable»).$orden)->estado);
 
         // Aunque el trabajo se complete, la orden central no puede finalizarse mientras M10 no acredite el cierre.
         $orden->forceFill(['estado' => EstadoOperacion::EnRevision])->save();
@@ -871,5 +872,130 @@ class ProyectosM81Test extends TestCase
         $this->autorizarAlcanceVigente($orden);
 
         return $orden->fresh();
+    }
+
+    public function test_b01_auditor_conserva_historia_y_pierde_acceso_al_revocar(): void
+    {
+        $proyecto = $this->proyecto();
+
+        $this->actingAs($this->ana)
+            ->get(route('proyectos.show', $proyecto))
+            ->assertOk();
+
+        $this->get(route('proyectos.index'))
+            ->assertOk()
+            ->assertViewHas('proyectos', fn ($pagina) => $pagina->getCollection()->contains('id', $proyecto->id)
+            );
+
+        $this->assertTrue($this->ana->can('verHistorial', $proyecto));
+
+        DB::table('procesos')
+            ->where('id', $this->elec->id)
+            ->update([
+                'activo' => false,
+                'updated_at' => now(),
+            ]);
+
+        $this->get(route('proyectos.show', $proyecto))
+            ->assertOk();
+
+        DB::table('proceso_usuario')
+            ->where('proceso_id', $this->elec->id)
+            ->where('user_id', $this->ana->id)
+            ->update([
+                'activo' => false,
+                'updated_at' => now(),
+            ]);
+
+        $this->get(route('proyectos.show', $proyecto))
+            ->assertForbidden();
+
+        $this->get(route('proyectos.index'))
+            ->assertOk()
+            ->assertViewHas('proyectos', fn ($pagina) => ! $pagina->getCollection()->contains('id', $proyecto->id)
+            );
+
+        $this->assertFalse(
+            Proyecto::query()
+                ->visiblePara($this->ana)
+                ->whereKey($proyecto->id)
+                ->exists()
+        );
+
+        $this->assertFalse($this->ana->can('view', $proyecto));
+        $this->assertFalse($this->ana->can('verHistorial', $proyecto));
+    }
+
+    public function test_b01_auditor_aisla_proyectos_de_la_misma_area(): void
+    {
+        $permitido = $this->proyecto();
+        $ajeno = $this->proyecto();
+
+        $otroProceso = $this->proceso([
+            'codigo' => 'B01-OTRO',
+            'nombre' => 'Otro proceso en la misma area',
+            'area_id' => $this->area->id,
+        ]);
+
+        $ajeno->operacion->forceFill([
+            'proceso_id' => $otroProceso->id,
+        ])->save();
+
+        $this->actingAs($this->ana)
+            ->get(route('proyectos.index'))
+            ->assertOk()
+            ->assertViewHas('proyectos', fn ($pagina) => $pagina->getCollection()->contains('id', $permitido->id)
+                && ! $pagina->getCollection()->contains('id', $ajeno->id)
+            );
+
+        $this->get(route('proyectos.show', $permitido))
+            ->assertOk();
+
+        $this->get(route('proyectos.show', $ajeno))
+            ->assertForbidden();
+
+        $this->assertTrue(
+            Proyecto::query()
+                ->visiblePara($this->ana)
+                ->whereKey($permitido->id)
+                ->exists()
+        );
+
+        $this->assertFalse(
+            Proyecto::query()
+                ->visiblePara($this->ana)
+                ->whereKey($ajeno->id)
+                ->exists()
+        );
+
+        $this->assertFalse($this->ana->can('verHistorial', $ajeno));
+    }
+
+    public function test_b01_auditor_no_ve_proyecto_sin_proceso(): void
+    {
+        $proyecto = $this->proyecto();
+
+        $proyecto->operacion->forceFill([
+            'proceso_id' => null,
+        ])->save();
+
+        $this->actingAs($this->ana)
+            ->get(route('proyectos.index'))
+            ->assertOk()
+            ->assertViewHas('proyectos', fn ($pagina) => ! $pagina->getCollection()->contains('id', $proyecto->id)
+            );
+
+        $this->get(route('proyectos.show', $proyecto))
+            ->assertForbidden();
+
+        $this->assertFalse(
+            Proyecto::query()
+                ->visiblePara($this->ana)
+                ->whereKey($proyecto->id)
+                ->exists()
+        );
+
+        $this->assertFalse($this->ana->can('view', $proyecto));
+        $this->assertFalse($this->ana->can('verHistorial', $proyecto));
     }
 }

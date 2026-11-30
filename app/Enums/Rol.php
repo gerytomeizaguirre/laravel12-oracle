@@ -88,7 +88,8 @@ enum Rol: string
             // M10.1: el Operador no consulta importes (regla restrictiva pendiente de ratificar, D-05). Aprobar no es
             // un permiso propio: reutiliza operaciones.autorizar con designación explícita (OperacionPolicy).
             'presupuestos.consultar' => $this !== self::Operador,
-            'presupuestos.gestionar' => $this === self::Administrador || $this === self::Supervisor,
+            // D-04: ser Administrador no concede gestión económica; la designación se valida por orden.
+            'presupuestos.gestionar' => $this === self::Supervisor,
             'presupuestos.administrar' => $this === self::Administrador,
             // M5.3: el permiso habilita la capacidad, pero solo se ejerce con designación explícita en el área
             // (OperacionPolicy::decidirAutorizacion). Ser Administrador no concede aprobación (ARQUITECTURA §7).

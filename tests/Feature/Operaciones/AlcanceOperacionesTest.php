@@ -28,6 +28,7 @@ class AlcanceOperacionesTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        $this->withoutVite();
         $this->mantenimiento = Area::factory()->create(['codigo' => 'AREA-MNT', 'nombre' => 'Mantenimiento']);
         $this->logistica = Area::factory()->create(['codigo' => 'AREA-LOG', 'nombre' => 'Logística']);
         // Laura tiene Logística como área principal, pero solo supervisa Mantenimiento.
@@ -55,28 +56,53 @@ class AlcanceOperacionesTest extends TestCase
         $this->assertGuest();
     }
 
-    public function test_administrador_y_auditor_consultan_todas(): void
+    public function test_administrador_consulta_todas(): void
     {
-        foreach ([User::factory()->administrador()->create(), User::factory()->rol('auditor')->create()] as $usuario) {
-            $this->actingAs($usuario)->get(route('operaciones.index'))
-                ->assertSee('Revisión de tableros')->assertSee('Inventario de almacén')
-                ->assertViewHas('contadores', fn (array $c) => $c['total'] === 2);
-            $this->get(route('operaciones.show', $this->opLogistica))->assertOk()->assertSee('Historial de auditoría');
-        }
+        $this->actingAs(User::factory()->administrador()->create())
+            ->get(route('operaciones.index'))
+            ->assertOk()
+            ->assertSee($this->opMantenimiento->nombre)
+            ->assertSee($this->opLogistica->nombre)
+            ->assertViewHas('contadores', fn (array $c) => $c['total'] === 2);
+
+        $this->get(route('operaciones.show', $this->opLogistica))
+            ->assertOk()
+            ->assertSee("Historial de auditor\u{00ED}a");
     }
 
-    public function test_auditor_solo_lee(): void
+    public function test_auditor_sin_asignacion_no_consulta_ni_modifica(): void
     {
         $auditor = User::factory()->rol('auditor')->create();
-        $this->actingAs($auditor)->get(route('operaciones.index'))->assertDontSee(route('operaciones.create'), false);
-        $this->get(route('operaciones.show', $this->opMantenimiento))->assertOk()
-            ->assertDontSee('Editar operación')->assertDontSee('Acciones del ciclo de vida');
+
+        $this->actingAs($auditor)
+            ->get(route('operaciones.index'))
+            ->assertOk()
+            ->assertDontSee($this->opMantenimiento->nombre)
+            ->assertDontSee($this->opLogistica->nombre)
+            ->assertDontSee(route('operaciones.create'), false);
+
+        $this->get(route('operaciones.show', $this->opMantenimiento))
+            ->assertForbidden();
+
         $this->get(route('operaciones.create'))->assertForbidden();
         $this->get(route('operaciones.edit', $this->opMantenimiento))->assertForbidden();
-        $this->put(route('operaciones.update', $this->opMantenimiento), ['nombre' => 'X'])->assertForbidden();
-        $this->patch(route('operaciones.estado', $this->opMantenimiento), ['estado' => 'planificada'])->assertForbidden();
-        $this->post(route('operaciones.store'), ['nombre' => 'X'])->assertForbidden();
-        $this->assertSame(EstadoOperacion::Borrador, $this->opMantenimiento->fresh()->estado);
+
+        $this->put(route('operaciones.update', $this->opMantenimiento), [
+            'nombre' => 'X',
+        ])->assertForbidden();
+
+        $this->patch(route('operaciones.estado', $this->opMantenimiento), [
+            'estado' => 'planificada',
+        ])->assertForbidden();
+
+        $this->post(route('operaciones.store'), [
+            'nombre' => 'X',
+        ])->assertForbidden();
+
+        $this->assertSame(
+            EstadoOperacion::Borrador,
+            $this->opMantenimiento->fresh()->estado
+        );
     }
 
     public function test_supervisor_ve_y_gestiona_solo_sus_areas_a_cargo(): void

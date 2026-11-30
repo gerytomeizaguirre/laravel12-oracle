@@ -32,6 +32,8 @@ class DecidirRecepcion
 {
     use DetectsConcurrencyErrors;
 
+    public const DECLARACION = 'Declaro no conocer incidencias pendientes sin registrar relacionadas con esta orden.';
+
     public const CONFLICTO = 'Esta recepción ya fue procesada o está siendo modificada. Actualiza la página para consultar su estado.';
 
     public function __construct(
@@ -41,7 +43,8 @@ class DecidirRecepcion
         private CerrarCicloUso $ciclos,
     ) {}
 
-    public function ejecutar(User $actor, Operacion $operacion, RecepcionOrden $recepcion, EstadoRecepcion $decision, ?string $motivo): RecepcionOrden
+    public function ejecutar(User $actor, Operacion $operacion, RecepcionOrden $recepcion, EstadoRecepcion $decision, ?string $motivo,
+        bool $declaraSinIncidencias = false): RecepcionOrden
     {
         if (! in_array($decision, EstadoRecepcion::decisiones(), true)) {
             throw ValidationException::withMessages(['decision' => 'Elige conforme, devolver para corrección o rechazar.']);
@@ -49,6 +52,13 @@ class DecidirRecepcion
         $motivo = $motivo === null || trim($motivo) === '' ? null : trim($motivo);
         if ($decision->exigeMotivo() && mb_strlen((string) $motivo) < 5) {
             throw ValidationException::withMessages(['motivo' => 'Indica el motivo para devolver o rechazar la recepción (al menos 5 caracteres).']);
+        }
+
+        if ($decision === EstadoRecepcion::Conforme && ! $declaraSinIncidencias) {
+            throw ValidationException::withMessages(['declara_sin_incidencias' => 'Confirma expresamente que no conoces incidencias pendientes sin registrar.']);
+        }
+        if ($decision === EstadoRecepcion::Conforme) {
+            $motivo = self::DECLARACION;
         }
 
         try {

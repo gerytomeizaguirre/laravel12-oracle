@@ -40,7 +40,8 @@ class IndicadoresEconomicos
             }
         }
         foreach (CompromisoPresupuestario::query()->whereIn('presupuesto_id', $presupuestos->modelKeys())
-            ->where('estado', EstadoCompromiso::Activo->value)->get(['presupuesto_id', 'importe_vigente']) as $compromiso) {
+            ->whereIn('estado', [EstadoCompromiso::Activo->value, EstadoCompromiso::Cumplido->value])
+            ->get(['presupuesto_id', 'importe_vigente']) as $compromiso) {
             $sumar((int) $monedaPresupuesto[$compromiso->presupuesto_id], 'comprometido', $compromiso->importe_vigente);
         }
         foreach (Gasto::query()->whereIn('operacion_id', (clone $ordenes)->select('operaciones.id'))

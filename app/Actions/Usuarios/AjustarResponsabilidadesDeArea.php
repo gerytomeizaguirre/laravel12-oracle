@@ -3,7 +3,9 @@
 namespace App\Actions\Usuarios;
 
 use App\Actions\Areas\GestionarAprobadorArea;
+use App\Actions\Presupuestos\RevocarDesignacionesEconomicas;
 use App\Actions\Seguridad\RegistrarAuditoria;
+use App\Enums\CausaRevocacionDesignacion;
 use App\Enums\Rol;
 use App\Models\Area;
 use App\Models\User;
@@ -18,6 +20,7 @@ class AjustarResponsabilidadesDeArea
     public function __construct(
         private RegistrarAuditoria $auditoria,
         private GestionarAprobadorArea $aprobadores,
+        private RevocarDesignacionesEconomicas $designaciones,
     ) {}
 
     public function aplicar(User $actor, User $usuario, string $rolNuevo, bool $activoNuevo, ?int $areaNueva, string $campo): void
@@ -66,6 +69,11 @@ class AjustarResponsabilidadesDeArea
                 $campo => 'Supervisa las operaciones activas '.$operaciones->implode(', ').'. Asígnales otro supervisor antes de cambiar su rol o estado.',
             ]);
         }
+
+        // D11 (causas 1 y 2): sus designaciones económicas se revocan con causa explícita. Recuperar después el rol o la
+        // cuenta no las reactiva: el Administrador debe registrar designaciones nuevas.
+        $this->designaciones->porUsuario($actor, $usuario, $activoNuevo
+            ? CausaRevocacionDesignacion::PerdidaRol : CausaRevocacionDesignacion::CuentaInactiva);
 
         // Solo supervisores activos supervisan áreas: se retiran sus asignaciones, con auditoría.
         foreach ($usuario->areasSupervisadas()->lockForUpdate()->get() as $area) {

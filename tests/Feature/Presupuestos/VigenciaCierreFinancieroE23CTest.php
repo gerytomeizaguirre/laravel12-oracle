@@ -272,7 +272,8 @@ class VigenciaCierreFinancieroE23CTest extends TestCase
         $this->assertSame([0, 1], $this->panel($this->auditor), 'Auditor consulta y también ve la advertencia.');
         $this->assertSame([EstadoCierreFinanciero::PendienteAutorizacion, $auditoria], [$cierre->fresh()->estado, $this->auditoriaFinanciera()]);
 
-        foreach ([$this->admin, $this->sofia, $this->laura, $this->auditor, $this->otroSupervisor, $this->pedro] as $actor) {
+        // B-08: la confirmación corresponde solo a la conciliadora designada; sin ella la orden no finaliza.
+        foreach ([$this->admin, $this->laura, $this->auditor, $this->otroSupervisor, $this->pedro] as $actor) {
             $this->assertFalse(Gate::forUser($actor)->allows('decidirCierreFinanciero', $this->operacion->fresh()));
         }
         $this->pasarA('finalizada')->assertSessionHasErrors('estado');

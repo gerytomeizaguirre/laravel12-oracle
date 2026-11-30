@@ -103,7 +103,7 @@ class Proyecto extends Model
     }
 
     /**
-     * Mismo criterio que ProyectoPolicy::view. Administrador y Auditor: todos. Supervisor: proyectos cuya orden es
+     * Mismo criterio que ProyectoPolicy::view. Administrador: todos; Auditor: procesos asignados. Supervisor: proyectos cuya orden es
      * de un área a su cargo, que supervisa o que coordina. Operador: solo los que coordina. M8.3: ambos también los que
      * ejecutan con una asignación interna activa (la asignación queda en la historia aunque luego se retire). En ambos casos, además,
      * con asignación vigente al proceso de la orden. Ver la orden no da acceso al proyecto, ni a la inversa.
@@ -117,7 +117,8 @@ class Proyecto extends Model
         $asignado = fn (Builder $a) => $a->where('asignaciones_ejecutor.usuario_id', $usuario->id)->where('asignaciones_ejecutor.activa', true);
 
         match ($rol) {
-            Rol::Administrador, Rol::Auditor => null,
+            Rol::Administrador => null,
+            Rol::Auditor => $consulta->whereHas('operacion', $alcance),
             Rol::Supervisor => $consulta->where(fn (Builder $q) => $q
                 ->whereHas('operacion', fn (Builder $o) => $o->where(fn (Builder $w) => $w
                     ->whereIn('operaciones.area_id', $usuario->idsAreasSupervisadas() ?: [0])

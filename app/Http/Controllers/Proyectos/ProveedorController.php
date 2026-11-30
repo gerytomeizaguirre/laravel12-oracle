@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Proyectos;
 
 use App\Actions\Proyectos\GestionProveedores;
+use App\Enums\Rol;
 use App\Http\Controllers\Controller;
 use App\Models\Contrato;
 use App\Models\Proveedor;
@@ -19,7 +20,8 @@ class ProveedorController extends Controller
     {
         Gate::authorize('viewAny', Proveedor::class);
         $f = $request->validate(['q' => ['nullable', 'string', 'max:120'], 'activo' => ['nullable', Rule::in(['0', '1'])]]);
-        $consulta = Proveedor::query();
+        $consulta = Proveedor::query()->when($request->user()->rolDefinido() === Rol::Auditor,
+            fn ($q) => $q->whereHas('contratos.proyecto', fn ($p) => $p->visiblePara($request->user())));
         if ($f['q'] ?? null) {
             $q = '%'.addcslashes($f['q'], '%_\\').'%';
             $consulta->where(fn ($b) => $b->where('codigo', 'like', $q)->orWhere('razon_social', 'like', $q));

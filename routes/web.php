@@ -30,6 +30,7 @@ use App\Http\Controllers\Perfil\PerfilController;
 use App\Http\Controllers\Presupuestos\CatalogoPresupuestarioController;
 use App\Http\Controllers\Presupuestos\CompromisoController;
 use App\Http\Controllers\Presupuestos\ConciliacionController;
+use App\Http\Controllers\Presupuestos\DesignacionEconomicaController;
 use App\Http\Controllers\Presupuestos\GastoController;
 use App\Http\Controllers\Presupuestos\PagoController;
 use App\Http\Controllers\Presupuestos\PresupuestoController;
@@ -179,6 +180,12 @@ Route::middleware('cuenta.privada')->group(function () {
             ->whereNumber(['area', 'usuario'])->controller(AprobadorAreaController::class)->group(function () {
                 Route::post('/{area}/aprobadores', 'store')->name('store');
                 Route::patch('/{area}/aprobadores/{usuario}/revocar', 'revocar')->name('revocar');
+            });
+        Route::middleware('can:usuarios.administrar')->prefix('designaciones-economicas')->name('designaciones-economicas.')
+            ->controller(DesignacionEconomicaController::class)->group(function () {
+                Route::get('/', 'index')->name('index');
+                Route::post('/', 'store')->name('store');
+                Route::patch('/{designacion}/revocar', 'revocar')->whereNumber('designacion')->name('revocar');
             });
 
         // F1.1: alcance explícito por proceso, independiente de áreas y de los módulos anteriores.
@@ -448,7 +455,10 @@ Route::middleware('cuenta.privada')->group(function () {
                 Route::post('/', 'store')->name('store');
                 Route::post('/{compromiso}/activar', 'activar')->name('activar');
                 Route::post('/{compromiso}/ajustes', 'ajustar')->name('ajustar');
+                // D-14: el gestor solicita; un aprobador independiente autoriza.
                 Route::post('/{compromiso}/cierre', 'cerrar')->name('cerrar');
+                Route::post('/{compromiso}/cierres/{solicitud}/autorizar', 'autorizarCierre')->whereNumber('solicitud')->name('cierres.autorizar');
+                Route::post('/{compromiso}/cierres/{solicitud}/retirar', 'retirarCierre')->whereNumber('solicitud')->name('cierres.retirar');
                 Route::post('/{compromiso}/contrato', 'contrato')->name('contrato');
             });
         // M10.3: los IDs de gasto y comprobante se resuelven siempre dentro de la orden autorizada.
@@ -459,7 +469,10 @@ Route::middleware('cuenta.privada')->group(function () {
                 Route::get('/{gasto}', 'show')->name('show');
                 Route::put('/{gasto}', 'update')->name('update');
                 Route::post('/{gasto}/confirmar', 'confirmar')->name('confirmar');
+                // D-08: el gestor solicita la anulación; un revisor independiente la autoriza.
                 Route::post('/{gasto}/anular', 'anular')->name('anular');
+                Route::post('/{gasto}/anulaciones/{solicitud}/autorizar', 'autorizarAnulacion')->whereNumber('solicitud')->name('anulaciones.autorizar');
+                Route::post('/{gasto}/anulaciones/{solicitud}/retirar', 'retirarAnulacion')->whereNumber('solicitud')->name('anulaciones.retirar');
                 Route::post('/{gasto}/comprobantes', 'comprobante')->name('comprobantes.store');
                 Route::get('/{gasto}/comprobantes/{comprobante}', 'descargar')->name('comprobantes.download');
             });
@@ -470,18 +483,22 @@ Route::middleware('cuenta.privada')->group(function () {
                 Route::post('/', 'store')->name('store');
                 Route::get('/{pago}', 'show')->name('show');
                 Route::put('/{pago}', 'update')->name('update');
+                Route::post('/{pago}/solicitar', 'solicitar')->name('solicitar');
+                Route::post('/{pago}/solicitudes/{solicitud}/autorizar', 'autorizar')->whereNumber('solicitud')->name('autorizar');
                 Route::post('/{pago}/registrar', 'registrar')->name('registrar');
                 Route::post('/{pago}/cancelar', 'cancelar')->name('cancelar');
                 Route::post('/{pago}/comprobantes', 'comprobante')->name('comprobantes.store');
                 Route::get('/{pago}/comprobantes/{comprobante}', 'descargar')->name('comprobantes.download');
             });
-        // M10.5 UX-48: conciliación y solicitud de cierre financiero. No hay ruta de confirmación: la facultad no está definida.
+        // M10.5 UX-48: conciliación y solicitud de cierre financiero. B-08: confirmación por el conciliador designado e independiente.
         Route::middleware(['can:viewAny,'.Operacion::class, 'can:presupuestos.consultar'])->prefix('operaciones/{operacion}/conciliacion')
             ->name('operaciones.conciliacion.')->whereNumber(['operacion', 'cierre'])->controller(ConciliacionController::class)->group(function () {
                 Route::get('/', 'show')->name('show');
                 Route::post('/evaluaciones', 'evaluar')->name('evaluar');
                 Route::post('/solicitudes', 'solicitar')->name('solicitar');
                 Route::post('/solicitudes/{cierre}/retirar', 'retirar')->name('retirar');
+                Route::post('/solicitudes/{cierre}/confirmar', 'confirmar')->name('confirmar');
+                Route::post('/solicitudes/{cierre}/devolver', 'devolver')->name('devolver');
             });
         Route::middleware('can:presupuestos.administrar')->prefix('catalogos-presupuestarios')->name('catalogos-presupuestarios.')
             ->controller(CatalogoPresupuestarioController::class)->group(function () {

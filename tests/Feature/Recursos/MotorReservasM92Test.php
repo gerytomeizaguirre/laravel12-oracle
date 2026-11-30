@@ -450,8 +450,7 @@ class MotorReservasM92Test extends TestCase
                 $this->addToAssertionCount(1);
             }
         }
-        $this->actingAs($this->auditor)->get(route('recursos.show', $this->taladro))->assertOk()
-            ->assertDontSee('action="'.route('recursos.reservas.store', $this->taladro).'"', false);
+        $this->actingAs($this->auditor)->get(route('recursos.show', $this->taladro))->assertForbidden();
 
         // Administrador: alcance global, pero sin saltarse las reglas (orden de otra área rechazada).
         $this->assertSame(['operacion_id'], $this->crear($this->taladro, '2026-12-03 08:00', '2026-12-03 10:00', 1, ['operacion_id' => $this->otraOperacion->id], $this->admin));

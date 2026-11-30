@@ -287,7 +287,7 @@ class MantenimientoPorUsoTest extends TestCase
         $orden->actividades()->update(['estado' => EstadoActividad::Completada->value, 'fecha_completada' => now()]);
         $this->actingAs($this->laura)->post(route('operaciones.recepciones.store', $orden), [])->assertSessionHasNoErrors();
         $recepcion = RecepcionOrden::query()->where('operacion_id', $orden->id)->sole();
-        $this->actingAs($this->diego)->patch(route('operaciones.recepciones.decidir', [$orden, $recepcion]), ['decision' => 'conforme'])->assertSessionHasNoErrors();
+        $this->actingAs($this->diego)->patch(route('operaciones.recepciones.decidir', [$orden, $recepcion]), ['decision' => 'conforme', 'declara_sin_incidencias' => '1'])->assertSessionHasNoErrors(); // D-07 (Fase 6)
 
         $ciclos = CicloMantenimiento::query()->orderBy('numero')->get();
         $this->assertSame([EstadoCicloMantenimiento::Cerrado, EstadoCicloMantenimiento::Abierto], $ciclos->pluck('estado')->all());
@@ -319,7 +319,7 @@ class MantenimientoPorUsoTest extends TestCase
         $orden->actividades()->update(['estado' => EstadoActividad::Completada->value, 'fecha_completada' => now()]);
         $this->actingAs($this->laura)->post(route('operaciones.recepciones.store', $orden), [])->assertSessionHasNoErrors();
         $recepcion = RecepcionOrden::query()->where('operacion_id', $orden->id)->sole();
-        $this->actingAs($this->diego)->patch(route('operaciones.recepciones.decidir', [$orden, $recepcion]), ['decision' => 'conforme'])->assertSessionHasNoErrors();
+        $this->actingAs($this->diego)->patch(route('operaciones.recepciones.decidir', [$orden, $recepcion]), ['decision' => 'conforme', 'declara_sin_incidencias' => '1'])->assertSessionHasNoErrors(); // D-07 (Fase 6)
 
         $vigente = CicloMantenimiento::query()->whereNotNull('abierto_plan_id')->sole();
         $this->assertSame([2, EstadoCicloMantenimiento::PendienteReferencia, null], [$vigente->numero, $vigente->estado, $vigente->referencia_equivalente]);
@@ -651,5 +651,57 @@ class MantenimientoPorUsoTest extends TestCase
         $nueva = $this->ultima();
         $this->assertSame([EstadoLectura::EnRevision, $this->pedro->id], [$nueva->estado, (int) $nueva->registrado_por_id]);
         $this->assertNull($nueva->efectos_at);
+    }
+
+    /**
+     * Fase 6, integración de B-01 (D-02): el Auditor consulta medición y mantenimiento solo de procesos con asignación
+     * explícita vigente. La inactivación del proceso conserva el acceso histórico; la revocación lo retira de inmediato.
+     */
+    public function test_b01_auditor_consulta_medicion_y_mantenimiento_solo_con_asignacion_vigente(): void
+    {
+        [$plan, $medidor] = $this->planActivo();
+        $lectura = $this->ultima();
+        $sensor = $this->medidor('temperatura', ['umbral_maximo' => '80']);
+        $this->leer($this->laura, $sensor, '91', '2027-03-01T08:20')->assertSessionHasNoErrors();
+        $alerta = AlertaCondicion::query()->sole();
+        $rutas = [
+            route('activos.show', $this->tablero), route('medicion.show', $this->tablero), route('medidores.edit', $medidor),
+            route('lecturas.show', $lectura), route('alertas-condicion.show', $alerta), route('planes.show', $plan),
+        ];
+
+        // Sin asignación: cada ruta directa se deniega y los listados no muestran el expediente.
+        $sinAsignacion = User::factory()->rol('auditor')->create();
+        foreach ($rutas as $ruta) {
+            $this->actingAs($sinAsignacion)->get($ruta)->assertForbidden();
+        }
+        $this->actingAs($sinAsignacion)->get(route('alertas-condicion.index'))->assertOk()->assertDontSee('GEN-01');
+        $this->actingAs($sinAsignacion)->get(route('planes.index'))->assertOk()->assertDontSee('PM-GEN-USO');
+        // Asignado a otro proceso: tampoco.
+        $otroProceso = $this->proceso(['codigo' => 'HID', 'area_id' => $this->area->id]);
+        $otroProceso->usuarios()->attach($sinAsignacion, ['activo' => true]);
+        $this->actingAs($sinAsignacion)->get(route('lecturas.show', $lectura))->assertForbidden();
+        $this->actingAs($sinAsignacion)->get(route('planes.show', $plan))->assertForbidden();
+
+        // Con asignación vigente: consulta, incluido el historial del plan, sin facultades de escritura.
+        foreach ($rutas as $ruta) {
+            $this->actingAs($this->ana)->get($ruta)->assertOk();
+        }
+        $this->actingAs($this->ana)->get(route('alertas-condicion.index'))->assertOk()->assertSee('GEN-01');
+        $this->actingAs($this->ana)->post(route('lecturas.store', $medidor), ['valor' => '1100', 'medido_at' => '2027-03-01T08:50', 'token_envio' => (string) Str::uuid()])->assertForbidden();
+        $this->actingAs($this->ana)->patch(route('alertas-condicion.decidir', $alerta), ['decision' => 'descartar', 'motivo' => 'Sin riesgo'])->assertForbidden();
+        $this->actingAs($this->ana)->patch(route('planes.desactivar', $plan))->assertForbidden();
+
+        // Proceso inactivo con la asignación activa: el acceso histórico se conserva.
+        $this->elec->forceFill(['activo' => false])->save();
+        foreach ($rutas as $ruta) {
+            $this->actingAs($this->ana)->get($ruta)->assertOk();
+        }
+
+        // Revocación: el acceso desaparece en la siguiente solicitud.
+        DB::table('proceso_usuario')->where('proceso_id', $this->elec->id)->where('user_id', $this->ana->id)->update(['activo' => false]);
+        foreach ($rutas as $ruta) {
+            $this->actingAs($this->ana)->get($ruta)->assertForbidden();
+        }
+        $this->actingAs($this->ana)->get(route('alertas-condicion.index'))->assertOk()->assertDontSee('GEN-01');
     }
 }

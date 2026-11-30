@@ -11,6 +11,7 @@ use App\Models\Contrato;
 use App\Models\Moneda;
 use App\Models\Operacion;
 use App\Models\Presupuesto;
+use App\Models\SolicitudCierreCompromiso;
 use App\Models\User;
 use App\Models\VersionPresupuesto;
 
@@ -36,7 +37,7 @@ class PanelPresupuesto
         $datos = ['operacion' => $operacion, 'presupuesto' => $presupuesto, 'puedeGestionar' => $gestiona, 'versiones' => collect(),
             'version' => null, 'autorizada' => null, 'vigente' => null, 'puedeDecidir' => false, 'partidaEnEdicion' => null,
             'monedas' => collect(), 'categorias' => collect(), 'ultimaActualizacion' => null, 'resumen' => null, 'compromisos' => collect(),
-            'partidasCompromiso' => collect(), 'contratos' => collect()];
+            'partidasCompromiso' => collect(), 'contratos' => collect(), 'solicitudesCierre' => collect(), 'puedeAutorizarCierreCompromiso' => false];
         if ($presupuesto === null) {
             $datos['monedas'] = $gestiona ? Moneda::query()->where('activo', true)->orderBy('codigo')->get(['id', 'codigo', 'nombre']) : collect();
 
@@ -44,7 +45,7 @@ class PanelPresupuesto
         }
 
         $versiones = VersionPresupuesto::query()->where('presupuesto_id', $presupuesto->id)->orderByDesc('numero')
-            ->with(['creadaPor:id,name', 'presentadaPor:id,name', 'solicitud:id,numero,estado,motivo_decision,decidida_at,decidida_por_id,solicitada_por_id,observaciones',
+            ->with(['creadaPor:id,name', 'presentadaPor:id,name', 'solicitud:id,operacion_id,numero,estado,motivo_decision,decidida_at,decidida_por_id,solicitada_por_id,observaciones',
                 'solicitud.decisor:id,name', 'partidas.categoria:id,codigo,nombre,activo'])->get();
         $vigente = $versiones->first();
         $version = ($numeroVersion !== null ? $versiones->firstWhere('numero', $numeroVersion) : null) ?? $vigente;
@@ -53,7 +54,7 @@ class PanelPresupuesto
         $puedeDecidir = $vigente->estado === EstadoVersionPresupuesto::Presentada
             && $vigente->solicitud?->estado === EstadoSolicitudAutorizacion::Pendiente
             && ! in_array($actor->id, [(int) $vigente->creada_por_id, (int) $vigente->presentada_por_id, (int) $vigente->solicitud?->solicitada_por_id], true)
-            && $actor->can('decidirAutorizacion', $operacion);
+            && $actor->can('decidirSolicitudPresupuestaria', [$operacion, $vigente->solicitud]);
 
         $editable = $gestiona && $version->editable();
         $usadas = $version->partidas->pluck('categoria_presupuestaria_id')->all();
@@ -66,7 +67,7 @@ class PanelPresupuesto
             'categorias' => $editable ? CategoriaPresupuestaria::query()->where(fn ($q) => $q->where('activo', true)->orWhereIn('id', $usadas ?: [0]))
                 ->orderBy('nombre')->get(['id', 'codigo', 'nombre', 'activo']) : collect(),
             'ultimaActualizacion' => $versiones->max('updated_at'),
-        ], $this->compromisos($operacion, $presupuesto, $autorizada, $gestiona));
+        ], $this->compromisos($actor, $operacion, $presupuesto, $autorizada, $gestiona));
     }
 
     /**
@@ -75,7 +76,7 @@ class PanelPresupuesto
      *
      * @return array<string, mixed>
      */
-    private function compromisos(Operacion $operacion, Presupuesto $presupuesto, ?VersionPresupuesto $autorizada, bool $gestiona): array
+    private function compromisos(User $actor, Operacion $operacion, Presupuesto $presupuesto, ?VersionPresupuesto $autorizada, bool $gestiona): array
     {
         $compromisos = CompromisoPresupuestario::query()->where('presupuesto_id', $presupuesto->id)->orderByDesc('id')
             ->with(['partida:id,version_presupuesto_id,concepto', 'contrato:id,proyecto_id,codigo,referencia,valor,moneda,estado', 'responsable:id,name',
@@ -93,6 +94,10 @@ class PanelPresupuesto
             'compromisos' => $compromisos,
             'partidasCompromiso' => $gestiona && $autorizada ? $autorizada->partidas : collect(),
             'contratos' => $contratos,
+            // D-14: solicitudes de liberación o cancelación abiertas y si el actor puede autorizarlas (la Action revalida).
+            'solicitudesCierre' => SolicitudCierreCompromiso::query()->whereIn('abierta_compromiso_presupuestario_id', $compromisos->modelKeys() ?: [0])
+                ->with('solicitante:id,name')->get()->keyBy('compromiso_presupuestario_id'),
+            'puedeAutorizarCierreCompromiso' => $actor->can('autorizarCierreCompromiso', $operacion),
         ];
     }
 }

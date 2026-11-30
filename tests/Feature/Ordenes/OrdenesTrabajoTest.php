@@ -279,6 +279,9 @@ class OrdenesTrabajoTest extends TestCase
         $this->proceso->usuarios()->attach($this->otroSupervisor, ['activo' => true]);
         $this->actingAs($this->otroSupervisor)->get(route('operaciones.show', $orden))->assertForbidden();
         $this->actingAs($this->otroSupervisor)->get(route('operaciones.index'))->assertDontSee($orden->codigo);
+        // Auditor (B-01, D-02): solo con asignación explícita al proceso de la orden.
+        $this->actingAs($this->auditor)->get(route('operaciones.show', $orden))->assertForbidden();
+        $this->proceso->usuarios()->attach($this->auditor, ['activo' => true]);
         $this->actingAs($this->auditor)->get(route('operaciones.show', $orden))->assertOk();
     }
 }

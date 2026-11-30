@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Ordenes;
 
+use App\Actions\Operaciones\DecidirRecepcion;
 use App\Contracts\Operaciones\ControlFinancieroOrden;
 use App\Contracts\Operaciones\ControlIncidenciasOrden;
 use App\Enums\EstadoActividad;
@@ -56,7 +57,8 @@ class RecepcionOrdenesTest extends TestCase
         $this->procesoOrden = $this->proceso(['codigo' => 'ELEC', 'nombre' => 'Servicios eléctricos', 'area_id' => $this->area->id]);
         $this->sofia = User::factory()->rol('supervisor')->create(['name' => 'Sofía Herrera']);
         $this->area->supervisores()->attach($this->sofia->id);
-        foreach ([$this->laura, $this->pedro, $this->sofia] as $usuario) {
+        // B-01 (D-02): el Auditor consulta la orden por su asignación explícita al proceso.
+        foreach ([$this->laura, $this->pedro, $this->sofia, $this->auditor] as $usuario) {
             $this->procesoOrden->usuarios()->attach($usuario, ['activo' => true]);
         }
         $this->operacion->forceFill(['proceso_id' => $this->procesoOrden->id])->save();
@@ -99,7 +101,9 @@ class RecepcionOrdenesTest extends TestCase
     private function decidir(User $actor, RecepcionOrden $recepcion, string $decision, ?string $motivo = null, array $extra = []): TestResponse
     {
         return $this->actingAs($actor)->from(route('operaciones.show', $this->operacion))
-            ->patch(route('operaciones.recepciones.decidir', [$this->operacion, $recepcion]), array_filter(['decision' => $decision, 'motivo' => $motivo]) + $extra);
+            ->patch(route('operaciones.recepciones.decidir', [$this->operacion, $recepcion]),
+                array_filter(['decision' => $decision, 'motivo' => $motivo]) + $extra
+                    + ($decision === 'conforme' ? ['declara_sin_incidencias' => '1'] : []));
     }
 
     private function ultima(): RecepcionOrden
@@ -110,6 +114,19 @@ class RecepcionOrdenesTest extends TestCase
     private function error(string $campo): string
     {
         return (string) session('errors')?->first($campo);
+    }
+
+    public function test_la_conformidad_exige_declaracion_explicita_y_la_conserva_en_la_recepcion(): void
+    {
+        $this->ejecutar();
+        $this->solicitar()->assertSessionHasNoErrors();
+        $recepcion = $this->ultima();
+        $this->actingAs($this->sofia)->patch(route('operaciones.recepciones.decidir', [$this->operacion, $recepcion]), [
+            'decision' => 'conforme',
+        ])->assertSessionHasErrors('declara_sin_incidencias');
+        $this->assertSame(EstadoRecepcion::Pendiente, $recepcion->fresh()->estado);
+        $this->decidir($this->sofia, $recepcion, 'conforme')->assertSessionHasNoErrors();
+        $this->assertSame(DecidirRecepcion::DECLARACION, $recepcion->fresh()->motivo_decision);
     }
 
     private function pdf(): UploadedFile
@@ -209,8 +226,8 @@ class RecepcionOrdenesTest extends TestCase
         }
         $this->assertSame(EstadoRequisito::NoVerificable, $requisitos['incidencias']->estado);
         $this->actingAs($this->laura)->get(route('operaciones.show', $this->operacion))
-            ->assertSee(['Recepción técnica conforme', 'No verificable todavía', 'Incidencias resueltas (M7)', 'Validación financiera (M10)',
-                'Que no haya gastos registrados no es una aprobación financiera', 'Aún no puede finalizarse'])
+            ->assertSee(['Recepción técnica conforme', 'Incidencias resueltas (M7)', 'Validación financiera (M10)',
+                'falta el cierre financiero confirmado', 'Aún no puede finalizarse'])
             ->assertDontSee('value="finalizada"', false);
 
         $this->estado('finalizada')->assertSessionHasErrors('estado');

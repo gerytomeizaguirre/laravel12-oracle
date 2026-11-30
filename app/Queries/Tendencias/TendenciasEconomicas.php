@@ -46,7 +46,10 @@ class TendenciasEconomicas extends GrupoTendencias
 
     public function series(User $actor, FiltrosTendencia $filtros): array
     {
-        $ordenes = fn () => TendenciasOperaciones::ordenes($actor, $filtros)->select('operaciones.id');
+        $ordenes = fn () => Operacion::query()->finanzasVisiblesPara($actor)
+            ->when($filtros->area, fn ($q) => $q->where('operaciones.area_id', $filtros->area->id))
+            ->when($filtros->proceso, fn ($q) => $q->where('operaciones.proceso_id', $filtros->proceso->id))
+            ->select('operaciones.id');
         $presentadas = DB::table('versiones_presupuesto')->join('presupuestos', 'presupuestos.id', '=', 'versiones_presupuesto.presupuesto_id')
             ->whereIn('presupuestos.operacion_id', $ordenes())->whereNotNull('versiones_presupuesto.presentada_at');
         $aprobadas = DB::table('solicitudes_autorizacion')

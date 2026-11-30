@@ -120,7 +120,7 @@ class Reserva extends Model
     }
 
     /**
-     * Mismo criterio que la policy: Administrador y Auditor, todas; Supervisor, las de recursos de sus
+     * Administrador: todas; Auditor: recurso y orden de procesos asignados; Supervisor: las de recursos de sus
      * áreas o de operaciones de su alcance; Operador, las vinculadas a actividades de las que es responsable.
      */
     public function scopeVisiblePara(Builder $consulta, User $usuario): void
@@ -128,7 +128,10 @@ class Reserva extends Model
         $rol = $usuario->tienePermiso('recursos.consultar') ? $usuario->rolDefinido() : null;
 
         match ($rol) {
-            Rol::Administrador, Rol::Auditor => null,
+            Rol::Administrador => null,
+            Rol::Auditor => $consulta
+                ->whereIn($this->qualifyColumn('recurso_id'), Recurso::query()->visiblePara($usuario)->select('recursos.id'))
+                ->whereIn($this->qualifyColumn('operacion_id'), Operacion::query()->visiblePara($usuario)->select('operaciones.id')),
             Rol::Supervisor => $consulta->where(fn (Builder $q) => $q
                 ->whereIn($this->qualifyColumn('recurso_id'), Recurso::query()->select('id')->whereIn('area_id', $usuario->idsAreasSupervisadas() ?: [0]))
                 ->orWhereIn($this->qualifyColumn('operacion_id'), Operacion::query()->visiblePara($usuario)->select('operaciones.id'))),

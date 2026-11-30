@@ -84,7 +84,7 @@ class Recurso extends Model
 
     /**
      * Limita la consulta a lo que la cuenta puede ver (mismo criterio que RecursoPolicy::view).
-     * Administrador y Auditor: todos. Supervisor: los custodiados por sus áreas a cargo y, si el recurso tiene
+     * Administrador: todos. Auditor: solo procesos asignados. Supervisor: los custodiados por sus áreas a cargo y, si el recurso tiene
      * proceso (M9.1), solo de procesos con asignación explícita vigente.
      * Operador: los reservados para actividades de las que es responsable.
      */
@@ -93,7 +93,8 @@ class Recurso extends Model
         $rol = $usuario->tienePermiso('recursos.consultar') ? $usuario->rolDefinido() : null;
 
         match ($rol) {
-            Rol::Administrador, Rol::Auditor => null,
+            Rol::Administrador => null,
+            Rol::Auditor => $consulta->whereIn($this->qualifyColumn('proceso_id'), $usuario->consultaProcesosAsignados()),
             Rol::Supervisor => $consulta->whereIn($this->qualifyColumn('area_id'), $usuario->idsAreasSupervisadas() ?: [0])
                 ->where(fn (Builder $q) => $q->whereNull($this->qualifyColumn('proceso_id'))
                     ->orWhereIn($this->qualifyColumn('proceso_id'), $usuario->consultaProcesosAsignados())),
@@ -106,6 +107,10 @@ class Recurso extends Model
     /** M9.1: proceso al alcance del usuario (sin proceso, decide el área). Restringe, nunca amplía. */
     public function procesoAlAlcance(User $usuario): bool
     {
+        if ($usuario->rolDefinido() === Rol::Auditor) {
+            return $this->proceso_id !== null && $usuario->tieneProcesoAsignado((int) $this->proceso_id);
+        }
+
         return $this->proceso_id === null || $usuario->rolDefinido() === Rol::Administrador
             || $usuario->tieneProcesoAsignado((int) $this->proceso_id);
     }

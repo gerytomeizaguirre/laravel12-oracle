@@ -7,6 +7,7 @@ use App\Models\ComprobanteGasto;
 use App\Models\Gasto;
 use App\Models\MovimientoGasto;
 use App\Models\Operacion;
+use App\Models\SolicitudAnulacionGasto;
 use App\Queries\Presupuestos\GastosReales;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
@@ -74,13 +75,8 @@ class TokensIdempotenciaGastosM103Test extends TestCase
 
     private function confirmarGasto(Gasto $gasto, string $token, ?int $version = null)
     {
-        return $this->post(route('operaciones.presupuesto.gastos.confirmar', [$this->operacion, $gasto]),
+        return $this->actingAs($this->sofia)->post(route('operaciones.presupuesto.gastos.confirmar', [$this->operacion, $gasto]),
             ['token_envio' => $token, 'version' => $version ?? $gasto->fresh()->version]);
-    }
-
-    private function anularGasto(Gasto $gasto, string $token, string $motivo = 'Factura emitida con datos erróneos')
-    {
-        return $this->post(route('operaciones.presupuesto.gastos.anular', [$this->operacion, $gasto]), ['token_envio' => $token, 'motivo_anulacion' => $motivo]);
     }
 
     private function borradorConComprobante(): Gasto
@@ -169,12 +165,18 @@ class TokensIdempotenciaGastosM103Test extends TestCase
         $this->confirmarGasto($gasto, $segunda($confirmacion), $version)->assertSessionHasNoErrors();
         $this->assertSame('125.50', app(GastosReales::class)->totalOrden($this->operacion->id));
 
+        // D-08: la solicitud y la autorización son idempotentes, cada una con su token y en cualquier grafía.
         $anulacion = $this->uuid();
-        $this->anularGasto($gasto, $primera($anulacion))->assertSessionHasNoErrors();
-        $this->anularGasto($gasto, $segunda($anulacion))->assertSessionHasNoErrors();
+        $this->solicitarAnulacionGasto($gasto, 'Factura emitida con datos erróneos', token: $primera($anulacion))->assertSessionHasNoErrors();
+        $this->solicitarAnulacionGasto($gasto, 'Factura emitida con datos erróneos', token: $segunda($anulacion))->assertSessionHasNoErrors();
+        $solicitud = SolicitudAnulacionGasto::query()->sole();
+        $this->assertSame(strtolower($anulacion), $solicitud->token_envio);
+        $decision = $this->uuid();
+        $this->autorizarAnulacionGasto($gasto, $solicitud, token: $primera($decision))->assertSessionHasNoErrors();
+        $this->autorizarAnulacionGasto($gasto, $solicitud, token: $segunda($decision))->assertSessionHasNoErrors();
 
         $this->assertSame('anulado', $gasto->fresh()->estado->value);
-        $this->assertSame([strtolower($confirmacion), strtolower($anulacion)],
+        $this->assertSame([strtolower($confirmacion), strtolower($decision)],
             MovimientoGasto::query()->where('gasto_id', $gasto->id)->orderBy('id')->pluck('token_envio')->all());
         $this->assertSame(2, DB::table('eventos_auditoria')->where('entidad_tipo', 'gasto')->where('entidad_id', $gasto->id)->whereIn('accion', ['gasto.confirmado', 'gasto.anulado'])->count());
     }
@@ -188,14 +190,18 @@ class TokensIdempotenciaGastosM103Test extends TestCase
         // Mismo token en otra grafía, otro contenido (versión distinta): conflicto.
         $this->confirmarGasto($gasto, strtoupper($confirmacion), $version + 1)->assertSessionHasErrors('token_envio');
         // El token de la confirmación no sirve para la anulación ni para confirmar otro gasto.
-        $this->anularGasto($gasto, strtoupper($confirmacion))->assertSessionHasErrors('token_envio');
+        $this->solicitarAnulacionGasto($gasto, 'Factura emitida con datos erróneos', token: strtoupper($confirmacion))->assertSessionHasErrors('token_envio');
         $otro = $this->borradorConComprobante();
         $this->confirmarGasto($otro, strtoupper($confirmacion))->assertSessionHasErrors('token_envio');
         $this->assertSame('borrador', $otro->fresh()->estado->value);
 
         $anulacion = $this->uuid();
-        $this->anularGasto($gasto, $anulacion)->assertSessionHasNoErrors();
-        $this->anularGasto($gasto, strtoupper($anulacion), 'Otro motivo de anulación')->assertSessionHasErrors('token_envio');
+        $this->solicitarAnulacionGasto($gasto, 'Factura emitida con datos erróneos', token: $anulacion)->assertSessionHasNoErrors();
+        $this->solicitarAnulacionGasto($gasto, 'Otro motivo de anulación', token: strtoupper($anulacion))->assertSessionHasErrors('token_envio');
+        $solicitud = SolicitudAnulacionGasto::query()->sole();
+        // El token de la confirmación tampoco sirve como token de la autorización.
+        $this->autorizarAnulacionGasto($gasto, $solicitud, token: strtoupper($confirmacion))->assertSessionHasErrors('token_envio');
+        $this->autorizarAnulacionGasto($gasto, $solicitud)->assertSessionHasNoErrors();
         $this->assertSame('Factura emitida con datos erróneos', $gasto->fresh()->motivo_anulacion);
         $this->assertSame(2, MovimientoGasto::query()->count());
     }

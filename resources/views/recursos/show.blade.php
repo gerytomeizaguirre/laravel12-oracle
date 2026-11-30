@@ -1,5 +1,6 @@
 @php
     $zona = App\Models\Operacion::ZONA;
+    $esAuditor = auth()->user()->rolDefinido() === App\Enums\Rol::Auditor;
     $libreAhora = max(0, $recurso->cantidad_total - $ocupadaAhora);
     $gestiona = auth()->user()->can('gestiona', $recurso);
     $bolsa = $errors->getBag('reserva');
@@ -44,7 +45,7 @@
         @elseif(! $recurso->estado->habilitado())
             <p class="mt-6 rounded-xl bg-amber-50 p-4 text-sm leading-6 text-amber-900">
                 El recurso está «{{ mb_strtolower($recurso->estado->etiqueta()) }}»: no admite reservas nuevas ni entregas.
-                @if($pendientesTotales > 0)
+                @if(! $esAuditor && $pendientesTotales > 0)
                     Tiene {{ $pendientesTotales }} {{ $pendientesTotales === 1 ? 'reserva pendiente que no podrá entregarse' : 'reservas pendientes que no podrán entregarse' }} hasta que vuelva a estar disponible.
                 @endif
             </p>
@@ -52,6 +53,7 @@
     </section>
 
     <dl class="mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        @if(! $esAuditor)
         <div class="rounded-2xl border border-slate-100 bg-white p-5 shadow-sm">
             <dt class="text-xs font-semibold uppercase tracking-widest text-slate-500">Disponible ahora (calculado)</dt>
             <dd class="mt-2 text-3xl font-bold {{ $libreAhora === 0 ? 'text-red-700' : 'text-teal-800' }}">{{ $libreAhora }}</dd>
@@ -62,6 +64,7 @@
             <dd class="mt-2 text-3xl font-bold text-blue-800">{{ $enUso }}</dd>
             <dd class="mt-1 text-xs text-slate-500">Entregado a operaciones, pendiente de liberar</dd>
         </div>
+        @endif
         <div class="rounded-2xl border border-slate-100 bg-white p-5 shadow-sm">
             <dt class="text-xs font-semibold uppercase tracking-widest text-slate-500">Reservas vigentes</dt>
             <dd class="mt-2 text-3xl font-bold">{{ $vigentes->count() }}</dd>
@@ -380,6 +383,7 @@
                 </section>
             @endcan
 
+            @if(! $esAuditor)
             <section id="consulta-disponibilidad" class="panel scroll-mt-6" aria-labelledby="consulta-disponibilidad-titulo">
                 <h2 id="consulta-disponibilidad-titulo" class="text-lg font-semibold">Disponibilidad por período</h2>
                 <p class="mt-1 text-sm text-slate-600">Consulta orientativa. Al registrar la reserva se vuelve a comprobar la capacidad dentro de una transacción.</p>
@@ -410,6 +414,7 @@
                     </div>
                 @endif
             </section>
+            @endif
 
             @if($puedeReservar)
                 <section id="nueva-reserva" class="panel scroll-mt-6" aria-labelledby="nueva-reserva-titulo">

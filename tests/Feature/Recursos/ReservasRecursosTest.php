@@ -320,7 +320,7 @@ class ReservasRecursosTest extends TestCase
             ->assertDontSee('Historial de auditoría')->assertDontSee('Entregar (en uso)');
         $this->actingAs($this->pedro)->get(route('operaciones.show', $this->operacion))->assertSee($propia->codigo)->assertDontSee($general->codigo);
         $this->actingAs($this->pedro)->patch(route('recursos.reservas.cancelar', [$this->taladro, $propia]), ['motivo' => 'No la necesito'])->assertForbidden();
-        $this->actingAs($this->auditor)->get(route('recursos.show', $this->taladro))->assertSee($general->codigo)->assertSee('Historial de auditoría')->assertDontSee('Nueva reserva');
+        $this->actingAs($this->auditor)->get(route('recursos.show', $this->taladro))->assertForbidden();
     }
 
     public function test_la_zona_de_presentacion_convierte_correctamente(): void

@@ -175,7 +175,7 @@
                                 </td>
                                 <td class="px-5 py-4"><span class="whitespace-nowrap rounded-md bg-slate-100 px-2 py-1 text-xs font-medium text-slate-700">{{ $fila->categoria->etiqueta() }}</span></td>
                                 <td class="whitespace-nowrap px-5 py-4 text-slate-700">{{ $fila->tipo->etiqueta() }}<p class="text-xs text-slate-500">Capacidad: {{ $fila->formatearCantidad($fila->cantidad_total) }}</p></td>
-                                <td class="px-5 py-4"><x-recursos.disponibilidad :recurso="$fila" :ocupada="$fila->ocupada" /></td>
+                                <td class="px-5 py-4">@if($rol === App\Enums\Rol::Auditor)<span class="text-xs text-slate-500">No disponible para consulta</span>@else<x-recursos.disponibilidad :recurso="$fila" :ocupada="$fila->ocupada" />@endif</td>
                                 <td class="px-5 py-4"><x-recursos.estado :estado="$fila->estado" /></td>
                                 <td class="px-5 py-4">
                                     <p>{{ $fila->area->etiqueta() }}</p>
@@ -195,7 +195,7 @@
                                     @endforelse
                                 </td>
                                 <td class="whitespace-nowrap px-5 py-4 text-right">
-                                    <a href="{{ $porPeriodo ? route('recursos.show', [$fila, 'desde' => $desdeLocal, 'hasta' => $hastaLocal, 'cantidad_consulta' => 1]).'#consulta-disponibilidad' : route('recursos.show', $fila) }}" class="enlace text-sm" aria-label="{{ $porPeriodo ? 'Consultar disponibilidad en el período de '.$fila->codigo : 'Ver ficha de '.$fila->codigo }}">{{ $porPeriodo ? 'Consultar' : 'Ver' }}</a>
+                                    <a href="{{ $porPeriodo && $rol !== App\Enums\Rol::Auditor ? route('recursos.show', [$fila, 'desde' => $desdeLocal, 'hasta' => $hastaLocal, 'cantidad_consulta' => 1]).'#consulta-disponibilidad' : route('recursos.show', $fila) }}" class="enlace text-sm" aria-label="Ver ficha de {{ $fila->codigo }}">Ver</a>
                                     @can('update', $fila)<a href="{{ route('recursos.edit', $fila) }}" class="enlace ml-3 text-sm" aria-label="Editar {{ $fila->codigo }}">Editar</a>@endcan
                                 </td>
                             </tr>

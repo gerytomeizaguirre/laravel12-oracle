@@ -422,14 +422,17 @@ class CatalogoRecursosM91Test extends TestCase
         app(CrearRecurso::class)->ejecutar($actor, $this->datos(['cantidad_total' => 1]));
     }
 
-    public function test_el_auditor_consulta_todo_incluido_historial_sin_acciones(): void
+    public function test_el_auditor_consulta_solo_recursos_de_procesos_asignados_incluido_historial_sin_acciones(): void
     {
+        $this->ajeno->forceFill(['proceso_id' => $this->logistica->id])->save();
+        $this->logistica->usuarios()->attach($this->auditor->id, ['activo' => true]);
         $this->inactivar($this->ajeno);
         $this->actingAs($this->auditor)->get(route('recursos.index', ['estado' => 'inactivo']))->assertOk()->assertSee('VE-00003')->assertDontSee('Nuevo recurso');
         $this->actingAs($this->auditor)->get(route('recursos.show', $this->ajeno))->assertOk()->assertSee('Historial de auditoría')
             ->assertSee('Recurso inactivado')->assertDontSee('Inactivar…')->assertDontSee('Editar recurso')->assertDontSee('Nueva reserva');
         $this->actingAs($this->auditor)->post(route('recursos.store'), $this->datos())->assertForbidden();
         $this->actingAs($this->auditor)->patch(route('recursos.inactivar', $this->taladro), ['version' => 1, 'motivo' => 'Auditor intentando cambiar'])->assertForbidden();
+        $this->get(route('recursos.show', $this->taladro))->assertForbidden();
         $this->assertSame(EstadoRecurso::Disponible, $this->taladro->fresh()->estado);
     }
 

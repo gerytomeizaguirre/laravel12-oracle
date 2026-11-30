@@ -2,16 +2,19 @@
 
 namespace App\Policies;
 
+use App\Enums\ActoDesignacion;
 use App\Enums\EstadoActividad;
 use App\Enums\EstadoOperacion;
+use App\Enums\FacultadEconomica;
 use App\Enums\Rol;
 use App\Models\Operacion;
-use App\Models\RevisionIntervencion;
+use App\Models\SolicitudAutorizacion;
 use App\Models\User;
+use App\Queries\Presupuestos\FacultadesEconomicas;
 
 /**
  * Matriz de ARQUITECTURA_SIGO.md: Administrador gestiona global; Supervisor crea, planifica y cierra
- * en sus áreas a cargo; Operador consulta las vinculadas a sus asignaciones; Auditor consulta global.
+ * en sus áreas a cargo; Operador consulta las vinculadas a sus asignaciones; Auditor consulta solo procesos asignados.
  * M5.2: en órdenes con proceso, el Supervisor necesita además asignación vigente al proceso.
  */
 class OperacionPolicy
@@ -25,7 +28,9 @@ class OperacionPolicy
     public function view(User $actor, Operacion $operacion): bool
     {
         return match ($actor->tienePermiso('operaciones.consultar') ? $actor->rolDefinido() : null) {
-            Rol::Administrador, Rol::Auditor => true,
+            Rol::Administrador => true,
+            Rol::Auditor => $operacion->proceso_id !== null
+                && $actor->tieneProcesoAsignado((int) $operacion->proceso_id),
             // M5.2: con proceso, además, asignación explícita vigente a ese proceso.
             Rol::Supervisor => ($actor->supervisaArea((int) $operacion->area_id) || (int) $operacion->supervisor_id === $actor->id)
                 && $operacion->procesoAlAlcance($actor),
@@ -63,10 +68,10 @@ class OperacionPolicy
         return $operacion->estado === EstadoOperacion::Cancelada && $this->gestiona($actor, $operacion);
     }
 
-    /** Bitácora de la operación: Administrador y Auditor global; Supervisor en su alcance de gestión. */
+    /** Bitácora de la operación: Administrador global y Auditor por proceso asignado; Supervisor en su alcance de gestión. */
     public function verHistorial(User $actor, Operacion $operacion): bool
     {
-        return ($actor->tienePermiso('operaciones.consultar') && $actor->rolDefinido() === Rol::Auditor)
+        return ($actor->rolDefinido() === Rol::Auditor && $this->view($actor, $operacion))
             || $this->gestiona($actor, $operacion);
     }
 
@@ -150,19 +155,65 @@ class OperacionPolicy
             && $operacion->procesoAlAlcance($actor)
             && (int) $operacion->supervisor_id !== $actor->id
             && ! $operacion->actividades()->where('responsable_id', $actor->id)->exists()
-            // M6.3: quien registró o corrigió la intervención técnica no certifica ese trabajo, aunque luego deje
-            // de ser responsable de la actividad.
-            && ! RevisionIntervencion::query()->where('autor_id', $actor->id)
-                ->whereIn('intervencion_mantenimiento_id', $operacion->intervencion()->select('id'))->exists();
+            // D-07: la incompatibilidad se conserva aunque cambien el ejecutor o la asignación de actividades.
+            && ! $operacion->intervencion()->where(function ($consulta) use ($actor) {
+                $consulta->where('ejecutor_id', $actor->id)
+                    ->orWhere('registrada_por_id', $actor->id)
+                    ->orWhere('actualizada_por_id', $actor->id)
+                    ->orWhereHas('revisiones', fn ($revisiones) => $revisiones->where('autor_id', $actor->id)
+                        ->orWhere('ejecutor_id', $actor->id));
+            })->exists();
     }
 
     /**
-     * M10.1: consultar el presupuesto de la orden exige poder consultar la orden y el permiso de presupuestos
-     * (Administrador y Auditor: todas; Supervisor: su alcance; Operador: no consulta importes).
+     * M10.1 y D-04 §2.4 (D8, D9, D4): presupuesto de la orden (partidas, importes, versiones, estados, aprobaciones,
+     * historial y totales presupuestarios). Además de quien ve el detalle económico: el Supervisor responsable (D9) y
+     * el designado excepcional sobre cualquier acto pendiente de esa orden (D4). Ninguna de esas dos vías da listados
+     * (finanzasVisiblesPara) ni facultades de gestión o aprobación.
      */
     public function verPresupuesto(User $actor, Operacion $operacion): bool
     {
-        return $actor->tienePermiso('presupuestos.consultar') && $this->view($actor, $operacion);
+        if (! $actor->tienePermiso('presupuestos.consultar')) {
+            return false;
+        }
+
+        return $this->verDetalleEconomico($actor, $operacion)
+            || $this->esSupervisorResponsable($actor, $operacion)
+            || app(FacultadesEconomicas::class)->tieneExcepcionEnOrden($actor, $operacion, ActoDesignacion::cases());
+    }
+
+    /**
+     * D-04 §2.4 (D8, D9, D4): expedientes económicos individuales de la orden (gastos, pagos, comprobantes, datos
+     * bancarios, conciliación y compromisos contractuales). Administrador: lectura (B-23 pendiente); Auditor: procesos
+     * asignados; Supervisor: designación ordinaria vigente o excepción sobre un gasto o una solicitud de pago de esa
+     * orden. La lectura D9 del Supervisor responsable no llega aquí.
+     */
+    public function verDetalleEconomico(User $actor, Operacion $operacion): bool
+    {
+        if (! $actor->tienePermiso('presupuestos.consultar')) {
+            return false;
+        }
+        if ($actor->rolDefinido() === Rol::Auditor) {
+            return $operacion->proceso_id !== null && $actor->tieneProcesoAsignado((int) $operacion->proceso_id);
+        }
+        if ($actor->rolDefinido() === Rol::Supervisor) {
+            $facultades = app(FacultadesEconomicas::class);
+
+            return $facultades->tiene($actor, $operacion, FacultadEconomica::Gestor, soloNoTerminal: false)
+                || $facultades->tiene($actor, $operacion, FacultadEconomica::Aprobador, soloNoTerminal: false)
+                || $facultades->tiene($actor, $operacion, FacultadEconomica::Conciliador, soloNoTerminal: false)
+                || $facultades->tieneExcepcionEnOrden($actor, $operacion, [ActoDesignacion::ConfirmacionGasto, ActoDesignacion::SolicitudPago]);
+        }
+
+        return $this->view($actor, $operacion);
+    }
+
+    /** D9 (§2.4.2): solo el Supervisor de `supervisor_id`, con la cuenta activa y asignación vigente al proceso de la orden. */
+    private function esSupervisorResponsable(User $actor, Operacion $operacion): bool
+    {
+        return $actor->activo && $actor->rolDefinido() === Rol::Supervisor
+            && (int) $operacion->supervisor_id === $actor->id
+            && $operacion->proceso_id !== null && $actor->tieneProcesoAsignado((int) $operacion->proceso_id);
     }
 
     /**
@@ -176,20 +227,88 @@ class OperacionPolicy
             return false;
         }
 
-        return match ($actor->rolDefinido()) {
-            Rol::Administrador => true,
-            Rol::Supervisor => $actor->supervisaArea((int) $operacion->area_id) && $operacion->procesoAlAlcance($actor),
-            default => false,
-        };
+        return app(FacultadesEconomicas::class)->tiene($actor, $operacion, FacultadEconomica::Gestor);
     }
 
     /**
-     * M10.5: confirmar, devolver o rechazar un cierre financiero. No se concede a nadie: la facultad institucional no
-     * está definida (D-04/D-05). Ni el Administrador ni el aprobador técnico (decidirAutorizacion) la tienen por su rol.
+     * La facultad económica no sustituye la separación de funciones de M5.3. Aprobador ordinario o excepcional (D4) de
+     * una solicitud presupuestaria de esta orden; DecidirAutorizacion exige después la solicitud exacta (tieneParaActo).
+     */
+    public function decidirPresupuesto(User $actor, Operacion $operacion): bool
+    {
+        $facultades = app(FacultadesEconomicas::class);
+
+        return ($facultades->tiene($actor, $operacion, FacultadEconomica::Aprobador)
+                || $facultades->tieneExcepcionEnOrden($actor, $operacion, [ActoDesignacion::SolicitudPresupuestaria]))
+            && (int) $operacion->supervisor_id !== $actor->id
+            && ! $operacion->actividades()->where('responsable_id', $actor->id)->exists();
+    }
+
+    /**
+     * Fase 6 (D4 con B-01): decidir una solicitud presupuestaria por la ruta HTTP. Conserva intacta la vía ordinaria
+     * (decidirAutorizacion: aprobador del área) y añade solo al designado excepcional de esa solicitud concreta, con las
+     * exclusiones de decidirPresupuesto. No modifica `aprobadores_area`. DecidirAutorizacion revalida con filas bloqueadas.
+     */
+    public function decidirSolicitudPresupuestaria(User $actor, Operacion $operacion, SolicitudAutorizacion $solicitud): bool
+    {
+        if ((int) $solicitud->operacion_id !== (int) $operacion->id) {
+            return false;
+        }
+
+        return $this->decidirAutorizacion($actor, $operacion)
+            || (app(FacultadesEconomicas::class)->excepcionDelActo($actor, $operacion, ActoDesignacion::SolicitudPresupuestaria, (int) $solicitud->id) !== null
+                && $this->decidirPresupuesto($actor, $operacion));
+    }
+
+    /**
+     * El revisor designado (ordinario o excepcional sobre un gasto de esta orden) confirma costos ajenos; el gasto y su
+     * versión exactos y la identidad del registrador se verifican en GestionGastos con las filas bloqueadas.
+     */
+    public function confirmarGasto(User $actor, Operacion $operacion): bool
+    {
+        $facultades = app(FacultadesEconomicas::class);
+
+        return $facultades->tiene($actor, $operacion, FacultadEconomica::Conciliador)
+            || $facultades->tieneExcepcionEnOrden($actor, $operacion, [ActoDesignacion::ConfirmacionGasto]);
+    }
+
+    /** Aprobador ordinario o excepcional sobre una solicitud de pago de esta orden; TramitarSolicitudPago exige la exacta. */
+    public function autorizarPago(User $actor, Operacion $operacion): bool
+    {
+        $facultades = app(FacultadesEconomicas::class);
+
+        return $facultades->tiene($actor, $operacion, FacultadEconomica::Aprobador)
+            || $facultades->tieneExcepcionEnOrden($actor, $operacion, [ActoDesignacion::SolicitudPago]);
+    }
+
+    /**
+     * B-08 (D-05 §3.5, D-04 §2.1): confirmar el cierre financiero corresponde al revisor/conciliador con designación
+     * ordinaria vigente (no hay excepción D4 para este acto). El Administrador y el aprobador técnico no la tienen por su
+     * rol. GestionCierreFinanciero revalida con filas bloqueadas la facultad y las incompatibilidades (solicitante y
+     * quien autorizó pagos de la orden, D-04 §5).
      */
     public function decidirCierreFinanciero(User $actor, Operacion $operacion): bool
     {
-        return false;
+        return app(FacultadesEconomicas::class)->tiene($actor, $operacion, FacultadEconomica::Conciliador);
+    }
+
+    /**
+     * D-08: autorizar la anulación de un gasto confirmado corresponde al revisor independiente con designación ordinaria
+     * de conciliador (la misma facultad que confirma gastos; sin excepción D4, que es por acto). GestionGastos excluye con
+     * filas bloqueadas al solicitante y a quienes registraron, editaron o adjuntaron comprobantes del gasto.
+     */
+    public function autorizarAnulacionGasto(User $actor, Operacion $operacion): bool
+    {
+        return app(FacultadesEconomicas::class)->tiene($actor, $operacion, FacultadEconomica::Conciliador);
+    }
+
+    /**
+     * D-14: autorizar la liberación o cancelación de un compromiso corresponde al aprobador económico con designación
+     * ordinaria vigente (D-05 §3.2: «con justificación y autorización»). GestionCierreCompromiso excluye al solicitante.
+     */
+    public function autorizarCierreCompromiso(User $actor, Operacion $operacion): bool
+    {
+        return app(FacultadesEconomicas::class)->tiene($actor, $operacion, FacultadEconomica::Aprobador);
     }
 
     private function gestiona(User $actor, Operacion $operacion): bool

@@ -163,6 +163,45 @@ class GanttTest extends TestCase
         $this->assertSame(95.0, $escala->marca(CarbonImmutable::parse('2026-12-10')));
     }
 
+    /**
+     * Fase 6, integración de B-01 (D-02): el Auditor ve en el Gantt solo órdenes y proyectos de procesos con asignación
+     * vigente; nunca órdenes sin proceso. La inactivación del proceso conserva el acceso; la revocación lo retira.
+     */
+    public function test_b01_auditor_ve_el_gantt_solo_de_procesos_asignados(): void
+    {
+        [$proyecto] = $this->proyectoConCronograma();
+        $ordenProyecto = $proyecto->operacion;
+        $proceso = $ordenProyecto->proceso;
+        $cartera = route('gantt.cartera', ['desde' => '2026-12-01', 'hasta' => '2027-01-31']);
+
+        // Sin asignación: cartera vacía para él y rutas directas denegadas, también la orden sin proceso.
+        $this->actingAs($this->auditor)->get($cartera)->assertOk()
+            ->assertDontSee('data-gantt-orden="'.$ordenProyecto->codigo.'"', false)
+            ->assertDontSee('data-gantt-orden="'.$this->operacion->codigo.'"', false);
+        $this->actingAs($this->auditor)->get(route('gantt.orden', $ordenProyecto))->assertForbidden();
+        $this->actingAs($this->auditor)->get(route('gantt.orden', $this->operacion))->assertForbidden();
+        $this->actingAs($this->auditor)->get(route('gantt.proyecto', $proyecto))->assertForbidden();
+        $this->actingAs($this->auditor)->get(route('gantt.cartera', ['desde' => '2026-12-01', 'hasta' => '2027-01-31', 'proceso' => $proceso->id]))
+            ->assertDontSee('data-gantt-orden="'.$ordenProyecto->codigo.'"', false);
+
+        // Con asignación vigente: consulta la orden y el proyecto del proceso; la orden sin proceso sigue fuera.
+        $proceso->usuarios()->attach($this->auditor, ['activo' => true]);
+        $this->actingAs($this->auditor)->get($cartera)->assertOk()
+            ->assertSee('data-gantt-orden="'.$ordenProyecto->codigo.'"', false)
+            ->assertDontSee('data-gantt-orden="'.$this->operacion->codigo.'"', false);
+        $this->actingAs($this->auditor)->get(route('gantt.orden', $ordenProyecto))->assertOk();
+        $this->actingAs($this->auditor)->get(route('gantt.proyecto', $proyecto))->assertOk()->assertSee('Ingeniería de detalle');
+        $this->actingAs($this->auditor)->get(route('gantt.orden', $this->operacion))->assertForbidden();
+
+        // Proceso inactivo con asignación activa: se conserva; revocación: se retira de inmediato.
+        $proceso->forceFill(['activo' => false])->save();
+        $this->actingAs($this->auditor)->get(route('gantt.proyecto', $proyecto))->assertOk();
+        DB::table('proceso_usuario')->where('proceso_id', $proceso->id)->where('user_id', $this->auditor->id)->update(['activo' => false]);
+        $this->actingAs($this->auditor)->get(route('gantt.proyecto', $proyecto))->assertForbidden();
+        $this->actingAs($this->auditor)->get(route('gantt.orden', $ordenProyecto))->assertForbidden();
+        $this->actingAs($this->auditor)->get($cartera)->assertDontSee('data-gantt-orden="'.$ordenProyecto->codigo.'"', false);
+    }
+
     /** @return array{0: Proyecto, 1: HitoProyecto, 2: EntregableProyecto} */
     private function proyectoConCronograma(): array
     {

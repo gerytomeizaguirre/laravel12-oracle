@@ -6,6 +6,7 @@ use App\Actions\Mantenimiento\RegistrarMantenimientoCorrectivo;
 use App\Enums\EstadoOperacion;
 use App\Enums\EstadoTicket;
 use App\Enums\OrigenCorrectivo;
+use App\Models\Actividad;
 use App\Models\Area;
 use App\Models\Operacion;
 use App\Models\OrdenCorrectiva;
@@ -170,6 +171,7 @@ class DerivacionM73Test extends TestCase
 
     public function test_identificadores_manipulados_y_visibilidad_de_enlaces_independiente(): void
     {
+        $this->withoutVite();
         $ticket = $this->ticket();
         $this->actingAs($this->supervisor)->post(route('tickets.derivar-correctivo', $ticket),
             $this->datos($ticket, ['proceso_id' => $this->proceso->id + 100]))->assertSessionHasErrors('proceso_id', null, 'derivacion');
@@ -177,10 +179,17 @@ class DerivacionM73Test extends TestCase
         $this->actingAs($this->supervisor)->post(route('tickets.derivar-correctivo', $ticket), $this->datos($ticket))
             ->assertSessionHasNoErrors();
         $orden = $ticket->fresh()->ordenCorrectiva->operacion;
+        $this->flushSession();
         $this->actingAs($this->solicitante)->get(route('tickets.show', $ticket))->assertOk()
-            ->assertSee($orden->codigo)->assertDontSee('Ver orden correctiva');
+            ->assertDontSee($orden->codigo)->assertDontSee('Ver orden correctiva');
         $this->actingAs($this->solicitante)->get(route('operaciones.show', $orden))->assertForbidden();
-        $this->actingAs($this->operador)->get(route('operaciones.show', $orden))->assertOk();
+        $lectorOrden = User::factory()->rol('operador')->create(['area_id' => $this->area->id]);
+        $this->proceso->usuarios()->attach($lectorOrden, ['activo' => true]);
+        Actividad::factory()->en($orden, $lectorOrden)->create();
+        $this->actingAs($lectorOrden)->get(route('tickets.show', $ticket))->assertForbidden();
+        $this->actingAs($lectorOrden)->get(route('operaciones.show', $orden))->assertOk()
+            ->assertDontSee($ticket->codigo)->assertDontSee($ticket->descripcion)
+            ->assertDontSee($this->solicitante->name);
         $this->actingAs($this->auditor)->get(route('tickets.show', $ticket))->assertOk();
     }
 

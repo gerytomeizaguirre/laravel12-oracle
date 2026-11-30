@@ -25,7 +25,7 @@ class AreaPolicy
     public function verIntegrantes(User $actor, Area $area): bool
     {
         return match ($actor->tienePermiso('areas.consultar') ? $actor->rolDefinido() : null) {
-            Rol::Administrador, Rol::Auditor => true,
+            Rol::Administrador => true,
             Rol::Supervisor => $actor->supervisaArea($area),
             default => false,
         };
@@ -37,11 +37,10 @@ class AreaPolicy
         return $actor->tienePermiso('areas.administrar');
     }
 
-    /** Bitácora del área: consulta global de Administrador y Auditor, sin edición. */
+    /** Bitácora del área: solo Administrador (B-01: el Auditor no la consulta), sin edición. */
     public function verHistorial(User $actor, Area $area): bool
     {
-        return $actor->tienePermiso('areas.administrar')
-            || ($actor->tienePermiso('areas.consultar') && $actor->rolDefinido() === Rol::Auditor);
+        return $actor->tienePermiso('areas.administrar');
     }
 
     public function create(User $actor): bool

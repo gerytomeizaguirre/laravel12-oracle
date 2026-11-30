@@ -1,3 +1,4 @@
+@php($esAuditor = auth()->user()->rolDefinido() === \App\Enums\Rol::Auditor)
 @php($zona = 'America/Tegucigalpa')
 <x-layouts.cuenta :title="$area->nombre" seccion="Organización">
     <p class="mb-4 text-sm text-slate-500">
@@ -16,7 +17,9 @@
                         <x-areas.estado :area="$area" />
                     </div>
                     <p class="mt-2 inline-block rounded-md bg-slate-100 px-2 py-0.5 font-mono text-xs font-semibold text-slate-700">CÓD: {{ $area->codigo }}</p>
+                    @unless($esAuditor)
                     <p class="mt-3 max-w-2xl break-words text-sm leading-6 text-slate-600">{{ $area->descripcion ?: 'Sin descripción registrada.' }}</p>
+                    @endunless
                 </div>
             </div>
             <div class="flex flex-wrap items-center gap-3">
@@ -30,6 +33,7 @@
         </div>
     </section>
 
+    @unless($esAuditor)
     <dl class="mb-6 grid gap-4 sm:grid-cols-3">
         <div class="rounded-2xl border border-slate-100 bg-white p-5 shadow-sm">
             <dt class="text-xs font-semibold uppercase tracking-widest text-slate-500">Responsable a cargo</dt>
@@ -166,4 +170,5 @@
         </section>
     </div>
     @endif
+    @endunless
 </x-layouts.cuenta>

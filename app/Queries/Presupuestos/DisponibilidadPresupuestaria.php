@@ -13,9 +13,9 @@ use App\Support\Presupuestos\Dinero;
  * M10.2: fuente única de cada valor económico de una orden.
  * - estimado: total de la versión vigente (la de mayor número, M10.1);
  * - autorizado: total de la última versión aprobada (null si no hay ninguna);
- * - comprometido: suma del importe vigente de los compromisos «activo» (propuestos, liberados y cancelados no cuentan);
+ * - comprometido: suma del importe neto vigente de compromisos activos y cumplidos; los propuestos, liberados y cancelados no cuentan;
  * - disponible = autorizado − comprometido: capacidad para nuevos compromisos, no dinero en caja.
- * Gasto real M10.3 se consulta por separado; pagado sigue pendiente de M10.4.
+ * Gasto real y pago se consultan por separado; ninguno libera automáticamente un compromiso.
  */
 class DisponibilidadPresupuestaria
 {
@@ -25,10 +25,11 @@ class DisponibilidadPresupuestaria
             ->where('estado', EstadoVersionPresupuesto::Aprobada->value)->orderByDesc('numero')->first();
     }
 
-    /** Suma exacta de compromisos activos; con $bloquear, bloquea esas filas (dentro de una transacción). */
+    /** Suma exacta del importe neto de activos y cumplidos; cumplir no libera lo ejecutado. */
     public function comprometido(int $presupuestoId, bool $bloquear = false): string
     {
-        $consulta = CompromisoPresupuestario::query()->where('presupuesto_id', $presupuestoId)->where('estado', EstadoCompromiso::Activo->value);
+        $consulta = CompromisoPresupuestario::query()->where('presupuesto_id', $presupuestoId)
+            ->whereIn('estado', [EstadoCompromiso::Activo->value, EstadoCompromiso::Cumplido->value]);
         if ($bloquear) {
             $consulta->orderBy('id')->lockForUpdate();
         }

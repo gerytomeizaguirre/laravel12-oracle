@@ -109,7 +109,7 @@ class ReporteEconomico extends ReporteConsulta
         return [
             'Importes acumulados por orden a la fecha y hora de generación. El período del filtro solo selecciona órdenes (por su fecha límite, de inicio o de registro); no limita compromisos, gastos ni pagos a ese período.',
             'Cada importe está en su moneda; nunca se suman ni convierten monedas distintas.',
-            'Gastado: gastos confirmados (los anulados no cuentan). Pagado: pagos registrados (los borradores y cancelados no cuentan). Comprometido: compromisos activos. Disponible = autorizado - comprometido.',
+            'Gastado: gastos confirmados (los anulados no cuentan). Pagado: pagos registrados (los borradores y cancelados no cuentan). Comprometido: importe neto de compromisos activos y cumplidos. Disponible = autorizado - comprometido.',
             'Una desviación negativa no es un ahorro: puede haber trabajo, compromisos u obligaciones pendientes.',
             'El cierre financiero definitivo sigue pendiente de autorización institucional (RF-086, D-04/D-05): una solicitud pendiente no es un cierre confirmado.',
         ];
@@ -117,7 +117,7 @@ class ReporteEconomico extends ReporteConsulta
 
     protected function consulta(User $actor, FiltrosReporte $filtros): Builder
     {
-        $consulta = Operacion::query()->visiblePara($actor)
+        $consulta = Operacion::query()->finanzasVisiblesPara($actor)
             ->when($filtros->area, fn (Builder $q) => $q->where('area_id', $filtros->area->id))
             ->when($filtros->proceso, fn (Builder $q) => $q->where('proceso_id', $filtros->proceso->id))
             ->when($filtros->proyecto, fn (Builder $q) => $q->where('operaciones.id', $filtros->proyecto->operacion_id))
@@ -144,7 +144,8 @@ class ReporteEconomico extends ReporteConsulta
         $versiones = VersionPresupuesto::query()->whereIn('presupuesto_id', $presupuestos->pluck('id'))
             ->orderByDesc('numero')->get(['presupuesto_id', 'numero', 'estado', 'total_estimado'])->groupBy('presupuesto_id');
         $compromisos = CompromisoPresupuestario::query()->whereIn('presupuesto_id', $presupuestos->pluck('id'))
-            ->where('estado', EstadoCompromiso::Activo->value)->get(['presupuesto_id', 'importe_vigente'])->groupBy('presupuesto_id');
+            ->whereIn('estado', [EstadoCompromiso::Activo->value, EstadoCompromiso::Cumplido->value])
+            ->get(['presupuesto_id', 'importe_vigente'])->groupBy('presupuesto_id');
         $gastos = Gasto::query()->whereIn('operacion_id', $ids)->where('estado', EstadoGasto::Confirmado->value)
             ->get(['operacion_id', 'moneda_id', 'importe'])->groupBy('operacion_id');
         $pagos = Pago::query()->whereIn('operacion_id', $ids)->where('estado', EstadoPago::Registrado->value)
@@ -153,7 +154,7 @@ class ReporteEconomico extends ReporteConsulta
             ->get(['operacion_id', 'resultado', 'created_at', 'moneda_id', 'autorizado', 'comprometido', 'gastado', 'pagado'])
             ->unique('operacion_id')->keyBy('operacion_id');
         $cierres = CierreFinanciero::query()->whereIn('operacion_id', $ids)->orderByDesc('id')
-            ->get(['id', 'operacion_id', 'codigo', 'estado', 'huella'])->unique('operacion_id')->keyBy('operacion_id');
+            ->get(['id', 'operacion_id', 'codigo', 'estado', 'huella', 'justificacion_no_aplica'])->unique('operacion_id')->keyBy('operacion_id');
         // E2.3C (P5): solo las solicitudes pendientes se recalculan (a lo sumo una por orden).
         $vigencias = $this->vigencia->vigencias($cierres->values());
 
@@ -260,6 +261,8 @@ class ReporteEconomico extends ReporteConsulta
             EstadoCierreFinanciero::PendienteAutorizacion => $vigente
                 ? "Solicitud {$c->codigo} pendiente de autorización (no confirmado)"
                 : "Solicitud {$c->codigo} desactualizada: los datos económicos cambiaron después de solicitarla; requiere nueva evaluación (no confirmado)",
+            // B-08: cierre confirmado por un conciliador independiente.
+            EstadoCierreFinanciero::Confirmado => "Cierre financiero {$c->codigo} confirmado".($c->esNoAplica() ? ' («no aplica» justificado)' : ''),
             default => "Solicitud {$c->codigo}: ".$c->estado->etiqueta().' (no confirmado)',
         };
     }

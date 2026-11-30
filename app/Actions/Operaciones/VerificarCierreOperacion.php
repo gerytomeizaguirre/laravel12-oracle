@@ -15,8 +15,8 @@ use Illuminate\Validation\ValidationException;
  * - sin incidencias abiertas o en atención (M7).
  *
  * M7.4 acredita las incidencias por relaciones explícitas (IncidenciasDeOrden). Que M7 resulte cumplido no
- * habilita finalizar: el control financiero (M10) se exige también aquí y, mientras M10 no exista,
- * FinanzasNoDisponibles lo deja «no verificable», de modo que la finalización definitiva sigue bloqueada.
+ * habilita finalizar: el control financiero (M10) se exige también aquí. B-08: ControlFinancieroCierre lo da por
+ * cumplido solo con un cierre financiero confirmado por un conciliador independiente y vigente.
  */
 class VerificarCierreOperacion
 {

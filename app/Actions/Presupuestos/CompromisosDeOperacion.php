@@ -15,14 +15,14 @@ use App\Models\User;
 use Illuminate\Validation\ValidationException;
 
 /**
- * M10.2 §13 (regla provisional): una orden con compromisos activos no se cancela; antes deben liberarse o cancelarse
+ * M10.2 §13: una orden con compromisos activos o cumplidos no se cancela; antes deben resolverse formalmente
  * expresamente (con su motivo), porque la obligación puede seguir siendo exigible. Los propuestos no son obligaciones
  * todavía: se cancelan junto con la orden con un motivo fijo, ligado a su transición. Sin compromisos, el flujo de
  * cancelación no cambia. Se llama con la operación ya bloqueada (orden: operación → … → presupuesto → compromisos).
  */
 class CompromisosDeOperacion
 {
-    public function __construct(private CerrarCompromiso $cerrar) {}
+    public function __construct(private CerrarCompromiso $cerrar, private GestionCierreCompromiso $solicitudes) {}
 
     /** @return list<int> propuestos que se cancelarán con la orden */
     public function verificarCancelacion(Operacion $operacion): array
@@ -39,11 +39,13 @@ class CompromisosDeOperacion
             throw ValidationException::withMessages(['estado' => 'La orden tiene gastos confirmados pendientes de resolución financiera; no puede cancelarse.']);
         }
         $abiertos = CompromisoPresupuestario::query()->where('presupuesto_id', $presupuesto->id)
-            ->whereIn('estado', [EstadoCompromiso::Propuesto->value, EstadoCompromiso::Activo->value])->orderBy('id')->lockForUpdate()->get(['id', 'codigo', 'estado']);
-        $activos = $abiertos->where('estado', EstadoCompromiso::Activo);
+            ->whereIn('estado', [EstadoCompromiso::Propuesto->value, EstadoCompromiso::Activo->value,
+                EstadoCompromiso::Cumplido->value])->orderBy('id')->lockForUpdate()->get(['id', 'codigo', 'estado']);
+        $activos = $abiertos->filter(fn ($c) => in_array($c->estado,
+            [EstadoCompromiso::Activo, EstadoCompromiso::Cumplido], true));
         if ($activos->isNotEmpty()) {
-            throw ValidationException::withMessages(['estado' => 'La orden tiene compromisos económicos activos ('.$activos->pluck('codigo')->implode(', ')
-                .'). Antes de cancelarla, libéralos o cancélalos desde el presupuesto indicando el motivo: una obligación no se anula de forma automática.']);
+            throw ValidationException::withMessages(['estado' => 'La orden tiene compromisos económicos vigentes o cumplidos ('.$activos->pluck('codigo')->implode(', ')
+                .'). Su cancelación requiere una resolución financiera formal: una obligación no se anula de forma automática.']);
         }
 
         return $abiertos->pluck('id')->map(fn ($id) => (int) $id)->all();
@@ -57,6 +59,8 @@ class CompromisosDeOperacion
         }
         $presupuesto = Presupuesto::query()->where('operacion_id', $operacion->id)->firstOrFail();
         foreach ($propuestos as $id) {
+            // D-14: cancelación derivada (no reserva disponibilidad); una solicitud abierta queda retirada con constancia.
+            $this->solicitudes->retirarPorCancelacionDeOrden($actor, CompromisoPresupuestario::query()->whereKey($id)->lockForUpdate()->firstOrFail());
             $this->cerrar->cerrar($actor, $presupuesto, $id, TipoMovimientoCompromiso::Cancelacion, "Cancelado junto con la operación {$operacion->codigo}.", null);
         }
     }

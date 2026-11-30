@@ -24,7 +24,7 @@
             <dl class="mt-4 grid gap-3 text-sm sm:grid-cols-2 lg:grid-cols-4">
                 <div><dt class="text-slate-500">Estimado (versión vigente)</dt><dd class="font-semibold tabular-nums" data-monto="estimado">{{ $monto($i['estimado']) }}</dd></div>
                 <div><dt class="text-slate-500">Autorizado @if($evaluacion['version_autorizada'])(versión {{ $evaluacion['version_autorizada']->numero }})@endif</dt><dd class="font-semibold tabular-nums" data-monto="autorizado">{{ $i['autorizado'] === null ? 'Sin versión aprobada' : $monto($i['autorizado']) }}</dd></div>
-                <div><dt class="text-slate-500">Comprometido (activos)</dt><dd class="font-semibold tabular-nums" data-monto="comprometido">{{ $monto($i['comprometido']) }}</dd></div>
+                <div><dt class="text-slate-500">Comprometido neto</dt><dd class="font-semibold tabular-nums" data-monto="comprometido">{{ $monto($i['comprometido']) }}</dd></div>
                 <div><dt class="text-slate-500">Disponible para comprometer</dt><dd class="font-semibold tabular-nums" data-monto="disponible">{{ $i['disponible'] === null ? 'No calculable' : $monto($i['disponible']) }}</dd></div>
                 <div><dt class="text-slate-500">Gasto real confirmado</dt><dd class="font-semibold tabular-nums" data-monto="gastado">{{ $monto($i['gastado']) }}</dd></div>
                 <div><dt class="text-slate-500">Pagado (registrado)</dt><dd class="font-semibold tabular-nums" data-monto="pagado">{{ $monto($i['pagado']) }}</dd></div>
@@ -47,7 +47,7 @@
                 @endforeach
             </ul>
         @else
-            <p class="mt-4 text-sm text-slate-700" data-no-aplica>La orden no tiene presupuesto ni movimientos económicos. No se crea un presupuesto por cero; el tratamiento del cierre financiero de estas órdenes depende de la política D-05.</p>
+            <p class="mt-4 text-sm text-slate-700" data-no-aplica>La orden no tiene presupuesto ni movimientos económicos. No se crea un presupuesto por cero. Su cierre financiero como «no aplica» exige la justificación de un gestor y la confirmación de un conciliador independiente (D-05 §3.6).</p>
         @endif
     </section>
     <x-avisos />
@@ -94,13 +94,58 @@
                 @endif
             </div>
         @endif
-        <div class="mt-3 rounded-lg bg-amber-50 p-3 text-sm text-amber-900" role="note" data-sin-facultad>
-            La confirmación del cierre financiero no está disponible: no existe una facultad institucional definida para autorizarlo (D-04/D-05). Ser Administrador o aprobador técnico no la concede. La orden no puede finalizarse mientras tanto.
-        </div>
-        @if($puedeDecidir)
-            {{-- Reservado para cuando exista una facultad aprobada; hoy ningún rol la tiene. --}}
+        @if($confirmado)
+            <div class="mt-3 rounded-lg bg-teal-50 p-3 text-sm text-teal-900" role="status" data-cierre-confirmado="{{ $confirmado->codigo }}">
+                <p><strong>Cierre financiero {{ $confirmado->codigo }} confirmado</strong>@if($confirmado->esNoAplica()) como «no aplica» justificado @endif por {{ $confirmado->confirmadoPor?->name }} el {{ $confirmado->confirmado_at->timezone(\App\Models\Operacion::ZONA)->format('d/m/Y H:i') }}.</p>
+                <p class="mt-1">La orden ya no admite nuevos movimientos económicos. La reapertura financiera y los ajustes posteriores al cierre no tienen todavía un procedimiento aprobado (D-05 §3.7).</p>
+            </div>
+        @else
+            <div class="mt-3 rounded-lg bg-slate-50 p-3 text-sm text-slate-800" role="note" data-regla-cierre>
+                El cierre lo confirma un conciliador designado, distinto de quien lo solicita y de quien autorizó pagos de esta orden. Ser Administrador o aprobador técnico no concede esa facultad. Sin cierre confirmado la orden no puede finalizarse.
+            </div>
         @endif
-        @if($puedePreparar)
+        @if($pendiente?->esNoAplica())
+            <div class="mt-3 rounded-lg border p-3 text-sm" data-justificacion-no-aplica>
+                <p class="font-medium">Justificación del «no aplica»</p>
+                <p class="mt-1 whitespace-pre-line text-slate-700">{{ $pendiente->justificacion_no_aplica }}</p>
+            </div>
+        @endif
+        @if($puedeDecidir && $pendiente && ! $puedeConfirmar && ! $confirmado)
+            <p class="mt-3 text-sm text-slate-700" data-conciliador-incompatible>Tienes designación de conciliador, pero solicitaste este cierre o autorizaste pagos de la orden: debe confirmarlo otro conciliador designado.</p>
+        @endif
+        @if($puedeConfirmar && ! $pendienteObsoleta && ! $confirmado)
+            <form method="POST" action="{{ route('operaciones.conciliacion.confirmar', [$operacion, $pendiente->id]) }}" class="mt-4 max-w-xl rounded-lg border border-teal-300 p-3"
+                  onsubmit="return confirm('¿Confirmar el cierre financiero de {{ $operacion->codigo }}? Es definitivo y la orden no admitirá nuevos movimientos económicos.')">
+                @csrf
+                <input type="hidden" name="token_envio" value="{{ (string) \Illuminate\Support\Str::uuid() }}">
+                <input type="hidden" name="huella" value="{{ $pendiente->huella }}">
+                <div class="flex items-start gap-2">
+                    <input type="checkbox" id="confirmacion_cierre" name="confirmacion_cierre" value="1" required class="mt-1" @error('confirmacion_cierre') aria-invalid="true" aria-describedby="confirmacion-cierre-error" @enderror>
+                    <label for="confirmacion_cierre" class="text-sm">Revisé la conciliación como conciliador independiente: no solicité este cierre ni autoricé pagos de la orden, y entiendo que la confirmación es definitiva.</label>
+                </div>
+                @error('confirmacion_cierre')<p id="confirmacion-cierre-error" class="mt-1 text-sm text-red-700">{{ $message }}</p>@enderror
+                <button class="boton mt-3" type="submit">Confirmar cierre financiero<span class="sr-only"> {{ $pendiente->codigo }}</span></button>
+            </form>
+        @endif
+        @if($puedeConfirmar && ! $confirmado)
+            {{-- D-19: devolución con motivo, sin rechazo definitivo; el gestor puede presentar una solicitud nueva. --}}
+            <form method="POST" action="{{ route('operaciones.conciliacion.devolver', [$operacion, $pendiente->id]) }}" class="mt-4 max-w-xl rounded-lg border border-orange-300 p-3" data-devolver-cierre>
+                @csrf
+                <input type="hidden" name="token_envio" value="{{ (string) \Illuminate\Support\Str::uuid() }}">
+                <label for="motivo_devolucion" class="block text-sm font-medium">Motivo de la devolución (obligatorio)</label>
+                <textarea id="motivo_devolucion" name="motivo_devolucion" rows="3" maxlength="2000" required class="mt-1 w-full rounded-lg border p-2 text-sm"
+                          @error('motivo_devolucion') aria-invalid="true" aria-describedby="motivo-devolucion-error" @enderror>{{ old('motivo_devolucion') }}</textarea>
+                @error('motivo_devolucion')<p id="motivo-devolucion-error" class="mt-1 text-sm text-red-700">{{ $message }}</p>@enderror
+                <p class="mt-1 text-xs text-slate-600">Devuelve la solicitud al gestor con tus observaciones. No es un rechazo definitivo: podrá presentar una nueva.</p>
+                <button class="boton mt-3" type="submit">Devolver solicitud<span class="sr-only"> {{ $pendiente->codigo }}</span></button>
+            </form>
+        @endif
+        @if($puedeDecidir && ! $puedePreparar)
+            @foreach(['huella', 'cierre', 'token_envio'] as $clave)
+                @error($clave)<div role="alert" class="mt-3 rounded-lg bg-red-50 p-3 text-sm text-red-900">@foreach($errors->get($clave) as $m)<p>{{ $m }}</p>@endforeach</div>@enderror
+            @endforeach
+        @endif
+        @if($puedePreparar && ! $confirmado)
             <div class="mt-4 flex flex-col gap-4 lg:flex-row lg:items-start">
                 <form method="POST" action="{{ route('operaciones.conciliacion.evaluar', $operacion) }}">
                     @csrf
@@ -108,15 +153,23 @@
                     <button class="boton" type="submit">Actualizar conciliación</button>
                     <p class="mt-1 max-w-xs text-xs text-slate-600">Recalcula y guarda una fotografía auditada. No modifica importes.</p>
                 </form>
-                @if($evaluacion['resultado'] === \App\Enums\ResultadoConciliacion::Conciliado && ! ($pendiente && ! $pendienteObsoleta))
+                @php($noAplica = $evaluacion['resultado'] === \App\Enums\ResultadoConciliacion::NoAplica)
+                @if(($evaluacion['resultado'] === \App\Enums\ResultadoConciliacion::Conciliado || $noAplica) && ! ($pendiente && ! $pendienteObsoleta))
                     <form method="POST" action="{{ route('operaciones.conciliacion.solicitar', $operacion) }}" class="max-w-xl rounded-lg border p-3"
                           onsubmit="return confirm('¿Solicitar la revisión del cierre financiero de {{ $operacion->codigo }}? No cierra la orden ni modifica importes.')">
                         @csrf
                         <input type="hidden" name="token_envio" value="{{ (string) \Illuminate\Support\Str::uuid() }}">
                         <input type="hidden" name="huella" value="{{ $evaluacion['huella'] }}">
-                        <div class="flex items-start gap-2">
+                        @if($noAplica)
+                            <label for="justificacion" class="block text-sm font-medium">Justificación del «no aplica» (obligatoria)</label>
+                            <textarea id="justificacion" name="justificacion" rows="3" maxlength="2000" required class="mt-1 w-full rounded-lg border p-2 text-sm"
+                                      aria-describedby="justificacion-ayuda @error('justificacion') justificacion-error @enderror" @error('justificacion') aria-invalid="true" @enderror>{{ old('justificacion') }}</textarea>
+                            <p id="justificacion-ayuda" class="mt-1 text-xs text-slate-600">Explica por qué la orden no tiene impacto económico ni obligaciones pendientes. La ausencia de registros no basta.</p>
+                            @error('justificacion')<p id="justificacion-error" class="mt-1 text-sm text-red-700">{{ $message }}</p>@enderror
+                        @endif
+                        <div class="mt-3 flex items-start gap-2">
                             <input type="checkbox" id="confirmacion" name="confirmacion" value="1" required class="mt-1" @error('confirmacion') aria-invalid="true" aria-describedby="confirmacion-error" @enderror>
-                            <label for="confirmacion" class="text-sm">Revisé el resumen y entiendo que la solicitud queda pendiente de autorización y no cierra la orden.</label>
+                            <label for="confirmacion" class="text-sm">Revisé el resumen y entiendo que la solicitud queda pendiente de la confirmación de un conciliador independiente y no cierra la orden.</label>
                         </div>
                         @error('confirmacion')<p id="confirmacion-error" class="mt-1 text-sm text-red-700">{{ $message }}</p>@enderror
                         <button class="boton mt-3" type="submit">Solicitar revisión del cierre</button>
@@ -134,8 +187,8 @@
             @foreach(['huella', 'cierre', 'token_envio'] as $clave)
                 @error($clave)<div role="alert" class="mt-3 rounded-lg bg-red-50 p-3 text-sm text-red-900">@foreach($errors->get($clave) as $m)<p>{{ $m }}</p>@endforeach</div>@enderror
             @endforeach
-        @else
-            <p class="mt-3 text-sm text-slate-600">Consulta solamente: no tienes facultad para preparar la conciliación de esta orden.</p>
+        @elseif(! $puedeDecidir)
+            <p class="mt-3 text-sm text-slate-600">Consulta solamente: no tienes facultad para preparar ni confirmar el cierre financiero de esta orden.</p>
         @endif
     </section>
 
@@ -154,7 +207,7 @@
                         <td class="p-2"><span class="inline-flex rounded-full px-2 py-0.5 text-xs font-semibold ring-1 {{ $s->estado->clases() }}">{{ $s->estado->etiqueta() }}</span></td>
                         <td class="p-2">{{ $s->solicitado_at->timezone(\App\Models\Operacion::ZONA)->format('d/m/Y H:i') }}</td>
                         <td class="p-2">{{ $s->solicitante->name }}</td>
-                        <td class="p-2">@if($s->estado === EstadoCierreFinanciero::Retirado)Retirada por {{ $s->retiradoPor?->name }}@elseif($s->estado === EstadoCierreFinanciero::Desactualizado)Desactualizada el {{ $s->desactualizado_at->timezone(\App\Models\Operacion::ZONA)->format('d/m/Y H:i') }}@else Pendiente de autorización @endif</td>
+                        <td class="p-2">@if($s->estado === EstadoCierreFinanciero::Retirado)Retirada por {{ $s->retiradoPor?->name }}@elseif($s->estado === EstadoCierreFinanciero::Desactualizado)Desactualizada el {{ $s->desactualizado_at->timezone(\App\Models\Operacion::ZONA)->format('d/m/Y H:i') }}@elseif($s->estado === EstadoCierreFinanciero::Devuelto)Devuelta por {{ $s->devueltoPor?->name }} el {{ $s->devuelto_at->timezone(\App\Models\Operacion::ZONA)->format('d/m/Y H:i') }}: {{ $s->motivo_devolucion }}@elseif($s->estado === EstadoCierreFinanciero::Confirmado)Confirmado por {{ $s->confirmadoPor?->name }} el {{ $s->confirmado_at->timezone(\App\Models\Operacion::ZONA)->format('d/m/Y H:i') }}@if($s->esNoAplica()) («no aplica»)@endif @else Pendiente de confirmación @endif</td>
                     </tr>
                 @empty
                     <tr><td class="p-4 text-slate-600" colspan="5">No hay solicitudes de cierre.</td></tr>

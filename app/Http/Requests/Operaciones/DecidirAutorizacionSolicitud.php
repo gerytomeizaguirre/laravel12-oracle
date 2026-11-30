@@ -3,6 +3,8 @@
 namespace App\Http\Requests\Operaciones;
 
 use App\Enums\EstadoSolicitudAutorizacion;
+use App\Enums\TipoAutorizacion;
+use App\Models\SolicitudAutorizacion;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -16,7 +18,15 @@ class DecidirAutorizacionSolicitud extends FormRequest
 
     public function authorize(): bool
     {
-        return $this->user()?->can('decidirAutorizacion', $this->route('operacion')) ?? false;
+        $operacion = $this->route('operacion');
+        $solicitud = $this->route('solicitud');
+        // Fase 6 (D4): una solicitud presupuestaria de esta orden admite también a su designado excepcional.
+        if ($solicitud instanceof SolicitudAutorizacion && (int) $solicitud->operacion_id === (int) $operacion?->id
+            && $solicitud->tipo === TipoAutorizacion::Presupuestaria) {
+            return $this->user()?->can('decidirSolicitudPresupuestaria', [$operacion, $solicitud]) ?? false;
+        }
+
+        return $this->user()?->can('decidirAutorizacion', $operacion) ?? false;
     }
 
     public function rules(): array

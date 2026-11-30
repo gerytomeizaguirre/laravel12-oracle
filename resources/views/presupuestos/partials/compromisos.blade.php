@@ -11,7 +11,7 @@
     <h2 id="compromisos-titulo" class="text-lg font-semibold">Compromisos económicos</h2>
     <p class="mt-2 text-sm leading-6 text-slate-700">Un compromiso reserva parte del monto <strong>autorizado</strong> para una obligación o adquisición.
         <strong>Comprometido no significa gastado ni pagado</strong>: el gasto real y los pagos se registran aparte, y pagar no libera ni reduce el compromiso.
-        Solo los compromisos activos consumen disponibilidad; los propuestos, liberados y cancelados no.</p>
+        Los compromisos activos y cumplidos conservan su importe neto comprometido; los propuestos, liberados y cancelados no consumen disponibilidad.</p>
 
     @if($bolsa->any() && ($formulario === null || ! Str::startsWith($formulario, ['crear', 'c-'])))
         <div role="alert" class="mt-4 rounded-xl border border-red-200 bg-red-50 p-4 text-sm leading-6 text-red-800">
@@ -79,6 +79,19 @@
                 @endforeach
             </ol>
 
+            @if($puedeAutorizarCierreCompromiso && ($sc = $solicitudesCierre->get($c->id)))
+                @if($sc->solicitado_por_id !== (int) auth()->id())
+                    <form method="POST" action="{{ route('operaciones.presupuesto.compromisos.cierres.autorizar', [$operacion, $c->id, $sc->id]) }}" class="mt-4 rounded-lg border border-red-300 p-3"
+                          onsubmit="return confirm('¿Autorizar la {{ mb_strtolower(['liberacion' => 'Liberación', 'cancelacion' => 'Cancelación', 'reduccion' => 'Reducción'][$sc->tipo] ?? $sc->tipo) }} del compromiso {{ $c->codigo }}? Es definitiva.')" data-autorizar-cierre-compromiso>
+                        @csrf
+                        <input type="hidden" name="token_envio" value="{{ (string) Str::uuid() }}"><input type="hidden" name="formulario" value="{{ $form }}">
+                        <p class="text-sm">{{ ['liberacion' => 'Liberación', 'cancelacion' => 'Cancelación', 'reduccion' => 'Reducción'][$sc->tipo] ?? $sc->tipo }}@if($sc->importe !== null) de {{ $moneda }} {{ Dinero::formatear($sc->importe) }}@endif solicitada por {{ $sc->solicitante?->name }}. Motivo: {{ $sc->motivo }}</p>
+                        <button class="boton mt-2 bg-red-700 hover:bg-red-800" type="submit">Autorizar {{ mb_strtolower(['liberacion' => 'Liberación', 'cancelacion' => 'Cancelación', 'reduccion' => 'Reducción'][$sc->tipo] ?? $sc->tipo) }}<span class="sr-only"> de {{ $c->codigo }}</span></button>
+                    </form>
+                @else
+                    <p class="mt-4 text-sm text-slate-700" data-aprobador-incompatible>Solicitaste esta {{ mb_strtolower(['liberacion' => 'Liberación', 'cancelacion' => 'Cancelación', 'reduccion' => 'Reducción'][$sc->tipo] ?? $sc->tipo) }}: debe autorizarla otro aprobador económico.</p>
+                @endif
+            @endif
             @if($puedeGestionar && ! $c->estado->terminal())
                 <div class="mt-4 grid gap-4 lg:grid-cols-2">
                     @if($c->estado === EstadoCompromiso::Propuesto)
@@ -99,9 +112,10 @@
                                 <legend class="text-sm font-semibold">Ajustar importe</legend>
                                 <div class="mt-2 flex flex-wrap gap-4 text-sm">
                                     <label class="inline-flex min-h-10 items-center gap-2"><input type="radio" name="tipo" value="incremento" required @checked($formulario === $form && old('tipo') === 'incremento')> Incrementar</label>
-                                    @if($c->contrato_id === null)<label class="inline-flex min-h-10 items-center gap-2"><input type="radio" name="tipo" value="reduccion" @checked($formulario === $form && old('tipo') === 'reduccion')> Reducir</label>@endif
+                                    @if($c->contrato_id === null && ! $solicitudesCierre->has($c->id))<label class="inline-flex min-h-10 items-center gap-2"><input type="radio" name="tipo" value="reduccion" @checked($formulario === $form && old('tipo') === 'reduccion')> Reducir (requiere autorización)</label>@endif
                                 </div>
                             </fieldset>
+                            <p class="text-xs text-slate-600">El incremento se aplica de inmediato. La reducción devuelve saldo a la disponibilidad y la autoriza un aprobador económico independiente (D-14).</p>
                             <label for="ajuste-importe-{{ $c->id }}" class="text-sm font-medium">Importe del ajuste ({{ $moneda }})</label>
                             <input id="ajuste-importe-{{ $c->id }}" name="importe" inputmode="decimal" maxlength="20" required class="campo" placeholder="Ej.: 1000.00"
                                 value="{{ $formulario === $form ? old('importe') : '' }}" @if($errorEn($form, 'importe')) aria-invalid="true" aria-describedby="ajuste-importe-{{ $c->id }}-error" @endif>
@@ -115,9 +129,21 @@
 
                     @if($c->estado === EstadoCompromiso::Activo && $c->contrato_id !== null)
                         <p class="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">El compromiso contractual activo conserva su saldo. La reducción, liberación y cancelación requieren una decisión institucional verificable sobre la obligación y su importe; el motivo libre no basta.</p>
+                    @elseif($solicitudesCierre->has($c->id))
+                        @php($sc = $solicitudesCierre->get($c->id))
+                        <div class="grid content-start gap-2 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm" data-cierre-compromiso-pendiente>
+                            <h4 class="font-semibold">{{ ['liberacion' => 'Liberación', 'cancelacion' => 'Cancelación', 'reduccion' => 'Reducción'][$sc->tipo] ?? $sc->tipo }} pendiente de autorización @if($sc->importe !== null) por {{ $moneda }} {{ Dinero::formatear($sc->importe) }}@endif</h4>
+                            <p>Solicitada por {{ $sc->solicitante?->name }} el {{ $fecha($sc->solicitado_at) }}. El compromiso no cambia hasta que la autorice un aprobador económico independiente.</p>
+                            <p class="whitespace-pre-line break-words">Motivo: {{ $sc->motivo }}</p>
+                            <form method="POST" action="{{ route('operaciones.presupuesto.compromisos.cierres.retirar', [$operacion, $c->id, $sc->id]) }}">
+                                @csrf
+                                <input type="hidden" name="token_envio" value="{{ (string) Str::uuid() }}"><input type="hidden" name="formulario" value="{{ $form }}">
+                                <button class="enlace" type="submit">Retirar solicitud</button>
+                            </form>
+                        </div>
                     @else
                     <form method="POST" action="{{ route('operaciones.presupuesto.compromisos.cerrar', [$operacion, $c->id]) }}" class="grid content-start gap-2 rounded-lg border border-slate-200 p-3"
-                        onsubmit="return confirm('¿Cerrar el compromiso {{ $c->codigo }}? Liberado y cancelado son definitivos.')">
+                        onsubmit="return confirm('¿Solicitar el cierre del compromiso {{ $c->codigo }}? Un aprobador económico independiente deberá autorizarlo.')">
                         @csrf
                         <input type="hidden" name="token_envio" value="{{ (string) Str::uuid() }}"><input type="hidden" name="formulario" value="{{ $form }}">
                         <fieldset>
@@ -129,10 +155,10 @@
                                 <label class="inline-flex min-h-10 items-center gap-2"><input type="radio" name="tipo" value="cancelacion" required> Cancelar (obligación anulada)</label>
                             </div>
                         </fieldset>
-                        <p class="text-xs text-slate-600">El saldo vigente vuelve a estar disponible. Se conservan el importe original y el historial. No modifica el contrato M8.</p>
+                        <p class="text-xs text-slate-600">Al autorizarse, el saldo vigente vuelve a estar disponible. Se conservan el importe original y el historial. No modifica el contrato M8. Requiere la autorización de un aprobador económico independiente (D-14).</p>
                         <label for="cierre-motivo-{{ $c->id }}" class="text-sm font-medium">Motivo</label>
                         <textarea id="cierre-motivo-{{ $c->id }}" name="motivo" rows="2" maxlength="2000" required class="campo">{{ $formulario === $form ? old('motivo') : '' }}</textarea>
-                        <div><button class="boton bg-red-700 hover:bg-red-800" type="submit">Confirmar cierre</button></div>
+                        <div><button class="boton bg-red-700 hover:bg-red-800" type="submit">Solicitar cierre</button></div>
                     </form>
                     @endif
 

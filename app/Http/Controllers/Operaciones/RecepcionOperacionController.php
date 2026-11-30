@@ -25,7 +25,8 @@ class RecepcionOperacionController extends Controller
 
     public function decidir(DecidirRecepcionSolicitud $request, Operacion $operacion, RecepcionOrden $recepcion, DecidirRecepcion $decidir): RedirectResponse
     {
-        $recepcion = $decidir->ejecutar($request->user(), $operacion, $recepcion, $request->decision(), $request->motivo());
+        $recepcion = $decidir->ejecutar($request->user(), $operacion, $recepcion, $request->decision(), $request->motivo(),
+            $request->declaraSinIncidencias());
         $mensaje = match ($recepcion->estado) {
             EstadoRecepcion::Conforme => "Recepción n.º {$recepcion->numero} declarada conforme.",
             EstadoRecepcion::Devuelta => "Recepción n.º {$recepcion->numero} devuelta para corrección: la orden volvió a ejecución.",

@@ -84,7 +84,7 @@ class User extends Authenticatable
     }
 
     /**
-     * Áreas que la cuenta puede consultar: null significa todas (Administrador y Auditor).
+     * Áreas que la cuenta puede consultar: null significa todas solo para Administrador.
      * Supervisor: las que tiene a cargo y su área principal. Operador: su área principal.
      *
      * @return list<int>|null
@@ -96,7 +96,14 @@ class User extends Authenticatable
         }
 
         return match ($this->rolDefinido()) {
-            Rol::Administrador, Rol::Auditor => null,
+            Rol::Administrador => null,
+            Rol::Auditor => DB::table('procesos')
+                ->whereIn('id', $this->consultaProcesosAsignados())
+                ->whereNotNull('area_id')
+                ->distinct()
+                ->pluck('area_id')
+                ->map(fn ($id) => (int) $id)
+                ->all(),
             Rol::Supervisor => array_values(array_unique(array_filter([
                 ...$this->areasSupervisadas()->pluck('areas.id')->map(fn ($id) => (int) $id)->all(),
                 $this->area_id === null ? null : (int) $this->area_id,

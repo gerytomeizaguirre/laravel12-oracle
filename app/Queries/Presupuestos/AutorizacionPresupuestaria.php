@@ -69,7 +69,8 @@ class AutorizacionPresupuestaria
                 ->where('estado', EstadoContrato::Formalizado->value)->get(['id', 'valor']);
             if ($contratos->isNotEmpty()) {
                 $activos = CompromisoPresupuestario::query()->where('presupuesto_id', $presupuesto->id)
-                    ->whereIn('contrato_id', $contratos->pluck('id'))->where('estado', EstadoCompromiso::Activo->value)
+                    ->whereIn('contrato_id', $contratos->pluck('id'))
+                    ->whereIn('estado', [EstadoCompromiso::Activo->value, EstadoCompromiso::Cumplido->value])
                     ->get(['contrato_id', 'importe_vigente'])->groupBy('contrato_id');
                 foreach ($contratos as $contrato) {
                     if (! Dinero::iguales(Dinero::sumar(($activos[$contrato->id] ?? collect())->pluck('importe_vigente')),

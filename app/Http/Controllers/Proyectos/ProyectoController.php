@@ -180,9 +180,9 @@ class ProyectoController extends Controller
             'requisitoEntregables' => $conformidad->requisito($proyecto->operacion),
             'orden' => $proyecto->operacion,
             // M10.3: gasto confirmado del proyecto por moneda, solo para quien consulta el presupuesto de su orden.
-            'gastosProyecto' => $actor->can('verPresupuesto', $proyecto->operacion) ? app(GastosReales::class)->totalesProyecto($proyecto->id) : null,
+            'gastosProyecto' => $actor->can('verDetalleEconomico', $proyecto->operacion) ? app(GastosReales::class)->totalesProyecto($proyecto->id) : null,
             // M10.4: pagado neto por moneda con el mismo permiso.
-            'pagosProyecto' => $actor->can('verPresupuesto', $proyecto->operacion) ? app(PagosRealizados::class)->totalesProyecto($proyecto->id) : null,
+            'pagosProyecto' => $actor->can('verDetalleEconomico', $proyecto->operacion) ? app(PagosRealizados::class)->totalesProyecto($proyecto->id) : null,
             'preparacion' => $requisitosPreparacion,
             'resumenPreparacion' => PreparacionModalidadProyecto::resumen($requisitosPreparacion),
             'hitos' => $hitos,

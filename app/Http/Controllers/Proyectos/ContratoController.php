@@ -6,6 +6,7 @@ use App\Actions\Proyectos\GestionContratos;
 use App\Actions\Seguridad\RegistrarAuditoria;
 use App\Enums\EstadoCompromiso;
 use App\Enums\EstadoContrato;
+use App\Enums\Rol;
 use App\Http\Controllers\Controller;
 use App\Models\Contrato;
 use App\Models\DocumentoContrato;
@@ -58,7 +59,9 @@ class ContratoController extends Controller
         }
 
         return view('contratos.index', ['contratos' => $consulta->orderByDesc('id')->paginate(15)->withQueryString(), 'filtros' => $f,
-            'proveedores' => Proveedor::query()->orderBy('razon_social')->get(['id', 'razon_social'])]);
+            'proveedores' => Proveedor::query()->when($request->user()->rolDefinido() === Rol::Auditor,
+                fn ($q) => $q->whereHas('contratos.proyecto', fn ($p) => $p->visiblePara($request->user())))
+                ->orderBy('razon_social')->get(['id', 'razon_social'])]);
     }
 
     public function create(Proyecto $proyecto): View
@@ -83,14 +86,15 @@ class ContratoController extends Controller
         Gate::authorize('view', $contrato);
         $contrato->load(['proyecto.operacion', 'proveedores', 'documentos', 'garantias' => fn ($q) => $q->withCount('documentos')->orderByDesc('id'),
             'versiones' => fn ($q) => $q->orderByDesc('version')]);
-        // M10.2: compromisos económicos del contrato, solo para quien puede consultar el presupuesto de la orden.
+        // M10.2: compromisos económicos del contrato, solo para quien ve el detalle económico de la orden (no la lectura D9).
         $operacion = $contrato->proyecto->operacion;
-        $verCompromisos = $operacion !== null && request()->user()->can('verPresupuesto', $operacion);
+        $verCompromisos = $operacion !== null && request()->user()->can('verDetalleEconomico', $operacion);
         $compromisos = $verCompromisos ? $contrato->compromisos()->orderByDesc('id')->get(['id', 'codigo', 'concepto', 'importe_original', 'importe_vigente', 'estado']) : collect();
         $tienePresupuesto = $verCompromisos && $operacion->presupuesto()->exists();
-        // M10.4 (RF-068): valor, comprometido activo, gastado, pagado y pendiente; cada pago cuenta una vez (por su gasto).
+        // M10.4 (RF-068): valor, comprometido neto, gastado, pagado y pendiente; cada pago cuenta una vez (por su gasto).
         $economia = $verCompromisos ? app(PagosRealizados::class)->resumenContrato($contrato->id) + [
-            'comprometido' => Dinero::sumar($compromisos->where('estado', EstadoCompromiso::Activo)->pluck('importe_vigente')),
+            // B-07 (D-05 §3.6.1): el comprometido neto incluye los cumplidos; pasar a cumplido no libera lo ejecutado.
+            'comprometido' => Dinero::sumar($compromisos->whereIn('estado', [EstadoCompromiso::Activo, EstadoCompromiso::Cumplido])->pluck('importe_vigente')),
         ] : null;
 
         return view('contratos.show', compact('contrato', 'verCompromisos', 'compromisos', 'tienePresupuesto', 'economia'));

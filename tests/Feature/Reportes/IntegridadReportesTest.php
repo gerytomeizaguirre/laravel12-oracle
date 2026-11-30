@@ -85,7 +85,7 @@ class IntegridadReportesTest extends TestCase
                 'archivo' => UploadedFile::fake()->createWithContent($tipo.'-privado.pdf', '%PDF-1.4 '.$tipo.' '.Str::uuid()),
             ])->assertSessionHasNoErrors();
         }
-        $this->post(route('operaciones.presupuesto.gastos.confirmar', [$this->operacion, $gasto]), [
+        $this->actingAs($this->sofia)->post(route('operaciones.presupuesto.gastos.confirmar', [$this->operacion, $gasto]), [
             'token_envio' => (string) Str::uuid(), 'version' => $gasto->fresh()->version,
         ])->assertSessionHasNoErrors();
         $this->flushSession();
@@ -127,9 +127,7 @@ class IntegridadReportesTest extends TestCase
         $conBorrador = $this->gastoConfirmado('1000.25', $compromiso->id);
         $this->borradorPago($conBorrador, '500', ['proveedor_id' => $proveedor->id]);
         $anulado = $this->gastoConfirmado('300', $compromiso->id);
-        $this->actingAs($this->laura)->post(route('operaciones.presupuesto.gastos.anular', [$this->operacion, $anulado]), [
-            'token_envio' => (string) Str::uuid(), 'motivo_anulacion' => 'Factura duplicada por el proveedor',
-        ])->assertSessionHasNoErrors();
+        $this->anularGasto($anulado, 'Factura duplicada por el proveedor')->assertSessionHasNoErrors();
         $this->flushSession();
 
         $this->procesoB = $this->proceso(['codigo' => 'LOGP', 'nombre' => 'Distribución', 'area_id' => $this->otraArea->id]);
@@ -405,10 +403,13 @@ class IntegridadReportesTest extends TestCase
         $this->assertSame(2, substr_count($xlsx['xl/workbook.xml'], '<sheet '), 'Solo las hojas Datos y Totales.');
         $this->assertStringNotContainsString('hidden="1"', implode(' ', $xlsx), 'Sin columnas ni filas ocultas.');
 
-        // Auditor: consulta global, incluida la economía, sin formularios de modificación.
+        // Auditor: solo el proceso asignado (asignación del contexto común), incluida su economía, sin formularios de modificación.
         $this->assertSame(1, $this->datos('economico', $this->auditor, $this->hoy())['unidades']);
         $html = $this->actingAs($this->auditor)->get(route('reportes.index', ['reporte' => 'economico'] + $this->hoy()))->assertOk()->getContent();
         $this->assertSame(1, substr_count($html, 'method="POST"'), 'Solo el formulario de cerrar sesión del menú.');
+        // B-01: el alcance informado coincide con el aplicado (procesos asignados, no todas las áreas).
+        $this->assertStringContainsString('Auditor: consulta de los procesos asignados explícitamente', $html);
+        $this->assertStringNotContainsString('todas las áreas y procesos', $html);
     }
 
     public function test_revocacion_entre_vista_previa_y_descarga(): void
@@ -426,15 +427,13 @@ class IntegridadReportesTest extends TestCase
     }
 
     /**
-     * E2.2B.3: la prueba anterior fallaba en ~10 % de los minutos (la hora impresa cambia los bytes comprimidos y, cuando
-     * el flujo terminaba en \r, el auxiliar lo truncaba). Reloj fijo: las 360 horas del análisis de E2.2B.2, incluidas
-     * las que fallaban (p. ej. 17:33), sin depender de la hora real.
+     * E2.2B.3: el lector anterior truncaba flujos comprimidos cuyo último byte era CR. Se comprueban 360 documentos
+     * reales con reloj fijo; el flujo CR se verifica aparte con un caso construido de forma determinista.
      */
     public function test_revocacion_extrae_el_texto_del_pdf_en_cualquier_minuto(): void
     {
         DB::table('proceso_usuario')->where('proceso_id', $this->procesoOrden->id)->where('user_id', $this->laura->id)->update(['activo' => false]);
         $inicio = CarbonImmutable::parse('2026-11-27 12:33:20', Operacion::ZONA);
-        $terminanEnCr = [];
         for ($minuto = 0; $minuto < 360; $minuto++) {
             $momento = $inicio->addMinutes($minuto);
             $this->travelTo($momento);
@@ -444,13 +443,26 @@ class IntegridadReportesTest extends TestCase
             $this->assertStringContainsString('No hay registros para los filtros seleccionados', $texto, "Minuto {$hora}");
             $this->assertStringContainsString($momento->format('d/m/Y H:i'), $texto, "Minuto {$hora}: la hora impresa es la del reloj fijo.");
             $this->assertStringNotContainsString('5,000.35', $texto, "Minuto {$hora}");
-            if (preg_match('#/Length (\d+) >>\s*stream\r?\n#', $pdf, $flujo, PREG_OFFSET_CAPTURE) === 1
-                && $pdf[$flujo[0][1] + strlen($flujo[0][0]) + (int) $flujo[1][0] - 1] === "\r") {
-                $terminanEnCr[] = $hora;
+        }
+        // La terminación en CR se prueba de forma determinista por separado: el contenido del reporte
+        // puede cambiar y no garantiza ese byte en los 360 flujos comprimidos.
+    }
+
+    public function test_lector_pdf_no_confunde_un_cr_final_del_flujo_con_el_separador(): void
+    {
+        $contenido = null;
+        for ($byte = 0; $byte < 256; $byte++) {
+            $candidato = gzcompress('BT (FIN) Tj ET'.chr($byte));
+            if (str_ends_with($candidato, "\r")) {
+                $contenido = $candidato;
+                break;
             }
         }
-        // El caso que provocaba el fallo queda ejercitado en este barrido.
-        $this->assertNotEmpty($terminanEnCr, 'Ningún minuto produjo un flujo que termine en \r.');
+        $this->assertNotNull($contenido, 'Debe existir un flujo zlib válido cuyo último byte sea CR.');
+        $pdf = "%PDF-1.4\n1 0 obj\n<< /Length ".strlen($contenido)." /Filter /FlateDecode >>\nstream\n"
+            .$contenido."\nendstream\nendobj\n%%EOF";
+
+        $this->assertSame('FIN', $this->textoPdf($pdf));
     }
 
     public function test_vista_previa_pdf_y_xlsx_contienen_los_mismos_registros_y_totales(): void

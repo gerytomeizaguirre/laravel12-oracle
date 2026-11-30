@@ -9,8 +9,8 @@ use App\Contracts\Proyectos\ControlPreparacionProyecto;
 use App\Contracts\Proyectos\IndicadoresFinancierosProyecto;
 use App\Models\User;
 use App\Queries\Medicion\CatalogoVariables;
-use App\Queries\Operaciones\FinanzasNoDisponibles;
 use App\Queries\Operaciones\IncidenciasDeOrden;
+use App\Queries\Presupuestos\ControlFinancieroCierre;
 use App\Queries\Proyectos\ConformidadEntregablesProyecto;
 use App\Queries\Proyectos\FinanzasProyectoNoDisponibles;
 use App\Queries\Proyectos\PreparacionModalidadProyecto;
@@ -28,9 +28,10 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        // M7.4 comprueba únicamente tickets vinculados expresamente; M10 sigue sin aprobación financiera.
+        // M7.4 comprueba únicamente tickets vinculados expresamente.
         $this->app->bind(ControlIncidenciasOrden::class, IncidenciasDeOrden::class);
-        $this->app->bind(ControlFinancieroOrden::class, FinanzasNoDisponibles::class);
+        // B-08: M10 acredita el requisito financiero con un cierre confirmado por un conciliador independiente.
+        $this->app->bind(ControlFinancieroOrden::class, ControlFinancieroCierre::class);
         // M8.2–M8.3: preparación contractual, operativa y de ejecutores antes de iniciar la ejecución.
         $this->app->bind(ControlPreparacionProyecto::class, PreparacionModalidadProyecto::class);
         // M8.4: conformidad individual de entregables como requisito de la recepción técnica global M5 (no la decide).

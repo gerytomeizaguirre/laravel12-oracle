@@ -40,9 +40,11 @@
         @endif
 
         @if($correctivo = $operacion->ordenCorrectiva)
+            @php($puedeVerTicketOrigen = $correctivo->ticket === null || auth()->user()->can('view', $correctivo->ticket))
             {{-- M6.4: reporte de la falla que originó la orden (inmutable). El diagnóstico se registra en la intervención. --}}
             <div class="mt-5 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950" data-correctivo>
-                <p class="font-semibold">Mantenimiento correctivo · {{ $correctivo->origen->etiqueta() }}</p>
+                <p class="font-semibold">Mantenimiento correctivo @if($puedeVerTicketOrigen)· {{ $correctivo->origen->etiqueta() }}@endif</p>
+                @if($puedeVerTicketOrigen)
                 <p class="mt-1 text-xs">Falla reportada el {{ $correctivo->fecha_reporte->timezone($zona)->format('d/m/Y H:i') }} por {{ $correctivo->reportadoPor?->name ?? 'cuenta no disponible' }}</p>
                 @if($correctivo->ticket)
                     <p class="mt-2">Ticket de origen: {{ $correctivo->ticket->codigo }} · {{ $correctivo->ticket->tipo->etiqueta() }}
@@ -52,6 +54,9 @@
                     <p class="mt-2">Sin ticket vinculado · Origen: reporte manual.</p>
                 @endif
                 <p class="mt-2 whitespace-pre-line break-words">{{ $correctivo->falla_reportada }}</p>
+                @else
+                    <p class="mt-2">El reporte de origen no está disponible para tu cuenta.</p>
+                @endif
             </div>
         @endif
 
@@ -249,12 +254,17 @@
                     @if($presupuestoResumen)
                         <p class="mt-2 text-sm text-slate-700">Versión vigente {{ $presupuestoResumen['vigente']->numero }}: {{ $presupuestoResumen['vigente']->estado->etiqueta() }}.
                             Aprobado: @if($presupuestoResumen['autorizada']){{ $presupuestoResumen['moneda'] }} {{ \App\Support\Presupuestos\Dinero::formatear($presupuestoResumen['autorizada']->total_estimado) }} (versión {{ $presupuestoResumen['autorizada']->numero }})@else sin versión aprobada @endif.</p>
+                        {{-- D9/D4 (D-04 §2.4.2): gastos, pagos y conciliación solo para quien ve el detalle económico. --}}
+                        @can('verDetalleEconomico', $operacion)
                         <p class="mt-1 text-sm text-slate-700" data-monto="gasto-orden">Gasto real confirmado: {{ $presupuestoResumen['moneda'] }} {{ \App\Support\Presupuestos\Dinero::formatear($presupuestoResumen['gastado']) }} · <span data-monto="pagado-orden">Pagado: {{ $presupuestoResumen['moneda'] }} {{ \App\Support\Presupuestos\Dinero::formatear($presupuestoResumen['pagado']) }}</span> · Pendiente de pago: {{ $presupuestoResumen['moneda'] }} {{ \App\Support\Presupuestos\Dinero::formatear($presupuestoResumen['pendiente_pago']) }}.
                             <a class="enlace" href="{{ route('operaciones.presupuesto.gastos.index', $operacion) }}">Ver gastos y comprobantes</a> · <a class="enlace" href="{{ route('operaciones.presupuesto.pagos.index', $operacion) }}">Ver pagos</a></p>
+                        @endcan
                     @else
                         <p class="mt-2 text-sm text-slate-600">La orden no tiene presupuesto registrado.</p>
                     @endif
+                    @can('verDetalleEconomico', $operacion)
                     <p class="mt-2 text-sm"><a class="enlace" href="{{ route('operaciones.conciliacion.show', $operacion) }}">Conciliación económica y cierre financiero</a></p>
+                    @endcan
                     <a class="enlace mt-3 inline-block text-sm" href="{{ route('operaciones.presupuesto.show', $operacion) }}">{{ $presupuestoResumen ? 'Abrir el presupuesto' : (auth()->user()->can('gestionarPresupuesto', $operacion) ? 'Crear presupuesto' : 'Ver presupuesto') }}</a>
                 </section>
             @endcan
@@ -262,7 +272,7 @@
             <section id="reservas" class="panel scroll-mt-6" aria-labelledby="reservas-titulo">
                 <h2 id="reservas-titulo" class="text-lg font-semibold">Reservas de recursos</h2>
                 <p class="mt-1 text-sm text-slate-500">Recursos comprometidos o entregados para esta operación. Se reservan, entregan y devuelven desde el detalle de cada recurso.</p>
-                @if($impactoCancelacion['pendientes_devolucion'] > 0 || $impactoCancelacion['por_cancelar'] > 0)
+                @if(auth()->user()->rolDefinido() !== \App\Enums\Rol::Auditor && ($impactoCancelacion['pendientes_devolucion'] > 0 || $impactoCancelacion['por_cancelar'] > 0))
                     {{-- M9.4: totales de todas las reservas vigentes de la orden (también las de recursos fuera del alcance de la cuenta). --}}
                     <p class="mt-3 text-sm text-slate-700">
                         <span class="font-semibold">{{ $impactoCancelacion['por_cancelar'] }}</span> {{ $impactoCancelacion['por_cancelar'] === 1 ? 'reserva comprometida sin entregar' : 'reservas comprometidas sin entregar' }} ·
@@ -278,7 +288,7 @@
                 @endif
                 @if($reservas->isEmpty())
                     <p class="mt-6 rounded-xl bg-slate-50 p-6 text-center text-sm text-slate-500">
-                        {{ $reservasVigentesNoVisibles > 0 ? 'No hay reservas que puedas consultar.' : 'Sin reservas de recursos.' }}
+                        {{ auth()->user()->rolDefinido() === \App\Enums\Rol::Auditor || $reservasVigentesNoVisibles > 0 ? 'No hay reservas que puedas consultar.' : 'Sin reservas de recursos.' }}
                         @can('viewAny', App\Models\Recurso::class)<a href="{{ route('recursos.index', ['area' => $operacion->area_id]) }}" class="enlace">Consultar recursos del área</a>@endcan
                     </p>
                 @else
