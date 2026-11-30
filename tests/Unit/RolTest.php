@@ -28,7 +28,8 @@ class RolTest extends TestCase
         $concedidos = array_unique(array_merge(...array_map(fn (Rol $r) => array_keys($r->permisos()), Rol::cases())));
         $this->assertEqualsCanonicalizing(array_keys(Rol::PERMISOS), $concedidos);
         // M5.3: operaciones.autorizar es exclusivo del Supervisor (ser Administrador no concede aprobar).
-        $this->assertSame(array_values(array_diff(array_keys(Rol::PERMISOS), ['actividades.ejecutar', 'operaciones.autorizar', 'tickets.atender'])), array_keys(Rol::Administrador->permisos()));
+        // Fase 5: el Administrador gestiona las plantillas, pero no registra inspecciones (inspecciones.registrar).
+        $this->assertSame(array_values(array_diff(array_keys(Rol::PERMISOS), ['actividades.ejecutar', 'operaciones.autorizar', 'tickets.atender', 'inspecciones.registrar'])), array_keys(Rol::Administrador->permisos()));
         $this->assertTrue(Rol::Operador->permite('tickets.atender'));
         $this->assertFalse(Rol::Auditor->permite('tickets.supervisar'));
         $this->assertArrayNotHasKey('usuarios.administrar', Rol::Auditor->permisos());

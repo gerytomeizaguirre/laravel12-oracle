@@ -47,6 +47,10 @@ enum Rol: string
         'presupuestos.consultar' => 'Consultar presupuestos de las órdenes de su alcance',
         'presupuestos.gestionar' => 'Preparar, versionar y presentar presupuestos de órdenes (Supervisor: en sus áreas a cargo)',
         'presupuestos.administrar' => 'Administrar monedas y categorías presupuestarias',
+        // Fase 5 (mejora 2): inspecciones dinámicas. Reglas provisionales pendientes de ratificar.
+        'inspecciones.consultar' => 'Consultar inspecciones de procesos con acceso explícito (Operador: las propias)',
+        'inspecciones.registrar' => 'Registrar y confirmar inspecciones en procesos con acceso explícito',
+        'inspecciones.administrar' => 'Administrar plantillas de inspección y sus versiones',
     ];
 
     public function etiqueta(): string
@@ -91,6 +95,10 @@ enum Rol: string
             'operaciones.autorizar' => $this === self::Supervisor,
             // El alcance (solo sus actividades) se aplica en ActividadPolicy.
             'actividades.ejecutar' => $this === self::Operador,
+            // Fase 5: quien inspecciona trabaja en el proceso; Administrador y Auditor no registran inspecciones.
+            'inspecciones.consultar' => true,
+            'inspecciones.registrar' => $this === self::Supervisor || $this === self::Operador,
+            'inspecciones.administrar' => $this === self::Administrador,
             default => false,
         };
     }

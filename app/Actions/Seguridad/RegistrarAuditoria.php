@@ -95,6 +95,10 @@ class RegistrarAuditoria
         'garantia' => ['codigo', 'contrato_id', 'tipo', 'cobertura', 'condiciones', 'fecha_inicio', 'fecha_vencimiento', 'motivo', 'version', 'documento'],
         // M11.3: una exportación no modifica campos.
         'reporte' => [],
+        // Fase 5 (mejora 2): inspecciones dinámicas. Enunciados, respuestas, observaciones y fotos no se copian.
+        'plantilla_inspeccion' => ['codigo', 'nombre', 'tipo_activo_id', 'activa', 'version', 'preguntas'],
+        'inspeccion' => ['codigo', 'plantilla_inspeccion_id', 'version', 'proceso_id', 'subarea_id', 'activo_id', 'operacion_id',
+            'actividad_id', 'resultado', 'respuestas', 'hallazgos', 'fotos', 'firma'],
     ];
 
     /**
@@ -189,6 +193,10 @@ class RegistrarAuditoria
         'garantia' => ['contrato_id', 'version', 'documento_id'],
         // M11.3: metadatos de una exportación; nunca su contenido, filtros con datos ni rutas temporales.
         'reporte' => ['reporte', 'formato', 'filas', 'resultado', 'alcance'],
+        'plantilla_inspeccion' => ['codigo', 'tipo_activo_id', 'activa', 'version', 'version_plantilla_id', 'preguntas'],
+        // La huella SHA-256 identifica el contenido confirmado sin copiarlo.
+        'inspeccion' => ['codigo', 'plantilla_inspeccion_id', 'version_plantilla_id', 'version', 'proceso_id', 'subarea_id', 'activo_id',
+            'operacion_id', 'actividad_id', 'resultado', 'respuestas', 'no_conformes', 'hallazgos', 'fotos', 'firma_hash'],
     ];
 
     /**
@@ -343,6 +351,12 @@ class RegistrarAuditoria
 
     /** M8.3: alta, edición o retiro de un hito, un entregable o una asignación de ejecutor. */
     public function registrarCronograma(string $accion, string $tipo, int $entidadId, User $actor, array $campos = [], array $valores = []): void
+    {
+        $this->insertar($accion, $tipo, $entidadId, null, $actor->id, $campos, $valores);
+    }
+
+    /** Fase 5 (mejora 2): plantilla de inspección (alta, versión, estado) o inspección registrada. */
+    public function registrarInspeccion(string $accion, string $tipo, int $entidadId, User $actor, array $campos = [], array $valores = []): void
     {
         $this->insertar($accion, $tipo, $entidadId, null, $actor->id, $campos, $valores);
     }

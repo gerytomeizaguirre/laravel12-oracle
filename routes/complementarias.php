@@ -6,6 +6,8 @@
  */
 
 use App\Http\Controllers\Dashboard\CentroMandoController;
+use App\Http\Controllers\Inspecciones\InspeccionController;
+use App\Http\Controllers\Inspecciones\PlantillaInspeccionController;
 use App\Http\Controllers\Planificacion\GanttController;
 use App\Http\Controllers\Qr\QrController;
 use App\Models\Operacion;
@@ -30,6 +32,26 @@ Route::controller(QrController::class)->name('qr.')->group(function () {
         Route::patch('/recursos/{recurso}/qr/invalidar', 'invalidarRecurso')->name('recurso.invalidar');
     });
 });
+
+// Mejora 2: inspecciones dinámicas. Plantillas versionadas (Administrador); registro y consulta con alcance por proceso.
+Route::controller(PlantillaInspeccionController::class)->prefix('plantillas-inspeccion')->name('plantillas-inspeccion.')
+    ->whereNumber('plantilla')->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::get('/nueva', 'create')->name('create');
+        Route::post('/', 'store')->name('store');
+        Route::get('/{plantilla}', 'show')->name('show');
+        Route::get('/{plantilla}/nueva-version', 'edit')->name('edit');
+        Route::put('/{plantilla}', 'update')->name('update');
+        Route::patch('/{plantilla}/estado', 'estado')->name('estado');
+    });
+Route::controller(InspeccionController::class)->prefix('inspecciones')->name('inspecciones.')
+    ->whereNumber(['inspeccion', 'foto'])->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::get('/registrar', 'create')->name('create');
+        Route::post('/', 'store')->middleware('throttle:20,1')->name('store');
+        Route::get('/{inspeccion}', 'show')->name('show');
+        Route::get('/{inspeccion}/fotos/{foto}', 'foto')->name('foto');
+    });
 
 // Mejora 3 (M11, D-11): centro de mando ejecutivo de solo lectura. Cada población aplica su scope visiblePara.
 Route::get('/centro-mando', [CentroMandoController::class, 'index'])->name('centro-mando');

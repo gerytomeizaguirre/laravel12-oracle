@@ -5,6 +5,8 @@
             <p class="mt-1 text-sm text-slate-600">{{ $activo->tipo->nombre }}{{ $activo->tipo->activo ? '' : ' (tipo inactivo)' }}</p></div>
         <div class="flex flex-wrap items-center gap-4">
             <a class="enlace text-sm" href="{{ route('medicion.show', $activo) }}">Medidores y lecturas</a>
+            @can('viewAny', App\Models\Inspeccion::class)<a class="enlace text-sm" href="{{ route('inspecciones.index', ['activo' => $activo->id]) }}">Inspecciones</a>@endcan
+            @can('create', App\Models\Inspeccion::class)<a class="enlace text-sm" href="{{ route('inspecciones.create', ['activo' => $activo->id]) }}">Registrar inspección</a>@endcan
             @can('gestionar', [App\Models\CodigoQr::class, $activo])<a class="enlace text-sm" href="{{ route('qr.activo', $activo) }}">Código QR</a>@endcan
             @include('activos.partials.estado-tecnico')
             @include('procesos.partials.estado', ['ficha' => $activo])
