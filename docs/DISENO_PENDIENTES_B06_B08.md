@@ -720,3 +720,179 @@ Se suman a las del §6, sin ejecutar:
   - D-17, D-18 y D-20 a D-27;
   - los criterios institucionales de contratación aún no ratificados;
   - D-04, D-12 y D-28 (§9.4).
+
+## 11. Etapa A de la Fase 6: B-08 y procedimientos D-20 a D-25 (2026-11-30)
+
+Programado en `feature/sigo-11-fase6-integracion` sobre `58ac3f3`, sin commit. Que la arquitectura esté implementada no significa que haya ratificación institucional. Los valores que dependen de una decisión pendiente están en `config/decisiones_financieras.php`. Se leen solo mediante `App\Support\Presupuestos\DecisionesFinancieras`, y `null` significa «pendiente», que equivale al comportamiento más protector. Ningún formulario ni usuario puede cambiarlos.
+
+### 11.1 Estado por decisión
+
+| Decisión | Estado | Qué está implementado | Qué la activa o completa |
+| --- | --- | --- | --- |
+| D-20 Reapertura | Implementada | Acto nuevo `reaperturas_cierre_financiero` vinculado al cierre original. El estado vigente se deriva y nunca se sobrescribe el cierre. | Nada: ya funciona con la separación general de D-21. |
+| D-21 Separación | Separación general implementada. Exclusión del confirmador como regla provisional. | Solicitante ≠ decisor, designación vigente de conciliador y revocación o vencimiento revalidados con filas bloqueadas. | `d21_excluir_confirmador`: `true` ratifica la exclusión y `false` la retira. Con `null` se excluye de forma provisional y la interfaz lo indica. |
+| D-22 Ajustes poscierre | Mecanismo implementado. **Bloqueado.** | Acto `ajustes_poscierre` que habilita un único acto B-05/B-06 para un registro exacto. | D-23. |
+| D-23 Facultad | **Pendiente: bloquea D-22.** | La autorización reutiliza las designaciones y separa al solicitante, a los participantes del registro y a quienes solicitaron o confirmaron el cierre. | `d23_facultad_ajuste_poscierre`: `'conciliador'` (recomendación de la matriz) o `'aprobador'`. Mientras sea `null`, las habilidades responden 403 a todos y la Action lo rechaza. |
+| D-24 Cancelada con registros | Implementada | Cierre `tipo = cancelacion`, con habilidades propias (`prepararCierreCancelacion`, `decidirCierreCancelacion`) y conciliador independiente. | Nada. Ver limitaciones en §11.5. |
+| D-25 Cancelada sin movimientos | **Solo detección.** | La conciliación la identifica (`data-d25`). Se rechaza tanto el «no aplica» como el cierre de cancelación, con `MOTIVO_D25`. | Una decisión institucional y su programación: hoy no existe ningún valor de configuración que conceda la exención. |
+
+### 11.2 Procedimientos
+
+**Reapertura (D-20/D-21):**
+1. Un gestor designado la solicita con motivo y evidencia. Requisitos:
+   - la orden no es terminal;
+   - el cierre está confirmado y vigente;
+   - no hay otra solicitud abierta;
+   - la evidencia no repite la de otra reapertura.
+2. Mientras está pendiente, el cierre sigue vigente: bloquea movimientos y no acredita la finalización.
+3. Un conciliador designado e independiente la autoriza (con confirmación expresa) o la deniega con motivo. Al decidir se revalidan, con la orden y el cierre bloqueados:
+   - la huella;
+   - la vigencia del cierre;
+   - la separación;
+   - la designación.
+4. Al autorizarse:
+   - el cierre original conserva todos sus datos y pierde validez operativa (`reabierto_cierre_id`);
+   - el ciclo pasa a N+1;
+   - el requisito M10 de la finalización vuelve a «Pendiente»;
+   - la orden admite otra vez movimientos y una conciliación nueva.
+5. La solicitud puede retirarse mientras no se haya decidido. La traza conserva solicitud, decisión, motivo, evidencia, actores, fechas, cierre original y ciclo.
+
+**Ajustes poscierre (D-22), disponibles solo si D-23 se ratifica:**
+1. Con la orden finalizada o cancelada y su cierre vigente, el gestor solicita el ajuste de un acto (`anulacion_pago`, `reintegro_pago` o `anulacion_gasto`) sobre un pago registrado o un gasto confirmado de la orden.
+2. Lo autoriza la facultad ratificada. Ese ajuste abre una ventana para un único acto y registro (`abierto_clave`).
+3. El acto se tramita por el circuito ordinario de B-05/B-06, con su propia autorización:
+   - `BloquearPresupuesto::orden(..., poscierre: [acto, objetivo])`;
+   - Gate `actuarPoscierre`;
+   - `ajuste_poscierre_id` en el acto.
+4. Al autorizarse el acto, el ajuste pasa a «aplicado». No hay una segunda lógica económica ni se modifica el cierre certificado.
+5. No se admiten presupuestos ni compromisos ordinarios nuevos tras la finalización.
+
+**Cierre de cancelación (D-24):**
+1. En una orden cancelada, la cancelación sustituye la conclusión técnica.
+2. Se mantienen las demás comprobaciones:
+   - compromisos sin obligaciones;
+   - gastos resueltos;
+   - pagos y reintegros coherentes;
+   - ninguna decisión pendiente.
+3. Un conciliador independiente confirma el cierre.
+4. El cierre de cancelación no acredita la finalización. Una orden cancelada no puede finalizarse ni reabrirse.
+
+**Informe económico M11 (vista previa, PDF y XLSX):** tres columnas nuevas:
+- «Gastado certificado al cierre» y «Pagado neto certificado al cierre», tomadas de la fotografía del cierre vigente;
+- «Ajustes posteriores al cierre».
+
+La situación neta actual sigue en «Gastado confirmado» y «Pagado neto».
+
+### 11.3 Migración
+
+`2028_04_01_000001_habilitar_reapertura_poscierre_cancelacion_b08.php` es una ampliación compatible y no se ha ejecutado sobre bases persistentes. Cambios:
+- `cierres_financieros.tipo` y `ciclo`, con un único índice `unique(cerrada_operacion_id, ciclo)` que sustituye al anterior;
+- tablas `reaperturas_cierre_financiero` y `ajustes_poscierre`;
+- `ajuste_poscierre_id` en las solicitudes de anulación de pago y de gasto y en los reintegros;
+- dos referencias nuevas en `evidencias_correccion_economica`;
+- triggers y CHECK que protegen tipo y ciclo inmutables, alta en el ciclo vigente, transiciones, ausencia de borrado y vínculo exacto entre acto y ajuste.
+
+`down()` se niega a revertir si existen reaperturas, ajustes o cierres que no sean ordinarios o tengan ciclo ≠ 0.
+
+### 11.4 Interfaces para la integración contractual (Codex 2: D-17, D-18, D-26, D-27)
+
+- `BloquearPresupuesto::exigirSinCierreConfirmado()` ahora significa «sin cierre **vigente**». `GestionContratos` y `GestionGarantias` lo siguen llamando sin cambios, y tras una reapertura autorizada vuelven a admitir sus actos.
+- La comprobación «Contratos» de la conciliación sigue **Bloqueada**: el cierre financiero de órdenes con contratos no se habilita en esta etapa.
+- Si D-26/D-27 necesitan ajustes poscierre contractuales, deberán añadir el acto a `AjustePoscierre::ACTOS`, a `OperacionPolicy::actuarPoscierre()` y al trigger `ajustes_poscierre_alta`.
+- `CierreFinanciero::vigenteDe()` y `cicloActual()` son la referencia común para saber si una orden está cerrada.
+
+### 11.5 Limitaciones conocidas
+
+- *(Corregido en §12.4.)* Se había indicado que una orden cancelada podía quedar con pagos en borrador o remanentes sin liberar. La verificación posterior mostró que la cancelación ya se rechaza con pagos registrados, gastos confirmados y compromisos activos o cumplidos: esos casos no se alcanzan.
+- Un ajuste autorizado no puede retirarse. Si la orden se cancela con una reapertura pendiente, la reapertura queda «solicitada» y ya no puede autorizarse (el trigger lo impide). Ver §12.4.
+- Fuera del alcance de los ajustes poscierre: el pago sustituto y el gasto corrector posteriores al cierre.
+- *(Resuelto en §12.3.)* `GestionGastos.php:188` comparaba `Contrato::value('estado')`, casteado a enum, con una cadena.
+
+### 11.6 Certificaciones pendientes en Percona 8.4
+
+1. Triggers y CHECK de la migración nueva: comparaciones `exacto()` sobre estados y claves, varios triggers por tabla y claves foráneas creadas solo en MySQL.
+2. Sustitución del índice único con la clave foránea `cerrada_operacion_id` activa (primero el compuesto y después la baja del simple).
+3. Concurrencia:
+   - dos reaperturas simultáneas del mismo cierre (`abierta_cierre_id` único);
+   - autorización de una reapertura simultánea con la confirmación de un cierre nuevo;
+   - dos ajustes simultáneos del mismo registro (`abierto_clave` único).
+4. Reversión de la migración sobre datos existentes (debe negarse).
+
+## 12. Integración de B-08 con las obligaciones contractuales (2026-11-30)
+
+En `SIGO-fase6` se incorporó la entrega contractual de `SIGO-contratos-cierre` (D-17, D-18, D-26 y D-27; ver `docs/AVANCE_D17_D18_D26_D27.md`) sobre B-08 (§11). Ambas partían de `58ac3f3`. No hubo commit.
+
+Antes de integrar se guardaron respaldos verificados con SHA-256 en `C:\Docker_php8\SIGO-respaldos\integracion-contratos-b08-fase6-20261130-1636`. La integración se ensayó primero en un clon aislado.
+
+### 12.1 Archivos compartidos y orden de migraciones
+
+- `routes/web.php`: se combinó automáticamente; las rutas de B-08 y el `require` de `routes/contratos-obligaciones.php` se conservan.
+- `HistorialMovimientosReservaE22Test.php`: único conflicto real, en la lista ordenada de migraciones. Se resolvió por orden cronológico: `2028_03_02_000001` (D-06), `2028_03_03_000001_preparar_actuaciones_contractuales`, `2028_04_01_000001` (B-08).
+- Las dos migraciones son independientes: no comparten tablas ni triggers. Las pruebas de reversión de B-06/M10.4 siguen deshaciendo primero B-08.
+
+### 12.2 Consulta contractual desde el módulo financiero (D-26)
+
+La pantalla de conciliación consulta `ObligacionesContractuales::evaluar()` y muestra, por contrato:
+- el resultado (`pendiente` o `bloqueado`);
+- los motivos;
+- un enlace al expediente de obligaciones, visible solo si el usuario puede ver el contrato.
+
+Es **solo informativa**. No cambia `ConciliacionEconomica`, la comprobación «Contratos» (que sigue **Bloqueada**), la huella ni los criterios de cierre o liberación.
+
+| Escenario verificado | Resultado |
+| --- | --- |
+| Compromisos pendientes | `pendiente`; cierre bloqueado |
+| Gastos y pagos, incluso con el pago completo | `pendiente`; un saldo en cero no certifica la extinción |
+| Conformidad M8 verificable | Cuenta como evidencia (`decisiones_m8`); el cierre sigue bloqueado |
+| Sin obligaciones imputables, con declaración D-27 preparada | El motivo D-27 se conserva; la huella no cambia y no hay exención |
+| Evidencia incompleta | Se rechaza un documento comercial; una conformidad preparada no habilita nada |
+| Contrato terminado sin acreditar la extinción | Compromiso activo; la liberación se rechaza y el fundamento D-18 preparado pierde vigencia con la versión nueva |
+| Orden cancelada con contrato | No es D-25; el cierre de cancelación queda bloqueado por «Contratos» |
+
+Una actuación preparatoria nunca se interpreta como conformidad aprobada, extinción de obligaciones o autorización para liberar saldos. `PrepararActuacionContractual` usa `exigirSinCierreConfirmado()`, que significa «sin cierre vigente» (D-20).
+
+### 12.3 Revisión de `GestionGastos.php:188` (corregida)
+
+`Contrato` castea `estado` a `EstadoContrato`, y `Eloquent\Builder::value()` devuelve el atributo ya casteado. La comparación con `'cancelado'` era siempre falsa. Como un contrato `formalizado` puede pasar a `cancelado` con compromisos activos, un gasto en borrador imputado a ese contrato podía **confirmarse como costo contractual** después de la cancelación. Era un bypass de integridad.
+
+La corrección es mínima: se compara el caso del enum y no se añaden reglas. La prueba `IntegracionContratosCierreFase6Test::test_un_contrato_cancelado_no_respalda_la_confirmacion_de_un_gasto` falla sin la corrección y pasa con ella. El contrato terminado sigue respaldando el costo ya incurrido, como indica el comentario original.
+
+### 12.4 Órdenes canceladas: casos verificados y decisiones pendientes
+
+`CompromisosDeOperacion::verificarCancelacion` ya rechaza cancelar una orden que tenga:
+- pagos registrados;
+- gastos confirmados;
+- compromisos activos o cumplidos.
+
+Lo verifican las pruebas de `OrdenesCanceladasPendientesFase6Test`:
+- **Pagos en borrador:** no se alcanza. Requieren un gasto confirmado, que impide la cancelación; el borrador se sigue tramitando en la orden no cancelada.
+- **Remanentes pendientes:** no se alcanzan. Requieren un compromiso cumplido, que impide la cancelación.
+- **Gasto en borrador sobre un compromiso propuesto:** se alcanza. La cancelación anula el compromiso y el borrador se conserva como historia. No se confirma, la conciliación no lo cuenta como costo y el cierre de cancelación procede. No es un caso sin salida, pero queda un borrador permanente.
+- **Reapertura pendiente al cancelar:** se alcanza con una orden conciliada sin movimientos confirmados y su cierre vigente. La reapertura queda «solicitada»:
+  - no se autoriza, porque la orden es terminal;
+  - el gestor no la retira, porque no tiene facultad en una orden terminal;
+  - el cierre ordinario sigue vigente;
+  - el cierre de cancelación no procede.
+
+  No se borra nada ni se inventa un procedimiento.
+
+Decisiones institucionales necesarias:
+1. **Reapertura pendiente en una orden cancelada:** si la cancelación debe impedirse mientras haya una reapertura abierta, o si la reapertura debe retirarse o declararse sin objeto, y quién lo hace.
+2. **Cierre ordinario vigente en una orden cancelada:** si basta como cierre financiero de la orden cancelada o si debe sustituirse por un cierre de cancelación (D-24).
+3. **Gastos en borrador al cancelar:** si deben descartarse expresamente antes de cancelar o si pueden conservarse como borradores permanentes.
+
+### 12.5 Bloqueos que se mantienen
+
+- D-23: ajustes poscierre.
+- D-25: exención de la orden cancelada sin movimientos.
+- D-17, D-18, D-26 y D-27: conformidad, liberación, cierre con contratos y ausencia de obligaciones.
+- La comprobación «Contratos» sigue bloqueada, así que no hay cierre financiero de órdenes con contratos.
+
+### 12.6 Certificaciones pendientes en Percona 8.4
+
+Se suman a §9.6 y §11.6:
+1. La migración `2028_03_03_000001`: triggers de inmutabilidad, CHECK de tipo e importe, y clave foránea compuesta `(contrato_id, version_contrato)` con `versiones_contrato`.
+2. Aplicación y reversión de las migraciones `2028_03_03` y `2028_04_01` en ese orden sobre datos existentes.
+3. Concurrencia entre la preparación de una actuación y:
+   - la confirmación o reapertura de un cierre;
+   - un cambio de versión del contrato.
