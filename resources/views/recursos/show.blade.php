@@ -11,6 +11,7 @@
     <p class="mb-4 text-sm text-slate-500">
         <a href="{{ route('recursos.index') }}" class="hover:underline">Recursos</a> <span class="mx-1" aria-hidden="true">/</span>
         <span class="text-blue-700">{{ $recurso->codigo }}</span>
+        @can('gestionar', [App\Models\CodigoQr::class, $recurso])<span class="mx-1" aria-hidden="true">·</span> <a href="{{ route('qr.recurso', $recurso) }}" class="enlace">Código QR</a>@endcan
     </p>
     <x-avisos />
 

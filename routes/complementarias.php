@@ -6,9 +6,29 @@
  */
 
 use App\Http\Controllers\Planificacion\GanttController;
+use App\Http\Controllers\Qr\QrController;
 use App\Models\Operacion;
 use App\Models\Proyecto;
+use App\Queries\Qr\ResolverCodigoQr;
 use Illuminate\Support\Facades\Route;
+
+// Mejora 1 (D-09, B-14): QR opaco autenticado. Resolver y la alternativa manual tienen límite de frecuencia; la ficha
+// se abre con su Policy. Un identificador inexistente, invalidado o ajeno responde 404 indistinguible.
+Route::controller(QrController::class)->name('qr.')->group(function () {
+    Route::get('/q', 'manual')->name('manual');
+    Route::post('/q', 'buscar')->middleware('throttle:30,1')->name('buscar');
+    Route::get('/q/{token}', 'resolver')->where('token', ResolverCodigoQr::PATRON_TOKEN)->middleware('throttle:30,1')->name('resolver');
+    Route::whereNumber(['activo', 'recurso'])->group(function () {
+        Route::get('/activos/{activo}/qr', 'etiquetaActivo')->name('activo');
+        Route::get('/activos/{activo}/qr/etiqueta.svg', 'svgActivo')->name('activo.svg');
+        Route::post('/activos/{activo}/qr', 'generarActivo')->name('activo.generar');
+        Route::patch('/activos/{activo}/qr/invalidar', 'invalidarActivo')->name('activo.invalidar');
+        Route::get('/recursos/{recurso}/qr', 'etiquetaRecurso')->name('recurso');
+        Route::get('/recursos/{recurso}/qr/etiqueta.svg', 'svgRecurso')->name('recurso.svg');
+        Route::post('/recursos/{recurso}/qr', 'generarRecurso')->name('recurso.generar');
+        Route::patch('/recursos/{recurso}/qr/invalidar', 'invalidarRecurso')->name('recurso.invalidar');
+    });
+});
 
 // Mejora 4: planificación visual Gantt (solo lectura) sobre las fechas existentes de M5 y M8.
 Route::controller(GanttController::class)->group(function () {

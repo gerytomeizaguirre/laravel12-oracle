@@ -14,6 +14,7 @@
         ['grupo' => 'Gestión operativa', 'ruta' => 'tickets.index', 'activa' => 'tickets.*', 'texto' => 'Tickets', 'visible' => auth()->user()->can('viewAny', \App\Models\Ticket::class)],
         ['grupo' => 'Gestión operativa', 'ruta' => 'proyectos.index', 'activa' => 'proyectos.*', 'texto' => 'Proyectos', 'visible' => auth()->user()->can('viewAny', \App\Models\Proyecto::class)],
         ['grupo' => 'Activos y equipos', 'ruta' => 'activos.index', 'activa' => 'activos.*', 'texto' => 'Activos y equipos', 'visible' => auth()->user()->can('viewAny', \App\Models\Activo::class)],
+        ['grupo' => 'Activos y equipos', 'ruta' => 'qr.manual', 'activa' => 'qr.manual', 'texto' => 'Abrir ficha por código', 'visible' => auth()->user()->can('viewAny', \App\Models\Activo::class) || auth()->user()->can('viewAny', \App\Models\Recurso::class)],
         ['grupo' => 'Activos y equipos', 'ruta' => 'alertas-condicion.index', 'activa' => 'alertas-condicion.*', 'texto' => 'Alertas de condición', 'visible' => auth()->user()->can('viewAny', \App\Models\AlertaCondicion::class)],
         ['grupo' => 'Activos y equipos', 'ruta' => 'lecturas.revision', 'activa' => 'lecturas.revision', 'texto' => 'Lecturas por revisar', 'visible' => auth()->user()->can('revisarAlguna', \App\Models\LecturaMedidor::class)],
         ['grupo' => 'Activos y equipos', 'ruta' => 'tipos-activo.index', 'activa' => 'tipos-activo.*', 'texto' => 'Tipos de activo', 'visible' => auth()->user()->can('viewAny', \App\Models\TipoActivo::class)],

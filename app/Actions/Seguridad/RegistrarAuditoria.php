@@ -35,7 +35,9 @@ class RegistrarAuditoria
         'subarea' => ['codigo', 'nombre', 'descripcion', 'proceso_id', 'responsable_id', 'activo'],
         'tipo_activo' => ['codigo', 'nombre', 'descripcion', 'activo', 'aplicabilidad'],
         'activo' => ['codigo', 'nombre', 'tipo_activo_id', 'proceso_id', 'subarea_id', 'ubicacion', 'marca', 'modelo', 'numero_serie',
-            'descripcion', 'especificaciones', 'estado_tecnico', 'activo', 'fecha_puesta_servicio', 'responsable_id'],
+            'descripcion', 'especificaciones', 'estado_tecnico', 'activo', 'fecha_puesta_servicio', 'responsable_id',
+            // Fase 5 (D-09): generación, regeneración e invalidación del QR (el identificador nunca se copia).
+            'qr'],
         'catalogo_actividad' => ['codigo', 'nombre', 'descripcion', 'objetivo', 'indicaciones', 'evidencia_requerida', 'evidencia_detalle',
             'periodicidad', 'criterios', 'activo', 'aplicabilidad'],
         'usuario' => ['name', 'email', 'telefono', 'cargo', 'rol', 'activo', 'area_id'],
@@ -52,7 +54,9 @@ class RegistrarAuditoria
         'recurso' => ['codigo', 'nombre', 'categoria', 'tipo', 'marca_modelo', 'numero_serie', 'cantidad_total', 'unidad', 'estado',
             'area_id', 'ubicacion', 'descripcion', 'reserva',
             // M9.1: contexto organizativo, observaciones, versión y motivo de inactivación (solo nombres de campo).
-            'proceso_id', 'subarea_id', 'activo_id', 'observaciones', 'version', 'motivo'],
+            'proceso_id', 'subarea_id', 'activo_id', 'observaciones', 'version', 'motivo',
+            // Fase 5 (D-09): QR del recurso (el identificador nunca se copia).
+            'qr'],
         'plan_mantenimiento' => ['codigo', 'nombre', 'descripcion', 'proceso_id', 'subarea_id', 'activo_id', 'catalogo_actividad_id',
             'version_catalogo_actividad_id', 'responsable_id', 'periodicidad', 'tiempo_intervalo', 'tiempo_unidad', 'uso_intervalo',
             'uso_unidad', 'combinacion', 'fecha_inicio', 'proxima_fecha', 'activo',
@@ -102,7 +106,9 @@ class RegistrarAuditoria
         'subarea' => ['codigo', 'proceso_id', 'responsable_id', 'activo'],
         'tipo_activo' => ['codigo', 'activo', 'proceso_id', 'aplicable'],
         // Ubicación, marca, modelo, serie, descripción y especificaciones son texto libre: solo su nombre de campo.
-        'activo' => ['codigo', 'tipo_activo_id', 'proceso_id', 'subarea_id', 'estado_tecnico', 'activo', 'fecha_puesta_servicio', 'responsable_id'],
+        'activo' => ['codigo', 'tipo_activo_id', 'proceso_id', 'subarea_id', 'estado_tecnico', 'activo', 'fecha_puesta_servicio', 'responsable_id',
+            // Fase 5 (D-09): solo identificadores internos del registro QR, nunca su token.
+            'codigo_qr_id', 'codigo_qr_anterior_id'],
         // Plantillas: número de versión, regla de periodicidad estructurada, número de criterios y alcance
         // de cada regla de aplicabilidad. Nombres, descripciones, indicaciones y criterios nunca se copian.
         'catalogo_actividad' => ['codigo', 'activo', 'version', 'periodicidad', 'tiempo_unidad', 'tiempo_intervalo', 'uso_unidad',
@@ -135,7 +141,9 @@ class RegistrarAuditoria
             // M9.3: movimiento físico (identificadores y cantidades); observaciones y token nunca se copian.
             'movimiento_id', 'pendiente', 'responsable_id',
             // M9.4: cancelación causada por una orden o actividad (origen y transición M5); el motivo nunca se copia.
-            'origen_cancelacion', 'transicion_id'],
+            'origen_cancelacion', 'transicion_id',
+            // Fase 5 (D-09): identificadores internos del registro QR, nunca su token.
+            'codigo_qr_id', 'codigo_qr_anterior_id'],
         // M6.1: alcance, plantilla/versión y responsable como identificadores; periodicidad estructurada y fechas.
         // Nombre y descripción del plan nunca se copian.
         'plan_mantenimiento' => ['codigo', 'activo', 'proceso_id', 'subarea_id', 'activo_id', 'catalogo_actividad_id',

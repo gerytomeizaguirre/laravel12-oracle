@@ -5,6 +5,7 @@
             <p class="mt-1 text-sm text-slate-600">{{ $activo->tipo->nombre }}{{ $activo->tipo->activo ? '' : ' (tipo inactivo)' }}</p></div>
         <div class="flex flex-wrap items-center gap-4">
             <a class="enlace text-sm" href="{{ route('medicion.show', $activo) }}">Medidores y lecturas</a>
+            @can('gestionar', [App\Models\CodigoQr::class, $activo])<a class="enlace text-sm" href="{{ route('qr.activo', $activo) }}">Código QR</a>@endcan
             @include('activos.partials.estado-tecnico')
             @include('procesos.partials.estado', ['ficha' => $activo])
             @can('update', $activo)
