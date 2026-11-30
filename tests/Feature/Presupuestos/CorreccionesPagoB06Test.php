@@ -472,11 +472,15 @@ class CorreccionesPagoB06Test extends TestCase
 
     public function test_reversion_de_la_migracion_se_niega_con_datos_y_procede_vacia(): void
     {
+        // B-08 (D-20 a D-25) amplía las tablas de B-06: se revierte antes y se reaplica después, como la secuencia real.
+        $b08 = require database_path('migrations/2028_04_01_000001_habilitar_reapertura_poscierre_cancelacion_b08.php');
+        $b08->down();
         $migracion = require database_path('migrations/2028_03_01_000001_habilitar_correcciones_pago_b06.php');
         $migracion->down();
         $this->assertFalse(DB::getSchemaBuilder()->hasTable('reintegros_pago'));
         $this->assertFalse(DB::getSchemaBuilder()->hasColumn('pagos', 'corrige_pago_id'));
         $migracion->up();
+        $b08->up();
         $this->assertTrue(DB::getSchemaBuilder()->hasTable('reintegros_pago'));
 
         $pago = $this->escenario();

@@ -24,7 +24,10 @@ class EvidenciaCorreccionController extends Controller
         $archivo = EvidenciaCorreccionEconomica::query()->whereKey($evidencia)->where(fn ($q) => $q
             ->whereHas('solicitudAnulacionPago.pago', $deLaOrden)
             ->orWhereHas('reintegroPago.pago', $deLaOrden)
-            ->orWhereHas('solicitudCierreCompromiso.compromiso', $deLaOrden))->firstOrFail();
+            ->orWhereHas('solicitudCierreCompromiso.compromiso', $deLaOrden)
+            // B-08: reapertura del cierre (D-20) y ajuste poscierre (D-22), ambos con operacion_id propio.
+            ->orWhereHas('reaperturaCierreFinanciero', $deLaOrden)
+            ->orWhereHas('ajustePoscierre', $deLaOrden))->firstOrFail();
         abort_unless(Storage::disk(ArchivoComprobante::DISCO)->exists($archivo->ruta), 404);
 
         return Storage::disk(ArchivoComprobante::DISCO)->download($archivo->ruta, $archivo->nombre_original,

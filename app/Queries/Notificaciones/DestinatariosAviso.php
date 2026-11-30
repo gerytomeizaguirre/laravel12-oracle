@@ -71,15 +71,27 @@ class DestinatariosAviso
         return $this->designados($operacion, $excluidos, FacultadEconomica::Aprobador, 'autorizarCorreccionPago');
     }
 
+    /** @param  list<int>  $excluidos  solicitante y quienes autorizaron pagos de la orden (D-24, orden cancelada) */
+    public function conciliadoresCierreCancelacion(Operacion $operacion, array $excluidos): array
+    {
+        return $this->designados($operacion, $excluidos, FacultadEconomica::Conciliador, 'decidirCierreCancelacion', false);
+    }
+
+    /** @param  list<int>  $excluidos  solicitante, participantes del registro ajustado y del cierre certificado (D-22/D-23) */
+    public function autorizadoresAjustePoscierre(Operacion $operacion, array $excluidos, FacultadEconomica $facultad): array
+    {
+        return $this->designados($operacion, $excluidos, $facultad, 'autorizarAjustePoscierre', false);
+    }
+
     /** @return list<int> */
-    private function designados(Operacion $operacion, array $excluidos, FacultadEconomica $facultad, string $habilidad): array
+    private function designados(Operacion $operacion, array $excluidos, FacultadEconomica $facultad, string $habilidad, bool $soloNoTerminal = true): array
     {
         $ids = DesignacionEconomica::query()->where('area_id', $operacion->area_id)->where('excepcional', false)
             ->where('facultad', $facultad->value)->where('activa', true)->distinct()->pluck('user_id');
 
         return User::query()->whereKey($ids)->where('activo', true)->whereNotIn('id', $excluidos ?: [0])
             ->orderBy('id')->get()->filter(fn (User $u) => Gate::forUser($u)->allows($habilidad, $operacion)
-                && app(FacultadesEconomicas::class)->tiene($u, $operacion, $facultad))
+                && app(FacultadesEconomicas::class)->tiene($u, $operacion, $facultad, $soloNoTerminal))
             ->map(fn (User $u) => (int) $u->id)->values()->all();
     }
 

@@ -11,6 +11,7 @@ use App\Models\Operacion;
 use App\Models\SolicitudAutorizacion;
 use App\Models\User;
 use App\Queries\Presupuestos\FacultadesEconomicas;
+use App\Support\Presupuestos\DecisionesFinancieras;
 
 /**
  * Matriz de ARQUITECTURA_SIGO.md: Administrador gestiona global; Supervisor crea, planifica y cierra
@@ -319,6 +320,65 @@ class OperacionPolicy
     public function autorizarCorreccionPago(User $actor, Operacion $operacion): bool
     {
         return app(FacultadesEconomicas::class)->tiene($actor, $operacion, FacultadEconomica::Aprobador);
+    }
+
+    /**
+     * D-24: preparar el cierre de cancelación de una orden cancelada con registros económicos. Mismo gestor económico
+     * que prepara el cierre ordinario, admitido en la orden terminal solo para este acto.
+     */
+    public function prepararCierreCancelacion(User $actor, Operacion $operacion): bool
+    {
+        return $operacion->estado === EstadoOperacion::Cancelada && $actor->tienePermiso('presupuestos.gestionar')
+            && app(FacultadesEconomicas::class)->tiene($actor, $operacion, FacultadEconomica::Gestor, soloNoTerminal: false);
+    }
+
+    /** D-24: confirmar o devolver el cierre de cancelación: conciliador con designación ordinaria vigente. */
+    public function decidirCierreCancelacion(User $actor, Operacion $operacion): bool
+    {
+        return $operacion->estado === EstadoOperacion::Cancelada
+            && app(FacultadesEconomicas::class)->tiene($actor, $operacion, FacultadEconomica::Conciliador, soloNoTerminal: false);
+    }
+
+    /**
+     * D-22/D-23: solicitar un ajuste posterior al cierre de una orden terminal. Bloqueado mientras D-23 no esté
+     * ratificada (DecisionesFinancieras::facultadAjustePoscierre() === null).
+     */
+    public function solicitarAjustePoscierre(User $actor, Operacion $operacion): bool
+    {
+        return $operacion->estado->terminal() && DecisionesFinancieras::facultadAjustePoscierre() !== null
+            && $actor->tienePermiso('presupuestos.gestionar')
+            && app(FacultadesEconomicas::class)->tiene($actor, $operacion, FacultadEconomica::Gestor, soloNoTerminal: false);
+    }
+
+    /**
+     * D-23: autorizar o denegar el ajuste corresponde a la facultad que se ratifique (ninguna mientras esté pendiente).
+     * No basta ser Supervisor: se exige designación ordinaria vigente de esa facultad. GestionAjustesPoscierre excluye
+     * con filas bloqueadas al solicitante y a los participantes del registro ajustado y del cierre certificado.
+     */
+    public function autorizarAjustePoscierre(User $actor, Operacion $operacion): bool
+    {
+        $facultad = DecisionesFinancieras::facultadAjustePoscierre();
+
+        return $facultad !== null && $operacion->estado->terminal()
+            && app(FacultadesEconomicas::class)->tiene($actor, $operacion, $facultad, soloNoTerminal: false);
+    }
+
+    /**
+     * D-22: ejecutar en una orden terminal el acto de B-05/B-06 habilitado por un ajuste autorizado. Equivale a la
+     * habilidad ordinaria del acto, con la misma facultad, admitida en la orden terminal. Sin D-23 ratificada, nunca.
+     * BloquearPresupuesto exige además el ajuste autorizado para ese acto y registro exactos.
+     */
+    public function actuarPoscierre(User $actor, Operacion $operacion, string $habilidad): bool
+    {
+        $facultad = match ($habilidad) {
+            'gestionarPresupuesto' => $actor->tienePermiso('presupuestos.gestionar') ? FacultadEconomica::Gestor : null,
+            'autorizarCorreccionPago' => FacultadEconomica::Aprobador,
+            'autorizarAnulacionGasto' => FacultadEconomica::Conciliador,
+            default => null,
+        };
+
+        return $facultad !== null && $operacion->estado->terminal() && DecisionesFinancieras::facultadAjustePoscierre() !== null
+            && app(FacultadesEconomicas::class)->tiene($actor, $operacion, $facultad, soloNoTerminal: false);
     }
 
     private function gestiona(User $actor, Operacion $operacion): bool

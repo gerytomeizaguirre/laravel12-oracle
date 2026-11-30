@@ -388,14 +388,18 @@ class ConciliacionM105Test extends TestCase
         $this->assertSame(EstadoCierreFinanciero::PendienteAutorizacion, $cierre->fresh()->estado);
     }
 
-    public function test_orden_cancelada_se_consulta_pero_no_se_prepara(): void
+    /**
+     * D-24 (B-08, Etapa A): la cancelación registrada sustituye la conclusión técnica y la orden cancelada con registros
+     * admite el cierre de cancelación. Antes se consultaba sin preparar (tratamiento pendiente de D-05).
+     */
+    public function test_orden_cancelada_admite_preparar_el_cierre_de_cancelacion(): void
     {
         $this->autorizado('1000');
         $this->cancelarOrden()->assertSessionHasNoErrors();
-        $this->assertSame(EstadoComprobacion::Bloqueado, $this->comprobacion('tecnico'));
-        $this->assertStringContainsString('D-05', $this->detalle('tecnico'));
-        $this->actingAs($this->laura)->get(route('operaciones.conciliacion.show', $this->operacion))->assertOk()->assertSee('Consulta solamente');
-        $this->evaluarHttp()->assertForbidden();
+        $this->assertSame(EstadoComprobacion::Correcto, $this->comprobacion('tecnico'));
+        $this->assertStringContainsString('D-24', $this->detalle('tecnico'));
+        $this->actingAs($this->laura)->get(route('operaciones.conciliacion.show', $this->operacion))->assertOk()->assertSee('cierre de cancelación');
+        $this->evaluarHttp()->assertSessionHasNoErrors();
         $this->actingAs($this->admin)->post(route('operaciones.conciliacion.evaluar', $this->operacion), ['token_envio' => (string) Str::uuid()])->assertForbidden();
     }
 

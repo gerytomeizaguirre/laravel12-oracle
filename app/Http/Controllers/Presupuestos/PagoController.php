@@ -156,7 +156,7 @@ class PagoController extends Controller
     /** B-06 (D-01): el gestor solicita la anulación acreditada con motivo y evidencia; no cambia el pago. */
     public function solicitarAnulacion(Request $request, Operacion $operacion, int $pago, GestionCorreccionesPago $correcciones): RedirectResponse
     {
-        Gate::authorize('gestionarPresupuesto', $operacion);
+        self::autorizarCorreccion($operacion, 'gestionarPresupuesto');
         $datos = $request->validate(['token_envio' => ['required', 'uuid'], 'motivo_anulacion' => ['required', 'string', 'min:5', 'max:2000'],
             'archivo' => ['required', 'file', 'max:10240']]);
         $correcciones->solicitarAnulacion($request->user(), $operacion, $pago, $datos['motivo_anulacion'], $datos['archivo'], $datos['token_envio']);
@@ -167,7 +167,7 @@ class PagoController extends Controller
 
     public function autorizarAnulacion(Request $request, Operacion $operacion, int $pago, int $solicitud, GestionCorreccionesPago $correcciones): RedirectResponse
     {
-        Gate::authorize('autorizarCorreccionPago', $operacion);
+        self::autorizarCorreccion($operacion, 'autorizarCorreccionPago');
         $datos = $request->validate(['token_envio' => ['required', 'uuid']]);
         $correcciones->autorizarAnulacion($request->user(), $operacion, $pago, $solicitud, $datos['token_envio']);
 
@@ -177,7 +177,7 @@ class PagoController extends Controller
 
     public function retirarAnulacion(Request $request, Operacion $operacion, int $pago, int $solicitud, GestionCorreccionesPago $correcciones): RedirectResponse
     {
-        Gate::authorize('gestionarPresupuesto', $operacion);
+        self::autorizarCorreccion($operacion, 'gestionarPresupuesto');
         $datos = $request->validate(['token_envio' => ['required', 'uuid']]);
         $correcciones->retirarAnulacion($request->user(), $operacion, $pago, $solicitud, $datos['token_envio']);
 
@@ -187,7 +187,7 @@ class PagoController extends Controller
     /** B-06 (D-05): el gestor registra el ingreso reintegrado con su evidencia; SIGO no ejecuta la devolución. */
     public function solicitarReintegro(Request $request, Operacion $operacion, int $pago, GestionCorreccionesPago $correcciones): RedirectResponse
     {
-        Gate::authorize('gestionarPresupuesto', $operacion);
+        self::autorizarCorreccion($operacion, 'gestionarPresupuesto');
         $datos = $request->validate(['token_envio' => ['required', 'uuid'], 'importe' => ['required', 'regex:/^\d{1,13}(\.\d{1,2})?$/'],
             'fecha_ingreso' => ['required', 'date_format:Y-m-d'], 'referencia_ingreso' => ['nullable', 'string', 'max:60'],
             'motivo' => ['required', 'string', 'min:5', 'max:2000'], 'archivo' => ['required', 'file', 'max:10240']]);
@@ -199,7 +199,7 @@ class PagoController extends Controller
 
     public function autorizarReintegro(Request $request, Operacion $operacion, int $pago, int $reintegro, GestionCorreccionesPago $correcciones): RedirectResponse
     {
-        Gate::authorize('autorizarCorreccionPago', $operacion);
+        self::autorizarCorreccion($operacion, 'autorizarCorreccionPago');
         $datos = $request->validate(['token_envio' => ['required', 'uuid']]);
         $correcciones->autorizarReintegro($request->user(), $operacion, $pago, $reintegro, $datos['token_envio']);
 
@@ -209,11 +209,22 @@ class PagoController extends Controller
 
     public function retirarReintegro(Request $request, Operacion $operacion, int $pago, int $reintegro, GestionCorreccionesPago $correcciones): RedirectResponse
     {
-        Gate::authorize('gestionarPresupuesto', $operacion);
+        self::autorizarCorreccion($operacion, 'gestionarPresupuesto');
         $datos = $request->validate(['token_envio' => ['required', 'uuid']]);
         $correcciones->retirarReintegro($request->user(), $operacion, $pago, $reintegro, $datos['token_envio']);
 
         return redirect()->route('operaciones.presupuesto.pagos.show', [$operacion, $pago])->with('status', 'Reintegro retirado; se conserva en el historial.');
+    }
+
+    /**
+     * B-06 con D-22: habilidad ordinaria del acto o, en una orden terminal, su equivalente poscierre. La Action exige
+     * además, con la orden bloqueada, el ajuste poscierre autorizado para ese pago y acto exactos.
+     */
+    private static function autorizarCorreccion(Operacion $operacion, string $habilidad): void
+    {
+        if (! Gate::allows($habilidad, $operacion) && ! Gate::allows('actuarPoscierre', [$operacion, $habilidad])) {
+            Gate::authorize($habilidad, $operacion);
+        }
     }
 
     public function descargar(Operacion $operacion, int $pago, int $comprobante): StreamedResponse

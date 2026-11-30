@@ -259,7 +259,8 @@ class ConciliacionEconomica
 
         $comprobaciones = $aplica ? [
             $this->cobertura($presupuesto, $vigente, $autorizada, $autorizado, $comprometido, $gastado, $comparable,
-                $gastos->isNotEmpty() || $compromisos->isNotEmpty() || $contratos->isNotEmpty() || $pagos->isNotEmpty()),
+                $gastos->isNotEmpty() || $compromisos->isNotEmpty() || $contratos->isNotEmpty() || $pagos->isNotEmpty(),
+                $operacion->estado === EstadoOperacion::Cancelada),
             $this->moneda($codigo, $otrasMonedas, $contratos, $monedaId === null),
             $this->compromisos($compromisos, $remanentes, $contratos, $confirmados),
             $this->gastos($gastos, $confirmados),
@@ -349,7 +350,7 @@ class ConciliacionEconomica
         ]])->all();
     }
 
-    private function cobertura(?Presupuesto $presupuesto, $vigente, $autorizada, ?string $autorizado, string $comprometido, string $gastado, bool $comparable, bool $movimientos): array
+    private function cobertura(?Presupuesto $presupuesto, $vigente, $autorizada, ?string $autorizado, string $comprometido, string $gastado, bool $comparable, bool $movimientos, bool $cancelada = false): array
     {
         $clave = 'presupuesto';
         $etiqueta = 'Cobertura presupuestaria';
@@ -357,10 +358,15 @@ class ConciliacionEconomica
             return self::comprobacion($clave, $etiqueta, $movimientos ? EstadoComprobacion::Bloqueado : EstadoComprobacion::NoAplica,
                 'Hay movimientos económicos sin presupuesto: es una inconsistencia, no una autorización implícita.');
         }
+        $presentada = $vigente !== null && $vigente->estado === EstadoVersionPresupuesto::Presentada;
         if ($autorizada === null) {
-            return self::comprobacion($clave, $etiqueta, EstadoComprobacion::Bloqueado, 'Hay un presupuesto sin autorización: ninguna versión está aprobada.');
+            // D-24: una orden cancelada con presupuesto nunca aprobado (ni presentado) y sin movimientos no tiene
+            // autorización que conciliar.
+            return $cancelada && ! $movimientos && ! $presentada
+                ? self::comprobacion($clave, $etiqueta, EstadoComprobacion::Correcto, 'Orden cancelada con un presupuesto que nunca se aprobó y sin movimientos económicos: no hay autorización que conciliar.')
+                : self::comprobacion($clave, $etiqueta, EstadoComprobacion::Bloqueado, 'Hay un presupuesto sin autorización: ninguna versión está aprobada.');
         }
-        if ($vigente !== null && $vigente->estado === EstadoVersionPresupuesto::Presentada) {
+        if ($presentada) {
             return self::comprobacion($clave, $etiqueta, EstadoComprobacion::Bloqueado,
                 "La versión {$vigente->numero} está presentada y pendiente de decisión: el cierre no puede usar una autorización que podría cambiar.");
         }
@@ -501,8 +507,10 @@ class ConciliacionEconomica
     {
         $etiqueta = 'Estado técnico';
         if ($operacion->estado === EstadoOperacion::Cancelada) {
-            return self::comprobacion('tecnico', $etiqueta, EstadoComprobacion::Bloqueado,
-                'La orden está cancelada: el tratamiento financiero de órdenes canceladas depende de D-05.');
+            // D-24: la cancelación registrada sustituye la conclusión técnica. Lo que procede es el cierre de cancelación,
+            // que nunca finaliza la orden; sin registros económicos el caso queda en D-25 (solo detección).
+            return self::comprobacion('tecnico', $etiqueta, EstadoComprobacion::Correcto,
+                'Orden cancelada: la cancelación registrada sustituye la conclusión técnica. Corresponde un cierre de cancelación (D-24), que no finaliza la orden.');
         }
         if ($operacion->estado !== EstadoOperacion::EnRevision) {
             return self::comprobacion('tecnico', $etiqueta, EstadoComprobacion::Pendiente,

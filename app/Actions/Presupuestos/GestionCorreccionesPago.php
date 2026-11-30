@@ -5,6 +5,7 @@ namespace App\Actions\Presupuestos;
 use App\Actions\Seguridad\RegistrarAuditoria;
 use App\Enums\EstadoPago;
 use App\Enums\FacultadEconomica;
+use App\Models\AjustePoscierre;
 use App\Models\ComprobanteGasto;
 use App\Models\ComprobantePago;
 use App\Models\EvidenciaCorreccionEconomica;
@@ -43,6 +44,8 @@ use Illuminate\Validation\ValidationException;
  *   GestionPagos y TramitarSolicitudPago.
  * Designación ordinaria de aprobador revalidada en cada transacción; las excepciones de otros actos no la sustituyen.
  * Orden de bloqueo: operación → presupuesto → gasto → pagos del gasto → pago → solicitud/reintegro.
+ * D-22: en una orden terminal estos mismos actos solo proceden con un ajuste poscierre autorizado para ese pago y acto
+ * (BloquearPresupuesto); se enlazan a él y, al autorizarse, lo marcan aplicado. No hay una segunda lógica económica.
  */
 class GestionCorreccionesPago
 {
@@ -58,7 +61,8 @@ class GestionCorreccionesPago
 
         return $this->unico(fn () => ArchivoComprobante::conCompensacion($evidencia, $ruta, fn (\Closure $escribir) => DB::transaction(
             function () use ($actor, $orden, $pagoId, $motivo, $meta, $ruta, $token, $escribir) {
-                $orden = $this->bloquear->orden($actor, $orden);
+                $orden = $this->bloquear->orden($actor, $orden, poscierre: [AjustePoscierre::ANULACION_PAGO, $pagoId]);
+                $ajuste = $this->bloquear->ajustePoscierre($orden, AjustePoscierre::ANULACION_PAGO, $pagoId);
                 $presupuesto = $this->bloquear->presupuesto($orden);
                 [, $pago] = $this->pagoBloqueado($presupuesto->id, $pagoId);
                 if (($previa = SolicitudAnulacionPago::query()->where('token_envio', $token)->first()) !== null) {
@@ -81,10 +85,12 @@ class GestionCorreccionesPago
                 $solicitud = (new SolicitudAnulacionPago)->forceFill([
                     'pago_id' => $pago->id, 'abierta_pago_id' => $pago->id, 'motivo' => $motivo, 'huella' => self::huellaAnulacion($pago, $motivo),
                     'estado' => SolicitudAnulacionPago::SOLICITADA, 'solicitado_por_id' => $actor->id, 'solicitado_at' => now(), 'token_envio' => $token,
+                    'ajuste_poscierre_id' => $ajuste?->id,
                 ]);
                 $solicitud->save();
                 $evidencia = $this->guardarEvidencia($escribir, $actor, $meta, $ruta, ['solicitud_anulacion_pago_id' => $solicitud->id]);
-                $this->auditar('pago.anulacion_solicitada', $pago, $actor, ['solicitud_id' => $solicitud->id, 'evidencia_id' => $evidencia->id]);
+                $this->auditar('pago.anulacion_solicitada', $pago, $actor, ['solicitud_id' => $solicitud->id, 'evidencia_id' => $evidencia->id,
+                    'ajuste_poscierre_id' => $ajuste?->id]);
                 // D6: sin aprobador independiente elegible, la solicitud queda pendiente y se avisa al Administrador.
                 $this->sinDecisor->avisarSiFalta($orden, $actor, 'anulacion-pago-'.$solicitud->id,
                     $this->destinatarios->autorizadoresCorreccionPago($orden, [(int) $actor->id, ...self::incompatibles($pago, true)]));
@@ -98,7 +104,8 @@ class GestionCorreccionesPago
         $token = $this->token($token);
 
         return $this->unico(fn () => DB::transaction(function () use ($actor, $orden, $pagoId, $solicitudId, $token) {
-            $orden = $this->bloquear->orden($actor, $orden, 'autorizarCorreccionPago');
+            $orden = $this->bloquear->orden($actor, $orden, 'autorizarCorreccionPago', poscierre: [AjustePoscierre::ANULACION_PAGO, $pagoId]);
+            $ajuste = $this->bloquear->ajustePoscierre($orden, AjustePoscierre::ANULACION_PAGO, $pagoId);
             $presupuesto = $this->bloquear->presupuesto($orden);
             [, $pago] = $this->pagoBloqueado($presupuesto->id, $pagoId);
             $solicitud = SolicitudAnulacionPago::query()->whereKey($solicitudId)->where('pago_id', $pago->id)->lockForUpdate()->firstOrFail();
@@ -107,13 +114,14 @@ class GestionCorreccionesPago
                 return $pago;
             }
             $this->exigirTokenLibre($token);
+            $this->bloquear->exigirMismoAjuste($orden, $ajuste, $solicitud->ajuste_poscierre_id);
             if (! $solicitud->abierta() || $pago->estado !== EstadoPago::Registrado
                 || ! hash_equals($solicitud->huella, self::huellaAnulacion($pago, $solicitud->motivo))) {
                 throw ValidationException::withMessages(['solicitud' => 'La solicitud de anulación ya fue resuelta o el pago cambió. Recarga la ficha.']);
             }
             $this->exigirIndependiente($actor, $solicitud->solicitado_por_id, self::incompatibles($pago, true),
                 'La anulación requiere un aprobador distinto de quien la solicitó, de quien preparó, editó o registró el pago y de quien autorizó su solicitud de pago.');
-            if (! $this->facultades->tiene($actor, $orden, FacultadEconomica::Aprobador)) {
+            if (! $this->facultades->tiene($actor, $orden, FacultadEconomica::Aprobador, $ajuste === null)) {
                 throw ValidationException::withMessages(['solicitud' => 'No tienes una designación vigente de aprobador económico para esta orden.']);
             }
             $this->exigirSinReintegros($pago);
@@ -128,8 +136,9 @@ class GestionCorreccionesPago
             $pago->refresh();
             $movimiento = $pago->movimientos()->forceCreate(['tipo' => 'anulacion', 'token_envio' => $token,
                 'huella' => hash('sha256', "anular-pago|{$actor->id}|{$orden->id}|{$pago->id}|{$solicitud->id}"), 'actor_id' => $actor->id, 'created_at' => now()]);
+            $this->bloquear->aplicarAjuste($ajuste?->id);
             $this->auditar('pago.anulado', $pago, $actor, ['solicitud_id' => $solicitud->id, 'movimiento_id' => $movimiento->id,
-                'estado' => ['antes' => EstadoPago::Registrado->value, 'despues' => EstadoPago::Anulado->value]]);
+                'estado' => ['antes' => EstadoPago::Registrado->value, 'despues' => EstadoPago::Anulado->value], 'ajuste_poscierre_id' => $ajuste?->id]);
 
             return $pago;
         }));
@@ -140,7 +149,8 @@ class GestionCorreccionesPago
         $token = $this->token($token);
 
         return $this->unico(fn () => DB::transaction(function () use ($actor, $orden, $pagoId, $solicitudId, $token) {
-            $orden = $this->bloquear->orden($actor, $orden);
+            $orden = $this->bloquear->orden($actor, $orden, poscierre: [AjustePoscierre::ANULACION_PAGO, $pagoId]);
+            $ajuste = $this->bloquear->ajustePoscierre($orden, AjustePoscierre::ANULACION_PAGO, $pagoId);
             $presupuesto = $this->bloquear->presupuesto($orden);
             [, $pago] = $this->pagoBloqueado($presupuesto->id, $pagoId);
             $solicitud = SolicitudAnulacionPago::query()->whereKey($solicitudId)->where('pago_id', $pago->id)->lockForUpdate()->firstOrFail();
@@ -148,6 +158,7 @@ class GestionCorreccionesPago
                 return $solicitud;
             }
             $this->exigirTokenLibre($token);
+            $this->bloquear->exigirMismoAjuste($orden, $ajuste, $solicitud->ajuste_poscierre_id);
             if (! $solicitud->abierta()) {
                 throw ValidationException::withMessages(['solicitud' => 'La solicitud de anulación ya fue resuelta.']);
             }
@@ -173,7 +184,8 @@ class GestionCorreccionesPago
 
         return $this->unico(fn () => ArchivoComprobante::conCompensacion($evidencia, $ruta, fn (\Closure $escribir) => DB::transaction(
             function () use ($actor, $orden, $pagoId, $importe, $fecha, $referencia, $motivo, $meta, $ruta, $token, $escribir) {
-                $orden = $this->bloquear->orden($actor, $orden);
+                $orden = $this->bloquear->orden($actor, $orden, poscierre: [AjustePoscierre::REINTEGRO_PAGO, $pagoId]);
+                $ajuste = $this->bloquear->ajustePoscierre($orden, AjustePoscierre::REINTEGRO_PAGO, $pagoId);
                 $presupuesto = $this->bloquear->presupuesto($orden);
                 [, $pago] = $this->pagoBloqueado($presupuesto->id, $pagoId);
                 if (($previo = ReintegroPago::query()->where('token_envio', $token)->first()) !== null) {
@@ -203,11 +215,12 @@ class GestionCorreccionesPago
                     'pago_id' => $pago->id, 'abierto_pago_id' => $pago->id, 'importe' => $importe, 'fecha_ingreso' => $fecha,
                     'referencia_ingreso' => $referencia, 'motivo' => $motivo, 'huella' => self::huellaReintegro($pago, $neto, $importe, $fecha, $referencia, $motivo),
                     'estado' => ReintegroPago::SOLICITADO, 'solicitado_por_id' => $actor->id, 'solicitado_at' => now(), 'token_envio' => $token,
+                    'ajuste_poscierre_id' => $ajuste?->id,
                 ]);
                 $reintegro->save();
                 $evidencia = $this->guardarEvidencia($escribir, $actor, $meta, $ruta, ['reintegro_pago_id' => $reintegro->id]);
                 $this->auditar('pago.reintegro_solicitado', $pago, $actor, ['reintegro_id' => $reintegro->id, 'importe_reintegro' => $importe,
-                    'evidencia_id' => $evidencia->id]);
+                    'evidencia_id' => $evidencia->id, 'ajuste_poscierre_id' => $ajuste?->id]);
                 $this->sinDecisor->avisarSiFalta($orden, $actor, 'reintegro-pago-'.$reintegro->id,
                     $this->destinatarios->autorizadoresCorreccionPago($orden, [(int) $actor->id, ...self::incompatibles($pago, false)]));
 
@@ -220,7 +233,8 @@ class GestionCorreccionesPago
         $token = $this->token($token);
 
         return $this->unico(fn () => DB::transaction(function () use ($actor, $orden, $pagoId, $reintegroId, $token) {
-            $orden = $this->bloquear->orden($actor, $orden, 'autorizarCorreccionPago');
+            $orden = $this->bloquear->orden($actor, $orden, 'autorizarCorreccionPago', poscierre: [AjustePoscierre::REINTEGRO_PAGO, $pagoId]);
+            $ajuste = $this->bloquear->ajustePoscierre($orden, AjustePoscierre::REINTEGRO_PAGO, $pagoId);
             $presupuesto = $this->bloquear->presupuesto($orden);
             [, $pago] = $this->pagoBloqueado($presupuesto->id, $pagoId);
             $reintegro = ReintegroPago::query()->whereKey($reintegroId)->where('pago_id', $pago->id)->lockForUpdate()->firstOrFail();
@@ -229,6 +243,7 @@ class GestionCorreccionesPago
                 return $reintegro;
             }
             $this->exigirTokenLibre($token);
+            $this->bloquear->exigirMismoAjuste($orden, $ajuste, $reintegro->ajuste_poscierre_id);
             $neto = $this->pagos->resumenPago($pago, true)['neto'];
             $importe = (string) Dinero::normalizar($reintegro->importe);
             if (! $reintegro->abierto() || $pago->estado !== EstadoPago::Registrado
@@ -238,7 +253,7 @@ class GestionCorreccionesPago
             }
             $this->exigirIndependiente($actor, $reintegro->solicitado_por_id, self::incompatibles($pago, false),
                 'El reintegro requiere un aprobador distinto de quien lo solicitó y de quien preparó, editó o registró el pago.', 'reintegro');
-            if (! $this->facultades->tiene($actor, $orden, FacultadEconomica::Aprobador)) {
+            if (! $this->facultades->tiene($actor, $orden, FacultadEconomica::Aprobador, $ajuste === null)) {
                 throw ValidationException::withMessages(['reintegro' => 'No tienes una designación vigente de aprobador económico para esta orden.']);
             }
             if (Dinero::mayorQue($importe, $neto)) {
@@ -246,7 +261,9 @@ class GestionCorreccionesPago
             }
             $reintegro->forceFill(['estado' => ReintegroPago::AUTORIZADO, 'abierto_pago_id' => null,
                 'autorizado_por_id' => $actor->id, 'autorizado_at' => now(), 'token_decision' => $token])->save();
-            $this->auditar('pago.reintegro_autorizado', $pago, $actor, ['reintegro_id' => $reintegro->id, 'importe_reintegro' => $importe]);
+            $this->bloquear->aplicarAjuste($ajuste?->id);
+            $this->auditar('pago.reintegro_autorizado', $pago, $actor, ['reintegro_id' => $reintegro->id, 'importe_reintegro' => $importe,
+                'ajuste_poscierre_id' => $ajuste?->id]);
 
             return $reintegro;
         }));
@@ -257,7 +274,8 @@ class GestionCorreccionesPago
         $token = $this->token($token);
 
         return $this->unico(fn () => DB::transaction(function () use ($actor, $orden, $pagoId, $reintegroId, $token) {
-            $orden = $this->bloquear->orden($actor, $orden);
+            $orden = $this->bloquear->orden($actor, $orden, poscierre: [AjustePoscierre::REINTEGRO_PAGO, $pagoId]);
+            $ajuste = $this->bloquear->ajustePoscierre($orden, AjustePoscierre::REINTEGRO_PAGO, $pagoId);
             $presupuesto = $this->bloquear->presupuesto($orden);
             [, $pago] = $this->pagoBloqueado($presupuesto->id, $pagoId);
             $reintegro = ReintegroPago::query()->whereKey($reintegroId)->where('pago_id', $pago->id)->lockForUpdate()->firstOrFail();
@@ -265,6 +283,7 @@ class GestionCorreccionesPago
                 return $reintegro;
             }
             $this->exigirTokenLibre($token);
+            $this->bloquear->exigirMismoAjuste($orden, $ajuste, $reintegro->ajuste_poscierre_id);
             if (! $reintegro->abierto()) {
                 throw ValidationException::withMessages(['reintegro' => 'El reintegro ya fue resuelto.']);
             }

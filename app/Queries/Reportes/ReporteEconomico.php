@@ -8,6 +8,7 @@ use App\Enums\EstadoGasto;
 use App\Enums\EstadoOperacion;
 use App\Enums\EstadoPago;
 use App\Enums\EstadoVersionPresupuesto;
+use App\Models\AjustePoscierre;
 use App\Models\CierreFinanciero;
 use App\Models\CompromisoPresupuestario;
 use App\Models\ConciliacionFinanciera;
@@ -16,6 +17,7 @@ use App\Models\Moneda;
 use App\Models\Operacion;
 use App\Models\Pago;
 use App\Models\Presupuesto;
+use App\Models\ReaperturaCierreFinanciero;
 use App\Models\ReintegroPago;
 use App\Models\User;
 use App\Models\VersionPresupuesto;
@@ -103,6 +105,11 @@ class ReporteEconomico extends ReporteConsulta
             new Columna('pendiente', 'Pendiente de pago', 'moneda', 14), new Columna('desviacion', 'Desviación (gastado - autorizado)', 'moneda', 14),
             new Columna('desviacion_pct', 'Desviación %', 'porcentaje', 10), new Columna('conciliacion', 'Última conciliación registrada', 'texto', 24),
             new Columna('cierre', 'Cierre financiero', 'texto', 30),
+            // D-22: importe certificado por el cierre vigente (fotografía inmutable), ajustes posteriores y situación neta
+            // actual (las columnas «Gastado confirmado» y «Pagado neto» de arriba), siempre por separado.
+            new Columna('gastado_certificado', 'Gastado certificado al cierre', 'moneda', 14),
+            new Columna('pagado_certificado', 'Pagado neto certificado al cierre', 'moneda', 14),
+            new Columna('ajustes_poscierre', 'Ajustes posteriores al cierre', 'texto', 24),
         ];
     }
 
@@ -114,6 +121,7 @@ class ReporteEconomico extends ReporteConsulta
             'Gastado: gastos confirmados (los anulados no cuentan). Pagado neto: pagos registrados menos sus reintegros autorizados; los borradores, los cancelados y los pagos anulados no cuentan. Pagos anulados y reintegrado se muestran aparte (B-06): ninguno es un pago negativo. Comprometido: importe neto de compromisos activos y cumplidos. Disponible = autorizado - comprometido.',
             'Una desviación negativa no es un ahorro: puede haber trabajo, compromisos u obligaciones pendientes.',
             'El cierre financiero definitivo sigue pendiente de autorización institucional (RF-086, D-04/D-05): una solicitud pendiente no es un cierre confirmado.',
+            'Importe certificado: gastado y pagado neto de la fotografía del cierre vigente, que no cambia. Los ajustes autorizados después del cierre (D-22) se informan aparte y la situación neta actual es la de las columnas «Gastado confirmado» y «Pagado neto». Un cierre reabierto (D-20) conserva su historia pero no certifica la situación actual; un cierre de cancelación (D-24) no finaliza la orden.',
         ];
     }
 
@@ -163,9 +171,15 @@ class ReporteEconomico extends ReporteConsulta
             ->get(['operacion_id', 'resultado', 'created_at', 'moneda_id', 'autorizado', 'comprometido', 'gastado', 'pagado'])
             ->unique('operacion_id')->keyBy('operacion_id');
         $cierres = CierreFinanciero::query()->whereIn('operacion_id', $ids)->orderByDesc('id')
-            ->get(['id', 'operacion_id', 'codigo', 'estado', 'huella', 'justificacion_no_aplica'])->unique('operacion_id')->keyBy('operacion_id');
+            ->get(['id', 'operacion_id', 'codigo', 'estado', 'huella', 'justificacion_no_aplica', 'tipo', 'ciclo'])->unique('operacion_id')->keyBy('operacion_id');
         // E2.3C (P5): solo las solicitudes pendientes se recalculan (a lo sumo una por orden).
         $vigencias = $this->vigencia->vigencias($cierres->values());
+        // D-20/D-22: cierre vigente = confirmado sin reapertura autorizada; su fotografía es el importe certificado.
+        $reabiertos = ReaperturaCierreFinanciero::query()->whereIn('operacion_id', $ids)->where('estado', ReaperturaCierreFinanciero::AUTORIZADA)
+            ->pluck('codigo', 'reabierto_cierre_id');
+        $certificados = CierreFinanciero::query()->whereIn('cerrada_operacion_id', $ids)->whereNotIn('id', $reabiertos->keys()->all() ?: [0])
+            ->with('conciliacion:id,moneda_id,gastado,pagado')->get(['id', 'operacion_id', 'conciliacion_financiera_id'])->keyBy('operacion_id');
+        $ajustes = AjustePoscierre::query()->whereIn('operacion_id', $ids)->get(['operacion_id', 'estado'])->groupBy('operacion_id');
 
         $filas = [];
         foreach ($modelos as $orden) {
@@ -186,15 +200,23 @@ class ReporteEconomico extends ReporteConsulta
                 $actuales = ['moneda_id' => $monedaId, 'autorizado' => $autorizado, 'comprometido' => $comprometido, 'gastado' => $gastado, 'pagado' => $pagado];
             }
             $cierre = $cierres->get($orden->id);
+            $foto = $certificados->get($orden->id)?->conciliacion;
+            $deOrden = $ajustes->get($orden->id, collect());
             $comun = ['orden' => $orden->codigo, 'nombre' => $orden->nombre, 'estado' => $orden->estado->etiqueta(),
                 'conciliacion' => self::conciliacion($conciliaciones->get($orden->id), $actuales),
-                'cierre' => self::cierre($cierre, $cierre === null ? false : ($vigencias[$cierre->id] ?? false)),
+                'cierre' => self::cierre($cierre, $cierre === null ? false : ($vigencias[$cierre->id] ?? false), $reabiertos->get($cierre?->id)),
+                'ajustes_poscierre' => $deOrden->isEmpty() ? 'Sin ajustes' : $deOrden->where('estado', AjustePoscierre::APLICADO)->count().' aplicado(s) de '
+                    .$deOrden->count().' solicitado(s)',
+                'gastado_certificado' => null, 'pagado_certificado' => null,
                 '_url' => route('operaciones.presupuesto.show', $orden->id)];
+            // El importe certificado se informa solo en la fila de la moneda de la fotografía (la del presupuesto).
+            $certificado = fn ($moneda) => $foto !== null && (int) $foto->moneda_id === (int) $moneda
+                ? ['gastado_certificado' => (string) Dinero::normalizar($foto->gastado), 'pagado_certificado' => (string) Dinero::normalizar($foto->pagado)] : [];
 
             if ($presupuesto !== null) {
                 // Misma regla que ConciliacionEconomica: con importes en otra moneda la desviación no es comparable.
                 $desviacion = $autorizado !== null && $otras->isEmpty() ? Dinero::restar($gastado, $autorizado) : null;
-                $filas[] = $comun + [
+                $filas[] = $certificado($monedaId) + $comun + [
                     'moneda' => $codigos[$monedaId] ?? null, 'version' => $aprobada ? 'v'.$aprobada->numero : 'Sin versión aprobada',
                     'estimado' => $lista->first() ? (string) Dinero::normalizar($lista->first()->total_estimado) : null,
                     'autorizado' => $autorizado, 'comprometido' => $comprometido,
@@ -266,8 +288,15 @@ class ReporteEconomico extends ReporteConsulta
         return $cambio ? $texto.' · desactualizada: los importes cambiaron después de esta evaluación' : $texto;
     }
 
-    private static function cierre(?CierreFinanciero $c, bool $vigente): string
+    private static function cierre(?CierreFinanciero $c, bool $vigente, ?string $reapertura = null): string
     {
+        if ($c?->estado === EstadoCierreFinanciero::Confirmado && $reapertura !== null) {
+            return "Cierre financiero {$c->codigo} reabierto por {$reapertura}: conserva su historia, sin validez operativa";
+        }
+        if ($c?->estado === EstadoCierreFinanciero::Confirmado && $c->esCancelacion()) {
+            return "Cierre de cancelación {$c->codigo} confirmado (la orden no se finaliza)";
+        }
+
         return match ($c?->estado) {
             null => 'Sin solicitud de cierre',
             EstadoCierreFinanciero::PendienteAutorizacion => $vigente

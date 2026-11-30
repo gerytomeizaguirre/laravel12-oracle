@@ -8,6 +8,7 @@ use App\Enums\EstadoCompromiso;
 use App\Enums\EstadoContrato;
 use App\Enums\EstadoGasto;
 use App\Enums\FacultadEconomica;
+use App\Models\AjustePoscierre;
 use App\Models\CompromisoPresupuestario;
 use App\Models\Contrato;
 use App\Models\Gasto;
@@ -184,7 +185,8 @@ class GestionGastos
             }
             // El contrato (bloqueado en compromiso()) debe seguir vigente para reconocer un costo contractual: uno cancelado
             // no respalda costos nuevos sin una decisión institucional. Terminado sí (costo ya incurrido durante su ejecución).
-            if ($gasto->contrato_id !== null && Contrato::query()->whereKey($gasto->contrato_id)->value('estado') === EstadoContrato::Cancelado->value) {
+            // El modelo castea «estado» a EstadoContrato (también con value()): se compara el caso del enum, no su cadena.
+            if ($gasto->contrato_id !== null && Contrato::query()->whereKey($gasto->contrato_id)->first(['id', 'estado'])?->estado === EstadoContrato::Cancelado) {
                 throw ValidationException::withMessages(['compromiso_presupuestario_id' => 'El contrato del compromiso está cancelado: no respalda costos nuevos.']);
             }
             $gastado = $this->totales->totalCompromiso($compromiso->id, true);
@@ -209,7 +211,8 @@ class GestionGastos
         $motivo = trim($motivo);
 
         return $this->unicaSolicitud(fn () => DB::transaction(function () use ($actor, $orden, $gastoId, $motivo, $token) {
-            $orden = $this->bloquear->orden($actor, $orden);
+            $orden = $this->bloquear->orden($actor, $orden, poscierre: [AjustePoscierre::ANULACION_GASTO, $gastoId]);
+            $ajuste = $this->bloquear->ajustePoscierre($orden, AjustePoscierre::ANULACION_GASTO, $gastoId);
             $presupuesto = $this->bloquear->presupuesto($orden);
             $gasto = Gasto::query()->whereKey($gastoId)->where('presupuesto_id', $presupuesto->id)->lockForUpdate()->firstOrFail();
             $huella = self::huellaAnulacion($gasto, $motivo);
@@ -234,11 +237,11 @@ class GestionGastos
             $solicitud = (new SolicitudAnulacionGasto)->forceFill([
                 'gasto_id' => $gasto->id, 'abierta_gasto_id' => $gasto->id, 'motivo' => $motivo, 'huella' => $huella,
                 'estado' => SolicitudAnulacionGasto::SOLICITADA, 'solicitado_por_id' => $actor->id, 'solicitado_at' => now(),
-                'token_envio' => $token,
+                'token_envio' => $token, 'ajuste_poscierre_id' => $ajuste?->id,
             ]);
             $solicitud->save();
             $this->auditoria->registrarGasto('gasto.anulacion_solicitada', $gasto, $actor, ['estado', 'motivo'], [
-                'codigo' => $gasto->codigo, 'operacion_id' => $gasto->operacion_id, 'solicitud_id' => $solicitud->id,
+                'codigo' => $gasto->codigo, 'operacion_id' => $gasto->operacion_id, 'solicitud_id' => $solicitud->id, 'ajuste_poscierre_id' => $ajuste?->id,
             ]);
             // D6: sin revisor independiente elegible, la solicitud queda pendiente y se avisa al Administrador.
             $this->sinDecisor->avisarSiFalta($orden, $actor, 'anulacion-gasto-'.$solicitud->id,
@@ -259,7 +262,8 @@ class GestionGastos
         $token = self::token($token);
 
         return $this->unico(fn () => DB::transaction(function () use ($actor, $orden, $gastoId, $solicitudId, $token) {
-            $orden = $this->bloquear->orden($actor, $orden, 'autorizarAnulacionGasto');
+            $orden = $this->bloquear->orden($actor, $orden, 'autorizarAnulacionGasto', poscierre: [AjustePoscierre::ANULACION_GASTO, $gastoId]);
+            $ajuste = $this->bloquear->ajustePoscierre($orden, AjustePoscierre::ANULACION_GASTO, $gastoId);
             $presupuesto = $this->bloquear->presupuesto($orden);
             $gasto = Gasto::query()->whereKey($gastoId)->where('presupuesto_id', $presupuesto->id)->lockForUpdate()->firstOrFail();
             $solicitud = SolicitudAnulacionGasto::query()->whereKey($solicitudId)->where('gasto_id', $gasto->id)->lockForUpdate()->firstOrFail();
@@ -271,6 +275,7 @@ class GestionGastos
                 || MovimientoGasto::query()->where('token_envio', $token)->exists()) {
                 throw ValidationException::withMessages(['token_envio' => 'Este token pertenece a otra decisión.']);
             }
+            $this->bloquear->exigirMismoAjuste($orden, $ajuste, $solicitud->ajuste_poscierre_id);
             if (! $solicitud->abierta() || $gasto->estado !== EstadoGasto::Confirmado
                 || ! hash_equals($solicitud->huella, self::huellaAnulacion($gasto, $solicitud->motivo))) {
                 throw ValidationException::withMessages(['solicitud' => 'La solicitud de anulación ya fue resuelta o el gasto cambió. Recarga la ficha.']);
@@ -280,7 +285,7 @@ class GestionGastos
             if ($solicitud->solicitado_por_id === (int) $actor->id || in_array((int) $actor->id, $this->incompatiblesAnulacion($gasto), true)) {
                 throw ValidationException::withMessages(['solicitud' => 'La anulación requiere la autorización de un revisor distinto de quien la solicitó, de quien registró, editó o adjuntó comprobantes del gasto y de quien lo confirmó.']);
             }
-            if (! $this->facultades->tiene($actor, $orden, FacultadEconomica::Conciliador)) {
+            if (! $this->facultades->tiene($actor, $orden, FacultadEconomica::Conciliador, $ajuste === null)) {
                 throw ValidationException::withMessages(['solicitud' => 'No tienes una designación vigente de revisor para autorizar esta anulación.']);
             }
             // M10.4: con pagos registrados no se anula; los borradores de pago del gasto se cancelan en esta transacción.
@@ -291,6 +296,7 @@ class GestionGastos
                 'anulado_at' => now(), 'motivo_anulacion' => $solicitud->motivo])->save();
             $this->movimiento($gasto, $actor, 'anulacion', $token,
                 hash('sha256', "anular|{$actor->id}|{$orden->id}|{$gasto->id}|{$solicitud->id}"), EstadoGasto::Confirmado);
+            $this->bloquear->aplicarAjuste($ajuste?->id);
 
             return $gasto;
         }));
@@ -302,13 +308,15 @@ class GestionGastos
         $token = self::token($token);
 
         return $this->unicaSolicitud(fn () => DB::transaction(function () use ($actor, $orden, $gastoId, $solicitudId, $token) {
-            $orden = $this->bloquear->orden($actor, $orden);
+            $orden = $this->bloquear->orden($actor, $orden, poscierre: [AjustePoscierre::ANULACION_GASTO, $gastoId]);
+            $ajuste = $this->bloquear->ajustePoscierre($orden, AjustePoscierre::ANULACION_GASTO, $gastoId);
             $presupuesto = $this->bloquear->presupuesto($orden);
             $gasto = Gasto::query()->whereKey($gastoId)->where('presupuesto_id', $presupuesto->id)->lockForUpdate()->firstOrFail();
             $solicitud = SolicitudAnulacionGasto::query()->whereKey($solicitudId)->where('gasto_id', $gasto->id)->lockForUpdate()->firstOrFail();
             if ($solicitud->estado === SolicitudAnulacionGasto::RETIRADA && $solicitud->token_retiro === $token) {
                 return $solicitud;
             }
+            $this->bloquear->exigirMismoAjuste($orden, $ajuste, $solicitud->ajuste_poscierre_id);
             if (! $solicitud->abierta()) {
                 throw ValidationException::withMessages(['solicitud' => 'La solicitud de anulación ya fue resuelta.']);
             }

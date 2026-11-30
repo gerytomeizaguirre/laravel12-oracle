@@ -161,7 +161,8 @@ class CierreFinancieroB08Test extends TestCase
         $compromisos = CompromisoPresupuestario::query()->count();
 
         $this->registrarCompromiso('100')->assertSessionHasErrorsIn('compromiso', 'cierre');
-        $this->assertStringContainsString('D-05 §3.7', (string) session('errors')->getBag('compromiso')->first('cierre'));
+        // D-20: el bloqueo remite ahora al procedimiento de reapertura (antes «sin procedimiento aprobado», D-05 §3.7).
+        $this->assertStringContainsString('reapertura (D-20)', (string) session('errors')->getBag('compromiso')->first('cierre'));
         $this->solicitarHttp()->assertSessionHasErrors('cierre');
         $this->actingAs($this->laura)->post(route('operaciones.presupuesto.versiones.store', $this->operacion), ['token_envio' => (string) Str::uuid()])
             ->assertSessionHasErrors('cierre');

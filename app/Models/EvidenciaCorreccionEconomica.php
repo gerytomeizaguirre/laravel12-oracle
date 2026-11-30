@@ -38,6 +38,16 @@ class EvidenciaCorreccionEconomica extends Model
         return $this->belongsTo(SolicitudCierreCompromiso::class);
     }
 
+    public function reaperturaCierreFinanciero(): BelongsTo
+    {
+        return $this->belongsTo(ReaperturaCierreFinanciero::class);
+    }
+
+    public function ajustePoscierre(): BelongsTo
+    {
+        return $this->belongsTo(AjustePoscierre::class);
+    }
+
     public function registradoPor(): BelongsTo
     {
         return $this->belongsTo(User::class, 'registrado_por_id');

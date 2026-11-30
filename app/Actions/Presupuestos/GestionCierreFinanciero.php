@@ -5,6 +5,7 @@ namespace App\Actions\Presupuestos;
 use App\Actions\Seguridad\RegistrarAuditoria;
 use App\Enums\EstadoCierreFinanciero;
 use App\Enums\EstadoComprobacion;
+use App\Enums\EstadoOperacion;
 use App\Enums\EstadoSolicitudAutorizacion;
 use App\Enums\FacultadEconomica;
 use App\Enums\ResultadoConciliacion;
@@ -22,6 +23,7 @@ use App\Models\User;
 use App\Queries\Notificaciones\DestinatariosAviso;
 use App\Queries\Presupuestos\ConciliacionEconomica;
 use App\Queries\Presupuestos\FacultadesEconomicas;
+use App\Support\Presupuestos\DecisionesFinancieras;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -36,8 +38,11 @@ use Illuminate\Validation\ValidationException;
  * - retirar: deja sin efecto una solicitud pendiente, sin borrarla.
  * - confirmar (B-08, D-05 §3.5): el conciliador designado e independiente confirma la solicitud pendiente sobre la misma
  *   huella, recalculada con bloqueos. No la confirma quien la solicitó ni quien autorizó pagos de la orden (D-04 §5). El
- *   cierre confirmado es definitivo e impide nuevos movimientos (BloquearPresupuesto); la reapertura financiera y el
- *   ajuste poscierre (§3.7) no se habilitan sin mecanismo ratificado.
+ *   cierre confirmado es definitivo e impide nuevos movimientos mientras esté vigente (BloquearPresupuesto). D-20: una
+ *   reapertura autorizada (GestionReaperturaCierre) le quita la vigencia sin modificarlo y abre un ciclo nuevo; D-22:
+ *   los ajustes posteriores a la finalización son actos nuevos (GestionAjustesPoscierre), bloqueados hasta D-23.
+ * - D-24: en una orden cancelada con registros se solicita y confirma un cierre de tipo «cancelacion» con las mismas
+ *   comprobaciones; nunca finaliza la orden. D-25: cancelada sin registros, solo detección (sin «no aplica»).
  * - devolver (D-19): el conciliador independiente devuelve la solicitud con motivo; sin rechazo definitivo.
  * - «No aplica» (D-05 §3.6): sin presupuesto ni movimientos, el gestor lo solicita con justificación y el conciliador lo
  *   confirma; exige el cierre técnico cumplido. La ausencia de registros no basta por sí sola.
@@ -58,7 +63,7 @@ class GestionCierreFinanciero
 
         return $this->unico(fn () => DB::transaction(function () use ($actor, $orden, $token, $huellaEnvio) {
             // Evaluar solo fotografía: se admite también con el cierre confirmado (no es un movimiento económico).
-            $orden = $this->bloquear->orden($actor, $orden, permitirCerrada: true);
+            $orden = $this->bloquear->orden($actor, $orden, self::habilidad($orden, false), permitirCerrada: true);
             if (($previa = ConciliacionFinanciera::query()->where('token_envio', $token)->first()) !== null) {
                 if ($previa->operacion_id !== $orden->id || $previa->evaluado_por_id !== $actor->id || ! hash_equals($previa->huella_envio, $huellaEnvio)) {
                     throw ValidationException::withMessages(['token_envio' => 'Este formulario se utilizó con otros datos.']);
@@ -79,7 +84,7 @@ class GestionCierreFinanciero
         $justificacion = $justificacion === '' ? null : $justificacion;
 
         return $this->unico(fn () => DB::transaction(function () use ($actor, $orden, $huellaVista, $token, $justificacion) {
-            $orden = $this->bloquear->orden($actor, $orden);
+            $orden = $this->bloquear->orden($actor, $orden, self::habilidad($orden, false));
             if (($previa = CierreFinanciero::query()->where('token_envio', $token)->first()) !== null) {
                 if ($previa->operacion_id !== $orden->id || $previa->solicitado_por_id !== $actor->id || ! hash_equals($previa->huella, $huellaVista)) {
                     throw ValidationException::withMessages(['token_envio' => 'Este formulario se utilizó con otros datos.']);
@@ -90,6 +95,11 @@ class GestionCierreFinanciero
             [$foto, $evaluacion] = $this->fotografiar($actor, $orden, (string) Str::uuid(), hash('sha256', "solicitar|{$actor->id}|{$orden->id}|{$token}"));
             if (! hash_equals($evaluacion['huella'], $huellaVista)) {
                 throw ValidationException::withMessages(['huella' => 'La conciliación cambió desde que la consultaste (otro movimiento o decisión se registró). Revisa el resumen actualizado antes de solicitar.']);
+            }
+            $cancelada = $orden->estado === EstadoOperacion::Cancelada;
+            if ($cancelada && $evaluacion['resultado'] === ResultadoConciliacion::NoAplica) {
+                // D-25: la orden cancelada sin registros solo se detecta; ni exención ni «no aplica» sin decisión ratificada.
+                throw ValidationException::withMessages(['cierre' => DecisionesFinancieras::MOTIVO_D25]);
             }
             if ($evaluacion['resultado'] === ResultadoConciliacion::NoAplica) {
                 // D-05 §3.6: el gestor justifica que no hay impacto económico ni obligaciones pendientes.
@@ -110,19 +120,23 @@ class GestionCierreFinanciero
             if (CierreFinanciero::query()->where('abierta_operacion_id', $orden->id)->exists()) {
                 throw ValidationException::withMessages(['cierre' => 'Ya existe una solicitud de cierre financiero pendiente de autorización para estos mismos datos.']);
             }
+            // D-20/D-24: la solicitud nace en el ciclo actual (reaperturas autorizadas) y con el tipo que fija el estado.
             $cierre = (new CierreFinanciero)->forceFill(['operacion_id' => $orden->id, 'conciliacion_financiera_id' => $foto->id,
                 'abierta_operacion_id' => $orden->id, 'estado' => EstadoCierreFinanciero::PendienteAutorizacion, 'huella' => $evaluacion['huella'],
-                'justificacion_no_aplica' => $justificacion,
+                'justificacion_no_aplica' => $justificacion, 'tipo' => $cancelada ? CierreFinanciero::CANCELACION : CierreFinanciero::ORDINARIO,
+                'ciclo' => CierreFinanciero::cicloActual((int) $orden->id),
                 'token_envio' => $token, 'solicitado_por_id' => $actor->id, 'solicitado_at' => now()]);
             $cierre->save();
             $cierre->forceFill(['codigo' => sprintf('CFN-%d-%06d', now(Operacion::ZONA)->year, $cierre->id)])->save();
             $this->auditar('cierre_financiero.solicitado', $cierre, $actor, ['estado'], [
                 'conciliacion_id' => $foto->id, 'estado' => ['antes' => null, 'despues' => $cierre->estado->value],
-                'resultado' => $evaluacion['resultado']->value,
+                'resultado' => $evaluacion['resultado']->value, 'tipo' => $cierre->tipo, 'ciclo' => $cierre->ciclo,
             ]);
             // D6: sin conciliador independiente elegible, la solicitud queda pendiente y se avisa al Administrador.
-            $this->sinDecisor->avisarSiFalta($orden, $actor, 'cierre-financiero-'.$cierre->id,
-                $this->destinatarios->conciliadoresCierre($orden, [(int) $actor->id, ...self::autorizadoresPago($orden)]));
+            $excluidos = [(int) $actor->id, ...self::autorizadoresPago($orden)];
+            $this->sinDecisor->avisarSiFalta($orden, $actor, 'cierre-financiero-'.$cierre->id, $cancelada
+                ? $this->destinatarios->conciliadoresCierreCancelacion($orden, $excluidos)
+                : $this->destinatarios->conciliadoresCierre($orden, $excluidos));
 
             return $cierre;
         }));
@@ -133,7 +147,7 @@ class GestionCierreFinanciero
         $token = $this->exigirToken($token);
 
         return $this->unico(fn () => DB::transaction(function () use ($actor, $orden, $cierreId, $token) {
-            $orden = $this->bloquear->orden($actor, $orden);
+            $orden = $this->bloquear->orden($actor, $orden, self::habilidad($orden, false));
             $cierre = CierreFinanciero::query()->whereKey($cierreId)->where('operacion_id', $orden->id)->lockForUpdate()->firstOrFail();
             $huella = hash('sha256', "retirar|{$actor->id}|{$orden->id}|{$cierre->id}");
             if ($cierre->token_retiro !== null && $cierre->token_retiro === $token) {
@@ -169,7 +183,7 @@ class GestionCierreFinanciero
         $token = $this->exigirToken($token);
 
         return $this->unico(fn () => DB::transaction(function () use ($actor, $orden, $cierreId, $huellaVista, $token) {
-            $orden = $this->bloquear->orden($actor, $orden, 'decidirCierreFinanciero', permitirCerrada: true);
+            $orden = $this->bloquear->orden($actor, $orden, self::habilidad($orden, true), permitirCerrada: true);
             $cierre = CierreFinanciero::query()->whereKey($cierreId)->where('operacion_id', $orden->id)->lockForUpdate()->firstOrFail();
             $huellaDecision = hash('sha256', "confirmar|{$actor->id}|{$orden->id}|{$cierre->id}|{$huellaVista}");
             if ($cierre->token_decision !== null && $cierre->token_decision === $token) {
@@ -197,8 +211,12 @@ class GestionCierreFinanciero
                 throw ValidationException::withMessages(['cierre' => 'Autorizaste pagos de esta orden: su conciliación y cierre corresponden a otro conciliador designado.']);
             }
             // Revalidación con las designaciones bloqueadas (FOR UPDATE dentro de la transacción).
-            if (! $this->facultades->tiene($actor, $orden, FacultadEconomica::Conciliador)) {
+            if (! $this->facultades->tiene($actor, $orden, FacultadEconomica::Conciliador, $orden->estado !== EstadoOperacion::Cancelada)) {
                 throw ValidationException::withMessages(['cierre' => 'No tienes una designación vigente de conciliador para esta orden.']);
+            }
+            // D-20: solo se confirma una solicitud del ciclo actual (una anterior a una reapertura ya no vale).
+            if ($cierre->ciclo !== CierreFinanciero::cicloActual((int) $orden->id)) {
+                throw ValidationException::withMessages(['cierre' => 'La solicitud pertenece a un ciclo de conciliación anterior a una reapertura. Solicita el cierre de nuevo.']);
             }
             $evaluacion = $this->conciliacion->evaluar($orden, true, true);
             if (! hash_equals($evaluacion['huella'], $cierre->huella)) {
@@ -228,6 +246,7 @@ class GestionCierreFinanciero
             $this->auditar('cierre_financiero.confirmado', $cierre, $actor, ['estado'], [
                 'conciliacion_id' => $cierre->conciliacion_financiera_id, 'resultado' => $evaluacion['resultado']->value,
                 'estado' => ['antes' => EstadoCierreFinanciero::PendienteAutorizacion->value, 'despues' => $cierre->estado->value],
+                'tipo' => $cierre->tipo, 'ciclo' => $cierre->ciclo,
             ]);
 
             return $cierre;
@@ -245,7 +264,7 @@ class GestionCierreFinanciero
         $motivo = trim($motivo);
 
         return $this->unico(fn () => DB::transaction(function () use ($actor, $orden, $cierreId, $motivo, $token) {
-            $orden = $this->bloquear->orden($actor, $orden, 'decidirCierreFinanciero', permitirCerrada: true);
+            $orden = $this->bloquear->orden($actor, $orden, self::habilidad($orden, true), permitirCerrada: true);
             $cierre = CierreFinanciero::query()->whereKey($cierreId)->where('operacion_id', $orden->id)->lockForUpdate()->firstOrFail();
             if ($cierre->token_devolucion !== null && $cierre->token_devolucion === $token) {
                 if ((int) $cierre->devuelto_por_id !== (int) $actor->id || $cierre->motivo_devolucion !== $motivo) {
@@ -269,7 +288,7 @@ class GestionCierreFinanciero
             if (in_array((int) $actor->id, self::autorizadoresPago($orden), true)) {
                 throw ValidationException::withMessages(['cierre' => 'Autorizaste pagos de esta orden: su conciliación y cierre corresponden a otro conciliador designado.']);
             }
-            if (! $this->facultades->tiene($actor, $orden, FacultadEconomica::Conciliador)) {
+            if (! $this->facultades->tiene($actor, $orden, FacultadEconomica::Conciliador, $orden->estado !== EstadoOperacion::Cancelada)) {
                 throw ValidationException::withMessages(['cierre' => 'No tienes una designación vigente de conciliador para esta orden.']);
             }
             $cierre->forceFill(['estado' => EstadoCierreFinanciero::Devuelto, 'abierta_operacion_id' => null,
@@ -282,6 +301,23 @@ class GestionCierreFinanciero
 
             return $cierre;
         }));
+    }
+
+    /**
+     * D-24: en una orden cancelada (terminal) solo se prepara y decide el cierre de cancelación, con sus habilidades
+     * propias; en las demás, las ordinarias. Una orden finalizada no admite ninguno (no hay transiciones desde ella).
+     */
+    private static function habilidad(Operacion $orden, bool $decidir): string
+    {
+        // Eloquent aplica el cast del enum también con value(): se compara con el caso, no con su cadena.
+        $cancelada = Operacion::query()->whereKey($orden->getKey())->firstOrFail()->estado === EstadoOperacion::Cancelada;
+
+        return match (true) {
+            $cancelada && $decidir => 'decidirCierreCancelacion',
+            $cancelada => 'prepararCierreCancelacion',
+            $decidir => 'decidirCierreFinanciero',
+            default => 'gestionarPresupuesto',
+        };
     }
 
     /** B-06/B-07: solicitudes abiertas que cambiarían los datos certificados si se autorizaran. */

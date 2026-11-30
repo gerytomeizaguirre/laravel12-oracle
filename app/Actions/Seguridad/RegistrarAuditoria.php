@@ -184,16 +184,21 @@ class RegistrarAuditoria
             // B-07: reducción del saldo no ejecutado dentro del cumplimiento y evidencia del acto (solo su ID).
             'por_cumplimiento', 'evidencia_id'],
         'gasto' => ['codigo', 'operacion_id', 'compromiso_presupuestario_id', 'partida_presupuesto_id', 'contrato_id', 'importe', 'estado',
-            'comprobante_id', 'movimiento_id', 'corrige_gasto_id', 'tipo', 'tamano', 'mime', 'sha256', 'solicitud_id'],
+            'comprobante_id', 'movimiento_id', 'corrige_gasto_id', 'tipo', 'tamano', 'mime', 'sha256', 'solicitud_id', 'ajuste_poscierre_id'],
         'pago' => ['codigo', 'operacion_id', 'gasto_id', 'compromiso_presupuestario_id', 'contrato_id', 'proveedor_id', 'importe',
             'metodo', 'con_referencia', 'estado', 'movimiento_id', 'comprobante_id', 'tipo', 'tamano', 'mime', 'sha256',
             // B-06: actos de corrección (IDs e importes; nunca motivos, referencias ni contenido de la evidencia).
-            'solicitud_id', 'reintegro_id', 'importe_reintegro', 'evidencia_id', 'estado_pago', 'corrige_pago_id'],
+            'solicitud_id', 'reintegro_id', 'importe_reintegro', 'evidencia_id', 'estado_pago', 'corrige_pago_id',
+            // B-08 (D-22): ajuste poscierre que habilitó el acto en una orden terminal.
+            'ajuste_poscierre_id'],
         // M10.5: identificadores, resultado, importes exactos (texto) y huella; nunca detalles de comprobantes,
         // nombres, rutas, referencias bancarias ni textos libres.
         'conciliacion' => ['operacion_id', 'resultado', 'moneda_id', 'version_autorizada_id', 'autorizado', 'comprometido', 'gastado',
             'pagado', 'pendiente_pago', 'desviacion', 'desviacion_pct', 'huella'],
-        'cierre_financiero' => ['codigo', 'operacion_id', 'cierre_id', 'conciliacion_id', 'estado', 'huella', 'resultado'],
+        'cierre_financiero' => ['codigo', 'operacion_id', 'cierre_id', 'conciliacion_id', 'estado', 'huella', 'resultado',
+            // B-08 (D-20 a D-24): tipo y ciclo del cierre, reapertura o ajuste (IDs, estados y facultad; nunca motivos).
+            'tipo', 'ciclo', 'reapertura_id', 'ajuste_id', 'acto', 'pago_id', 'gasto_id', 'evidencia_id', 'excluye_confirmador',
+            'facultad', 'ciclo_nuevo'],
         'hito' => ['proyecto_id', 'version'],
         'entregable' => ['proyecto_id', 'version', 'presentacion_id', 'decision_id', 'decision', 'evidencia_id'],
         'asignacion_ejecutor' => ['proyecto_id', 'version', 'entregable_id', 'tipo', 'usuario_id', 'proveedor_id', 'contrato_id', 'activa'],

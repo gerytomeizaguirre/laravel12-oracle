@@ -27,6 +27,7 @@ use App\Http\Controllers\Operaciones\AutorizacionOperacionController;
 use App\Http\Controllers\Operaciones\OperacionController;
 use App\Http\Controllers\Operaciones\RecepcionOperacionController;
 use App\Http\Controllers\Perfil\PerfilController;
+use App\Http\Controllers\Presupuestos\AjustePoscierreController;
 use App\Http\Controllers\Presupuestos\CatalogoPresupuestarioController;
 use App\Http\Controllers\Presupuestos\CompromisoController;
 use App\Http\Controllers\Presupuestos\ConciliacionController;
@@ -35,6 +36,7 @@ use App\Http\Controllers\Presupuestos\EvidenciaCorreccionController;
 use App\Http\Controllers\Presupuestos\GastoController;
 use App\Http\Controllers\Presupuestos\PagoController;
 use App\Http\Controllers\Presupuestos\PresupuestoController;
+use App\Http\Controllers\Presupuestos\ReaperturaCierreController;
 use App\Http\Controllers\Procesos\AccesoProcesoController;
 use App\Http\Controllers\Procesos\ProcesoController;
 use App\Http\Controllers\Procesos\SubareaController;
@@ -382,6 +384,8 @@ Route::middleware('cuenta.privada')->group(function () {
                 Route::get('/{garantia}/documentos/{documento}', 'descargar')->whereNumber(['garantia', 'documento'])->name('documentos.descargar');
             });
 
+        require __DIR__.'/contratos-obligaciones.php';
+
         // M8.1: proyectos sobre una orden central de M5. ProyectoPolicy y Proyecto::scopeVisiblePara aplican el alcance;
         // alta y edición reautorizan en la acción con filas bloqueadas.
         Route::middleware('can:viewAny,'.Proyecto::class)->prefix('proyectos')->name('proyectos.')
@@ -525,6 +529,19 @@ Route::middleware('cuenta.privada')->group(function () {
                 Route::post('/solicitudes/{cierre}/retirar', 'retirar')->name('retirar');
                 Route::post('/solicitudes/{cierre}/confirmar', 'confirmar')->name('confirmar');
                 Route::post('/solicitudes/{cierre}/devolver', 'devolver')->name('devolver');
+            });
+        // B-08 (D-20/D-21): reapertura del cierre vigente como acto nuevo. D-22/D-23: ajustes posteriores al cierre
+        // (bloqueados mientras D-23 no se ratifique). Cada Action reautoriza con la orden bloqueada.
+        Route::middleware(['can:viewAny,'.Operacion::class, 'can:presupuestos.consultar'])->prefix('operaciones/{operacion}/conciliacion')
+            ->name('operaciones.conciliacion.')->whereNumber(['operacion', 'cierre', 'reapertura', 'ajuste'])->group(function () {
+                Route::post('/cierres/{cierre}/reaperturas', [ReaperturaCierreController::class, 'solicitar'])->name('reaperturas.store');
+                Route::post('/reaperturas/{reapertura}/autorizar', [ReaperturaCierreController::class, 'autorizar'])->name('reaperturas.autorizar');
+                Route::post('/reaperturas/{reapertura}/denegar', [ReaperturaCierreController::class, 'denegar'])->name('reaperturas.denegar');
+                Route::post('/reaperturas/{reapertura}/retirar', [ReaperturaCierreController::class, 'retirar'])->name('reaperturas.retirar');
+                Route::post('/ajustes', [AjustePoscierreController::class, 'solicitar'])->name('ajustes.store');
+                Route::post('/ajustes/{ajuste}/autorizar', [AjustePoscierreController::class, 'autorizar'])->name('ajustes.autorizar');
+                Route::post('/ajustes/{ajuste}/denegar', [AjustePoscierreController::class, 'denegar'])->name('ajustes.denegar');
+                Route::post('/ajustes/{ajuste}/retirar', [AjustePoscierreController::class, 'retirar'])->name('ajustes.retirar');
             });
         Route::middleware('can:presupuestos.administrar')->prefix('catalogos-presupuestarios')->name('catalogos-presupuestarios.')
             ->controller(CatalogoPresupuestarioController::class)->group(function () {

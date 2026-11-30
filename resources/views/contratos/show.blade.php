@@ -60,5 +60,6 @@
         </section>
     @endif
     <section class="panel mt-6"><h2 class="text-xl font-semibold">Historial contractual</h2><ol class="mt-3 space-y-2 text-sm">@foreach($contrato->versiones as $version)<li>Versión {{ $version->version }} · {{ $version->created_at }} · {{ $version->motivo ?? 'Registro inicial' }}</li>@endforeach</ol></section>
+    <p class="mt-5"><a class="enlace" href="{{ route('contratos.obligaciones.show', $contrato) }}">Consultar obligaciones y evidencia contractual</a></p>
     @include('contratos._decision_d06')
 </x-layouts.cuenta>

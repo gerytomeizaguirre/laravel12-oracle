@@ -64,6 +64,23 @@
                 </li>
             @endforeach
         </ul>
+        @if($obligaciones !== [])
+            <div class="mt-4 rounded-lg border border-slate-300 p-3" data-obligaciones-contractuales>
+                <h3 class="font-semibold">Obligaciones contractuales (consulta D-26)</h3>
+                <p class="mt-1 text-sm text-slate-700">Solo informativa: no cambia la comprobación «Contratos», que sigue bloqueada, ni acredita conformidad, extinción de obligaciones o liberación de saldos.</p>
+                <ul class="mt-2 space-y-2 text-sm">
+                    @foreach($obligaciones as $fila)
+                        <li data-obligacion-contrato="{{ $fila['contrato_id'] }}" data-estado="{{ $fila['estado'] }}">
+                            <p class="font-medium">
+                                @if($fila['visible'])<a class="enlace" href="{{ route('contratos.obligaciones.show', $fila['contrato_id']) }}">{{ $fila['codigo'] }}</a>@else{{ $fila['codigo'] }}@endif
+                                · {{ $fila['estado'] === 'bloqueado' ? 'Bloqueado' : 'Pendiente' }}
+                            </p>
+                            <ul class="list-disc pl-5 text-slate-700">@foreach($fila['motivos'] as $motivo)<li>{{ $motivo }}</li>@endforeach</ul>
+                        </li>
+                    @endforeach
+                </ul>
+            </div>
+        @endif
     </section>
 
     {{-- C. Incidencias --}}
@@ -94,10 +111,22 @@
                 @endif
             </div>
         @endif
+        @if($d25)
+            <div class="mt-3 rounded-lg bg-amber-50 p-3 text-sm text-amber-900" role="note" data-d25>
+                <p class="font-semibold">Caso detectado: orden cancelada sin registros económicos.</p>
+                <p class="mt-1">{{ \App\Support\Presupuestos\DecisionesFinancieras::MOTIVO_D25 }}</p>
+            </div>
+        @elseif($cancelada && ! $confirmado)
+            <div class="mt-3 rounded-lg bg-slate-50 p-3 text-sm text-slate-800" role="note" data-cierre-cancelacion>
+                Orden cancelada con registros económicos: corresponde un <strong>cierre de cancelación</strong> (D-24), con las mismas comprobaciones y la confirmación de un conciliador independiente. No finaliza la orden.
+            </div>
+        @endif
         @if($confirmado)
-            <div class="mt-3 rounded-lg bg-teal-50 p-3 text-sm text-teal-900" role="status" data-cierre-confirmado="{{ $confirmado->codigo }}">
-                <p><strong>Cierre financiero {{ $confirmado->codigo }} confirmado</strong>@if($confirmado->esNoAplica()) como «no aplica» justificado @endif por {{ $confirmado->confirmadoPor?->name }} el {{ $confirmado->confirmado_at->timezone(\App\Models\Operacion::ZONA)->format('d/m/Y H:i') }}.</p>
-                <p class="mt-1">La orden ya no admite nuevos movimientos económicos. La reapertura financiera y los ajustes posteriores al cierre no tienen todavía un procedimiento aprobado (D-05 §3.7).</p>
+            <div class="mt-3 rounded-lg bg-teal-50 p-3 text-sm text-teal-900" role="status" data-cierre-confirmado="{{ $confirmado->codigo }}" data-tipo-cierre="{{ $confirmado->tipo }}">
+                <p><strong>{{ $confirmado->esCancelacion() ? 'Cierre de cancelación' : 'Cierre financiero' }} {{ $confirmado->codigo }} confirmado</strong>@if($confirmado->esNoAplica()) como «no aplica» justificado @endif por {{ $confirmado->confirmadoPor?->name }} el {{ $confirmado->confirmado_at->timezone(\App\Models\Operacion::ZONA)->format('d/m/Y H:i') }}@if($confirmado->ciclo > 0) (ciclo {{ $confirmado->ciclo + 1 }}, tras una reapertura)@endif.</p>
+                <p class="mt-1">La orden no admite nuevos movimientos económicos ordinarios mientras este cierre esté vigente.
+                    @if(! $operacion->estado->terminal()) Si hay que corregirlo antes de finalizar la orden, el gestor puede solicitar su reapertura (D-20): el cierre conservará su historia y se abrirá un nuevo ciclo.
+                    @else La orden está «{{ $operacion->estado->etiqueta() }}» y no se reabre; una corrección posterior sería un ajuste poscierre (D-22).@endif</p>
             </div>
         @else
             <div class="mt-3 rounded-lg bg-slate-50 p-3 text-sm text-slate-800" role="note" data-regla-cierre>
@@ -153,7 +182,7 @@
                     <button class="boton" type="submit">Actualizar conciliación</button>
                     <p class="mt-1 max-w-xs text-xs text-slate-600">Recalcula y guarda una fotografía auditada. No modifica importes.</p>
                 </form>
-                @php($noAplica = $evaluacion['resultado'] === \App\Enums\ResultadoConciliacion::NoAplica)
+                @php($noAplica = $evaluacion['resultado'] === \App\Enums\ResultadoConciliacion::NoAplica && ! $d25)
                 @if(($evaluacion['resultado'] === \App\Enums\ResultadoConciliacion::Conciliado || $noAplica) && ! ($pendiente && ! $pendienteObsoleta))
                     <form method="POST" action="{{ route('operaciones.conciliacion.solicitar', $operacion) }}" class="max-w-xl rounded-lg border p-3"
                           onsubmit="return confirm('¿Solicitar la revisión del cierre financiero de {{ $operacion->codigo }}? No cierra la orden ni modifica importes.')">
@@ -187,10 +216,126 @@
             @foreach(['huella', 'cierre', 'token_envio'] as $clave)
                 @error($clave)<div role="alert" class="mt-3 rounded-lg bg-red-50 p-3 text-sm text-red-900">@foreach($errors->get($clave) as $m)<p>{{ $m }}</p>@endforeach</div>@enderror
             @endforeach
-        @elseif(! $puedeDecidir)
+        @elseif(! $puedeDecidir && ! $confirmado)
             <p class="mt-3 text-sm text-slate-600">Consulta solamente: no tienes facultad para preparar ni confirmar el cierre financiero de esta orden.</p>
         @endif
     </section>
+
+    {{-- F. Reapertura del cierre (D-20/D-21) --}}
+    @if($confirmado || $reaperturas->isNotEmpty())
+        <section class="panel mb-6" aria-labelledby="reapertura-titulo" data-seccion-reapertura>
+            <h2 id="reapertura-titulo" class="text-lg font-semibold">Reapertura del cierre financiero</h2>
+            <p class="mt-1 text-sm text-slate-600">La reapertura es un acto nuevo: no modifica el cierre confirmado ni sus importes certificados. Autorizada, el cierre pierde validez operativa, comienza un nuevo ciclo de conciliación y la finalización vuelve a exigir un cierre confirmado. Una orden finalizada o cancelada no se reabre.</p>
+            @if($reaperturaAbierta)
+                <div class="mt-3 rounded-lg border p-3 text-sm" data-reapertura-pendiente="{{ $reaperturaAbierta->codigo }}">
+                    <p><strong>{{ $reaperturaAbierta->codigo }}</strong> · {{ $reaperturaAbierta->etiqueta() }} · solicitada por {{ $reaperturaAbierta->solicitante->name }} el {{ $reaperturaAbierta->solicitado_at->timezone(\App\Models\Operacion::ZONA)->format('d/m/Y H:i') }}</p>
+                    <p class="mt-1 whitespace-pre-line text-slate-700">{{ $reaperturaAbierta->motivo }}</p>
+                    @if($reaperturaAbierta->evidencia)<a class="enlace mt-1 inline-block" href="{{ route('operaciones.presupuesto.evidencias-correccion.download', [$operacion, $reaperturaAbierta->evidencia->id]) }}">Descargar evidencia<span class="sr-only"> de {{ $reaperturaAbierta->codigo }}</span></a>@endif
+                </div>
+                @if($puedeDecidirReapertura)
+                    <div class="mt-3 flex flex-col gap-4 lg:flex-row lg:items-start">
+                        <form method="POST" action="{{ route('operaciones.conciliacion.reaperturas.autorizar', [$operacion, $reaperturaAbierta->id]) }}" class="max-w-xl rounded-lg border border-orange-300 p-3"
+                              onsubmit="return confirm('¿Autorizar la reapertura {{ $reaperturaAbierta->codigo }}? El cierre perderá validez operativa y la orden volverá a admitir movimientos.')">
+                            @csrf
+                            <input type="hidden" name="token_envio" value="{{ (string) \Illuminate\Support\Str::uuid() }}">
+                            <div class="flex items-start gap-2">
+                                <input type="checkbox" id="confirmacion_reapertura" name="confirmacion_reapertura" value="1" required class="mt-1">
+                                <label for="confirmacion_reapertura" class="text-sm">Revisé el motivo y la evidencia como conciliador independiente; no solicité esta reapertura ni confirmé el cierre.</label>
+                            </div>
+                            <button class="boton mt-3" type="submit">Autorizar reapertura</button>
+                        </form>
+                        <form method="POST" action="{{ route('operaciones.conciliacion.reaperturas.denegar', [$operacion, $reaperturaAbierta->id]) }}" class="max-w-xl rounded-lg border p-3">
+                            @csrf
+                            <input type="hidden" name="token_envio" value="{{ (string) \Illuminate\Support\Str::uuid() }}">
+                            <label for="motivo_decision_reapertura" class="block text-sm font-medium">Motivo de la denegación (obligatorio)</label>
+                            <textarea id="motivo_decision_reapertura" name="motivo_decision" rows="3" maxlength="2000" required class="mt-1 w-full rounded-lg border p-2 text-sm">{{ old('motivo_decision') }}</textarea>
+                            <button class="boton mt-3 bg-slate-700 hover:bg-slate-800" type="submit">Denegar reapertura</button>
+                        </form>
+                    </div>
+                @elseif($puedeDecidir)
+                    <p class="mt-3 text-sm text-slate-700" data-reapertura-incompatible>La reapertura la decide un conciliador designado distinto de quien la solicitó y de quien confirmó el cierre
+                        @if(\App\Support\Presupuestos\DecisionesFinancieras::d21Pendiente())(exclusión provisional mientras D-21 no se ratifique)@endif</p>
+                @endif
+                @if($puedePreparar && ! $operacion->estado->terminal())
+                    <form method="POST" action="{{ route('operaciones.conciliacion.reaperturas.retirar', [$operacion, $reaperturaAbierta->id]) }}" class="mt-3">
+                        @csrf
+                        <input type="hidden" name="token_envio" value="{{ (string) \Illuminate\Support\Str::uuid() }}">
+                        <button class="boton bg-slate-700 hover:bg-slate-800" type="submit">Retirar solicitud de reapertura<span class="sr-only"> {{ $reaperturaAbierta->codigo }}</span></button>
+                    </form>
+                @endif
+            @elseif($puedeSolicitarReapertura)
+                <form method="POST" action="{{ route('operaciones.conciliacion.reaperturas.store', [$operacion, $confirmado->id]) }}" enctype="multipart/form-data" class="mt-3 max-w-xl rounded-lg border p-3" data-solicitar-reapertura>
+                    @csrf
+                    <input type="hidden" name="token_envio" value="{{ (string) \Illuminate\Support\Str::uuid() }}">
+                    <label for="motivo_reapertura" class="block text-sm font-medium">Motivo de la reapertura (obligatorio)</label>
+                    <textarea id="motivo_reapertura" name="motivo_reapertura" rows="3" maxlength="2000" required class="mt-1 w-full rounded-lg border p-2 text-sm"
+                              @error('motivo_reapertura') aria-invalid="true" aria-describedby="motivo-reapertura-error" @enderror>{{ old('motivo_reapertura') }}</textarea>
+                    @error('motivo_reapertura')<p id="motivo-reapertura-error" class="mt-1 text-sm text-red-700">{{ $message }}</p>@enderror
+                    <label for="archivo_reapertura" class="mt-3 block text-sm font-medium">Evidencia (JPG, PNG o PDF, hasta 10 MB)</label>
+                    <input id="archivo_reapertura" name="archivo" type="file" accept=".pdf,.jpg,.jpeg,.png" required class="mt-1 text-sm">
+                    @error('archivo')<p class="mt-1 text-sm text-red-700">{{ $message }}</p>@enderror
+                    <button class="boton mt-3" type="submit">Solicitar reapertura<span class="sr-only"> de {{ $confirmado->codigo }}</span></button>
+                </form>
+            @endif
+            @foreach(['reapertura', 'motivo_decision'] as $clave)
+                @error($clave)<div role="alert" class="mt-3 rounded-lg bg-red-50 p-3 text-sm text-red-900">{{ $message }}</div>@enderror
+            @endforeach
+            @if($reaperturas->isNotEmpty())
+                <ul class="mt-4 grid gap-2 text-sm">
+                    @foreach($reaperturas as $r)
+                        <li class="rounded-lg border p-2" data-reapertura="{{ $r->codigo }}" data-estado="{{ $r->estado }}"><strong>{{ $r->codigo }}</strong> · cierre {{ $r->cierre->codigo }} · {{ $r->etiqueta() }} · solicitada por {{ $r->solicitante->name }}@if($r->decisor) · decidida por {{ $r->decisor->name }} el {{ $r->decidido_at->timezone(\App\Models\Operacion::ZONA)->format('d/m/Y H:i') }}@endif @if($r->motivo_decision): {{ $r->motivo_decision }}@endif</li>
+                    @endforeach
+                </ul>
+            @endif
+        </section>
+    @endif
+
+    {{-- G. Ajustes posteriores al cierre (D-22/D-23) --}}
+    @if(($confirmado && $operacion->estado->terminal()) || $ajustes->isNotEmpty())
+        <section class="panel mb-6" aria-labelledby="ajustes-titulo" data-seccion-ajustes>
+            <h2 id="ajustes-titulo" class="text-lg font-semibold">Ajustes posteriores al cierre</h2>
+            <p class="mt-1 text-sm text-slate-600">El cierre certificado no cambia. Cada ajuste es un acto nuevo con motivo, evidencia y autorización propia, que habilita un único acto ordinario (anulación de pago, reintegro o anulación de gasto) con su propio circuito. Se muestran por separado del importe certificado.</p>
+            @if($ajustesBloqueados)
+                <div class="mt-3 rounded-lg bg-amber-50 p-3 text-sm text-amber-900" role="note" data-ajustes-bloqueados>{{ \App\Support\Presupuestos\DecisionesFinancieras::MOTIVO_D23 }}</div>
+            @elseif($puedeSolicitarAjuste && $objetivosAjuste)
+                <form method="POST" action="{{ route('operaciones.conciliacion.ajustes.store', $operacion) }}" enctype="multipart/form-data" class="mt-3 max-w-xl rounded-lg border p-3">
+                    @csrf
+                    <input type="hidden" name="token_envio" value="{{ (string) \Illuminate\Support\Str::uuid() }}">
+                    <label for="acto_ajuste" class="block text-sm font-medium">Acto</label>
+                    <select id="acto_ajuste" name="acto" required class="mt-1 rounded-lg border p-2 text-sm">
+                        @foreach(\App\Models\AjustePoscierre::ACTOS as $valor => $etiqueta)<option value="{{ $valor }}">{{ $etiqueta }}</option>@endforeach
+                    </select>
+                    <label for="objetivo_ajuste" class="mt-3 block text-sm font-medium">Registro</label>
+                    <select id="objetivo_ajuste" name="objetivo_id" required class="mt-1 rounded-lg border p-2 text-sm">
+                        <optgroup label="Pagos registrados">@foreach($objetivosAjuste['pagos'] as $p)<option value="{{ $p->id }}">{{ $p->codigo }}</option>@endforeach</optgroup>
+                        <optgroup label="Gastos confirmados">@foreach($objetivosAjuste['gastos'] as $g)<option value="{{ $g->id }}">{{ $g->codigo }}</option>@endforeach</optgroup>
+                    </select>
+                    <label for="motivo_ajuste" class="mt-3 block text-sm font-medium">Motivo (obligatorio)</label>
+                    <textarea id="motivo_ajuste" name="motivo_ajuste" rows="3" maxlength="2000" required class="mt-1 w-full rounded-lg border p-2 text-sm">{{ old('motivo_ajuste') }}</textarea>
+                    <label for="archivo_ajuste" class="mt-3 block text-sm font-medium">Evidencia (JPG, PNG o PDF, hasta 10 MB)</label>
+                    <input id="archivo_ajuste" name="archivo" type="file" accept=".pdf,.jpg,.jpeg,.png" required class="mt-1 text-sm">
+                    <button class="boton mt-3" type="submit">Solicitar ajuste</button>
+                </form>
+            @endif
+            @error('ajuste')<div role="alert" class="mt-3 rounded-lg bg-red-50 p-3 text-sm text-red-900">{{ $message }}</div>@enderror
+            @if($ajustes->isNotEmpty())
+                <ul class="mt-4 grid gap-2 text-sm">
+                    @foreach($ajustes as $a)
+                        <li class="rounded-lg border p-2" data-ajuste="{{ $a->codigo }}" data-estado="{{ $a->estado }}">
+                            <strong>{{ $a->codigo }}</strong> · {{ \App\Models\AjustePoscierre::ACTOS[$a->acto] ?? $a->acto }} · {{ $a->pago?->codigo ?? $a->gasto?->codigo }} · {{ $a->etiqueta() }} · cierre {{ $a->cierre->codigo }}
+                            @if(! $ajustesBloqueados && $a->estado === \App\Models\AjustePoscierre::SOLICITADO && $puedeAutorizarAjuste && $a->solicitado_por_id !== auth()->id())
+                                <form method="POST" action="{{ route('operaciones.conciliacion.ajustes.autorizar', [$operacion, $a->id]) }}" class="mt-2 inline">
+                                    @csrf
+                                    <input type="hidden" name="token_envio" value="{{ (string) \Illuminate\Support\Str::uuid() }}">
+                                    <button class="boton" type="submit">Autorizar ajuste<span class="sr-only"> {{ $a->codigo }}</span></button>
+                                </form>
+                            @endif
+                        </li>
+                    @endforeach
+                </ul>
+            @endif
+        </section>
+    @endif
 
     {{-- D. Historial --}}
     <section class="panel" aria-labelledby="historial-titulo">
@@ -207,7 +352,7 @@
                         <td class="p-2"><span class="inline-flex rounded-full px-2 py-0.5 text-xs font-semibold ring-1 {{ $s->estado->clases() }}">{{ $s->estado->etiqueta() }}</span></td>
                         <td class="p-2">{{ $s->solicitado_at->timezone(\App\Models\Operacion::ZONA)->format('d/m/Y H:i') }}</td>
                         <td class="p-2">{{ $s->solicitante->name }}</td>
-                        <td class="p-2">@if($s->estado === EstadoCierreFinanciero::Retirado)Retirada por {{ $s->retiradoPor?->name }}@elseif($s->estado === EstadoCierreFinanciero::Desactualizado)Desactualizada el {{ $s->desactualizado_at->timezone(\App\Models\Operacion::ZONA)->format('d/m/Y H:i') }}@elseif($s->estado === EstadoCierreFinanciero::Devuelto)Devuelta por {{ $s->devueltoPor?->name }} el {{ $s->devuelto_at->timezone(\App\Models\Operacion::ZONA)->format('d/m/Y H:i') }}: {{ $s->motivo_devolucion }}@elseif($s->estado === EstadoCierreFinanciero::Confirmado)Confirmado por {{ $s->confirmadoPor?->name }} el {{ $s->confirmado_at->timezone(\App\Models\Operacion::ZONA)->format('d/m/Y H:i') }}@if($s->esNoAplica()) («no aplica»)@endif @else Pendiente de confirmación @endif</td>
+                        <td class="p-2">@if($s->estado === EstadoCierreFinanciero::Retirado)Retirada por {{ $s->retiradoPor?->name }}@elseif($s->estado === EstadoCierreFinanciero::Desactualizado)Desactualizada el {{ $s->desactualizado_at->timezone(\App\Models\Operacion::ZONA)->format('d/m/Y H:i') }}@elseif($s->estado === EstadoCierreFinanciero::Devuelto)Devuelta por {{ $s->devueltoPor?->name }} el {{ $s->devuelto_at->timezone(\App\Models\Operacion::ZONA)->format('d/m/Y H:i') }}: {{ $s->motivo_devolucion }}@elseif($s->estado === EstadoCierreFinanciero::Confirmado)Confirmado por {{ $s->confirmadoPor?->name }} el {{ $s->confirmado_at->timezone(\App\Models\Operacion::ZONA)->format('d/m/Y H:i') }}@if($s->esNoAplica()) («no aplica»)@endif @if($s->esCancelacion()) · cierre de cancelación @endif @if($s->reapertura) · <span data-reabierto>reabierto por {{ $s->reapertura->codigo }} (sin validez operativa; datos conservados)</span>@endif @else Pendiente de confirmación @endif</td>
                     </tr>
                 @empty
                     <tr><td class="p-4 text-slate-600" colspan="5">No hay solicitudes de cierre.</td></tr>

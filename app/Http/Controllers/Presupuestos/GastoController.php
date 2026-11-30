@@ -119,7 +119,7 @@ class GastoController extends Controller
     /** D-08: el gestor solicita la anulación; el gasto no cambia hasta que la autorice un revisor independiente. */
     public function anular(Request $request, Operacion $operacion, int $gasto, GestionGastos $gestion): RedirectResponse
     {
-        Gate::authorize('gestionarPresupuesto', $operacion);
+        self::autorizarAnulacionActo($operacion, 'gestionarPresupuesto');
         $datos = $request->validate(['token_envio' => ['required', 'uuid'], 'motivo_anulacion' => ['required', 'string', 'min:5', 'max:2000']]);
         $gestion->solicitarAnulacion($request->user(), $operacion, $gasto, $datos['motivo_anulacion'], $datos['token_envio']);
 
@@ -129,7 +129,7 @@ class GastoController extends Controller
 
     public function autorizarAnulacion(Request $request, Operacion $operacion, int $gasto, int $solicitud, GestionGastos $gestion): RedirectResponse
     {
-        Gate::authorize('autorizarAnulacionGasto', $operacion);
+        self::autorizarAnulacionActo($operacion, 'autorizarAnulacionGasto');
         $datos = $request->validate(['token_envio' => ['required', 'uuid']]);
         $gestion->autorizarAnulacion($request->user(), $operacion, $gasto, $solicitud, $datos['token_envio']);
 
@@ -138,11 +138,19 @@ class GastoController extends Controller
 
     public function retirarAnulacion(Request $request, Operacion $operacion, int $gasto, int $solicitud, GestionGastos $gestion): RedirectResponse
     {
-        Gate::authorize('gestionarPresupuesto', $operacion);
+        self::autorizarAnulacionActo($operacion, 'gestionarPresupuesto');
         $datos = $request->validate(['token_envio' => ['required', 'uuid']]);
         $gestion->retirarAnulacion($request->user(), $operacion, $gasto, $solicitud, $datos['token_envio']);
 
         return redirect()->route('operaciones.presupuesto.gastos.show', [$operacion, $gasto])->with('status', 'Solicitud de anulación retirada; se conserva en el historial.');
+    }
+
+    /** D-08 con D-22: habilidad ordinaria o, en una orden terminal, su equivalente poscierre (la Action exige el ajuste). */
+    private static function autorizarAnulacionActo(Operacion $operacion, string $habilidad): void
+    {
+        if (! Gate::allows($habilidad, $operacion) && ! Gate::allows('actuarPoscierre', [$operacion, $habilidad])) {
+            Gate::authorize($habilidad, $operacion);
+        }
     }
 
     public function comprobante(Request $request, Operacion $operacion, int $gasto, AdjuntarComprobanteGasto $adjuntar): RedirectResponse
