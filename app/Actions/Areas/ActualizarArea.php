@@ -3,6 +3,7 @@
 namespace App\Actions\Areas;
 
 use App\Actions\Presupuestos\RevocarDesignacionesEconomicas;
+use App\Actions\Proyectos\RevocarDesignacionesContractuales;
 use App\Actions\Seguridad\RegistrarAuditoria;
 use App\Models\Area;
 use App\Models\User;
@@ -16,6 +17,7 @@ class ActualizarArea
         private VerificarSupervisores $supervisores,
         private GestionarAprobadorArea $aprobadores,
         private RevocarDesignacionesEconomicas $designaciones,
+        private RevocarDesignacionesContractuales $designacionesContractuales,
     ) {}
 
     /** @param  array{nombre: string, descripcion: ?string, responsable_id: ?int, supervisores: list<int>}  $datos */
@@ -47,6 +49,7 @@ class ActualizarArea
                 // D11 (causa 3): las designaciones económicas ordinarias del área se revocan al salir de ella.
                 foreach (array_diff($anteriores, $nuevos) as $retirado) {
                     $this->designaciones->porSalidaArea($actor, (int) $retirado, (int) $area->id);
+                    $this->designacionesContractuales->porSalidaArea($actor, (int) $retirado, (int) $area->id);
                 }
                 $campos[] = 'supervisores';
                 $valores['supervisores'] = ['antes' => $anteriores, 'despues' => $nuevos];

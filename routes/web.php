@@ -31,6 +31,7 @@ use App\Http\Controllers\Presupuestos\CatalogoPresupuestarioController;
 use App\Http\Controllers\Presupuestos\CompromisoController;
 use App\Http\Controllers\Presupuestos\ConciliacionController;
 use App\Http\Controllers\Presupuestos\DesignacionEconomicaController;
+use App\Http\Controllers\Presupuestos\EvidenciaCorreccionController;
 use App\Http\Controllers\Presupuestos\GastoController;
 use App\Http\Controllers\Presupuestos\PagoController;
 use App\Http\Controllers\Presupuestos\PresupuestoController;
@@ -39,9 +40,11 @@ use App\Http\Controllers\Procesos\ProcesoController;
 use App\Http\Controllers\Procesos\SubareaController;
 use App\Http\Controllers\Proyectos\AsignacionEjecutorController;
 use App\Http\Controllers\Proyectos\ContratoController;
+use App\Http\Controllers\Proyectos\DesignacionContractualController;
 use App\Http\Controllers\Proyectos\EntregableController;
 use App\Http\Controllers\Proyectos\GarantiaController;
 use App\Http\Controllers\Proyectos\HitoController;
+use App\Http\Controllers\Proyectos\HomologacionController;
 use App\Http\Controllers\Proyectos\ProveedorController;
 use App\Http\Controllers\Proyectos\ProyectoController;
 use App\Http\Controllers\Proyectos\RecepcionEntregableController;
@@ -183,6 +186,12 @@ Route::middleware('cuenta.privada')->group(function () {
             });
         Route::middleware('can:usuarios.administrar')->prefix('designaciones-economicas')->name('designaciones-economicas.')
             ->controller(DesignacionEconomicaController::class)->group(function () {
+                Route::get('/', 'index')->name('index');
+                Route::post('/', 'store')->name('store');
+                Route::patch('/{designacion}/revocar', 'revocar')->whereNumber('designacion')->name('revocar');
+            });
+        Route::middleware('can:usuarios.administrar')->prefix('designaciones-contractuales')->name('designaciones-contractuales.')
+            ->controller(DesignacionContractualController::class)->group(function () {
                 Route::get('/', 'index')->name('index');
                 Route::post('/', 'store')->name('store');
                 Route::patch('/{designacion}/revocar', 'revocar')->whereNumber('designacion')->name('revocar');
@@ -343,6 +352,12 @@ Route::middleware('cuenta.privada')->group(function () {
                 Route::get('/{proveedor}/editar', 'edit')->whereNumber('proveedor')->name('edit');
                 Route::put('/{proveedor}', 'update')->whereNumber('proveedor')->name('update');
                 Route::patch('/{proveedor}/desactivar', 'desactivar')->whereNumber('proveedor')->name('desactivar');
+                Route::post('/{proveedor}/documentos', 'documento')->whereNumber('proveedor')->middleware('throttle:seguimiento')->name('documentos.store');
+                Route::get('/{proveedor}/documentos/{documento}', 'descargar')->whereNumber(['proveedor', 'documento'])->name('documentos.descargar');
+                Route::post('/{proveedor}/homologaciones', [HomologacionController::class, 'solicitar'])
+                    ->whereNumber('proveedor')->name('homologaciones.solicitar');
+                Route::patch('/{proveedor}/homologaciones/{solicitud}', [HomologacionController::class, 'decidir'])
+                    ->whereNumber(['proveedor', 'solicitud'])->name('homologaciones.decidir');
             });
         Route::middleware('can:viewAny,'.Contrato::class)->prefix('contratos')->name('contratos.')
             ->controller(ContratoController::class)->group(function () {
@@ -489,7 +504,18 @@ Route::middleware('cuenta.privada')->group(function () {
                 Route::post('/{pago}/cancelar', 'cancelar')->name('cancelar');
                 Route::post('/{pago}/comprobantes', 'comprobante')->name('comprobantes.store');
                 Route::get('/{pago}/comprobantes/{comprobante}', 'descargar')->name('comprobantes.download');
+                // B-06: anulación acreditada y reintegros; el gestor solicita y un aprobador independiente autoriza.
+                Route::post('/{pago}/anulaciones', 'solicitarAnulacion')->name('anulaciones.store');
+                Route::post('/{pago}/anulaciones/{solicitud}/autorizar', 'autorizarAnulacion')->whereNumber('solicitud')->name('anulaciones.autorizar');
+                Route::post('/{pago}/anulaciones/{solicitud}/retirar', 'retirarAnulacion')->whereNumber('solicitud')->name('anulaciones.retirar');
+                Route::post('/{pago}/reintegros', 'solicitarReintegro')->name('reintegros.store');
+                Route::post('/{pago}/reintegros/{reintegro}/autorizar', 'autorizarReintegro')->whereNumber('reintegro')->name('reintegros.autorizar');
+                Route::post('/{pago}/reintegros/{reintegro}/retirar', 'retirarReintegro')->whereNumber('reintegro')->name('reintegros.retirar');
             });
+        // B-06/B-07: evidencia privada de las correcciones económicas, resuelta dentro de la orden autorizada.
+        Route::middleware(['can:viewAny,'.Operacion::class, 'can:presupuestos.consultar'])
+            ->get('operaciones/{operacion}/presupuesto/evidencias-correccion/{evidencia}', [EvidenciaCorreccionController::class, 'descargar'])
+            ->whereNumber(['operacion', 'evidencia'])->name('operaciones.presupuesto.evidencias-correccion.download');
         // M10.5 UX-48: conciliación y solicitud de cierre financiero. B-08: confirmación por el conciliador designado e independiente.
         Route::middleware(['can:viewAny,'.Operacion::class, 'can:presupuestos.consultar'])->prefix('operaciones/{operacion}/conciliacion')
             ->name('operaciones.conciliacion.')->whereNumber(['operacion', 'cierre'])->controller(ConciliacionController::class)->group(function () {

@@ -24,7 +24,6 @@ use Carbon\CarbonImmutable;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use LogicException;
@@ -38,11 +37,13 @@ use Tests\TestCase;
  */
 class CronogramaM83Test extends TestCase
 {
-    use ConAutorizacionTecnica, ContextoCatalogo, RefreshDatabase;
+    use ConAutorizacionTecnica, ContextoCatalogo, ContratacionD06ParaPruebas, RefreshDatabase;
 
     private User $admin;
 
     private User $laura;
+
+    private User $responsableContractual;
 
     private User $pedro;
 
@@ -68,6 +69,9 @@ class CronogramaM83Test extends TestCase
         $hidro = $this->proceso(['codigo' => 'HIDRO', 'nombre' => 'Hidráulica', 'area_id' => $otraArea->id]);
         $this->laura = User::factory()->rol('supervisor')->create(['name' => 'Laura Gómez', 'area_id' => $this->area->id]);
         $this->area->supervisores()->attach($this->laura->id);
+        $this->responsableContractual = User::factory()->rol('supervisor')->create(['area_id' => $this->area->id]);
+        $this->area->supervisores()->attach($this->responsableContractual->id);
+        $this->elec->usuarios()->attach($this->responsableContractual->id, ['activo' => true]);
         $this->pedro = User::factory()->rol('operador')->create(['name' => 'Pedro Ruiz', 'area_id' => $this->area->id]);
         $this->marta = User::factory()->rol('operador')->create(['name' => 'Marta Díaz', 'area_id' => $this->area->id]);
         $this->ana = User::factory()->rol('auditor')->create(['name' => 'Ana Auditora']);
@@ -144,27 +148,20 @@ class CronogramaM83Test extends TestCase
 
     private function proveedor(string $razon = 'Servicios Técnicos Norte'): Proveedor
     {
-        $this->actingAs($this->admin)->post(route('proveedores.store'), [
-            'razon_social' => $razon, 'contacto_comercial' => 'Oficina comercial', 'correo' => 'contacto@ejemplo.test',
-            'telefono' => '2222-2222', 'token_envio' => (string) Str::uuid(),
-        ])->assertSessionHasNoErrors();
-
-        return Proveedor::query()->latest('id')->firstOrFail();
+        return $this->proveedorContratacionParaPrueba($this->admin, $this->laura, $this->responsableContractual,
+            $this->area, $this->elec, $razon);
     }
 
     private function contrato(Proyecto $proyecto, Proveedor $proveedor, array $cambios = [], bool $formalizar = true): Contrato
     {
-        $this->actingAs($this->admin)->post(route('contratos.store', $proyecto), $cambios + [
+        $this->actingAs($this->laura)->post(route('contratos.store', $proyecto), $cambios + [
             'referencia' => 'REF-'.Str::random(6), 'objeto' => 'Montaje eléctrico', 'alcance' => 'Montaje y pruebas del tablero.',
             'valor' => '1000.00', 'moneda' => 'HNL', 'fecha_inicio' => '2027-04-01', 'fecha_vencimiento' => '2027-12-31',
-            'proveedor_ids' => [$proveedor->id], 'token_envio' => (string) Str::uuid(),
+            'proveedor_ids' => [$proveedor->id], 'token_envio' => (string) Str::uuid(), 'requiere_garantia' => false,
         ])->assertSessionHasNoErrors();
         $contrato = Contrato::query()->latest('id')->firstOrFail();
         if ($formalizar) {
-            $this->post(route('contratos.documentos.store', $contrato), ['version' => $contrato->version, 'token_envio' => (string) Str::uuid(),
-                'tipo' => 'contrato', 'archivo' => UploadedFile::fake()->create('contrato.pdf', 20, 'application/pdf')])->assertSessionHasNoErrors();
-            $this->patch(route('contratos.estado', $contrato), ['version' => $contrato->version, 'estado' => 'formalizado',
-                'fecha_formalizacion' => '2027-04-02', 'motivo' => 'Firmado por las partes'])->assertSessionHasNoErrors();
+            $this->formalizarContratoParaPrueba($this->laura, $this->responsableContractual, $contrato, '2027-04-02');
         }
 
         return $contrato->fresh();
@@ -400,13 +397,13 @@ class CronogramaM83Test extends TestCase
         $entregable = $this->entregable($proyecto, $this->hito($proyecto), ['tipo_ejecucion' => 'externa']);
         $proveedor = $this->proveedor();
         $cancelado = $this->contrato($proyecto, $proveedor);
-        $this->actingAs($this->admin)->patch(route('contratos.estado', $cancelado), ['version' => $cancelado->version, 'estado' => 'cancelado', 'motivo' => 'Rescindido'])
+        $this->actingAs($this->responsableContractual)->patch(route('contratos.estado', $cancelado), ['version' => $cancelado->version, 'estado' => 'cancelado', 'motivo' => 'Rescindido'])
             ->assertSessionHasNoErrors();
         $this->externo($proyecto, $entregable, $cancelado->fresh(), $proveedor)->assertSessionHasErrors('contrato_id');
         $this->assertStringContainsString('no admite asignaciones', session('errors')->first('contrato_id'));
 
         $vigente = $this->contrato($proyecto, $proveedor);
-        $this->actingAs($this->admin)->patch(route('proveedores.desactivar', $proveedor), ['version' => $proveedor->fresh()->version, 'motivo' => 'Sin operaciones'])
+        $this->actingAs($this->laura)->patch(route('proveedores.desactivar', $proveedor), ['version' => $proveedor->fresh()->version, 'motivo' => 'Sin operaciones'])
             ->assertSessionHasNoErrors();
         $this->externo($proyecto, $entregable, $vigente, $proveedor)->assertSessionHasErrors('proveedor_id');
         $this->assertSame(0, AsignacionEjecutor::query()->count());
@@ -492,7 +489,7 @@ class CronogramaM83Test extends TestCase
         $this->assertTrue($this->listo($proyecto));
 
         // Desactivar después al proveedor conserva la asignación pero bloquea la preparación actual.
-        $this->actingAs($this->admin)->patch(route('proveedores.desactivar', $proveedor), ['version' => $proveedor->fresh()->version, 'motivo' => 'Baja comercial'])
+        $this->actingAs($this->laura)->patch(route('proveedores.desactivar', $proveedor), ['version' => $proveedor->fresh()->version, 'motivo' => 'Baja comercial'])
             ->assertSessionHasNoErrors();
         $this->assertSame(EstadoRequisito::Pendiente, $this->requisitos($proyecto)['ejecutores_externos']->estado);
         $this->assertTrue(AsignacionEjecutor::query()->sole()->activa);

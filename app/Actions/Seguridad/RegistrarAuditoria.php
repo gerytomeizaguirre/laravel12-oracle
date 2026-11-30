@@ -40,7 +40,7 @@ class RegistrarAuditoria
             'qr'],
         'catalogo_actividad' => ['codigo', 'nombre', 'descripcion', 'objetivo', 'indicaciones', 'evidencia_requerida', 'evidencia_detalle',
             'periodicidad', 'criterios', 'activo', 'aplicabilidad'],
-        'usuario' => ['name', 'email', 'telefono', 'cargo', 'rol', 'activo', 'area_id', 'designacion_economica'],
+        'usuario' => ['name', 'email', 'telefono', 'cargo', 'rol', 'activo', 'area_id', 'designacion_economica', 'designacion_contractual'],
         'area' => ['codigo', 'nombre', 'descripcion', 'responsable_id', 'activo', 'supervisores', 'aprobadores'],
         'operacion' => ['codigo', 'nombre', 'objetivo', 'descripcion', 'area_id', 'supervisor_id', 'prioridad', 'fecha_inicio', 'fecha_limite', 'estado',
             'proceso_id', 'subarea_id', 'activo_id', 'autorizacion', 'recepcion',
@@ -180,11 +180,15 @@ class RegistrarAuditoria
         // M10.2: identificadores, estados, importes exactos (texto) y versión autorizada aplicada; nunca motivos.
         'compromiso' => ['codigo', 'operacion_id', 'presupuesto_id', 'partida_presupuesto_id', 'contrato_id', 'contrato_version', 'estado',
             'movimiento_id', 'importe', 'importe_anterior', 'importe_vigente', 'importe_liberado', 'version_autorizada_id', 'version_numero',
-            'origen', 'transicion_id', 'solicitud_id', 'tipo'],
+            'origen', 'transicion_id', 'solicitud_id', 'tipo',
+            // B-07: reducción del saldo no ejecutado dentro del cumplimiento y evidencia del acto (solo su ID).
+            'por_cumplimiento', 'evidencia_id'],
         'gasto' => ['codigo', 'operacion_id', 'compromiso_presupuestario_id', 'partida_presupuesto_id', 'contrato_id', 'importe', 'estado',
             'comprobante_id', 'movimiento_id', 'corrige_gasto_id', 'tipo', 'tamano', 'mime', 'sha256', 'solicitud_id'],
         'pago' => ['codigo', 'operacion_id', 'gasto_id', 'compromiso_presupuestario_id', 'contrato_id', 'proveedor_id', 'importe',
-            'metodo', 'con_referencia', 'estado', 'movimiento_id', 'comprobante_id', 'tipo', 'tamano', 'mime', 'sha256'],
+            'metodo', 'con_referencia', 'estado', 'movimiento_id', 'comprobante_id', 'tipo', 'tamano', 'mime', 'sha256',
+            // B-06: actos de corrección (IDs e importes; nunca motivos, referencias ni contenido de la evidencia).
+            'solicitud_id', 'reintegro_id', 'importe_reintegro', 'evidencia_id', 'estado_pago', 'corrige_pago_id'],
         // M10.5: identificadores, resultado, importes exactos (texto) y huella; nunca detalles de comprobantes,
         // nombres, rutas, referencias bancarias ni textos libres.
         'conciliacion' => ['operacion_id', 'resultado', 'moneda_id', 'version_autorizada_id', 'autorizado', 'comprometido', 'gastado',

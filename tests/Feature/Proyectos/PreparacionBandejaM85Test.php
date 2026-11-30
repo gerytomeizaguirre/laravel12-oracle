@@ -16,7 +16,6 @@ use App\Models\User;
 use App\Queries\Proyectos\PreparacionModalidadProyecto;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -29,11 +28,15 @@ use Tests\TestCase;
  */
 class PreparacionBandejaM85Test extends TestCase
 {
-    use ContextoCatalogo, RefreshDatabase;
+    use ContextoCatalogo, ContratacionD06ParaPruebas, RefreshDatabase;
 
     private User $admin;
 
     private User $laura;
+
+    private User $responsableContractual;
+
+    private Area $area;
 
     private User $pedro;
 
@@ -45,14 +48,16 @@ class PreparacionBandejaM85Test extends TestCase
         Storage::fake('privado');
         $this->travelTo(CarbonImmutable::create(2027, 4, 12, 9, 0, 0, Operacion::ZONA));
         $this->admin = User::factory()->administrador()->create();
-        $area = Area::factory()->create();
-        $this->elec = $this->proceso(['codigo' => 'ELEC', 'nombre' => 'Servicios eléctricos', 'area_id' => $area->id]);
-        $this->laura = User::factory()->rol('supervisor')->create(['name' => 'Laura Gómez', 'area_id' => $area->id]);
-        $this->pedro = User::factory()->rol('operador')->create(['name' => 'Pedro Ruiz', 'area_id' => $area->id]);
+        $this->area = Area::factory()->create();
+        $this->elec = $this->proceso(['codigo' => 'ELEC', 'nombre' => 'Servicios eléctricos', 'area_id' => $this->area->id]);
+        $this->laura = User::factory()->rol('supervisor')->create(['name' => 'Laura Gómez', 'area_id' => $this->area->id]);
+        $this->responsableContractual = User::factory()->rol('supervisor')->create(['area_id' => $this->area->id]);
+        $this->pedro = User::factory()->rol('operador')->create(['name' => 'Pedro Ruiz', 'area_id' => $this->area->id]);
         foreach ([$this->laura, $this->pedro] as $usuario) {
             $this->elec->usuarios()->attach($usuario, ['activo' => true]);
         }
-        $area->supervisores()->attach($this->laura->id);
+        $this->area->supervisores()->attach([$this->laura->id, $this->responsableContractual->id]);
+        $this->elec->usuarios()->attach($this->responsableContractual->id, ['activo' => true]);
     }
 
     private function proyecto(string $modalidad, string $nombre): Proyecto
@@ -105,23 +110,17 @@ class PreparacionBandejaM85Test extends TestCase
     private function contrato(Proyecto $proyecto): array
     {
         $this->travel(4)->seconds();
-        $this->actingAs($this->admin)->post(route('proveedores.store'), [
-            'razon_social' => 'Proveedor '.Str::random(6), 'contacto_comercial' => 'Oficina comercial', 'correo' => 'contacto@ejemplo.test',
-            'telefono' => '2222-2222', 'token_envio' => (string) Str::uuid(),
-        ])->assertSessionHasNoErrors()->assertRedirect();
-        $proveedor = Proveedor::query()->latest('id')->firstOrFail();
+        $proveedor = $this->proveedorContratacionParaPrueba($this->admin, $this->laura,
+            $this->responsableContractual, $this->area, $this->elec, 'Proveedor '.Str::random(6));
         $this->travel(4)->seconds();
-        $this->post(route('contratos.store', $proyecto), [
+        $this->actingAs($this->laura)->post(route('contratos.store', $proyecto), [
             'referencia' => 'REF-'.Str::random(6), 'objeto' => 'Montaje eléctrico', 'alcance' => 'Montaje y pruebas del tablero.',
             'valor' => '1000.00', 'moneda' => 'HNL', 'fecha_inicio' => '2027-04-01', 'fecha_vencimiento' => '2027-12-31',
-            'proveedor_ids' => [$proveedor->id], 'token_envio' => (string) Str::uuid(),
+            'proveedor_ids' => [$proveedor->id], 'token_envio' => (string) Str::uuid(), 'requiere_garantia' => false,
         ])->assertSessionHasNoErrors()->assertRedirect();
         $contrato = Contrato::query()->latest('id')->firstOrFail();
         $this->travel(4)->seconds();
-        $this->post(route('contratos.documentos.store', $contrato), ['version' => $contrato->version, 'token_envio' => (string) Str::uuid(),
-            'tipo' => 'contrato', 'archivo' => UploadedFile::fake()->create('contrato.pdf', 20, 'application/pdf')])->assertSessionHasNoErrors()->assertRedirect();
-        $this->patch(route('contratos.estado', $contrato), ['version' => $contrato->version, 'estado' => 'formalizado',
-            'fecha_formalizacion' => '2027-04-02', 'motivo' => 'Firmado por las partes'])->assertSessionHasNoErrors()->assertRedirect();
+        $this->formalizarContratoParaPrueba($this->laura, $this->responsableContractual, $contrato, '2027-04-02');
 
         return [$contrato->fresh(), $proveedor];
     }

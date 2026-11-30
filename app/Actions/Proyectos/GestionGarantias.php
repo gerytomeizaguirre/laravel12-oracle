@@ -2,10 +2,12 @@
 
 namespace App\Actions\Proyectos;
 
+use App\Actions\Presupuestos\BloquearPresupuesto;
 use App\Actions\Seguridad\RegistrarAuditoria;
 use App\Models\Contrato;
 use App\Models\DocumentoGarantia;
 use App\Models\GarantiaContrato;
+use App\Models\Operacion;
 use App\Models\User;
 use App\Support\ArchivosPrivados;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -38,11 +40,13 @@ class GestionGarantias
         $this->fechas($datos);
         try {
             return DB::transaction(function () use ($actor, $contrato, $datos) {
+                $operacion = Operacion::query()->whereKey($contrato->proyecto()->value('operacion_id'))->lockForUpdate()->firstOrFail();
+                BloquearPresupuesto::exigirSinCierreConfirmado($operacion);
                 $contrato = Contrato::query()->lockForUpdate()->findOrFail($contrato->id);
                 Gate::forUser($actor)->authorize('create', [GarantiaContrato::class, $contrato]);
                 $garantia = new GarantiaContrato;
                 $garantia->forceFill($this->atributos($datos) + ['contrato_id' => $contrato->id, 'token_envio' => $datos['token_envio'],
-                    'version' => 1, 'creada_por_id' => $actor->id])->save();
+                    'version' => 1, 'version_contrato' => $contrato->version, 'creada_por_id' => $actor->id])->save();
                 $garantia->forceFill(['codigo' => sprintf('GAR-%06d', $garantia->id)])->save();
                 $this->version($garantia, $actor, null);
                 $this->auditoria->registrarGarantia('garantia.creada', $garantia, $actor, ['codigo', 'contrato_id', ...self::CAMPOS, 'version'],
@@ -65,6 +69,9 @@ class GestionGarantias
         $this->fechas($datos);
 
         return DB::transaction(function () use ($actor, $garantia, $datos) {
+            $operacionId = $garantia->contrato->proyecto()->value('operacion_id');
+            $operacion = Operacion::query()->whereKey($operacionId)->lockForUpdate()->firstOrFail();
+            BloquearPresupuesto::exigirSinCierreConfirmado($operacion);
             Contrato::query()->lockForUpdate()->findOrFail($garantia->contrato_id);
             $actual = GarantiaContrato::query()->where('contrato_id', $garantia->contrato_id)->lockForUpdate()->findOrFail($garantia->id);
             Gate::forUser($actor)->authorize('update', $actual);
@@ -95,6 +102,9 @@ class GestionGarantias
         $guardado = ArchivosPrivados::guardar($archivo, 'garantias/'.$garantia->id, 'archivo');
         try {
             return [DB::transaction(function () use ($actor, $garantia, $datos, $guardado) {
+                $operacionId = $garantia->contrato->proyecto()->value('operacion_id');
+                $operacion = Operacion::query()->whereKey($operacionId)->lockForUpdate()->firstOrFail();
+                BloquearPresupuesto::exigirSinCierreConfirmado($operacion);
                 $actual = GarantiaContrato::query()->where('contrato_id', $garantia->contrato_id)->lockForUpdate()->findOrFail($garantia->id);
                 Gate::forUser($actor)->authorize('documentar', $actual);
                 if ($actual->version !== (int) $datos['version']) {

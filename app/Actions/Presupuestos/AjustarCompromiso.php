@@ -21,6 +21,11 @@ use Illuminate\Validation\ValidationException;
  * D-14: la reducción devuelve saldo a la disponibilidad (liberación parcial) y no tiene entrada directa: la solicita el
  * gestor y la autoriza un aprobador independiente (GestionCierreCompromiso), que invoca reducir(). El incremento,
  * que consume disponibilidad, sigue siendo directo.
+ *
+ * B-07: D-13 extiende la liberación parcial a compromisos sin contrato con gastos, solo por el saldo no ejecutado ni
+ * reservado por borradores (vigente − confirmados − borradores) y con vigente resultante positivo. D-16: sobre un
+ * compromiso cumplido cuyo gasto se anuló, la misma solicitud libera parte del remanente como «liberación
+ * complementaria» y el compromiso sigue cumplido. La evidencia la exige GestionCierreCompromiso (D-11, provisional).
  */
 class AjustarCompromiso
 {
@@ -85,18 +90,24 @@ class AjustarCompromiso
     /** Reglas de la reducción (al solicitar y al autorizar, con el compromiso bloqueado). Devuelve el vigente resultante. */
     public function exigirReducible(CompromisoPresupuestario $compromiso, string $importe): string
     {
-        if ($compromiso->estado !== EstadoCompromiso::Activo) {
-            throw ValidationException::withMessages(['estado' => "El compromiso {$compromiso->codigo} está «{$compromiso->estado->etiqueta()}»: solo se ajusta uno activo."]);
+        if (! in_array($compromiso->estado, [EstadoCompromiso::Activo, EstadoCompromiso::Cumplido], true)) {
+            throw ValidationException::withMessages(['estado' => "El compromiso {$compromiso->codigo} está «{$compromiso->estado->etiqueta()}»: solo se reduce uno activo o, para liberar su remanente, uno cumplido."]);
         }
         if ($compromiso->contrato_id !== null) {
-            throw ValidationException::withMessages(['importe' => 'Un compromiso contractual activo no puede reducirse solo con un motivo. Falta una decisión institucional verificable sobre la obligación y su importe.']);
-        }
-        if (Dinero::esPositivo($this->gastos->totalCompromiso($compromiso->id, true))) {
-            throw ValidationException::withMessages(['importe' => 'Con gasto confirmado, la liberación parcial requiere autorización y evidencia formal aún pendientes de ratificación.']);
+            throw ValidationException::withMessages(['importe' => 'Un compromiso contractual no puede reducirse solo con un motivo. Falta una decisión institucional verificable sobre la obligación y su importe.']);
         }
         $antes = (string) Dinero::normalizar($compromiso->importe_vigente);
+        $confirmado = $this->gastos->totalCompromiso($compromiso->id, true);
+        $remanente = Dinero::restar($antes, Dinero::sumar([$confirmado, $this->gastos->borradoresCompromiso($compromiso->id, true)]));
+        if ($compromiso->estado === EstadoCompromiso::Cumplido && ! Dinero::esPositivo($confirmado)) {
+            throw ValidationException::withMessages(['importe' => 'El compromiso cumplido ya no tiene gasto confirmado: su remanente se libera por completo con «Liberar».']);
+        }
         if (! Dinero::mayorQue($antes, $importe)) {
             throw ValidationException::withMessages(['importe' => 'La reducción debe ser menor que el importe vigente ('.Dinero::formatear($antes).'). Para liberar todo el saldo usa «Liberar».']);
+        }
+        if (Dinero::mayorQue($importe, $remanente)) {
+            throw ValidationException::withMessages(['importe' => 'La reducción supera el saldo no ejecutado ni reservado por gastos en borrador ('
+                .Dinero::formatear(Dinero::esPositivo($remanente) ? $remanente : '0.00').').']);
         }
 
         return Dinero::restar($antes, $importe);
@@ -106,22 +117,24 @@ class AjustarCompromiso
      * D-14: aplica una reducción ya autorizada. Requiere la operación, el presupuesto y el compromiso bloqueados por
      * GestionCierreCompromiso::autorizar; quien autoriza es el actor del movimiento.
      */
-    public function reducir(User $actor, Presupuesto $presupuesto, int $compromisoId, string $importe, string $motivo, string $token): CompromisoPresupuestario
+    public function reducir(User $actor, Presupuesto $presupuesto, int $compromisoId, string $importe, string $motivo, ?string $token): CompromisoPresupuestario
     {
         $compromiso = $this->servicio->compromiso($presupuesto, $compromisoId);
-        $huella = $this->servicio->huella(TipoMovimientoCompromiso::Reduccion, (int) $compromiso->id, [$importe, $motivo]);
+        // D-16: en un cumplido es una liberación complementaria (el estado y la declaración de cumplimiento se conservan).
+        $tipo = $compromiso->estado === EstadoCompromiso::Cumplido ? TipoMovimientoCompromiso::LiberacionComplementaria : TipoMovimientoCompromiso::Reduccion;
+        $huella = $this->servicio->huella($tipo, (int) $compromiso->id, [$importe, $motivo]);
         if ($this->servicio->yaAplicada($token, $huella, (int) $compromiso->id)) {
             return $compromiso;
         }
         $antes = (string) Dinero::normalizar($compromiso->importe_vigente);
         $despues = $this->exigirReducible($compromiso, $importe);
-        $afectadas = CompromisoPresupuestario::query()->whereKey($compromiso->id)->where('estado', EstadoCompromiso::Activo->value)
+        $afectadas = CompromisoPresupuestario::query()->whereKey($compromiso->id)->where('estado', $compromiso->estado->value)
             ->toBase()->update(['importe_vigente' => $despues, 'updated_at' => now()]);
         if ($afectadas !== 1) {
             throw ValidationException::withMessages(['estado' => 'El compromiso cambió mientras se ajustaba. Actualiza la página.']);
         }
         $compromiso->refresh();
-        $this->servicio->movimiento($actor, $compromiso, TipoMovimientoCompromiso::Reduccion, $importe, $compromiso->version_autorizada_id,
+        $this->servicio->movimiento($actor, $compromiso, $tipo, $importe, $compromiso->version_autorizada_id,
             $motivo, $token, $huella, ['importe_vigente', 'motivo'], ['importe_anterior' => $antes]);
 
         return $compromiso;

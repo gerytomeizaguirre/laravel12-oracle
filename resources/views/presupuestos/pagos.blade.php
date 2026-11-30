@@ -13,7 +13,7 @@
         <p class="mt-2 text-sm text-slate-600">Orden {{ $operacion->codigo }} · {{ $moneda }}. Registrar un pago es una declaración auditada de desembolso: no es una verificación bancaria, no crea gastos y no reduce compromisos. Los anticipos no están habilitados.</p>
         <dl class="mt-4 grid gap-3 text-sm sm:grid-cols-3">
             <div><dt class="text-slate-500">Gasto real confirmado</dt><dd class="font-semibold tabular-nums" data-monto="gastado">{{ $moneda }} {{ Dinero::formatear($resumen['gastado']) }}</dd></div>
-            <div><dt class="text-slate-500">Pagado (registrado como efectuado)</dt><dd class="font-semibold tabular-nums" data-monto="pagado">{{ $moneda }} {{ Dinero::formatear($resumen['pagado']) }}</dd></div>
+            <div><dt class="text-slate-500">Pagado neto (registrado menos reintegros; sin anulados)</dt><dd class="font-semibold tabular-nums" data-monto="pagado">{{ $moneda }} {{ Dinero::formatear($resumen['pagado']) }}</dd></div>
             <div><dt class="text-slate-500">Pendiente de pago</dt><dd class="font-semibold tabular-nums" data-monto="pendiente">{{ $moneda }} {{ Dinero::formatear($resumen['pendiente']) }}</dd></div>
         </dl>
     </section>
@@ -118,7 +118,11 @@
                     @csrf
                     <input type="hidden" name="token_envio" value="{{ old('token_envio', $token) }}">
                     <input type="hidden" name="gasto_id" value="{{ $g->id }}">
-                    @foreach(['gasto_id', 'token_envio', 'version'] as $clave)
+                    @if($corrige)
+                        <input type="hidden" name="corrige_pago_id" value="{{ $corrige->id }}">
+                        <p class="rounded-lg bg-amber-50 p-3 text-sm" data-sustituye-a>Pago sustituto del pago anulado {{ $corrige->codigo }} ({{ $moneda }} {{ Dinero::formatear($corrige->importe) }}). Sigue el circuito ordinario: evidencia, solicitud y autorización independientes y registro.</p>
+                    @endif
+                    @foreach(['gasto_id', 'token_envio', 'version', 'corrige_pago_id'] as $clave)
                         @error($clave)<p role="alert" class="text-sm text-red-700">{{ $message }}</p>@enderror
                     @endforeach
                     <div class="grid gap-4 sm:grid-cols-3">

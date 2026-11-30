@@ -8,6 +8,7 @@ use App\Models\Area;
 use App\Models\Contrato;
 use App\Models\DocumentoContrato;
 use App\Models\Operacion;
+use App\Models\Proceso;
 use App\Models\Proveedor;
 use App\Models\Proyecto;
 use App\Models\User;
@@ -21,11 +22,19 @@ use Tests\TestCase;
 
 class ContratosM82Test extends TestCase
 {
-    use RefreshDatabase;
+    use ContratacionD06ParaPruebas, RefreshDatabase;
 
     private User $admin;
 
     private Proyecto $proyecto;
+
+    private Area $area;
+
+    private Proceso $proceso;
+
+    private User $gestor;
+
+    private User $responsableContractual;
 
     protected function setUp(): void
     {
@@ -33,6 +42,18 @@ class ContratosM82Test extends TestCase
         $this->travelTo(CarbonImmutable::create(2027, 4, 5, 9, 0, 0, Operacion::ZONA));
         $this->admin = User::factory()->administrador()->create();
         $orden = Operacion::factory()->create();
+        $this->area = Area::findOrFail($orden->area_id);
+        $this->proceso = (new Proceso)->forceFill([
+            'codigo' => 'M82-D06', 'nombre' => 'Proceso contractual M8.2',
+            'area_id' => $this->area->id, 'activo' => true,
+        ]);
+        $this->proceso->save();
+        $this->gestor = User::factory()->rol('supervisor')->create(['area_id' => $this->area->id]);
+        $this->responsableContractual = User::factory()->rol('supervisor')->create(['area_id' => $this->area->id]);
+        $this->area->supervisores()->attach([$this->gestor->id, $this->responsableContractual->id]);
+        $this->proceso->usuarios()->attach($this->gestor->id, ['activo' => true]);
+        $this->proceso->usuarios()->attach($this->responsableContractual->id, ['activo' => true]);
+        $orden->forceFill(['proceso_id' => $this->proceso->id, 'supervisor_id' => $this->gestor->id])->save();
         $this->proyecto = (new Proyecto)->forceFill([
             'codigo' => 'PRY-2027-00001', 'token_envio' => (string) Str::uuid(), 'operacion_id' => $orden->id,
             'alcance' => 'Modernizar el tablero', 'modalidad' => 'externa', 'version' => 1, 'creado_por_id' => $this->admin->id,
@@ -42,12 +63,8 @@ class ContratosM82Test extends TestCase
 
     private function proveedor(array $cambios = []): Proveedor
     {
-        $this->actingAs($this->admin)->post(route('proveedores.store'), $cambios + [
-            'razon_social' => 'Servicios Técnicos Norte', 'contacto_comercial' => 'Oficina comercial',
-            'correo' => 'contacto@ejemplo.test', 'telefono' => '2222-2222', 'token_envio' => (string) Str::uuid(),
-        ])->assertSessionHasNoErrors();
-
-        return Proveedor::query()->latest('id')->firstOrFail();
+        return $this->proveedorContratacionParaPrueba($this->admin, $this->gestor, $this->responsableContractual,
+            $this->area, $this->proceso, $cambios['razon_social'] ?? 'Servicios Técnicos Norte');
     }
 
     private function datosContrato(Proveedor $proveedor, array $cambios = []): array
@@ -55,13 +72,13 @@ class ContratosM82Test extends TestCase
         return $cambios + [
             'referencia' => 'REF-2027-01', 'objeto' => 'Reparación de tablero', 'alcance' => 'Intervención eléctrica documentada.',
             'valor' => '1250.50', 'moneda' => 'HNL', 'fecha_inicio' => '2027-04-01', 'fecha_vencimiento' => '2027-12-31',
-            'proveedor_ids' => [$proveedor->id], 'token_envio' => (string) Str::uuid(),
+            'proveedor_ids' => [$proveedor->id], 'token_envio' => (string) Str::uuid(), 'requiere_garantia' => false,
         ];
     }
 
     private function contrato(Proveedor $proveedor): Contrato
     {
-        $this->actingAs($this->admin)->post(route('contratos.store', $this->proyecto), $this->datosContrato($proveedor))
+        $this->actingAs($this->gestor)->post(route('contratos.store', $this->proyecto), $this->datosContrato($proveedor))
             ->assertSessionHasNoErrors();
 
         return Contrato::query()->latest('id')->firstOrFail();
@@ -71,11 +88,7 @@ class ContratosM82Test extends TestCase
     {
         $this->withoutVite();
         $orden = $this->proyecto->operacion;
-        $proceso = DB::table('procesos')->insertGetId([
-            'codigo' => 'B01-CONTRATOS', 'nombre' => 'Contratos B01', 'area_id' => $orden->area_id,
-            'activo' => true, 'created_at' => now(), 'updated_at' => now(),
-        ]);
-        $orden->forceFill(['proceso_id' => $proceso])->save();
+        $proceso = $this->proceso->id;
         $auditor = User::factory()->rol('auditor')->create();
         DB::table('proceso_usuario')->insert([
             'proceso_id' => $proceso, 'user_id' => $auditor->id, 'activo' => true,
@@ -105,7 +118,9 @@ class ContratosM82Test extends TestCase
         $token = (string) Str::uuid();
         $datos = ['token_envio' => $token, 'razon_social' => '  Servicios   Técnicos Norte ',
             'contacto_comercial' => 'Oficina', 'correo' => 'info@ejemplo.test', 'telefono' => '2222-2222'];
-        $this->actingAs($this->admin)->post(route('proveedores.store'), $datos)->assertRedirect()->assertSessionHasNoErrors();
+        $this->designarContratoParaPrueba($this->admin, $this->gestor, $this->responsableContractual, $this->area, $this->proceso);
+        $datos += ['tipo' => 'empresa', 'area_id' => $this->area->id, 'proceso_id' => $this->proceso->id];
+        $this->actingAs($this->gestor)->post(route('proveedores.store'), $datos)->assertRedirect()->assertSessionHasNoErrors();
         $this->post(route('proveedores.store'), $datos)->assertSessionHasNoErrors();
         $this->assertSame(1, Proveedor::count());
         $this->post(route('proveedores.store'), [...$datos, 'token_envio' => (string) Str::uuid(), 'razon_social' => 'servicios técnicos norte'])
@@ -118,7 +133,7 @@ class ContratosM82Test extends TestCase
         $uno = $this->proveedor();
         $dos = $this->proveedor(['razon_social' => 'Taller Regional']);
         $datos = $this->datosContrato($uno, ['proveedor_ids' => [$uno->id, $dos->id]]);
-        $this->actingAs($this->admin)->post(route('contratos.store', $this->proyecto), $datos)->assertSessionHasNoErrors();
+        $this->actingAs($this->gestor)->post(route('contratos.store', $this->proyecto), $datos)->assertSessionHasNoErrors();
         $this->post(route('contratos.store', $this->proyecto), $datos)->assertSessionHasNoErrors();
         $contrato = Contrato::query()->sole();
         $this->assertSame('borrador', $contrato->estado->value);
@@ -132,7 +147,7 @@ class ContratosM82Test extends TestCase
     public function test_vigencias_invalidas_y_proveedor_inactivo_se_rechazan(): void
     {
         $proveedor = $this->proveedor();
-        $this->actingAs($this->admin)->post(route('contratos.store', $this->proyecto), $this->datosContrato($proveedor, [
+        $this->actingAs($this->gestor)->post(route('contratos.store', $this->proyecto), $this->datosContrato($proveedor, [
             'fecha_vencimiento' => '2027-01-01',
         ]))->assertSessionHasErrors('fecha_vencimiento');
         $this->patch(route('proveedores.desactivar', $proveedor), ['version' => 1, 'motivo' => 'Sin operaciones activas'])
@@ -146,22 +161,24 @@ class ContratosM82Test extends TestCase
     {
         $proveedor = $this->proveedor();
         $contrato = $this->contrato($proveedor);
-        $this->actingAs($this->admin)->post(route('contratos.documentos.store', $contrato), [
+        $this->actingAs($this->gestor)->post(route('contratos.documentos.store', $contrato), [
             'version' => 1, 'token_envio' => (string) Str::uuid(), 'tipo' => 'contrato',
             'archivo' => UploadedFile::fake()->create('acuerdo.pdf', 25, 'application/pdf'),
         ])->assertSessionHasNoErrors();
         $documento = DocumentoContrato::query()->sole();
         Storage::disk(DocumentoContrato::DISCO)->assertExists($documento->ruta);
         $this->get(route('contratos.documentos.descargar', [$contrato, $documento]))->assertOk();
-        $this->patch(route('contratos.estado', $contrato), [
-            'version' => 1, 'estado' => 'formalizado', 'fecha_formalizacion' => '2027-04-04', 'motivo' => 'Se firmó el acuerdo',
+        $this->actingAs($this->responsableContractual)->patch(route('contratos.estado', $contrato), [
+            'version' => 1, 'estado' => 'formalizado', 'fecha_formalizacion' => '2027-04-04',
+            'motivo' => 'Se firmó el acuerdo', 'documento_id' => $documento->id,
+            'firmas_verificadas' => '1', 'observaciones_firma' => 'Las firmas de ambas partes fueron revisadas.',
         ])->assertSessionHasNoErrors();
         $requisitos = collect(app(ControlPreparacionProyecto::class)->requisitos($this->proyecto))->keyBy('clave');
         $this->assertSame(EstadoRequisito::Cumplido, $requisitos['contratos']->estado);
         $this->assertSame(EstadoRequisito::NoVerificable, $requisitos['ejecutores_externos']->estado);
         $this->assertNotNull(app(ControlPreparacionProyecto::class)->impedimentoParaIniciar($this->proyecto->operacion));
         $this->assertSame('HNL', $contrato->fresh()->moneda);
-        $this->put(route('contratos.update', $contrato), $this->datosContrato($proveedor, [
+        $this->actingAs($this->gestor)->put(route('contratos.update', $contrato), $this->datosContrato($proveedor, [
             'version' => 2, 'motivo' => 'Ajuste de alcance contractual', 'objeto' => 'Objeto revisado',
         ]))->assertSessionHasNoErrors();
         $this->assertSame('borrador', $contrato->fresh()->estado->value);
@@ -209,7 +226,7 @@ class ContratosM82Test extends TestCase
         $proveedor = $this->proveedor();
         $contrato = $this->contrato($proveedor);
         $datos = $this->datosContrato($proveedor, ['version' => 1, 'motivo' => 'Ajuste de alcance aprobado', 'objeto' => 'Nuevo objeto']);
-        $this->actingAs($this->admin)->put(route('contratos.update', $contrato), $datos)->assertSessionHasNoErrors();
+        $this->actingAs($this->gestor)->put(route('contratos.update', $contrato), $datos)->assertSessionHasNoErrors();
         $this->put(route('contratos.update', $contrato), $datos)->assertSessionHasErrors('version');
         $this->assertSame(2, $contrato->fresh()->version);
         $this->assertSame(2, $contrato->versiones()->count());
@@ -219,7 +236,7 @@ class ContratosM82Test extends TestCase
     {
         $proveedor = $this->proveedor();
         $this->contrato($proveedor);
-        $this->actingAs($this->admin)->post(route('contratos.store', $this->proyecto), $this->datosContrato($proveedor, [
+        $this->actingAs($this->gestor)->post(route('contratos.store', $this->proyecto), $this->datosContrato($proveedor, [
             'referencia' => ' ref-2027-01 ',
         ]))->assertSessionHasErrors('referencia');
         $this->proyecto->forceFill(['modalidad' => 'interna'])->save();
@@ -232,9 +249,10 @@ class ContratosM82Test extends TestCase
     {
         $proveedor = $this->proveedor();
         $token = (string) Str::uuid();
-        $this->actingAs($this->admin)->post(route('contratos.store', $this->proyecto),
+        $this->actingAs($this->gestor)->post(route('contratos.store', $this->proyecto),
             $this->datosContrato($proveedor, ['token_envio' => $token]))->assertSessionHasNoErrors();
-        $orden = Operacion::factory()->create();
+        $orden = Operacion::factory()->create(['area_id' => $this->area->id, 'proceso_id' => $this->proceso->id,
+            'supervisor_id' => $this->gestor->id]);
         $otro = (new Proyecto)->forceFill([
             'codigo' => 'PRY-2027-00002', 'token_envio' => (string) Str::uuid(), 'operacion_id' => $orden->id,
             'alcance' => 'Otro proyecto', 'modalidad' => 'mixta', 'version' => 1, 'creado_por_id' => $this->admin->id,
@@ -251,7 +269,7 @@ class ContratosM82Test extends TestCase
         $contrato = $this->contrato($this->proveedor());
         $raiz = config('filesystems.disks.privado.root');
         $archivosAntes = Storage::disk(DocumentoContrato::DISCO)->allFiles('contratos');
-        $this->actingAs($this->admin)->post(route('contratos.documentos.store', $contrato), [
+        $this->actingAs($this->gestor)->post(route('contratos.documentos.store', $contrato), [
             'version' => 1, 'token_envio' => (string) Str::uuid(), 'tipo' => 'contrato',
             'archivo' => UploadedFile::fake()->create('comando.exe', 1, 'application/x-msdownload'),
         ])->assertSessionHasErrors('archivo');
@@ -273,7 +291,7 @@ class ContratosM82Test extends TestCase
     {
         $proveedor = $this->proveedor();
         $this->contrato($proveedor);
-        $this->actingAs($this->admin)->patch(route('proveedores.desactivar', $proveedor), [
+        $this->actingAs($this->gestor)->patch(route('proveedores.desactivar', $proveedor), [
             'version' => 1, 'motivo' => 'Terminó actividad comercial',
         ])->assertSessionHasNoErrors();
         $this->patch(route('proveedores.desactivar', $proveedor), [
@@ -297,7 +315,8 @@ class ContratosM82Test extends TestCase
         $proveedor = $this->proveedor();
         $contrato = $this->contrato($proveedor);
         $this->actingAs($this->admin)->get(route('proveedores.index'))->assertOk()->assertSee($proveedor->codigo);
-        $this->get(route('proveedores.create'))->assertOk()->assertSee('Razón social');
+        $this->get(route('proveedores.create'))->assertForbidden();
+        $this->actingAs($this->gestor)->get(route('proveedores.create'))->assertOk()->assertSee('Razón social');
         $this->get(route('proveedores.edit', $proveedor))->assertOk();
         $this->get(route('contratos.index'))->assertOk()->assertSee($contrato->codigo);
         $this->get(route('contratos.create', $this->proyecto))->assertOk()->assertSee('Partes externas');

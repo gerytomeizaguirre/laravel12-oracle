@@ -311,6 +311,16 @@ class OperacionPolicy
         return app(FacultadesEconomicas::class)->tiene($actor, $operacion, FacultadEconomica::Aprobador);
     }
 
+    /**
+     * B-06 (D-01, D-05): autorizar la anulación acreditada o el reintegro de un pago registrado corresponde al aprobador
+     * económico con designación ordinaria vigente; las excepciones de otros actos no la conceden. GestionCorreccionesPago
+     * excluye al solicitante, a quien preparó, editó o registró el pago y, en la anulación, a quien autorizó su pago.
+     */
+    public function autorizarCorreccionPago(User $actor, Operacion $operacion): bool
+    {
+        return app(FacultadesEconomicas::class)->tiene($actor, $operacion, FacultadEconomica::Aprobador);
+    }
+
     private function gestiona(User $actor, Operacion $operacion): bool
     {
         return match ($actor->tienePermiso('operaciones.gestionar') ? $actor->rolDefinido() : null) {

@@ -19,6 +19,7 @@ use App\Models\Operacion;
 use App\Models\Pago;
 use App\Models\Presupuesto;
 use App\Models\Proyecto;
+use App\Models\ReintegroPago;
 use App\Models\VersionPresupuesto;
 use App\Queries\Operaciones\RequisitosOrden;
 use App\Support\Concurrencia\LecturaConsistente;
@@ -33,7 +34,8 @@ use Illuminate\Support\Collection;
  * No crea otra fuente de verdad: cada magnitud sale de una sola tabla y nunca de un JOIN entre tablas uno-a-muchos.
  * - estimado: versión vigente; autorizado: última versión aprobada (DisponibilidadPresupuestaria);
  * - comprometido: compromisos «activo» o «cumplido» (importe neto vigente); disponible = autorizado − comprometido;
- * - gastado: gastos «confirmado»; pagado: pagos «registrado»; pendiente de pago = gastado − pagado (nunca negativo);
+ * - gastado: gastos «confirmado»; pagado: pagos «registrado» menos sus reintegros autorizados (B-06: los anulados no
+ *   cuentan; pagado neto nunca negativo); pendiente de pago = gastado − pagado (nunca negativo);
  * - remanente comprometido sin gasto = Σ max(0, vigente − gastos confirmados imputados) de compromisos activos y cumplidos;
  * - desviación = gastado − autorizado; porcentaje = desviación / autorizado × 100, 2 decimales HALF_UP («No
  *   calculable» si el autorizado no existe o es cero). Una desviación negativa no es ahorro.
@@ -119,6 +121,8 @@ class ConciliacionEconomica
         $pagos = Pago::query()->where('operacion_id', $operacion->id)->orderBy('id')->when($bloquear, fn ($q) => $q->lockForUpdate())
             ->get(['id', 'codigo', 'estado', 'importe', 'gasto_id', 'moneda_id']);
         // Conteos por agregado (sin cargar archivos ni multiplicar filas).
+        $reintegros = ReintegroPago::query()->whereIn('pago_id', $pagos->modelKeys())->where('estado', ReintegroPago::AUTORIZADO)->orderBy('id')
+            ->when($bloquear, fn ($q) => $q->lockForUpdate())->get(['id', 'pago_id', 'importe']);
         $comprobantesGasto = ComprobanteGasto::query()->whereIn('gasto_id', $gastos->modelKeys())->toBase()
             ->selectRaw('gasto_id, count(*) as n')->groupBy('gasto_id')->pluck('n', 'gasto_id')->all();
         $comprobantesPago = ComprobantePago::query()->whereIn('pago_id', $pagos->modelKeys())->toBase()
@@ -127,7 +131,7 @@ class ConciliacionEconomica
             ->get(['id', 'numero', 'estado', 'total_estimado']);
         $autorizada = $presupuesto === null ? null : $this->disponibilidad->versionAutorizada((int) $presupuesto->id);
 
-        return compact('presupuesto', 'contratos', 'compromisos', 'gastos', 'pagos', 'comprobantesGasto', 'comprobantesPago', 'versiones', 'autorizada');
+        return compact('presupuesto', 'contratos', 'compromisos', 'gastos', 'pagos', 'reintegros', 'comprobantesGasto', 'comprobantesPago', 'versiones', 'autorizada');
     }
 
     /**
@@ -150,6 +154,8 @@ class ConciliacionEconomica
             ->get(['id', 'codigo', 'estado', 'importe', 'moneda_id', 'compromiso_presupuestario_id', 'contrato_id', 'operacion_id'])->groupBy('operacion_id');
         $pagos = Pago::query()->whereIn('operacion_id', $ids)->orderBy('id')
             ->get(['id', 'codigo', 'estado', 'importe', 'gasto_id', 'moneda_id', 'operacion_id'])->groupBy('operacion_id');
+        $reintegros = ReintegroPago::query()->whereIn('pago_id', $pagos->flatten()->pluck('id')->all())->where('estado', ReintegroPago::AUTORIZADO)
+            ->orderBy('id')->get(['id', 'pago_id', 'importe']);
         $comprobantesGasto = ComprobanteGasto::query()->whereIn('gasto_id', $gastos->flatten()->pluck('id')->all())->toBase()
             ->selectRaw('gasto_id, count(*) as n')->groupBy('gasto_id')->pluck('n', 'gasto_id')->all();
         $comprobantesPago = ComprobantePago::query()->whereIn('pago_id', $pagos->flatten()->pluck('id')->all())->toBase()
@@ -172,6 +178,7 @@ class ConciliacionEconomica
             ])->unique()->sort()->values();
             $porOrden[$operacion->id] = [
                 'presupuesto' => $presupuesto, 'compromisos' => $deCompromisos->values(), 'gastos' => $deGastos->values(), 'pagos' => $dePagos->values(),
+                'reintegros' => $reintegros->whereIn('pago_id', $dePagos->pluck('id')->all())->values(),
                 'comprobantesGasto' => array_intersect_key($comprobantesGasto, array_flip($deGastos->pluck('id')->all())),
                 'comprobantesPago' => array_intersect_key($comprobantesPago, array_flip($dePagos->pluck('id')->all())),
                 'versiones' => $deVersiones,
@@ -201,8 +208,13 @@ class ConciliacionEconomica
     {
         [
             'presupuesto' => $presupuesto, 'contratos' => $contratos, 'compromisos' => $compromisos, 'gastos' => $gastos, 'pagos' => $pagos,
-            'comprobantesGasto' => $comprobantesGasto, 'comprobantesPago' => $comprobantesPago, 'versiones' => $versiones, 'autorizada' => $autorizada,
+            'reintegros' => $reintegros, 'comprobantesGasto' => $comprobantesGasto, 'comprobantesPago' => $comprobantesPago, 'versiones' => $versiones,
+            'autorizada' => $autorizada,
         ] = $datos;
+        // B-06: neto de cada pago registrado = importe − reintegros autorizados (nunca negativo: la base lo impide).
+        $reintegradoPago = $reintegros->groupBy('pago_id')->map(fn ($r) => Dinero::sumar($r->pluck('importe')));
+        $neto = fn (Pago $p) => Dinero::restar($p->importe, $reintegradoPago->get($p->id, '0'));
+        $sumaNeta = fn (Collection $filas) => Dinero::sumar($filas->map($neto)->all());
         $comprobantesGasto = collect($comprobantesGasto);
         $comprobantesPago = collect($comprobantesPago);
 
@@ -214,13 +226,13 @@ class ConciliacionEconomica
         $confirmados = $gastos->filter(fn (Gasto $g) => $g->estado === EstadoGasto::Confirmado);
         $registrados = $pagos->filter(fn (Pago $p) => $p->estado === EstadoPago::Registrado);
         $enMoneda = fn (Collection $filas) => $filas->filter(fn ($f) => (int) $f->moneda_id === (int) $monedaId);
-        $otrasMonedas = $this->otrasMonedas($confirmados, $registrados, $monedaId);
+        $otrasMonedas = $this->otrasMonedas($confirmados, $registrados, $monedaId, $sumaNeta);
 
         $autorizado = $autorizada === null ? null : (string) Dinero::normalizar($autorizada->total_estimado);
         $comprometido = Dinero::sumar($compromisos->filter(fn ($c) => in_array($c->estado,
             [EstadoCompromiso::Activo, EstadoCompromiso::Cumplido], true))->pluck('importe_vigente'));
         $gastado = Dinero::sumar($enMoneda($confirmados)->pluck('importe'));
-        $pagado = Dinero::sumar($enMoneda($registrados)->pluck('importe'));
+        $pagado = $sumaNeta($enMoneda($registrados));
         $pendiente = Dinero::esPositivo(Dinero::restar($gastado, $pagado)) ? Dinero::restar($gastado, $pagado) : '0.00';
         $gastadoPorCompromiso = $confirmados->groupBy('compromiso_presupuestario_id')->map(fn ($g) => Dinero::sumar($g->pluck('importe')));
         $remanentes = $compromisos->filter(fn ($c) => in_array($c->estado,
@@ -251,7 +263,7 @@ class ConciliacionEconomica
             $this->moneda($codigo, $otrasMonedas, $contratos, $monedaId === null),
             $this->compromisos($compromisos, $remanentes, $contratos, $confirmados),
             $this->gastos($gastos, $confirmados),
-            $this->pagos($confirmados, $pagos, $registrados),
+            $this->pagos($confirmados, $pagos, $registrados, $neto, $sumaNeta),
             $this->contratos($contratos),
             $this->evidencias($confirmados, $registrados, $comprobantesGasto, $comprobantesPago),
         ] : [self::comprobacion('presupuesto', 'Cobertura presupuestaria', EstadoComprobacion::NoAplica,
@@ -279,6 +291,7 @@ class ConciliacionEconomica
             'compromisos' => $compromisos->map(fn ($c) => [$c->id, $c->estado->value, (string) $c->importe_vigente, $c->contrato_id])->all(),
             'gastos' => $gastos->map(fn ($g) => [$g->id, $g->estado->value, (string) $g->importe, $g->moneda_id, $g->compromiso_presupuestario_id])->all(),
             'pagos' => $pagos->map(fn ($p) => [$p->id, $p->estado->value, (string) $p->importe, $p->gasto_id, $p->moneda_id])->all(),
+            'reintegros' => $reintegros->map(fn ($r) => [$r->id, $r->pago_id, (string) $r->importe])->all(),
             'comprobantes' => [$comprobantesGasto->all(), $comprobantesPago->all()],
             'comprobaciones' => array_map(fn ($c) => [$c['clave'], $c['estado']->value], $comprobaciones),
         ], JSON_THROW_ON_ERROR));
@@ -319,7 +332,7 @@ class ConciliacionEconomica
     }
 
     /** @return array<string, array{gastado: string, pagado: string}> importes confirmados en monedas distintas de la del presupuesto */
-    private function otrasMonedas(Collection $confirmados, Collection $registrados, ?int $monedaId): array
+    private function otrasMonedas(Collection $confirmados, Collection $registrados, ?int $monedaId, \Closure $sumaNeta): array
     {
         $ajenos = fn (Collection $filas) => $filas->filter(fn ($f) => (int) $f->moneda_id !== (int) $monedaId)->groupBy('moneda_id');
         $g = $ajenos($confirmados);
@@ -332,7 +345,7 @@ class ConciliacionEconomica
 
         return $ids->sort()->mapWithKeys(fn ($id) => [$codigos[$id] ?? (string) $id => [
             'gastado' => Dinero::sumar($g->get($id, collect())->pluck('importe')),
-            'pagado' => Dinero::sumar($p->get($id, collect())->pluck('importe')),
+            'pagado' => $sumaNeta($p->get($id, collect())),
         ]])->all();
     }
 
@@ -401,7 +414,12 @@ class ConciliacionEconomica
         foreach ($conResto as $c) {
             $contrato = $c->contrato_id === null ? null : $contratos->firstWhere('id', $c->contrato_id);
             $motivos[] = "{$c->codigo} conserva ".Dinero::formatear($remanentes[$c->id]).' comprometidos sin gasto reconocido'
-                .($contrato !== null ? ' (contractual: no se libera sin resolución contractual)' : ' (si no se ejecutará, redúcelo o libéralo con su motivo)');
+                .match (true) {
+                    $contrato !== null => ' (contractual: no se libera sin resolución contractual)',
+                    // B-07 (D-16): el remanente de un cumplido nunca se libera solo; se corrige o se libera con su autorización.
+                    $c->estado === EstadoCompromiso::Cumplido => ' (cumplido con remanente tras una anulación: registra el gasto corrector o solicita su liberación con evidencia)',
+                    default => ' (si no se ejecutará, redúcelo o libéralo con su motivo)',
+                };
         }
         if ($motivos !== []) {
             return self::comprobacion('compromisos', $etiqueta, EstadoComprobacion::Pendiente, ucfirst(implode('; ', $motivos)).'.');
@@ -422,11 +440,13 @@ class ConciliacionEconomica
         return self::comprobacion('gastos', 'Gastos', EstadoComprobacion::Correcto, $confirmados->count().' gasto(s) confirmado(s); los anulados se conservan sin contar.'.$nota);
     }
 
-    private function pagos(Collection $confirmados, Collection $pagos, Collection $registrados): array
+    private function pagos(Collection $confirmados, Collection $pagos, Collection $registrados, \Closure $neto, \Closure $sumaNeta): array
     {
         $etiqueta = 'Pagos';
-        $sinGastoVigente = $registrados->reject(fn ($p) => $confirmados->contains('id', $p->gasto_id));
-        $exceso = $confirmados->filter(fn ($g) => Dinero::mayorQue(Dinero::sumar($registrados->where('gasto_id', $g->id)->pluck('importe')), $g->importe));
+        // Un pago reintegrado por completo (neto cero) puede quedar en un gasto anulado (D-07): ya no es un desembolso vigente.
+        $sinGastoVigente = $registrados->filter(fn ($p) => Dinero::esPositivo($neto($p)))->reject(fn ($p) => $confirmados->contains('id', $p->gasto_id));
+        $pagadoGasto = fn ($g) => $sumaNeta($registrados->where('gasto_id', $g->id));
+        $exceso = $confirmados->filter(fn ($g) => Dinero::mayorQue($pagadoGasto($g), $g->importe));
         if ($sinGastoVigente->isNotEmpty() || $exceso->isNotEmpty()) {
             return self::comprobacion('pagos', $etiqueta, EstadoComprobacion::Bloqueado, 'Registros inconsistentes: '.implode('; ', array_filter([
                 $sinGastoVigente->isNotEmpty() ? 'pagos sin gasto confirmado vigente ('.$sinGastoVigente->pluck('codigo')->implode(', ').')' : null,
@@ -434,9 +454,9 @@ class ConciliacionEconomica
             ])).'.');
         }
         $motivos = [];
-        $conSaldo = $confirmados->filter(fn ($g) => Dinero::mayorQue($g->importe, Dinero::sumar($registrados->where('gasto_id', $g->id)->pluck('importe'))));
+        $conSaldo = $confirmados->filter(fn ($g) => Dinero::mayorQue($g->importe, $pagadoGasto($g)));
         foreach ($conSaldo as $g) {
-            $motivos[] = "existe un gasto pendiente de pago: {$g->codigo} (saldo ".Dinero::formatear(Dinero::restar($g->importe, Dinero::sumar($registrados->where('gasto_id', $g->id)->pluck('importe')))).')';
+            $motivos[] = "existe un gasto pendiente de pago: {$g->codigo} (saldo ".Dinero::formatear(Dinero::restar($g->importe, $pagadoGasto($g))).')';
         }
         $borradores = $pagos->where('estado', EstadoPago::Borrador);
         if ($borradores->isNotEmpty()) {

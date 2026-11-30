@@ -16,6 +16,7 @@ use App\Models\Moneda;
 use App\Models\Operacion;
 use App\Models\Pago;
 use App\Models\Presupuesto;
+use App\Models\ReintegroPago;
 use App\Models\User;
 use App\Models\VersionPresupuesto;
 use App\Queries\Dashboard\IndicadoresEconomicos;
@@ -97,7 +98,8 @@ class ReporteEconomico extends ReporteConsulta
             new Columna('moneda', 'Moneda', 'codigo', 9), new Columna('version', 'Versión aprobada', 'texto', 10),
             new Columna('estimado', 'Estimado vigente', 'moneda', 14), new Columna('autorizado', 'Autorizado', 'moneda', 14),
             new Columna('comprometido', 'Comprometido vigente', 'moneda', 14), new Columna('disponible', 'Disponible para comprometer', 'moneda', 14),
-            new Columna('gastado', 'Gastado confirmado', 'moneda', 14), new Columna('pagado', 'Pagado registrado', 'moneda', 14),
+            new Columna('gastado', 'Gastado confirmado', 'moneda', 14), new Columna('pagado', 'Pagado neto', 'moneda', 14),
+            new Columna('pagado_anulado', 'Pagos anulados', 'moneda', 14), new Columna('reintegrado', 'Reintegrado', 'moneda', 14),
             new Columna('pendiente', 'Pendiente de pago', 'moneda', 14), new Columna('desviacion', 'Desviación (gastado - autorizado)', 'moneda', 14),
             new Columna('desviacion_pct', 'Desviación %', 'porcentaje', 10), new Columna('conciliacion', 'Última conciliación registrada', 'texto', 24),
             new Columna('cierre', 'Cierre financiero', 'texto', 30),
@@ -109,7 +111,7 @@ class ReporteEconomico extends ReporteConsulta
         return [
             'Importes acumulados por orden a la fecha y hora de generación. El período del filtro solo selecciona órdenes (por su fecha límite, de inicio o de registro); no limita compromisos, gastos ni pagos a ese período.',
             'Cada importe está en su moneda; nunca se suman ni convierten monedas distintas.',
-            'Gastado: gastos confirmados (los anulados no cuentan). Pagado: pagos registrados (los borradores y cancelados no cuentan). Comprometido: importe neto de compromisos activos y cumplidos. Disponible = autorizado - comprometido.',
+            'Gastado: gastos confirmados (los anulados no cuentan). Pagado neto: pagos registrados menos sus reintegros autorizados; los borradores, los cancelados y los pagos anulados no cuentan. Pagos anulados y reintegrado se muestran aparte (B-06): ninguno es un pago negativo. Comprometido: importe neto de compromisos activos y cumplidos. Disponible = autorizado - comprometido.',
             'Una desviación negativa no es un ahorro: puede haber trabajo, compromisos u obligaciones pendientes.',
             'El cierre financiero definitivo sigue pendiente de autorización institucional (RF-086, D-04/D-05): una solicitud pendiente no es un cierre confirmado.',
         ];
@@ -148,8 +150,15 @@ class ReporteEconomico extends ReporteConsulta
             ->get(['presupuesto_id', 'importe_vigente'])->groupBy('presupuesto_id');
         $gastos = Gasto::query()->whereIn('operacion_id', $ids)->where('estado', EstadoGasto::Confirmado->value)
             ->get(['operacion_id', 'moneda_id', 'importe'])->groupBy('operacion_id');
-        $pagos = Pago::query()->whereIn('operacion_id', $ids)->where('estado', EstadoPago::Registrado->value)
-            ->get(['operacion_id', 'moneda_id', 'importe'])->groupBy('operacion_id');
+        // B-06: pagado neto = registrados − reintegros autorizados; los anulados se informan aparte.
+        $todosPagos = Pago::query()->whereIn('operacion_id', $ids)->whereIn('estado', [EstadoPago::Registrado->value, EstadoPago::Anulado->value])
+            ->get(['id', 'operacion_id', 'moneda_id', 'importe', 'estado']);
+        $reintegrado = ReintegroPago::query()->whereIn('pago_id', $todosPagos->where('estado', EstadoPago::Registrado)->modelKeys())
+            ->where('estado', ReintegroPago::AUTORIZADO)->get(['pago_id', 'importe'])->groupBy('pago_id')->map(fn ($r) => Dinero::sumar($r->pluck('importe')));
+        $pagos = $todosPagos->where('estado', EstadoPago::Registrado)->groupBy('operacion_id');
+        $anulados = $todosPagos->where('estado', EstadoPago::Anulado)->groupBy('operacion_id');
+        $netos = fn (Collection $filas) => Dinero::restar(Dinero::sumar($filas->pluck('importe')), Dinero::sumar($filas->map(fn ($p) => $reintegrado->get($p->id, '0'))->all()));
+        $reintegros = fn (Collection $filas) => Dinero::sumar($filas->map(fn ($p) => $reintegrado->get($p->id, '0'))->all());
         $conciliaciones = ConciliacionFinanciera::query()->whereIn('operacion_id', $ids)->orderByDesc('id')
             ->get(['operacion_id', 'resultado', 'created_at', 'moneda_id', 'autorizado', 'comprometido', 'gastado', 'pagado'])
             ->unique('operacion_id')->keyBy('operacion_id');
@@ -164,7 +173,8 @@ class ReporteEconomico extends ReporteConsulta
             $monedaId = $presupuesto?->moneda_id;
             $g = $gastos->get($orden->id, collect())->groupBy('moneda_id');
             $p = $pagos->get($orden->id, collect())->groupBy('moneda_id');
-            $otras = $g->keys()->merge($p->keys())->unique()->reject(fn ($id) => (int) $id === (int) $monedaId)->sort()->values();
+            $a = $anulados->get($orden->id, collect())->groupBy('moneda_id');
+            $otras = $g->keys()->merge($p->keys())->merge($a->keys())->unique()->reject(fn ($id) => (int) $id === (int) $monedaId)->sort()->values();
             $actuales = null;
             if ($presupuesto !== null) {
                 $lista = $versiones->get($presupuesto->id, collect());
@@ -172,7 +182,7 @@ class ReporteEconomico extends ReporteConsulta
                 $autorizado = $aprobada === null ? null : (string) Dinero::normalizar($aprobada->total_estimado);
                 $comprometido = Dinero::sumar($compromisos->get($presupuesto->id, collect())->pluck('importe_vigente'));
                 $gastado = Dinero::sumar($g->get($monedaId, collect())->pluck('importe'));
-                $pagado = Dinero::sumar($p->get($monedaId, collect())->pluck('importe'));
+                $pagado = $netos($p->get($monedaId, collect()));
                 $actuales = ['moneda_id' => $monedaId, 'autorizado' => $autorizado, 'comprometido' => $comprometido, 'gastado' => $gastado, 'pagado' => $pagado];
             }
             $cierre = $cierres->get($orden->id);
@@ -189,17 +199,19 @@ class ReporteEconomico extends ReporteConsulta
                     'estimado' => $lista->first() ? (string) Dinero::normalizar($lista->first()->total_estimado) : null,
                     'autorizado' => $autorizado, 'comprometido' => $comprometido,
                     'disponible' => $autorizado === null ? null : Dinero::restar($autorizado, $comprometido),
-                    'gastado' => $gastado, 'pagado' => $pagado, 'pendiente' => self::pendiente($gastado, $pagado),
+                    'gastado' => $gastado, 'pagado' => $pagado, 'pagado_anulado' => Dinero::sumar($a->get($monedaId, collect())->pluck('importe')),
+                    'reintegrado' => $reintegros($p->get($monedaId, collect())), 'pendiente' => self::pendiente($gastado, $pagado),
                     'desviacion' => $desviacion, 'desviacion_pct' => $desviacion === null ? null : ConciliacionEconomica::porcentaje($desviacion, $autorizado),
                 ];
             }
             foreach ($otras as $otra) {
                 $gastado = Dinero::sumar($g->get($otra, collect())->pluck('importe'));
-                $pagado = Dinero::sumar($p->get($otra, collect())->pluck('importe'));
+                $pagado = $netos($p->get($otra, collect()));
                 $filas[] = $comun + [
                     'moneda' => $codigos[$otra] ?? null, 'version' => $presupuesto ? 'Otra moneda (no comparable)' : 'Sin presupuesto',
                     'estimado' => null, 'autorizado' => null, 'comprometido' => null, 'disponible' => null,
-                    'gastado' => $gastado, 'pagado' => $pagado, 'pendiente' => self::pendiente($gastado, $pagado),
+                    'gastado' => $gastado, 'pagado' => $pagado, 'pagado_anulado' => Dinero::sumar($a->get($otra, collect())->pluck('importe')),
+                    'reintegrado' => $reintegros($p->get($otra, collect())), 'pendiente' => self::pendiente($gastado, $pagado),
                     'desviacion' => null, 'desviacion_pct' => null,
                 ];
             }
@@ -214,7 +226,7 @@ class ReporteEconomico extends ReporteConsulta
         $totales = [self::total('Órdenes con información económica', (clone $consulta)->reorder()->count())];
         foreach ($this->indicadores->consultar((clone $consulta)->reorder()) as $moneda => $m) {
             foreach (['estimado' => 'Estimado vigente', 'autorizado' => 'Autorizado', 'comprometido' => 'Comprometido vigente',
-                'disponible' => 'Disponible para comprometer', 'gastado' => 'Gastado confirmado', 'pagado' => 'Pagado registrado',
+                'disponible' => 'Disponible para comprometer', 'gastado' => 'Gastado confirmado', 'pagado' => 'Pagado neto',
                 'pendiente' => 'Pendiente de pago', 'desviacion' => 'Desviación agregada (gastado - autorizado)'] as $campo => $etiqueta) {
                 $totales[] = self::total("{$etiqueta} · {$moneda}", $m[$campo], 'moneda', $moneda);
             }

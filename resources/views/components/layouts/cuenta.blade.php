@@ -30,6 +30,7 @@
         ['grupo' => 'Administración', 'ruta' => 'variables-medicion.index', 'activa' => 'variables-medicion.*', 'texto' => 'Variables de medición', 'visible' => auth()->user()->can('viewAny', \App\Models\VariableMedicion::class)],
         ['grupo' => 'Contratación', 'ruta' => 'contratos.index', 'activa' => 'contratos.*', 'texto' => 'Contratos', 'visible' => auth()->user()->can('viewAny', \App\Models\Contrato::class)],
         ['grupo' => 'Contratación', 'ruta' => 'proveedores.index', 'activa' => 'proveedores.*', 'texto' => 'Proveedores', 'visible' => auth()->user()->can('viewAny', \App\Models\Proveedor::class)],
+        ['grupo' => 'Contratación', 'ruta' => 'designaciones-contractuales.index', 'activa' => 'designaciones-contractuales.*', 'texto' => 'Designaciones contractuales', 'visible' => auth()->user()->can('usuarios.administrar')],
         ['grupo' => 'Finanzas', 'ruta' => 'catalogos-presupuestarios.index', 'activa' => 'catalogos-presupuestarios.*', 'texto' => 'Monedas y categorías', 'visible' => auth()->user()->can('presupuestos.administrar')],
         ['grupo' => 'Finanzas', 'ruta' => 'designaciones-economicas.index', 'activa' => 'designaciones-economicas.*', 'texto' => 'Designaciones económicas', 'visible' => auth()->user()->can('usuarios.administrar')],
         ['grupo' => 'Cuenta', 'ruta' => 'perfil.edit', 'activa' => 'perfil.*', 'texto' => 'Mi perfil', 'visible' => auth()->user()->can('perfil.ver')],

@@ -211,7 +211,7 @@ class PagosM104Test extends TestCase
         $this->assertSame(EstadoPago::Registrado, $registrado->fresh()->estado);
         $this->assertSame('400.00', $this->pagos()->pagadoGasto($gasto->id));
         $this->actingAs($this->laura)->get(route('operaciones.presupuesto.pagos.show', [$this->operacion, $registrado]))->assertOk()
-            ->assertSee('Su reversión no está habilitada')->assertDontSee('Registrar pago efectuado');
+            ->assertSee('se anula con evidencia y autorización independiente')->assertDontSee('Registrar pago efectuado');
     }
 
     public function test_borrador_se_edita_con_version_y_registrado_es_inmutable(): void

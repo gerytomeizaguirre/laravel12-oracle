@@ -3,10 +3,11 @@
 namespace App\Policies;
 
 use App\Enums\EstadoContrato;
-use App\Enums\Rol;
+use App\Enums\FacultadContractual;
 use App\Models\Contrato;
 use App\Models\GarantiaContrato;
 use App\Models\User;
+use App\Queries\Proyectos\FacultadesContractuales;
 
 class GarantiaContratoPolicy
 {
@@ -17,17 +18,14 @@ class GarantiaContratoPolicy
 
     public function create(User $actor, Contrato $contrato): bool
     {
-        if (! $actor->tienePermiso('contratos.gestionar') || ! $actor->can('view', $contrato)
-            || ! in_array($contrato->estado, [EstadoContrato::Formalizado, EstadoContrato::Terminado], true)) {
+        if (! $actor->can('view', $contrato)
+            || ! in_array($contrato->estado, [EstadoContrato::Borrador, EstadoContrato::Formalizado, EstadoContrato::Terminado], true)) {
             return false;
         }
         $orden = $contrato->proyecto->operacion;
 
-        return match ($actor->rolDefinido()) {
-            Rol::Administrador => true,
-            Rol::Supervisor => $actor->supervisaArea((int) $orden->area_id) && $orden->procesoAlAlcance($actor),
-            default => false,
-        };
+        return $orden->proceso_id !== null && app(FacultadesContractuales::class)->tiene($actor,
+            (int) $orden->area_id, (int) $orden->proceso_id, FacultadContractual::Gestor);
     }
 
     public function update(User $actor, GarantiaContrato $garantia): bool

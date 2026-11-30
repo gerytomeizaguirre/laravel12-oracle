@@ -6,12 +6,18 @@
     $instante = fn ($fecha) => $fecha?->timezone(Operacion::ZONA)->format('d/m/Y H:i');
     $editable = $puedeGestionar && $pago->estado === EstadoPago::Borrador;
     $mon = $pago->moneda->codigo;
-    $etiquetasMovimiento = ['registro' => 'Registrado como efectuado', 'cancelacion' => 'Borrador cancelado'];
+    $etiquetasMovimiento = ['registro' => 'Registrado como efectuado', 'cancelacion' => 'Borrador cancelado', 'anulacion' => 'Anulado (anulación acreditada y autorizada)'];
+    $estadosCorreccion = ['solicitada' => 'Pendiente de autorización', 'solicitado' => 'Pendiente de autorización', 'autorizada' => 'Autorizada', 'autorizado' => 'Autorizado', 'retirada' => 'Retirada', 'retirado' => 'Retirado'];
+    $anulacionAbierta = $pago->anulaciones->first(fn ($s) => $s->abierta());
+    $reintegroAbierto = $pago->reintegros->first(fn ($r) => $r->abierto());
+    $conReintegros = $pago->reintegros->contains(fn ($r) => $r->estado !== 'retirado');
+    $sustitutoVigente = $pago->sustitutos->first(fn ($s) => $s->estado !== EstadoPago::Cancelado);
+    $yo = (int) auth()->id();
 @endphp
 <x-layouts.cuenta title="Pago {{ $pago->codigo }}" seccion="Presupuestos">
     <nav class="mb-4 text-sm" aria-label="Ruta"><a class="enlace" href="{{ route('operaciones.presupuesto.show', $operacion) }}">Presupuesto {{ $operacion->codigo }}</a> / <a class="enlace" href="{{ route('operaciones.presupuesto.pagos.index', $operacion) }}">Pagos</a></nav>
     <x-avisos />
-    @foreach(['comprobante', 'importe', 'version', 'token_envio', 'gasto_id', 'fecha_pago', 'referencia', 'proveedor_id', 'estado'] as $clave)
+    @foreach(['comprobante', 'importe', 'version', 'token_envio', 'gasto_id', 'fecha_pago', 'referencia', 'proveedor_id', 'estado', 'solicitud', 'reintegro', 'corrige_pago_id'] as $clave)
         @error($clave)<div role="alert" class="mb-4 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">{{ $message }}</div>@enderror
     @endforeach
 
@@ -37,10 +43,23 @@
             <div><dt class="text-slate-500">Preparado por</dt><dd>{{ $pago->creadoPor?->name }} · {{ $instante($pago->created_at) }}</dd></div>
             @if($pago->registradoPor)<div><dt class="text-slate-500">Registrado por</dt><dd>{{ $pago->registradoPor->name }} · {{ $instante($pago->registrado_at) }}</dd></div>@endif
             @if($pago->canceladoPor)<div><dt class="text-slate-500">Cancelado por</dt><dd>{{ $pago->canceladoPor->name }} · {{ $instante($pago->cancelado_at) }}</dd></div>@endif
+            @if($pago->anuladoPor)<div><dt class="text-slate-500">Anulado por</dt><dd>{{ $pago->anuladoPor->name }} · {{ $instante($pago->anulado_at) }}</dd></div>@endif
+            @if($pago->corrige)<div><dt class="text-slate-500">Sustituye al pago anulado</dt><dd><a class="enlace" href="{{ route('operaciones.presupuesto.pagos.show', [$operacion, $pago->corrige]) }}" data-corrige-pago>{{ $pago->corrige->codigo }}</a></dd></div>@endif
+            @foreach($pago->sustitutos as $sustituto)
+                <div><dt class="text-slate-500">Pago sustituto</dt><dd><a class="enlace" href="{{ route('operaciones.presupuesto.pagos.show', [$operacion, $sustituto]) }}" data-sustituto-pago>{{ $sustituto->codigo }}</a> · {{ $sustituto->estado->etiqueta() }}</dd></div>
+            @endforeach
         </dl>
+        @if(in_array($pago->estado, [EstadoPago::Registrado, EstadoPago::Anulado], true))
+            <dl class="mt-4 grid gap-3 rounded-lg bg-slate-50 p-3 text-sm sm:grid-cols-3" aria-label="Desglose del pago">
+                <div><dt class="text-slate-500">Importe bruto registrado</dt><dd class="tabular-nums" data-monto="bruto-pago">{{ $mon }} {{ Dinero::formatear($resumenPago['bruto']) }}</dd></div>
+                <div><dt class="text-slate-500">Reintegrado (autorizado)</dt><dd class="tabular-nums" data-monto="reintegrado-pago">{{ $mon }} {{ Dinero::formatear($resumenPago['reintegrado']) }}</dd></div>
+                <div><dt class="text-slate-500">Pagado neto de este pago</dt><dd class="font-semibold tabular-nums" data-monto="neto-pago">{{ $mon }} {{ Dinero::formatear($resumenPago['neto']) }}</dd></div>
+            </dl>
+        @endif
         @if($pago->observacion)<p class="mt-3 whitespace-pre-line text-sm">{{ $pago->observacion }}</p>@endif
         @if($pago->motivo_cancelacion)<p class="mt-3 rounded-lg bg-amber-50 p-3 text-sm">Motivo de cancelación: {{ $pago->motivo_cancelacion }}</p>@endif
-        @if($pago->estado === EstadoPago::Registrado)<p class="mt-3 rounded-lg bg-slate-50 p-3 text-sm">Un pago registrado es definitivo. Su reversión no está habilitada hasta que exista una política de devoluciones (D-05).</p>@endif
+        @if($pago->estado === EstadoPago::Registrado)<p class="mt-3 rounded-lg bg-slate-50 p-3 text-sm">Un pago registrado no se edita ni se borra. Si el desembolso no ocurrió o se registró por error, se anula con evidencia y autorización independiente; si el dinero salió y volvió, se registra un reintegro. SIGO no ejecuta operaciones bancarias.</p>@endif
+        @if($pago->estado === EstadoPago::Anulado)<p class="mt-3 rounded-lg bg-red-50 p-3 text-sm text-red-900">Pago anulado: no cuenta como pagado y conserva todos sus datos como historia.</p>@endif
     </section>
 
     <section class="panel mb-6" aria-labelledby="evidencia-titulo">
@@ -154,6 +173,115 @@
                 <input type="hidden" name="token_envio" value="{{ $token }}">
                 <button class="boton" type="submit">Autorizar solicitud</button>
             </form>
+        </section>
+    @endif
+
+    @if($pago->estado === EstadoPago::Registrado || $pago->anulaciones->isNotEmpty() || $pago->reintegros->isNotEmpty())
+        <section class="panel mb-6" aria-labelledby="correcciones-pago-titulo" data-correcciones-pago>
+            <h2 id="correcciones-pago-titulo" class="text-lg font-semibold">Correcciones del pago</h2>
+            <p class="mt-1 text-sm text-slate-600">Cada corrección es un acto nuevo con motivo, evidencia privada, quien lo solicitó y quien lo autorizó. Ninguna genera pagos negativos ni borra el registro original.</p>
+
+            @if($anulacionAbierta)
+                <div class="mt-4 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm" data-anulacion-pago-abierta>
+                    <p><strong>Anulación solicitada</strong> por {{ $anulacionAbierta->solicitante?->name }} · {{ $instante($anulacionAbierta->solicitado_at) }}</p>
+                    <p class="mt-1 whitespace-pre-line">{{ $anulacionAbierta->motivo }}</p>
+                    @if($puedeCorregir && $anulacionAbierta->solicitado_por_id !== $yo && ! in_array($yo, $incompatiblesAnulacion, true))
+                        <form method="POST" action="{{ route('operaciones.presupuesto.pagos.anulaciones.autorizar', [$operacion, $pago, $anulacionAbierta]) }}" class="mt-2 inline" onsubmit="return confirm('¿Autorizar la anulación del pago {{ $pago->codigo }}? Dejará de contar como pagado.')">
+                            @csrf <input type="hidden" name="token_envio" value="{{ $token }}">
+                            <button class="boton" type="submit">Autorizar anulación</button>
+                        </form>
+                    @endif
+                    @if($puedeGestionar)
+                        <form method="POST" action="{{ route('operaciones.presupuesto.pagos.anulaciones.retirar', [$operacion, $pago, $anulacionAbierta]) }}" class="mt-2 inline">
+                            @csrf <input type="hidden" name="token_envio" value="{{ $token }}">
+                            <button class="boton bg-slate-600 hover:bg-slate-700" type="submit">Retirar solicitud</button>
+                        </form>
+                    @endif
+                </div>
+            @endif
+
+            @if($reintegroAbierto)
+                <div class="mt-4 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm" data-reintegro-abierto>
+                    <p><strong>Reintegro solicitado</strong> por {{ $mon }} {{ Dinero::formatear($reintegroAbierto->importe) }} · ingreso del {{ $reintegroAbierto->fecha_ingreso->format('d/m/Y') }} · {{ $reintegroAbierto->solicitante?->name }}</p>
+                    <p class="mt-1 whitespace-pre-line">{{ $reintegroAbierto->motivo }}</p>
+                    @if($puedeCorregir && $reintegroAbierto->solicitado_por_id !== $yo && ! in_array($yo, $incompatiblesReintegro, true))
+                        <form method="POST" action="{{ route('operaciones.presupuesto.pagos.reintegros.autorizar', [$operacion, $pago, $reintegroAbierto]) }}" class="mt-2 inline">
+                            @csrf <input type="hidden" name="token_envio" value="{{ $token }}">
+                            <button class="boton" type="submit">Autorizar reintegro</button>
+                        </form>
+                    @endif
+                    @if($puedeGestionar)
+                        <form method="POST" action="{{ route('operaciones.presupuesto.pagos.reintegros.retirar', [$operacion, $pago, $reintegroAbierto]) }}" class="mt-2 inline">
+                            @csrf <input type="hidden" name="token_envio" value="{{ $token }}">
+                            <button class="boton bg-slate-600 hover:bg-slate-700" type="submit">Retirar reintegro</button>
+                        </form>
+                    @endif
+                </div>
+            @endif
+
+            @if($puedeGestionar && $pago->estado === EstadoPago::Registrado && ! $anulacionAbierta && ! $reintegroAbierto)
+                <div class="mt-4 grid gap-6 lg:grid-cols-2">
+                    @unless($conReintegros)
+                        <form method="POST" enctype="multipart/form-data" action="{{ route('operaciones.presupuesto.pagos.anulaciones.store', [$operacion, $pago]) }}" class="grid gap-3" data-form-anulacion-pago>
+                            @csrf <input type="hidden" name="token_envio" value="{{ $token }}">
+                            <h3 class="font-semibold">Solicitar anulación acreditada</h3>
+                            <p class="text-xs text-slate-600">Solo si el desembolso no ocurrió o se registró por error. Autoriza un aprobador que no haya preparado, registrado ni autorizado este pago.</p>
+                            <div><label for="motivo-anulacion" class="font-medium">Motivo</label>
+                                <textarea class="campo mt-1" id="motivo-anulacion" name="motivo_anulacion" required minlength="5" maxlength="2000" @error('motivo_anulacion') aria-invalid="true" aria-describedby="motivo-anulacion-error" @enderror>{{ old('motivo_anulacion') }}</textarea>
+                                @error('motivo_anulacion')<p id="motivo-anulacion-error" class="text-sm text-red-700">{{ $message }}</p>@enderror</div>
+                            <div><label for="evidencia-anulacion" class="font-medium">Evidencia (PDF, JPG o PNG, máximo 10 MB)</label>
+                                <input class="campo mt-1" id="evidencia-anulacion" type="file" name="archivo" accept=".pdf,.jpg,.jpeg,.png" required @error('archivo') aria-invalid="true" aria-describedby="evidencia-anulacion-error" @enderror>
+                                @error('archivo')<p id="evidencia-anulacion-error" class="text-sm text-red-700">{{ $message }}</p>@enderror</div>
+                            <button class="boton justify-self-start bg-red-700 hover:bg-red-800" type="submit">Solicitar anulación</button>
+                        </form>
+                    @endunless
+                    @if(Dinero::esPositivo($resumenPago['neto']))
+                        <form method="POST" enctype="multipart/form-data" action="{{ route('operaciones.presupuesto.pagos.reintegros.store', [$operacion, $pago]) }}" class="grid gap-3" data-form-reintegro>
+                            @csrf <input type="hidden" name="token_envio" value="{{ $token }}">
+                            <h3 class="font-semibold">Registrar reintegro recibido</h3>
+                            <p class="text-xs text-slate-600">El dinero salió y volvió total o parcialmente. Máximo reintegrable: {{ $mon }} {{ Dinero::formatear($resumenPago['neto']) }}. No modifica el gasto ni el compromiso.</p>
+                            <div class="grid gap-3 sm:grid-cols-2">
+                                <div><label for="reintegro-importe" class="font-medium">Importe ({{ $mon }})</label>
+                                    <input class="campo mt-1" id="reintegro-importe" name="importe" inputmode="decimal" required value="{{ old('importe') }}" @error('importe') aria-invalid="true" aria-describedby="reintegro-importe-error" @enderror>
+                                    @error('importe')<p id="reintegro-importe-error" class="text-sm text-red-700">{{ $message }}</p>@enderror</div>
+                                <div><label for="reintegro-fecha" class="font-medium">Fecha del ingreso</label>
+                                    <input class="campo mt-1" id="reintegro-fecha" type="date" name="fecha_ingreso" required min="{{ $pago->fecha_pago->toDateString() }}" max="{{ Operacion::hoy() }}" value="{{ old('fecha_ingreso') }}" @error('fecha_ingreso') aria-invalid="true" aria-describedby="reintegro-fecha-error" @enderror>
+                                    @error('fecha_ingreso')<p id="reintegro-fecha-error" class="text-sm text-red-700">{{ $message }}</p>@enderror</div>
+                            </div>
+                            <div><label for="reintegro-referencia" class="font-medium">Referencia del ingreso (opcional)</label>
+                                <input class="campo mt-1" id="reintegro-referencia" name="referencia_ingreso" maxlength="60" autocomplete="off" value="{{ old('referencia_ingreso') }}" @error('referencia_ingreso') aria-invalid="true" aria-describedby="reintegro-referencia-error" @enderror>
+                                @error('referencia_ingreso')<p id="reintegro-referencia-error" class="text-sm text-red-700">{{ $message }}</p>@enderror</div>
+                            <div><label for="reintegro-motivo" class="font-medium">Motivo</label>
+                                <textarea class="campo mt-1" id="reintegro-motivo" name="motivo" required minlength="5" maxlength="2000" @error('motivo') aria-invalid="true" aria-describedby="reintegro-motivo-error" @enderror>{{ old('motivo') }}</textarea>
+                                @error('motivo')<p id="reintegro-motivo-error" class="text-sm text-red-700">{{ $message }}</p>@enderror</div>
+                            <div><label for="reintegro-evidencia" class="font-medium">Evidencia del ingreso (PDF, JPG o PNG, máximo 10 MB)</label>
+                                <input class="campo mt-1" id="reintegro-evidencia" type="file" name="archivo" accept=".pdf,.jpg,.jpeg,.png" required></div>
+                            <button class="boton justify-self-start" type="submit">Registrar reintegro</button>
+                        </form>
+                    @endif
+                </div>
+            @endif
+
+            @if($puedeGestionar && $pago->estado === EstadoPago::Anulado && ! $sustitutoVigente)
+                <p class="mt-4 text-sm"><a class="boton" data-enlace-sustituto href="{{ route('operaciones.presupuesto.pagos.index', [$operacion, 'gasto' => $pago->gasto_id, 'corrige' => $pago->id]) }}#registrar-pago">Registrar pago sustituto</a></p>
+            @endif
+
+            @php($actos = $pago->anulaciones->map(fn ($s) => ['tipo' => 'Anulación', 'acto' => $s, 'importe' => null])
+                ->concat($pago->reintegros->map(fn ($r) => ['tipo' => 'Reintegro', 'acto' => $r, 'importe' => $r->importe]))
+                ->sortByDesc(fn ($a) => $a['acto']->solicitado_at))
+            @if($actos->isNotEmpty())
+                <h3 class="mt-6 font-semibold">Historial de correcciones</h3>
+                <ul class="mt-2 space-y-2 text-sm" data-historial-correcciones>
+                    @foreach($actos as $a)
+                        <li>{{ $a['tipo'] }} #{{ $a['acto']->id }} · {{ $estadosCorreccion[$a['acto']->estado] ?? $a['acto']->estado }}
+                            @if($a['importe'] !== null) · {{ $mon }} {{ Dinero::formatear($a['importe']) }}@endif
+                            · solicitó {{ $a['acto']->solicitante?->name }} {{ $instante($a['acto']->solicitado_at) }}
+                            @if($a['acto']->autorizador) · autorizó {{ $a['acto']->autorizador->name }} {{ $instante($a['acto']->autorizado_at) }}@endif
+                            @if($a['acto']->evidencia) · <a class="enlace" href="{{ route('operaciones.presupuesto.evidencias-correccion.download', [$operacion, $a['acto']->evidencia->id]) }}" data-evidencia-correccion>Evidencia: {{ $a['acto']->evidencia->nombre_original }}</a>@endif
+                        </li>
+                    @endforeach
+                </ul>
+            @endif
         </section>
     @endif
 

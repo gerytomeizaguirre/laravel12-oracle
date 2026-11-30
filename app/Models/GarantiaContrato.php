@@ -33,7 +33,8 @@ class GarantiaContrato extends Model
 
     protected function casts(): array
     {
-        return ['fecha_inicio' => FechaCalendario::class, 'fecha_vencimiento' => FechaCalendario::class, 'version' => 'integer'];
+        return ['fecha_inicio' => FechaCalendario::class, 'fecha_vencimiento' => FechaCalendario::class,
+            'version' => 'integer', 'version_contrato' => 'integer'];
     }
 
     public function contrato(): BelongsTo

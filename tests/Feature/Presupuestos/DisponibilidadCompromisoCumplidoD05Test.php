@@ -69,7 +69,8 @@ class DisponibilidadCompromisoCumplidoD05Test extends TestCase
         $this->autorizado('100000');
         $compromiso = $this->compromisoActivo('100000');
         $this->gastoConfirmado('70000', $compromiso->id);
-        $this->ajustarCompromiso($compromiso, 'reduccion', '30000')->assertSessionHasErrorsIn('compromiso', 'importe');
+        // B-07 (D-13): con gastos, sin evidencia (D-11 provisional) no se solicita.
+        $this->ajustarCompromiso($compromiso, 'reduccion', '30000')->assertSessionHasErrorsIn('compromiso', 'archivo');
         $this->assertSame('100000.00', $compromiso->fresh()->importe_vigente);
         $this->assertSame(2, $compromiso->movimientos()->count());
     }

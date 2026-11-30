@@ -289,11 +289,15 @@ class PagosIntegridadM104Test extends TestCase
 
     public function test_reversion_de_la_migracion_se_niega_con_historia_y_procede_vacia(): void
     {
+        // B-06 amplía pagos (columnas y reglas): se revierte antes y se reaplica después, como haría la secuencia real.
+        $b06 = require database_path('migrations/2028_03_01_000001_habilitar_correcciones_pago_b06.php');
+        $b06->down();
         $migracion = require database_path('migrations/2027_09_15_000001_crear_pagos_m104.php');
         $migracion->down();
         $this->assertFalse(Schema::hasTable('pagos'));
         $migracion->up();
         $this->assertTrue(Schema::hasTable('pagos'));
+        $b06->up();
 
         $this->autorizado('10000');
         $gasto = $this->gastoConfirmado('1000', $this->compromisoActivo('1000')->id);

@@ -77,7 +77,7 @@ enum Rol: string
             'tickets.consultar', 'proyectos.consultar' => true,
             'tickets.registrar' => $this !== self::Auditor,
             'proveedores.consultar', 'contratos.consultar' => $this !== self::Operador,
-            'proveedores.gestionar' => $this === self::Administrador,
+            'proveedores.gestionar' => $this === self::Supervisor,
             'tickets.gestionar' => $this === self::Administrador || $this === self::Supervisor,
             'tickets.atender' => $this === self::Operador,
             'tickets.supervisar' => $this === self::Administrador || $this === self::Supervisor,

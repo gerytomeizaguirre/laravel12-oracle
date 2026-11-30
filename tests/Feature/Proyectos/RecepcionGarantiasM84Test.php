@@ -53,7 +53,7 @@ use Tests\TestCase;
  */
 class RecepcionGarantiasM84Test extends TestCase
 {
-    use ConAutorizacionTecnica, ContextoCatalogo, RefreshDatabase;
+    use ConAutorizacionTecnica, ContextoCatalogo, ContratacionD06ParaPruebas, RefreshDatabase;
 
     private User $admin;
 
@@ -152,27 +152,20 @@ class RecepcionGarantiasM84Test extends TestCase
 
     private function proveedor(string $razon = 'Servicios Técnicos Norte'): Proveedor
     {
-        $this->actingAs($this->admin)->post(route('proveedores.store'), [
-            'razon_social' => $razon, 'contacto_comercial' => 'Oficina comercial', 'correo' => 'contacto@ejemplo.test',
-            'telefono' => '2222-2222', 'token_envio' => (string) Str::uuid(),
-        ])->assertSessionHasNoErrors();
-
-        return Proveedor::query()->latest('id')->firstOrFail();
+        return $this->proveedorContratacionParaPrueba($this->admin, $this->laura, $this->rita,
+            $this->area, $this->elec, $razon);
     }
 
     private function contrato(Proyecto $proyecto, Proveedor $proveedor, bool $formalizar = true): Contrato
     {
-        $this->actingAs($this->admin)->post(route('contratos.store', $proyecto), [
+        $this->actingAs($this->laura)->post(route('contratos.store', $proyecto), [
             'referencia' => 'REF-'.Str::random(6), 'objeto' => 'Montaje eléctrico', 'alcance' => 'Montaje y pruebas del tablero.',
             'valor' => '1000.00', 'moneda' => 'HNL', 'fecha_inicio' => '2027-04-01', 'fecha_vencimiento' => '2027-12-31',
-            'proveedor_ids' => [$proveedor->id], 'token_envio' => (string) Str::uuid(),
+            'proveedor_ids' => [$proveedor->id], 'token_envio' => (string) Str::uuid(), 'requiere_garantia' => false,
         ])->assertSessionHasNoErrors();
         $contrato = Contrato::query()->latest('id')->firstOrFail();
         if ($formalizar) {
-            $this->post(route('contratos.documentos.store', $contrato), ['version' => $contrato->version, 'token_envio' => (string) Str::uuid(),
-                'tipo' => 'contrato', 'archivo' => UploadedFile::fake()->create('contrato.pdf', 20, 'application/pdf')])->assertSessionHasNoErrors();
-            $this->patch(route('contratos.estado', $contrato), ['version' => $contrato->version, 'estado' => 'formalizado',
-                'fecha_formalizacion' => '2027-04-02', 'motivo' => 'Firmado por las partes'])->assertSessionHasNoErrors();
+            $this->formalizarContratoParaPrueba($this->laura, $this->rita, $contrato, '2027-04-02');
         }
 
         return $contrato->fresh();
@@ -631,7 +624,7 @@ class RecepcionGarantiasM84Test extends TestCase
         $decision = DecisionEntregable::query()->sole();
         $this->assertSame(['terminado', false], [$decision->condiciones['contrato']['estado'], $decision->condiciones['contrato']['acreditado_hoy']]);
         // Desactivar después al proveedor no borra ni revierte la conformidad histórica.
-        $this->actingAs($this->admin)->patch(route('proveedores.desactivar', $proveedor), ['version' => $proveedor->fresh()->version, 'motivo' => 'Sin operaciones'])
+        $this->actingAs($this->laura)->patch(route('proveedores.desactivar', $proveedor), ['version' => $proveedor->fresh()->version, 'motivo' => 'Sin operaciones'])
             ->assertSessionHasNoErrors();
         $this->assertSame(EstadoRecepcionEntregable::Conforme, $this->estado($entregable));
         $this->assertSame(EstadoRequisito::Cumplido, $this->requisitoM5($orden)->estado);
@@ -984,10 +977,11 @@ class RecepcionGarantiasM84Test extends TestCase
         $this->get(route('contratos.garantias.show', [$otroContrato, $garantia]))->assertNotFound();
         $this->put(route('contratos.garantias.update', [$otroContrato, $garantia]), ['version' => 1, 'motivo' => 'Manipulado', 'fecha_vencimiento' => '2027-12-31'] + $datos)
             ->assertNotFound();
-        // Contrato en borrador o cancelado: no admite garantías.
+        // D-06 permite preparar la garantía del borrador para comprobarla antes de formalizar.
         $borrador = $this->contrato($otroProyecto, $proveedor, false);
-        $this->actingAs($this->laura)->get(route('contratos.garantias.create', $borrador))->assertForbidden();
-        $this->actingAs($this->admin)->patch(route('contratos.estado', $otroContrato), ['version' => $otroContrato->version, 'estado' => 'cancelado', 'motivo' => 'Rescindido']);
+        $this->actingAs($this->laura)->get(route('contratos.garantias.create', $borrador))->assertOk();
+        // Un contrato cancelado sigue sin admitir garantías nuevas.
+        $this->actingAs($this->rita)->patch(route('contratos.estado', $otroContrato), ['version' => $otroContrato->version, 'estado' => 'cancelado', 'motivo' => 'Rescindido']);
         $this->actingAs($this->laura)->post(route('contratos.garantias.store', $otroContrato->fresh()), ['fecha_vencimiento' => '2027-12-31', 'token_envio' => (string) Str::uuid()] + $datos)
             ->assertForbidden();
         // Token de una garantía reutilizado en otro contrato.
@@ -1008,7 +1002,7 @@ class RecepcionGarantiasM84Test extends TestCase
             'cobertura' => 'Reparación de defectos documentados.', 'fecha_inicio' => '2027-04-01', 'fecha_vencimiento' => '2028-04-01',
             'token_envio' => (string) Str::uuid()])->assertSessionHasNoErrors();
         $garantia = GarantiaContrato::query()->sole();
-        $this->actingAs($this->admin)->patch(route('proveedores.desactivar', $proveedor), ['version' => $proveedor->fresh()->version, 'motivo' => 'Baja comercial'])
+        $this->actingAs($this->laura)->patch(route('proveedores.desactivar', $proveedor), ['version' => $proveedor->fresh()->version, 'motivo' => 'Baja comercial'])
             ->assertSessionHasNoErrors();
         $this->assertFalse($proveedor->fresh()->activo);
         $this->assertSame(VigenciaGarantia::Vigente, $garantia->fresh()->vigencia());

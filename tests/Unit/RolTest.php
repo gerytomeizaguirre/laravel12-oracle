@@ -30,7 +30,7 @@ class RolTest extends TestCase
         // M5.3: operaciones.autorizar es exclusivo del Supervisor (ser Administrador no concede aprobar).
         // Fase 5: el Administrador gestiona las plantillas, pero no registra inspecciones (inspecciones.registrar).
         // B-03 (D-04): el Administrador no ejerce gestión económica (presupuestos.gestionar).
-        $this->assertSame(array_values(array_diff(array_keys(Rol::PERMISOS), ['actividades.ejecutar', 'operaciones.autorizar', 'tickets.atender', 'inspecciones.registrar', 'presupuestos.gestionar'])), array_keys(Rol::Administrador->permisos()));
+        $this->assertSame(array_values(array_diff(array_keys(Rol::PERMISOS), ['actividades.ejecutar', 'operaciones.autorizar', 'tickets.atender', 'inspecciones.registrar', 'presupuestos.gestionar', 'proveedores.gestionar'])), array_keys(Rol::Administrador->permisos()));
         $this->assertTrue(Rol::Operador->permite('tickets.atender'));
         $this->assertFalse(Rol::Auditor->permite('tickets.supervisar'));
         $this->assertArrayNotHasKey('usuarios.administrar', Rol::Auditor->permisos());

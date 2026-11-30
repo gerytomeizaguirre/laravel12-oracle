@@ -89,8 +89,8 @@ class ConciliacionM105Test extends TestCase
         $this->assertStringContainsString('2,000.00 comprometidos sin gasto reconocido', $this->detalle('compromisos'));
         $this->assertSame('10000.00', $compromiso->fresh()->importe_vigente);
 
-        // Con gastos confirmados, un motivo solo no acredita la autorización necesaria para liberar el remanente.
-        $this->ajustarCompromiso($compromiso, 'reduccion', '2000')->assertSessionHasErrorsIn('compromiso', 'importe');
+        // Con gastos confirmados, un motivo solo no basta: la liberación parcial exige evidencia (B-07, D-11 provisional).
+        $this->ajustarCompromiso($compromiso, 'reduccion', '2000')->assertSessionHasErrorsIn('compromiso', 'archivo');
         $this->assertSame(EstadoComprobacion::Pendiente, $this->comprobacion('compromisos'));
         $this->assertSame('10000.00', $compromiso->fresh()->importe_vigente);
         $this->assertSame(EstadoCompromiso::Activo, $compromiso->fresh()->estado);

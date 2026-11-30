@@ -6,6 +6,13 @@
     $formulario = old('formulario');
     $errorEn = fn (string $form, string $campo) => $formulario === $form ? $bolsa->first($campo) : null;
     $generalesCompromiso = $formulario === 'crear' ? collect(['token_envio', 'presupuesto', 'estado'])->map(fn ($c) => $bolsa->first($c))->filter() : collect();
+    // B-07: en un compromiso cumplido, la reducción es una liberación complementaria y la liberación libera todo el remanente.
+    $nombreSolicitud = fn ($s) => match ($s->tipo) {
+        'liberacion' => 'Liberación', 'cancelacion' => 'Cancelación', 'cumplimiento' => 'Declaración de cumplimiento',
+        'reduccion' => $s->compromiso?->estado === EstadoCompromiso::Cumplido ? 'Liberación complementaria' : 'Reducción (liberación parcial)',
+        default => $s->tipo,
+    };
+    $estadosSolicitud = ['solicitada' => 'pendiente de autorización', 'autorizada' => 'autorizada', 'retirada' => 'retirada'];
 @endphp
 <section id="compromisos" class="panel mb-6 min-w-0 scroll-mt-6" aria-labelledby="compromisos-titulo">
     <h2 id="compromisos-titulo" class="text-lg font-semibold">Compromisos económicos</h2>
@@ -62,7 +69,18 @@
                 @if($c->contrato)
                     <div><dt class="text-slate-500">Valor nominal del contrato</dt><dd class="tabular-nums">{{ $c->contrato->moneda }} {{ Dinero::formatear($c->contrato->valor) }} <span class="block text-xs text-slate-600">Informativo: no se suma al comprometido.</span></dd></div>
                 @endif
-                @if($c->cerrado_at)<div><dt class="text-slate-500">Cerrado</dt><dd>{{ $fecha($c->cerrado_at) }}</dd></div>
+                @if(isset($ejecucion[$c->id]) && in_array($c->estado, [EstadoCompromiso::Activo, EstadoCompromiso::Cumplido, EstadoCompromiso::Liberado], true))
+                    @php($ej = $ejecucion[$c->id])
+                    <div><dt class="text-slate-500">Original · vigente</dt><dd class="tabular-nums" data-ejecucion="vigente">{{ Dinero::formatear($c->importe_original) }} · {{ Dinero::formatear($c->importe_vigente) }}</dd></div>
+                    <div><dt class="text-slate-500">Ejecutado (gastos confirmados)</dt><dd class="tabular-nums" data-ejecucion="ejecutado">{{ $moneda }} {{ Dinero::formatear($ej['ejecutado']) }}</dd></div>
+                    <div><dt class="text-slate-500">Reservado por borradores</dt><dd class="tabular-nums" data-ejecucion="borradores">{{ $moneda }} {{ Dinero::formatear($ej['borradores']) }}</dd></div>
+                    <div><dt class="text-slate-500">Remanente liberable</dt><dd class="tabular-nums" data-ejecucion="remanente">{{ $moneda }} {{ Dinero::formatear($ej['remanente']) }}</dd></div>
+                    <div><dt class="text-slate-500">Liberado acumulado</dt><dd class="tabular-nums" data-ejecucion="liberado">{{ $moneda }} {{ Dinero::formatear($ej['liberado']) }}</dd></div>
+                    @if($c->estado === EstadoCompromiso::Cumplido && Dinero::esPositivo($ej['remanente']))
+                        <div class="sm:col-span-2 lg:col-span-4"><p class="rounded-lg border border-amber-300 bg-amber-50 p-2 text-amber-900" data-remanente-cumplido>Compromiso cumplido con remanente sin ejecutar (por ejemplo, tras anular un gasto). No se libera automáticamente: registra el gasto corrector o solicita la liberación con evidencia. Mientras exista, la conciliación queda pendiente y no se puede confirmar el cierre financiero.</p></div>
+                    @endif
+                @endif
+                @if($c->cerrado_at)<div><dt class="text-slate-500">{{ $c->estado === EstadoCompromiso::Cancelado ? 'Cancelado' : ($c->estado === EstadoCompromiso::Liberado && $c->movimientos->contains(fn ($m) => $m->tipo->value === 'cumplimiento') ? 'Cumplimiento declarado' : 'Cerrado') }}</dt><dd>{{ $fecha($c->cerrado_at) }}</dd></div>
                     <div class="sm:col-span-2"><dt class="text-slate-500">Motivo</dt><dd class="whitespace-pre-line break-words">{{ $c->motivo_cierre }}</dd></div>@endif
             </dl>
             <h3 class="mt-4 text-sm font-semibold">Historial de movimientos</h3>
@@ -78,19 +96,67 @@
                     </li>
                 @endforeach
             </ol>
+            @if(($resueltas = $historialCierres->get($c->id, collect()))->isNotEmpty())
+                <h3 class="mt-4 text-sm font-semibold">Solicitudes de liberación, reducción, cancelación o cumplimiento</h3>
+                <ul class="mt-2 space-y-1 text-sm" data-historial-cierres>
+                    @foreach($resueltas as $s)
+                        @php($s->setRelation('compromiso', $c))
+                        <li>{{ $nombreSolicitud($s) }} #{{ $s->id }} · {{ $estadosSolicitud[$s->estado] ?? $s->estado }}@if($s->importe !== null) · {{ $moneda }} {{ Dinero::formatear($s->importe) }}@endif
+                            · solicitó {{ $s->solicitante?->name }} {{ $fecha($s->solicitado_at) }}@if($s->autorizador) · autorizó {{ $s->autorizador->name }} {{ $fecha($s->autorizado_at) }}@endif
+                            @if($s->evidencia) · <a class="enlace" data-evidencia-correccion href="{{ route('operaciones.presupuesto.evidencias-correccion.download', [$operacion, $s->evidencia->id]) }}">Evidencia: {{ $s->evidencia->nombre_original }}</a>@endif</li>
+                    @endforeach
+                </ul>
+            @endif
 
             @if($puedeAutorizarCierreCompromiso && ($sc = $solicitudesCierre->get($c->id)))
+                @php($sc->setRelation('compromiso', $c))
                 @if($sc->solicitado_por_id !== (int) auth()->id())
                     <form method="POST" action="{{ route('operaciones.presupuesto.compromisos.cierres.autorizar', [$operacion, $c->id, $sc->id]) }}" class="mt-4 rounded-lg border border-red-300 p-3"
-                          onsubmit="return confirm('¿Autorizar la {{ mb_strtolower(['liberacion' => 'Liberación', 'cancelacion' => 'Cancelación', 'reduccion' => 'Reducción'][$sc->tipo] ?? $sc->tipo) }} del compromiso {{ $c->codigo }}? Es definitiva.')" data-autorizar-cierre-compromiso>
+                          onsubmit="return confirm('¿Autorizar la {{ mb_strtolower($nombreSolicitud($sc)) }} del compromiso {{ $c->codigo }}? Es definitiva.')" data-autorizar-cierre-compromiso>
                         @csrf
                         <input type="hidden" name="token_envio" value="{{ (string) Str::uuid() }}"><input type="hidden" name="formulario" value="{{ $form }}">
-                        <p class="text-sm">{{ ['liberacion' => 'Liberación', 'cancelacion' => 'Cancelación', 'reduccion' => 'Reducción'][$sc->tipo] ?? $sc->tipo }}@if($sc->importe !== null) de {{ $moneda }} {{ Dinero::formatear($sc->importe) }}@endif solicitada por {{ $sc->solicitante?->name }}. Motivo: {{ $sc->motivo }}</p>
-                        <button class="boton mt-2 bg-red-700 hover:bg-red-800" type="submit">Autorizar {{ mb_strtolower(['liberacion' => 'Liberación', 'cancelacion' => 'Cancelación', 'reduccion' => 'Reducción'][$sc->tipo] ?? $sc->tipo) }}<span class="sr-only"> de {{ $c->codigo }}</span></button>
+                        <p class="text-sm">{{ $nombreSolicitud($sc) }}@if($sc->importe !== null) · {{ $sc->tipo === 'cumplimiento' ? 'libera' : 'importe' }} {{ $moneda }} {{ Dinero::formatear($sc->importe) }}@endif · solicitada por {{ $sc->solicitante?->name }}. Motivo: {{ $sc->motivo }}</p>
+                        @if($sc->evidencia)<p class="text-sm"><a class="enlace" data-evidencia-correccion href="{{ route('operaciones.presupuesto.evidencias-correccion.download', [$operacion, $sc->evidencia->id]) }}">Evidencia: {{ $sc->evidencia->nombre_original }}</a></p>@endif
+                        <button class="boton mt-2 bg-red-700 hover:bg-red-800" type="submit">Autorizar {{ mb_strtolower($nombreSolicitud($sc)) }}<span class="sr-only"> de {{ $c->codigo }}</span></button>
                     </form>
                 @else
-                    <p class="mt-4 text-sm text-slate-700" data-aprobador-incompatible>Solicitaste esta {{ mb_strtolower(['liberacion' => 'Liberación', 'cancelacion' => 'Cancelación', 'reduccion' => 'Reducción'][$sc->tipo] ?? $sc->tipo) }}: debe autorizarla otro aprobador económico.</p>
+                    <p class="mt-4 text-sm text-slate-700" data-aprobador-incompatible>Solicitaste esta {{ mb_strtolower($nombreSolicitud($sc)) }}: debe autorizarla otro aprobador económico.</p>
                 @endif
+            @endif
+            @if($puedeGestionar && $c->estado === EstadoCompromiso::Cumplido && $c->contrato_id === null)
+                @php($ej = $ejecucion[$c->id] ?? ['ejecutado' => '0.00', 'remanente' => '0.00'])
+                <div class="mt-4 grid gap-4 lg:grid-cols-2">
+                    @if($solicitudesCierre->has($c->id))
+                        @php($sc = $solicitudesCierre->get($c->id))
+                        @php($sc->setRelation('compromiso', $c))
+                        <div class="grid content-start gap-2 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm" data-cierre-compromiso-pendiente>
+                            <h4 class="font-semibold">{{ $nombreSolicitud($sc) }} pendiente de autorización @if($sc->importe !== null) por {{ $moneda }} {{ Dinero::formatear($sc->importe) }}@endif</h4>
+                            <form method="POST" action="{{ route('operaciones.presupuesto.compromisos.cierres.retirar', [$operacion, $c->id, $sc->id]) }}">
+                                @csrf
+                                <input type="hidden" name="token_envio" value="{{ (string) Str::uuid() }}"><input type="hidden" name="formulario" value="{{ $form }}">
+                                <button class="enlace" type="submit">Retirar solicitud</button>
+                            </form>
+                        </div>
+                    @elseif(Dinero::esPositivo($ej['remanente']))
+                        @php($total = ! Dinero::esPositivo($ej['ejecutado']))
+                        <form method="POST" enctype="multipart/form-data" action="{{ $total ? route('operaciones.presupuesto.compromisos.cerrar', [$operacion, $c->id]) : route('operaciones.presupuesto.compromisos.ajustar', [$operacion, $c->id]) }}" class="grid content-start gap-2 rounded-lg border border-slate-200 p-3" data-form-liberacion-cumplido>
+                            @csrf
+                            <input type="hidden" name="token_envio" value="{{ (string) Str::uuid() }}"><input type="hidden" name="formulario" value="{{ $form }}">
+                            <input type="hidden" name="tipo" value="{{ $total ? 'liberacion' : 'reduccion' }}">
+                            <h4 class="text-sm font-semibold">{{ $total ? 'Liberar todo el remanente' : 'Liberación complementaria del remanente' }}</h4>
+                            <p class="text-xs text-slate-600">{{ $total ? 'Sin gasto confirmado restante: el compromiso pasa a liberado y conserva la declaración de cumplimiento.' : 'Libera parte o todo el saldo no ejecutado; el compromiso sigue cumplido.' }} Requiere evidencia (D-11, provisional) y la autorización de un aprobador independiente.</p>
+                            @unless($total)
+                                <label for="liberar-importe-{{ $c->id }}" class="text-sm font-medium">Importe a liberar ({{ $moneda }}, máximo {{ Dinero::formatear($ej['remanente']) }})</label>
+                                <input id="liberar-importe-{{ $c->id }}" name="importe" inputmode="decimal" maxlength="20" required class="campo">
+                            @endunless
+                            <label for="liberar-motivo-{{ $c->id }}" class="text-sm font-medium">Motivo</label>
+                            <textarea id="liberar-motivo-{{ $c->id }}" name="motivo" rows="2" maxlength="2000" required class="campo"></textarea>
+                            <label for="liberar-evidencia-{{ $c->id }}" class="text-sm font-medium">Evidencia (PDF, JPG o PNG, máximo 10 MB)</label>
+                            <input id="liberar-evidencia-{{ $c->id }}" type="file" name="archivo" accept=".pdf,.jpg,.jpeg,.png" required class="campo">
+                            <div><button class="boton bg-red-700 hover:bg-red-800" type="submit">Solicitar liberación</button></div>
+                        </form>
+                    @endif
+                </div>
             @endif
             @if($puedeGestionar && ! $c->estado->terminal())
                 <div class="mt-4 grid gap-4 lg:grid-cols-2">
@@ -105,7 +171,7 @@
                             @if($resumen['disponible'] === null)<p class="text-xs text-amber-800">Requiere una versión del presupuesto aprobada.</p>@endif
                         </form>
                     @else
-                        <form method="POST" action="{{ route('operaciones.presupuesto.compromisos.ajustar', [$operacion, $c->id]) }}" class="grid content-start gap-2 rounded-lg border border-slate-200 p-3">
+                        <form method="POST" enctype="multipart/form-data" action="{{ route('operaciones.presupuesto.compromisos.ajustar', [$operacion, $c->id]) }}" class="grid content-start gap-2 rounded-lg border border-slate-200 p-3">
                             @csrf
                             <input type="hidden" name="token_envio" value="{{ (string) Str::uuid() }}"><input type="hidden" name="formulario" value="{{ $form }}">
                             <fieldset>
@@ -123,6 +189,12 @@
                             <label for="ajuste-motivo-{{ $c->id }}" class="text-sm font-medium">Motivo</label>
                             <textarea id="ajuste-motivo-{{ $c->id }}" name="motivo" rows="2" maxlength="2000" required class="campo" @if($errorEn($form, 'motivo')) aria-invalid="true" aria-describedby="ajuste-motivo-{{ $c->id }}-error" @endif>{{ $formulario === $form ? old('motivo') : '' }}</textarea>
                             @if($errorEn($form, 'motivo'))<p id="ajuste-motivo-{{ $c->id }}-error" class="text-sm text-red-700">{{ $errorEn($form, 'motivo') }}</p>@endif
+                            @if($c->contrato_id === null)
+                                <label for="ajuste-evidencia-{{ $c->id }}" class="text-sm font-medium">Evidencia de la reducción (PDF, JPG o PNG; obligatoria si el compromiso tiene gastos, D-11 provisional)</label>
+                                <input id="ajuste-evidencia-{{ $c->id }}" type="file" name="archivo" accept=".pdf,.jpg,.jpeg,.png" class="campo" @if($errorEn($form, 'archivo')) aria-invalid="true" aria-describedby="ajuste-evidencia-{{ $c->id }}-error" @endif>
+                                @if($errorEn($form, 'archivo'))<p id="ajuste-evidencia-{{ $c->id }}-error" class="text-sm text-red-700">{{ $errorEn($form, 'archivo') }}</p>@endif
+                                @if(isset($ejecucion[$c->id]))<p class="text-xs text-slate-600">Reducible como máximo: {{ $moneda }} {{ Dinero::formatear($ejecucion[$c->id]['remanente']) }} (saldo no ejecutado ni reservado por borradores).</p>@endif
+                            @endif
                             <div><button class="boton" type="submit">Registrar ajuste</button></div>
                         </form>
                     @endif
@@ -131,8 +203,9 @@
                         <p class="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">El compromiso contractual activo conserva su saldo. La reducción, liberación y cancelación requieren una decisión institucional verificable sobre la obligación y su importe; el motivo libre no basta.</p>
                     @elseif($solicitudesCierre->has($c->id))
                         @php($sc = $solicitudesCierre->get($c->id))
+                        @php($sc->setRelation('compromiso', $c))
                         <div class="grid content-start gap-2 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm" data-cierre-compromiso-pendiente>
-                            <h4 class="font-semibold">{{ ['liberacion' => 'Liberación', 'cancelacion' => 'Cancelación', 'reduccion' => 'Reducción'][$sc->tipo] ?? $sc->tipo }} pendiente de autorización @if($sc->importe !== null) por {{ $moneda }} {{ Dinero::formatear($sc->importe) }}@endif</h4>
+                            <h4 class="font-semibold">{{ $nombreSolicitud($sc) }} pendiente de autorización @if($sc->importe !== null) por {{ $moneda }} {{ Dinero::formatear($sc->importe) }}@endif</h4>
                             <p>Solicitada por {{ $sc->solicitante?->name }} el {{ $fecha($sc->solicitado_at) }}. El compromiso no cambia hasta que la autorice un aprobador económico independiente.</p>
                             <p class="whitespace-pre-line break-words">Motivo: {{ $sc->motivo }}</p>
                             <form method="POST" action="{{ route('operaciones.presupuesto.compromisos.cierres.retirar', [$operacion, $c->id, $sc->id]) }}">
@@ -142,15 +215,18 @@
                             </form>
                         </div>
                     @else
-                    <form method="POST" action="{{ route('operaciones.presupuesto.compromisos.cerrar', [$operacion, $c->id]) }}" class="grid content-start gap-2 rounded-lg border border-slate-200 p-3"
+                    <form method="POST" enctype="multipart/form-data" action="{{ route('operaciones.presupuesto.compromisos.cerrar', [$operacion, $c->id]) }}" class="grid content-start gap-2 rounded-lg border border-slate-200 p-3"
                         onsubmit="return confirm('¿Solicitar el cierre del compromiso {{ $c->codigo }}? Un aprobador económico independiente deberá autorizarlo.')">
                         @csrf
                         <input type="hidden" name="token_envio" value="{{ (string) Str::uuid() }}"><input type="hidden" name="formulario" value="{{ $form }}">
                         <fieldset>
-                            <legend class="text-sm font-semibold">Liberar o cancelar</legend>
+                            <legend class="text-sm font-semibold">Liberar, cancelar o declarar cumplimiento</legend>
                             <div class="mt-2 flex flex-wrap gap-4 text-sm">
                                 @if($c->estado === EstadoCompromiso::Activo)
                                     <label class="inline-flex min-h-10 items-center gap-2"><input type="radio" name="tipo" value="liberacion" required> Liberar (obligación concluida)</label>
+                                    @if($c->contrato_id === null && Dinero::esPositivo($ejecucion[$c->id]['ejecutado'] ?? '0'))
+                                        <label class="inline-flex min-h-10 items-center gap-2"><input type="radio" name="tipo" value="cumplimiento" required> Declarar cumplimiento (lo ejecutado queda comprometido)</label>
+                                    @endif
                                 @endif
                                 <label class="inline-flex min-h-10 items-center gap-2"><input type="radio" name="tipo" value="cancelacion" required> Cancelar (obligación anulada)</label>
                             </div>
@@ -158,7 +234,12 @@
                         <p class="text-xs text-slate-600">Al autorizarse, el saldo vigente vuelve a estar disponible. Se conservan el importe original y el historial. No modifica el contrato M8. Requiere la autorización de un aprobador económico independiente (D-14).</p>
                         <label for="cierre-motivo-{{ $c->id }}" class="text-sm font-medium">Motivo</label>
                         <textarea id="cierre-motivo-{{ $c->id }}" name="motivo" rows="2" maxlength="2000" required class="campo">{{ $formulario === $form ? old('motivo') : '' }}</textarea>
-                        <div><button class="boton bg-red-700 hover:bg-red-800" type="submit">Solicitar cierre</button></div>
+                        @if(isset($ejecucion[$c->id]) && $c->estado === EstadoCompromiso::Activo && Dinero::esPositivo($ejecucion[$c->id]['ejecutado']))
+                            <p class="text-xs text-slate-600">Cumplimiento: se liberaría en el mismo acto el saldo no ejecutado de {{ $moneda }} {{ Dinero::formatear(Dinero::restar($c->importe_vigente, $ejecucion[$c->id]['ejecutado'])) }}. No se admite con gastos en borrador ni con anulaciones de gasto pendientes.</p>
+                        @endif
+                        <label for="cierre-evidencia-{{ $c->id }}" class="text-sm font-medium">Evidencia (PDF, JPG o PNG; obligatoria si se libera saldo de un compromiso con gastos, D-11 provisional)</label>
+                        <input id="cierre-evidencia-{{ $c->id }}" type="file" name="archivo" accept=".pdf,.jpg,.jpeg,.png" class="campo">
+                        <div><button class="boton bg-red-700 hover:bg-red-800" type="submit">Solicitar</button></div>
                     </form>
                     @endif
 

@@ -3,6 +3,9 @@
 namespace Tests\Feature\Presupuestos;
 
 use App\Actions\Presupuestos\GestionarDesignacionEconomica;
+use App\Actions\Proyectos\GestionarDesignacionContractual;
+use App\Enums\EstadoContrato;
+use App\Enums\FacultadContractual;
 use App\Enums\FacultadEconomica;
 use App\Models\CompromisoPresupuestario;
 use App\Models\Contrato;
@@ -16,7 +19,6 @@ use App\Models\User;
 use App\Models\VersionPresupuesto;
 use App\Queries\Presupuestos\DisponibilidadPresupuestaria;
 use App\Support\Presupuestos\Dinero;
-use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
@@ -28,6 +30,17 @@ use Illuminate\Testing\TestResponse;
 trait ContextoCompromisos
 {
     use ContextoPresupuestos;
+
+    protected function designarContractual(User $usuario, FacultadContractual $facultad): void
+    {
+        app(GestionarDesignacionContractual::class)->designar($this->admin, [
+            'user_id' => $usuario->id, 'facultad' => $facultad->value,
+            'area_id' => $this->area->id, 'proceso_id' => $this->procesoOrden->id,
+            'vigente_desde' => now()->format('Y-m-d H:i:s'),
+            'vigente_hasta' => now()->addYear()->format('Y-m-d H:i:s'),
+            'motivo' => 'Designación contractual del escenario de regresión.',
+        ]);
+    }
 
     /** Presupuesto aprobado con una sola partida por $total. */
     protected function autorizado(string $total = '10000'): VersionPresupuesto
@@ -241,32 +254,51 @@ trait ContextoCompromisos
 
     protected function nuevoProveedor(): Proveedor
     {
-        $this->actingAs($this->admin)->post(route('proveedores.store'), [
-            'razon_social' => 'Servicios Técnicos Norte '.Str::random(4), 'contacto_comercial' => 'Oficina comercial', 'correo' => 'contacto@ejemplo.test',
+        // Fixture histórico M8: anterior a D-06, sin homologación ficticia.
+        $nombre = 'Servicios Técnicos Norte '.Str::random(4);
+        $proveedor = (new Proveedor)->forceFill([
+            'razon_social' => $nombre, 'razon_clave' => mb_strtolower($nombre),
+            'contacto_comercial' => 'Oficina comercial', 'correo' => 'contacto@ejemplo.test',
             'telefono' => '2222-2222', 'token_envio' => (string) Str::uuid(),
-        ])->assertSessionHasNoErrors();
+            'creado_por_id' => $this->admin->id, 'activo' => true, 'version' => 1,
+        ]);
+        $proveedor->save();
+        $proveedor->forceFill(['codigo' => sprintf('PRV-%06d', $proveedor->id)])->save();
+        $proveedor->versiones()->forceCreate([
+            'version' => 1, 'datos' => $proveedor->only(['codigo', 'razon_social', 'activo']),
+            'registrada_por_id' => $this->admin->id, 'created_at' => now(),
+        ]);
 
-        return Proveedor::query()->latest('id')->firstOrFail();
+        return $proveedor;
     }
 
     protected function nuevoContrato(Proyecto $proyecto, string $valor = '20000.00', string $moneda = 'XTS', bool $formalizar = true): Contrato
     {
         $proveedor = $this->nuevoProveedor();
-        $this->actingAs($this->admin)->post(route('contratos.store', $proyecto), [
-            'referencia' => 'REF-'.Str::random(6), 'objeto' => 'Montaje eléctrico', 'alcance' => 'Montaje y pruebas del tablero.',
-            'valor' => $valor, 'moneda' => $moneda, 'fecha_inicio' => now()->subDay()->toDateString(), 'fecha_vencimiento' => now()->addYear()->toDateString(),
-            'proveedor_ids' => [$proveedor->id], 'token_envio' => (string) Str::uuid(),
-        ])->assertSessionHasNoErrors();
-        $contrato = Contrato::query()->latest('id')->firstOrFail();
-        if ($formalizar) {
-            $this->post(route('contratos.documentos.store', $contrato), ['version' => $contrato->version, 'token_envio' => (string) Str::uuid(),
-                'tipo' => 'contrato', 'archivo' => UploadedFile::fake()->create('contrato.pdf', 20, 'application/pdf')])->assertSessionHasNoErrors();
-            $this->patch(route('contratos.estado', $contrato), ['version' => $contrato->version, 'estado' => 'formalizado',
-                'fecha_formalizacion' => now()->subDay()->toDateString(), 'motivo' => 'Firmado por las partes'])->assertSessionHasNoErrors();
-        }
+        // Los escenarios M10 consumen contratos M8 ya registrados; D-06 no inventa homologaciones retroactivas.
+        $referencia = 'REF-'.Str::random(6);
+        $contrato = (new Contrato)->forceFill([
+            'token_envio' => (string) Str::uuid(), 'proyecto_id' => $proyecto->id,
+            'referencia' => $referencia, 'referencia_clave' => mb_strtolower($referencia),
+            'objeto' => 'Montaje eléctrico', 'alcance' => 'Montaje y pruebas del tablero.',
+            'valor' => $valor, 'moneda' => $moneda,
+            'fecha_inicio' => now()->subDay()->toDateString(), 'fecha_vencimiento' => now()->addYear()->toDateString(),
+            'fecha_formalizacion' => $formalizar ? now()->subDay()->toDateString() : null,
+            'formalizado_por_id' => $formalizar ? $this->admin->id : null,
+            'formalizado_at' => $formalizar ? now() : null,
+            'creado_por_id' => $this->admin->id, 'estado' => $formalizar ? EstadoContrato::Formalizado : EstadoContrato::Borrador,
+            'version' => $formalizar ? 2 : 1,
+        ]);
+        $contrato->save();
+        $contrato->forceFill(['codigo' => sprintf('CTR-%06d', $contrato->id)])->save();
+        $contrato->proveedores()->attach($proveedor->id, ['created_at' => now()]);
+        $contrato->versiones()->forceCreate([
+            'version' => $contrato->version, 'datos' => $contrato->only(['codigo', 'proyecto_id', 'valor', 'moneda', 'estado']),
+            'registrada_por_id' => $this->admin->id, 'created_at' => now(),
+        ]);
         $this->flushSession();
 
-        return $contrato->fresh();
+        return $contrato;
     }
 
     protected function cancelarOrden(?User $actor = null): TestResponse

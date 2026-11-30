@@ -4,8 +4,10 @@ namespace Tests\Feature\Presupuestos;
 
 use App\Actions\Presupuestos\AjustarCompromiso;
 use App\Actions\Presupuestos\GestionCierreCompromiso;
+use App\Actions\Proyectos\GestionHomologaciones;
 use App\Enums\EstadoCompromiso;
 use App\Enums\EstadoContrato;
+use App\Enums\FacultadContractual;
 use App\Enums\TipoMovimientoCompromiso;
 use App\Models\CompromisoPresupuestario;
 use App\Models\Operacion;
@@ -121,7 +123,8 @@ class ContratosCompromisosM102Test extends TestCase
         $this->activarCompromiso($c)->assertSessionHasErrorsIn('compromiso', 'contrato_id');
         $this->assertSame(EstadoCompromiso::Propuesto, $c->fresh()->estado);
 
-        $this->actingAs($this->admin)->patch(route('contratos.estado', $cancelado), ['version' => $cancelado->version, 'estado' => 'cancelado',
+        $this->designarContractual($this->sofia, FacultadContractual::Responsable);
+        $this->actingAs($this->sofia)->patch(route('contratos.estado', $cancelado), ['version' => $cancelado->version, 'estado' => 'cancelado',
             'motivo' => 'Rescindido antes de iniciar'])->assertSessionHasNoErrors();
         $this->registrarCompromiso('1000', ['contrato_id' => $cancelado->id])->assertSessionHasErrorsIn('compromiso', 'contrato_id');
         $this->assertSame(1, CompromisoPresupuestario::query()->count());
@@ -159,13 +162,15 @@ class ContratosCompromisosM102Test extends TestCase
         $this->compromisoActivo('12000', ['contrato_id' => $contrato->id]);
         $datos = fn (array $cambios) => $cambios + ['referencia' => $contrato->referencia, 'objeto' => $contrato->objeto, 'alcance' => $contrato->alcance,
             'valor' => '20000.00', 'moneda' => 'XTS', 'fecha_inicio' => $contrato->fecha_inicio->toDateString(), 'fecha_vencimiento' => $contrato->fecha_vencimiento->toDateString(),
-            'proveedor_ids' => $contrato->proveedores()->pluck('proveedores.id')->all(), 'version' => $contrato->version, 'motivo' => 'Adenda de alcance'];
+            'proveedor_ids' => $contrato->proveedores()->pluck('proveedores.id')->all(), 'version' => $contrato->version,
+            'requiere_garantia' => false, 'motivo' => 'Adenda de alcance'];
 
-        $this->actingAs($this->admin)->put(route('contratos.update', $contrato), $datos(['valor' => '11999.99']))->assertSessionHasErrors('valor');
-        $this->actingAs($this->admin)->put(route('contratos.update', $contrato), $datos(['moneda' => 'HNL']))->assertSessionHasErrors('moneda');
+        $this->designarContractual($this->laura, FacultadContractual::Gestor);
+        $this->actingAs($this->laura)->put(route('contratos.update', $contrato), $datos(['valor' => '11999.99']))->assertSessionHasErrors('valor');
+        $this->actingAs($this->laura)->put(route('contratos.update', $contrato), $datos(['moneda' => 'HNL']))->assertSessionHasErrors('moneda');
         $this->assertSame('20000.00', $contrato->fresh()->valor);
 
-        $this->actingAs($this->admin)->put(route('contratos.update', $contrato), $datos(['valor' => '12000.00']))->assertSessionHasNoErrors();
+        $this->actingAs($this->laura)->put(route('contratos.update', $contrato), $datos(['valor' => '12000.00']))->assertSessionHasNoErrors();
         $this->assertSame('12000.00', $contrato->fresh()->valor);
     }
 
@@ -176,7 +181,8 @@ class ContratosCompromisosM102Test extends TestCase
         $this->autorizado('10000');
         $c = $this->compromisoActivo('5000', ['contrato_id' => $contrato->id]);
 
-        $this->actingAs($this->admin)->patch(route('contratos.estado', $contrato), ['version' => $contrato->fresh()->version, 'estado' => 'terminado',
+        $this->designarContractual($this->sofia, FacultadContractual::Responsable);
+        $this->actingAs($this->sofia)->patch(route('contratos.estado', $contrato), ['version' => $contrato->fresh()->version, 'estado' => 'terminado',
             'motivo' => 'Servicio concluido'])->assertSessionHasNoErrors();
         $this->assertSame(EstadoCompromiso::Activo, $c->fresh()->estado);
         $this->assertMontos('5000', '5000');
@@ -223,14 +229,33 @@ class ContratosCompromisosM102Test extends TestCase
     {
         $proyecto = $this->proyectoExterno();
         $contrato = $this->nuevoContrato($proyecto, '20000.00', formalizar: false);
+        $this->designarContractual($this->laura, FacultadContractual::Gestor);
+        $this->designarContractual($this->sofia, FacultadContractual::Responsable);
+        $proveedor = $contrato->proveedores()->sole();
+        // Clasificación expresa del fixture histórico: sin homologación retroactiva automática.
+        $proveedor->forceFill(['tipo' => 'empresa', 'area_id' => $this->area->id,
+            'proceso_id' => $this->procesoOrden->id])->save();
+        $this->actingAs($this->laura)->post(route('proveedores.documentos.store', $proveedor), [
+            'version' => 1, 'token_envio' => (string) Str::uuid(), 'tipo' => 'Registro legal presentado',
+            'archivo' => UploadedFile::fake()->create('proveedor.pdf', 20, 'application/pdf'),
+        ])->assertRedirect()->assertSessionHasNoErrors();
+        $solicitud = app(GestionHomologaciones::class)->solicitar($this->laura, $proveedor, [
+            'version' => 1, 'token_envio' => (string) Str::uuid(),
+            'procesos' => [$this->procesoOrden->id], 'motivo' => 'Homologación expresa de este proceso.',
+        ]);
+        app(GestionHomologaciones::class)->decidir($this->sofia, $solicitud, [
+            'resultado' => 'aprobada', 'motivo' => 'Evidencia del proveedor revisada.',
+        ]);
         $this->autorizado('30000');
-        $this->actingAs($this->admin)->post(route('contratos.documentos.store', $contrato), [
+        $this->actingAs($this->laura)->post(route('contratos.documentos.store', $contrato), [
             'version' => $contrato->version, 'token_envio' => (string) Str::uuid(), 'tipo' => 'contrato',
             'archivo' => UploadedFile::fake()->create('contrato.pdf', 20, 'application/pdf'),
-        ])->assertSessionHasNoErrors();
-        $formalizar = fn () => $this->actingAs($this->admin)->patch(route('contratos.estado', $contrato), [
+        ])->assertRedirect()->assertSessionHasNoErrors();
+        $documento = $contrato->documentos()->sole();
+        $formalizar = fn () => $this->actingAs($this->sofia)->patch(route('contratos.estado', $contrato), [
             'version' => $contrato->fresh()->version, 'estado' => 'formalizado', 'fecha_formalizacion' => Operacion::hoy(),
-            'motivo' => 'Firma institucional documentada',
+            'motivo' => 'Firma institucional documentada', 'documento_id' => $documento->id,
+            'firmas_verificadas' => '1', 'observaciones_firma' => 'Ambas partes firmaron el documento revisado.',
         ]);
 
         $formalizar()->assertSessionHasErrors('estado');

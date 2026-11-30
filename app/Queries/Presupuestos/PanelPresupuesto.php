@@ -3,17 +3,22 @@
 namespace App\Queries\Presupuestos;
 
 use App\Enums\EstadoContrato;
+use App\Enums\EstadoGasto;
 use App\Enums\EstadoSolicitudAutorizacion;
 use App\Enums\EstadoVersionPresupuesto;
+use App\Enums\TipoMovimientoCompromiso;
 use App\Models\CategoriaPresupuestaria;
 use App\Models\CompromisoPresupuestario;
 use App\Models\Contrato;
+use App\Models\Gasto;
 use App\Models\Moneda;
 use App\Models\Operacion;
 use App\Models\Presupuesto;
 use App\Models\SolicitudCierreCompromiso;
 use App\Models\User;
 use App\Models\VersionPresupuesto;
+use App\Support\Presupuestos\Dinero;
+use Illuminate\Support\Collection;
 
 /**
  * M10.1 (UX-45): datos del panel de presupuesto. Solo se invoca tras autorizar verPresupuesto; las acciones
@@ -37,7 +42,8 @@ class PanelPresupuesto
         $datos = ['operacion' => $operacion, 'presupuesto' => $presupuesto, 'puedeGestionar' => $gestiona, 'versiones' => collect(),
             'version' => null, 'autorizada' => null, 'vigente' => null, 'puedeDecidir' => false, 'partidaEnEdicion' => null,
             'monedas' => collect(), 'categorias' => collect(), 'ultimaActualizacion' => null, 'resumen' => null, 'compromisos' => collect(),
-            'partidasCompromiso' => collect(), 'contratos' => collect(), 'solicitudesCierre' => collect(), 'puedeAutorizarCierreCompromiso' => false];
+            'partidasCompromiso' => collect(), 'contratos' => collect(), 'solicitudesCierre' => collect(), 'puedeAutorizarCierreCompromiso' => false,
+            'ejecucion' => [], 'historialCierres' => collect()];
         if ($presupuesto === null) {
             $datos['monedas'] = $gestiona ? Moneda::query()->where('activo', true)->orderBy('codigo')->get(['id', 'codigo', 'nombre']) : collect();
 
@@ -96,8 +102,37 @@ class PanelPresupuesto
             'contratos' => $contratos,
             // D-14: solicitudes de liberación o cancelación abiertas y si el actor puede autorizarlas (la Action revalida).
             'solicitudesCierre' => SolicitudCierreCompromiso::query()->whereIn('abierta_compromiso_presupuestario_id', $compromisos->modelKeys() ?: [0])
-                ->with('solicitante:id,name')->get()->keyBy('compromiso_presupuestario_id'),
+                ->with(['solicitante:id,name', 'evidencia'])->get()->keyBy('compromiso_presupuestario_id'),
             'puedeAutorizarCierreCompromiso' => $actor->can('autorizarCierreCompromiso', $operacion),
+            // B-07: ejecución por compromiso y solicitudes resueltas (con su evidencia) para el historial.
+            'ejecucion' => $this->ejecucion($compromisos),
+            'historialCierres' => SolicitudCierreCompromiso::query()->whereIn('compromiso_presupuestario_id', $compromisos->modelKeys() ?: [0])
+                ->with(['solicitante:id,name', 'autorizador:id,name', 'evidencia'])->orderByDesc('id')->get()->groupBy('compromiso_presupuestario_id'),
         ];
+    }
+
+    /**
+     * B-07: original, ejecutado (gastos confirmados), reservado por borradores, remanente (vigente − ejecutado −
+     * borradores) y liberado (D-15: derivado de los movimientos de reducción y liberación; no hay columna propia).
+     *
+     * @return array<int, array{ejecutado: string, borradores: string, remanente: string, liberado: string}>
+     */
+    private function ejecucion(Collection $compromisos): array
+    {
+        $gastos = Gasto::query()->whereIn('compromiso_presupuestario_id', $compromisos->modelKeys() ?: [0])
+            ->whereIn('estado', [EstadoGasto::Confirmado->value, EstadoGasto::Borrador->value])->toBase()
+            ->get(['compromiso_presupuestario_id', 'estado', 'importe'])->groupBy('compromiso_presupuestario_id');
+        $liberadores = [TipoMovimientoCompromiso::Reduccion, TipoMovimientoCompromiso::Liberacion, TipoMovimientoCompromiso::LiberacionComplementaria];
+
+        return $compromisos->mapWithKeys(function (CompromisoPresupuestario $c) use ($gastos, $liberadores) {
+            $filas = $gastos->get($c->id, collect());
+            $ejecutado = Dinero::sumar($filas->where('estado', EstadoGasto::Confirmado->value)->pluck('importe'));
+            $borradores = Dinero::sumar($filas->where('estado', EstadoGasto::Borrador->value)->pluck('importe'));
+            $remanente = Dinero::restar($c->importe_vigente, Dinero::sumar([$ejecutado, $borradores]));
+
+            return [$c->id => ['ejecutado' => $ejecutado, 'borradores' => $borradores,
+                'remanente' => Dinero::esPositivo($remanente) ? $remanente : '0.00',
+                'liberado' => Dinero::sumar($c->movimientos->filter(fn ($m) => in_array($m->tipo, $liberadores, true))->pluck('importe'))]];
+        })->all();
     }
 }

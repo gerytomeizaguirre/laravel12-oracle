@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Presupuestos;
 
 use App\Actions\Presupuestos\AdjuntarComprobantePago;
+use App\Actions\Presupuestos\GestionCorreccionesPago;
 use App\Actions\Presupuestos\GestionPagos;
 use App\Actions\Presupuestos\TramitarSolicitudPago;
 use App\Enums\EstadoPago;
@@ -42,12 +43,16 @@ class PagoController extends Controller
         $seleccionado = $puedeGestionar && $request->filled('gasto') ? $saldos->first(fn ($s) => $s['gasto']->id === $request->integer('gasto')) : null;
         $proveedores = $seleccionado && $seleccionado['gasto']->contrato_id !== null
             ? $seleccionado['gasto']->contrato->proveedores()->orderBy('razon_social')->get(['proveedores.id', 'razon_social']) : collect();
+        // B-06 (D-03): pago anulado que se sustituye; debe ser del gasto elegido (lo revalida GestionPagos).
+        $corrige = $seleccionado && $request->filled('corrige')
+            ? Pago::query()->whereKey($request->integer('corrige'))->where('operacion_id', $operacion->id)
+                ->where('gasto_id', $seleccionado['gasto']->id)->where('estado', EstadoPago::Anulado->value)->first(['id', 'codigo', 'importe']) : null;
 
         return view('presupuestos.pagos', [
             'operacion' => $operacion, 'presupuesto' => $presupuesto, 'pagos' => $listado, 'saldos' => $saldos,
             'resumen' => ['gastado' => $gastos->totalOrden($operacion->id), 'pagado' => $pagos->totalOrden($operacion->id),
                 'pendiente' => $pagos->pendienteOrden($operacion->id)],
-            'puedeGestionar' => $puedeGestionar, 'seleccionado' => $seleccionado, 'proveedores' => $proveedores,
+            'puedeGestionar' => $puedeGestionar, 'seleccionado' => $seleccionado, 'proveedores' => $proveedores, 'corrige' => $corrige,
             'metodos' => MetodoPago::cases(), 'token' => (string) Str::uuid(),
         ]);
     }
@@ -59,7 +64,10 @@ class PagoController extends Controller
             ->with(['comprobantes' => fn ($q) => $q->orderBy('id'), 'movimientos' => fn ($q) => $q->with('actor:id,name')->orderBy('id'),
                 'solicitudes' => fn ($q) => $q->orderByDesc('id'),
                 'gasto:id,codigo,concepto,importe,estado,fecha_incurrido,contrato_id', 'compromiso:id,codigo', 'contrato:id,codigo,valor,moneda',
-                'proveedor:id,razon_social', 'moneda:id,codigo', 'creadoPor:id,name', 'registradoPor:id,name', 'canceladoPor:id,name'])->firstOrFail();
+                'proveedor:id,razon_social', 'moneda:id,codigo', 'creadoPor:id,name', 'registradoPor:id,name', 'canceladoPor:id,name',
+                'anuladoPor:id,name', 'corrige:id,codigo,estado', 'sustitutos' => fn ($q) => $q->orderBy('id')->select(['id', 'codigo', 'estado', 'corrige_pago_id']),
+                'anulaciones' => fn ($q) => $q->orderByDesc('id')->with(['solicitante:id,name', 'autorizador:id,name', 'evidencia']),
+                'reintegros' => fn ($q) => $q->orderByDesc('id')->with(['solicitante:id,name', 'autorizador:id,name', 'evidencia'])])->firstOrFail();
         $puedeGestionar = $request->user()->can('gestionarPresupuesto', $operacion);
         $proveedores = $puedeGestionar && $registro->estado === EstadoPago::Borrador && $registro->contrato_id !== null
             ? $registro->contrato->proveedores()->orderBy('razon_social')->get(['proveedores.id', 'razon_social']) : collect();
@@ -71,6 +79,11 @@ class PagoController extends Controller
                 && ! in_array((int) $request->user()->id, TramitarSolicitudPago::participantesPago($registro), true),
             'solicitudActual' => $registro->solicitudes->first(fn ($s) => $s->abierta_pago_id === $registro->id),
             'pagadoGasto' => $pagos->pagadoGasto($registro->gasto_id), 'pendienteGasto' => $pagos->pendienteGasto($registro->gasto),
+            // B-06: desglose del pago y quién puede decidir sus correcciones (designación ordinaria e independencia, D-01/D-02/D-05).
+            'resumenPago' => $pagos->resumenPago($registro),
+            'puedeCorregir' => $request->user()->can('autorizarCorreccionPago', $operacion),
+            'incompatiblesAnulacion' => GestionCorreccionesPago::incompatibles($registro, true),
+            'incompatiblesReintegro' => GestionCorreccionesPago::incompatibles($registro, false),
             'metodos' => MetodoPago::cases(), 'token' => (string) Str::uuid(),
         ]);
     }
@@ -140,6 +153,69 @@ class PagoController extends Controller
         return redirect()->route('operaciones.presupuesto.pagos.show', [$operacion, $pago])->with('status', 'Evidencia del desembolso incorporada.');
     }
 
+    /** B-06 (D-01): el gestor solicita la anulación acreditada con motivo y evidencia; no cambia el pago. */
+    public function solicitarAnulacion(Request $request, Operacion $operacion, int $pago, GestionCorreccionesPago $correcciones): RedirectResponse
+    {
+        Gate::authorize('gestionarPresupuesto', $operacion);
+        $datos = $request->validate(['token_envio' => ['required', 'uuid'], 'motivo_anulacion' => ['required', 'string', 'min:5', 'max:2000'],
+            'archivo' => ['required', 'file', 'max:10240']]);
+        $correcciones->solicitarAnulacion($request->user(), $operacion, $pago, $datos['motivo_anulacion'], $datos['archivo'], $datos['token_envio']);
+
+        return redirect()->route('operaciones.presupuesto.pagos.show', [$operacion, $pago])
+            ->with('status', 'Solicitud de anulación registrada. El pago sigue contando como pagado hasta que la autorice un aprobador independiente.');
+    }
+
+    public function autorizarAnulacion(Request $request, Operacion $operacion, int $pago, int $solicitud, GestionCorreccionesPago $correcciones): RedirectResponse
+    {
+        Gate::authorize('autorizarCorreccionPago', $operacion);
+        $datos = $request->validate(['token_envio' => ['required', 'uuid']]);
+        $correcciones->autorizarAnulacion($request->user(), $operacion, $pago, $solicitud, $datos['token_envio']);
+
+        return redirect()->route('operaciones.presupuesto.pagos.show', [$operacion, $pago])
+            ->with('status', 'Pago anulado: deja de contar como pagado y conserva todos sus datos. Si corresponde, registra un pago sustituto.');
+    }
+
+    public function retirarAnulacion(Request $request, Operacion $operacion, int $pago, int $solicitud, GestionCorreccionesPago $correcciones): RedirectResponse
+    {
+        Gate::authorize('gestionarPresupuesto', $operacion);
+        $datos = $request->validate(['token_envio' => ['required', 'uuid']]);
+        $correcciones->retirarAnulacion($request->user(), $operacion, $pago, $solicitud, $datos['token_envio']);
+
+        return redirect()->route('operaciones.presupuesto.pagos.show', [$operacion, $pago])->with('status', 'Solicitud de anulación retirada; se conserva en el historial.');
+    }
+
+    /** B-06 (D-05): el gestor registra el ingreso reintegrado con su evidencia; SIGO no ejecuta la devolución. */
+    public function solicitarReintegro(Request $request, Operacion $operacion, int $pago, GestionCorreccionesPago $correcciones): RedirectResponse
+    {
+        Gate::authorize('gestionarPresupuesto', $operacion);
+        $datos = $request->validate(['token_envio' => ['required', 'uuid'], 'importe' => ['required', 'regex:/^\d{1,13}(\.\d{1,2})?$/'],
+            'fecha_ingreso' => ['required', 'date_format:Y-m-d'], 'referencia_ingreso' => ['nullable', 'string', 'max:60'],
+            'motivo' => ['required', 'string', 'min:5', 'max:2000'], 'archivo' => ['required', 'file', 'max:10240']]);
+        $correcciones->solicitarReintegro($request->user(), $operacion, $pago, $datos, $datos['archivo'], $datos['token_envio']);
+
+        return redirect()->route('operaciones.presupuesto.pagos.show', [$operacion, $pago])
+            ->with('status', 'Reintegro registrado como solicitado. Solo reducirá el pagado neto cuando lo autorice un aprobador independiente.');
+    }
+
+    public function autorizarReintegro(Request $request, Operacion $operacion, int $pago, int $reintegro, GestionCorreccionesPago $correcciones): RedirectResponse
+    {
+        Gate::authorize('autorizarCorreccionPago', $operacion);
+        $datos = $request->validate(['token_envio' => ['required', 'uuid']]);
+        $correcciones->autorizarReintegro($request->user(), $operacion, $pago, $reintegro, $datos['token_envio']);
+
+        return redirect()->route('operaciones.presupuesto.pagos.show', [$operacion, $pago])
+            ->with('status', 'Reintegro autorizado: el pagado neto del gasto disminuyó. El gasto y el compromiso no cambiaron.');
+    }
+
+    public function retirarReintegro(Request $request, Operacion $operacion, int $pago, int $reintegro, GestionCorreccionesPago $correcciones): RedirectResponse
+    {
+        Gate::authorize('gestionarPresupuesto', $operacion);
+        $datos = $request->validate(['token_envio' => ['required', 'uuid']]);
+        $correcciones->retirarReintegro($request->user(), $operacion, $pago, $reintegro, $datos['token_envio']);
+
+        return redirect()->route('operaciones.presupuesto.pagos.show', [$operacion, $pago])->with('status', 'Reintegro retirado; se conserva en el historial.');
+    }
+
     public function descargar(Operacion $operacion, int $pago, int $comprobante): StreamedResponse
     {
         Gate::authorize('verDetalleEconomico', $operacion);
@@ -159,6 +235,7 @@ class PagoController extends Controller
             'fecha_pago' => ['required', 'date_format:Y-m-d'], 'metodo' => ['required', Rule::enum(MetodoPago::class)],
             'referencia' => ['nullable', 'string', 'max:60'], 'proveedor_id' => ['nullable', 'integer', 'min:1'],
             'observacion' => ['nullable', 'string', 'max:1000'], 'token_envio' => ['required', 'uuid'],
+            'corrige_pago_id' => ['nullable', 'integer', 'min:1'],
         ]);
     }
 }

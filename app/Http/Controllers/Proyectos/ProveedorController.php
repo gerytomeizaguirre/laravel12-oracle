@@ -2,17 +2,23 @@
 
 namespace App\Http\Controllers\Proyectos;
 
+use App\Actions\Proyectos\GestionDocumentosProveedor;
 use App\Actions\Proyectos\GestionProveedores;
 use App\Enums\Rol;
 use App\Http\Controllers\Controller;
+use App\Models\Area;
 use App\Models\Contrato;
+use App\Models\DocumentoProveedor;
+use App\Models\Proceso;
 use App\Models\Proveedor;
+use App\Support\ArchivosPrivados;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class ProveedorController extends Controller
 {
@@ -21,7 +27,11 @@ class ProveedorController extends Controller
         Gate::authorize('viewAny', Proveedor::class);
         $f = $request->validate(['q' => ['nullable', 'string', 'max:120'], 'activo' => ['nullable', Rule::in(['0', '1'])]]);
         $consulta = Proveedor::query()->when($request->user()->rolDefinido() === Rol::Auditor,
-            fn ($q) => $q->whereHas('contratos.proyecto', fn ($p) => $p->visiblePara($request->user())));
+            fn ($q) => $q->whereHas('contratos.proyecto', fn ($p) => $p->visiblePara($request->user())))
+            ->when($request->user()->rolDefinido() === Rol::Supervisor,
+                fn ($q) => $q->where(fn ($b) => $b->whereIn('proceso_id', $request->user()->consultaProcesosAsignados())
+                    ->whereIn('area_id', $request->user()->idsAreasSupervisadas())
+                    ->orWhereHas('contratos.proyecto', fn ($p) => $p->visiblePara($request->user()))));
         if ($f['q'] ?? null) {
             $q = '%'.addcslashes($f['q'], '%_\\').'%';
             $consulta->where(fn ($b) => $b->where('codigo', 'like', $q)->orWhere('razon_social', 'like', $q));
@@ -37,7 +47,10 @@ class ProveedorController extends Controller
     {
         Gate::authorize('create', Proveedor::class);
 
-        return view('proveedores.formulario', ['proveedor' => null, 'tokenEnvio' => (string) Str::uuid()]);
+        return view('proveedores.formulario', ['proveedor' => null, 'tokenEnvio' => (string) Str::uuid(),
+            'areas' => Area::query()->where('activo', true)->whereIn('id', request()->user()->idsAreasSupervisadas())
+                ->orderBy('nombre')->get(),
+            'procesos' => Proceso::query()->where('activo', true)->whereIn('id', request()->user()->consultaProcesosAsignados())->orderBy('nombre')->get()]);
     }
 
     public function store(Request $request, GestionProveedores $gestion): RedirectResponse
@@ -52,20 +65,35 @@ class ProveedorController extends Controller
     public function show(Proveedor $proveedor): View
     {
         Gate::authorize('view', $proveedor);
-        $proveedor->load(['versiones' => fn ($q) => $q->orderByDesc('version')]);
+        $actor = request()->user();
+        $procesosVisibles = $actor->consultaProcesosAsignados();
+        $esAdministrador = $actor->rolDefinido() === Rol::Administrador;
+        $proveedor->load(['versiones' => fn ($q) => $q->orderByDesc('version'),
+            'solicitudesHomologacion' => function ($q) use ($esAdministrador, $procesosVisibles) {
+                if (! $esAdministrador) {
+                    $q->whereHas('alcances', fn ($a) => $a->whereIn('proceso_id', $procesosVisibles));
+                }
+                $q->with(['alcances' => fn ($a) => $esAdministrador ? $a : $a->whereIn('proceso_id', $procesosVisibles)])
+                    ->orderByDesc('id');
+            },
+            'documentos' => fn ($q) => $actor->can('descargarDocumento', $proveedor)
+                ? $q->orderByDesc('id') : $q->whereRaw('1 = 0')]);
         $contratos = request()->user()->can('viewAny', Contrato::class)
             ? $proveedor->contratos()->whereHas('proyecto', fn ($q) => $q->visiblePara(request()->user()))
                 ->with('proyecto.operacion')->get()
             : collect();
 
-        return view('proveedores.show', compact('proveedor', 'contratos'));
+        $procesos = Proceso::query()->where('activo', true)->whereIn('id', request()->user()->consultaProcesosAsignados())
+            ->orderBy('nombre')->get(['id', 'nombre', 'area_id']);
+
+        return view('proveedores.show', compact('proveedor', 'contratos', 'procesos'));
     }
 
     public function edit(Proveedor $proveedor): View
     {
         Gate::authorize('update', $proveedor);
 
-        return view('proveedores.formulario', ['proveedor' => $proveedor]);
+        return view('proveedores.formulario', ['proveedor' => $proveedor, 'areas' => collect(), 'procesos' => collect()]);
     }
 
     public function update(Request $request, Proveedor $proveedor, GestionProveedores $gestion): RedirectResponse
@@ -86,6 +114,27 @@ class ProveedorController extends Controller
         return redirect()->route('proveedores.show', $proveedor)->with('status', 'Proveedor desactivado; sus contratos permanecen.');
     }
 
+    public function documento(Request $request, Proveedor $proveedor, GestionDocumentosProveedor $gestion): RedirectResponse
+    {
+        Gate::authorize('update', $proveedor);
+        $datos = $request->validate([
+            'token_envio' => ['required', 'uuid'], 'version' => ['required', 'integer', 'min:1'],
+            'tipo' => ['required', 'string', 'min:3', 'max:100'],
+            'archivo' => ['required', ...ArchivosPrivados::reglas()],
+        ]);
+        $gestion->registrar($request->user(), $proveedor, $datos, $request->file('archivo'));
+
+        return redirect()->route('proveedores.show', $proveedor)->with('status', 'Evidencia privada incorporada.');
+    }
+
+    public function descargar(Proveedor $proveedor, DocumentoProveedor $documento): StreamedResponse
+    {
+        abort_unless((int) $documento->proveedor_id === (int) $proveedor->id, 404);
+        Gate::authorize('descargarDocumento', $proveedor);
+
+        return ArchivosPrivados::descargar($documento->ruta, $documento->nombre_original, $documento->mime);
+    }
+
     private function reglas(): array
     {
         return [
@@ -95,6 +144,9 @@ class ProveedorController extends Controller
             'contacto_comercial' => ['required', 'string', 'max:150'],
             'correo' => ['required', 'email', 'max:180'], 'telefono' => ['required', 'string', 'max:40'],
             'direccion' => ['nullable', 'string', 'max:500'],
+            'tipo' => ['required', Rule::in(['persona', 'empresa'])],
+            'area_id' => [request()->route('proveedor') ? 'prohibited' : 'required', 'integer', 'min:1'],
+            'proceso_id' => [request()->route('proveedor') ? 'prohibited' : 'required', 'integer', 'min:1'],
         ];
     }
 }

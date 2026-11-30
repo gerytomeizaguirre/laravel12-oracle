@@ -43,6 +43,11 @@ class GastoController extends Controller
             ->where('estado', 'aprobada'))->orderBy('id')->get(['id', 'concepto', 'version_presupuesto_id']) : collect();
         $correccion = $puedeGestionar && $request->filled('corrige') ? Gasto::query()->whereKey($request->integer('corrige'))
             ->where('operacion_id', $operacion->id)->where('estado', 'anulado')->with('compromiso:id,codigo')->firstOrFail() : null;
+        // B-07 (D-16): el corrector de un gasto anulado de un compromiso cumplido se registra sobre ese mismo compromiso.
+        if ($correccion !== null && $correccion->compromiso_presupuestario_id !== null && ! $compromisos->contains('id', $correccion->compromiso_presupuestario_id)) {
+            $compromisos = $compromisos->concat(CompromisoPresupuestario::query()->whereKey($correccion->compromiso_presupuestario_id)
+                ->where('estado', EstadoCompromiso::Cumplido->value)->get(['id', 'codigo', 'importe_vigente', 'partida_presupuesto_id']));
+        }
 
         return view('presupuestos.gastos', ['operacion' => $operacion, 'presupuesto' => $presupuesto, 'gastos' => $gastos,
             'resumen' => $totales->resumenOrden($operacion->id) + ['pagado' => $pagos->totalOrden($operacion->id),
@@ -60,7 +65,10 @@ class GastoController extends Controller
                 'creadoPor:id,name', 'confirmadoPor:id,name', 'anuladoPor:id,name', 'corrige:id,codigo', 'correccion:id,codigo,corrige_gasto_id'])->firstOrFail();
         $puedeGestionar = $request->user()->can('gestionarPresupuesto', $operacion);
         $compromisos = $puedeGestionar && $registro->estado->value === 'borrador'
-            ? CompromisoPresupuestario::query()->where('presupuesto_id', $registro->presupuesto_id)->where('estado', EstadoCompromiso::Activo->value)
+            ? CompromisoPresupuestario::query()->where('presupuesto_id', $registro->presupuesto_id)
+                // B-07 (D-16): un corrector conserva su compromiso aunque esté cumplido.
+                ->where(fn ($q) => $q->where('estado', EstadoCompromiso::Activo->value)->when($registro->corrige_gasto_id !== null,
+                    fn ($q) => $q->orWhere(fn ($c) => $c->whereKey($registro->compromiso_presupuestario_id)->where('estado', EstadoCompromiso::Cumplido->value))))
                 ->orderBy('codigo')->get(['id', 'codigo', 'importe_vigente']) : collect();
         $partidas = $puedeGestionar && $registro->estado->value === 'borrador'
             ? PartidaPresupuesto::query()->whereHas('version', fn ($q) => $q->where('presupuesto_id', $registro->presupuesto_id)

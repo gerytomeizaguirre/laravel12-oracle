@@ -42,10 +42,12 @@ class CompromisoSolicitud extends FormRequest
                 'tipo' => ['required', 'in:incremento,reduccion'],
                 'importe' => ['required', 'string', 'max:20'],
                 'motivo' => ['required', 'string', 'min:5', 'max:2000'],
+                'archivo' => ['nullable', 'file', 'max:10240'],
             ],
             'operaciones.presupuesto.compromisos.cerrar' => [
-                'tipo' => ['required', 'in:liberacion,cancelacion'],
+                'tipo' => ['required', 'in:liberacion,cancelacion,cumplimiento'],
                 'motivo' => ['required', 'string', 'min:5', 'max:2000'],
+                'archivo' => ['nullable', 'file', 'max:10240'],
             ],
             'operaciones.presupuesto.compromisos.contrato' => [
                 'contrato_id' => ['required', 'integer', 'min:1'],

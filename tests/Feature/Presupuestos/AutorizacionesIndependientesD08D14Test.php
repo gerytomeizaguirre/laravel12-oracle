@@ -460,7 +460,7 @@ class AutorizacionesIndependientesD08D14Test extends TestCase
         $this->assertSame(['reduccion', '2999.99'], [$solicitud->tipo, (string) Dinero::normalizar($solicitud->importe)]);
         $this->assertMontos('3000', '7000');
         $this->actingAs($this->sofia)->get(route('operaciones.presupuesto.show', $this->operacion))->assertOk()
-            ->assertSee('Reducción de')->assertSee('data-autorizar-cierre-compromiso', false);
+            ->assertSee('Reducción (liberación parcial)')->assertSee('data-autorizar-cierre-compromiso', false);
 
         // Independencia: la solicitante, aun designada aprobadora, no autoriza; los demás roles no tienen la facultad.
         foreach ([$this->admin, $this->auditor, $this->pedro, $this->otroSupervisor, $this->marta] as $actor) {
@@ -486,11 +486,11 @@ class AutorizacionesIndependientesD08D14Test extends TestCase
     {
         $this->autorizado('10000');
         $compromiso = $this->compromisoActivo('3000');
-        // Reglas al solicitar: no reduce el total (usar liberar) ni un compromiso con gastos confirmados.
+        // Reglas al solicitar: no reduce el total (usar liberar); con gastos confirmados exige evidencia (B-07, D-11 provisional).
         $this->solicitarAjusteCompromiso($compromiso, 'reduccion', '3000')->assertSessionHasErrorsIn('compromiso', 'importe');
         $conGasto = $this->compromisoActivo('500');
         $this->gastoConfirmado('100', $conGasto->id);
-        $this->solicitarAjusteCompromiso($conGasto, 'reduccion', '50')->assertSessionHasErrorsIn('compromiso', 'importe');
+        $this->solicitarAjusteCompromiso($conGasto, 'reduccion', '50')->assertSessionHasErrorsIn('compromiso', 'archivo');
         $this->assertSame(0, SolicitudCierreCompromiso::query()->count());
 
         // Un incremento posterior a la solicitud invalida su huella.

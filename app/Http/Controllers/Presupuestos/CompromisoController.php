@@ -46,7 +46,7 @@ class CompromisoController extends Controller
         // D-14: la reducción devuelve saldo a la disponibilidad; se solicita y la autoriza un aprobador independiente.
         if ($tipo === TipoMovimientoCompromiso::Reduccion) {
             $this->conBolsa($operacion, fn () => $gestion->solicitar($request->user(), $operacion, $compromiso, $tipo, $request->validated('motivo'),
-                $request->validated('token_envio'), $request->validated('importe')));
+                $request->validated('token_envio'), $request->validated('importe'), $request->file('archivo')));
 
             return $this->volver($operacion, 'Solicitud de reducción registrada. El compromiso no cambia hasta que la autorice un aprobador económico independiente.');
         }
@@ -60,7 +60,8 @@ class CompromisoController extends Controller
     public function cerrar(CompromisoSolicitud $request, Operacion $operacion, int $compromiso, GestionCierreCompromiso $gestion): RedirectResponse
     {
         $tipo = TipoMovimientoCompromiso::from($request->validated('tipo'));
-        $this->conBolsa($operacion, fn () => $gestion->solicitar($request->user(), $operacion, $compromiso, $tipo, $request->validated('motivo'), $request->validated('token_envio')));
+        $this->conBolsa($operacion, fn () => $gestion->solicitar($request->user(), $operacion, $compromiso, $tipo, $request->validated('motivo'),
+            $request->validated('token_envio'), null, $request->file('archivo')));
 
         return $this->volver($operacion, "Solicitud de {$tipo->etiqueta()} registrada. El compromiso no cambia hasta que la autorice un aprobador económico independiente.");
     }

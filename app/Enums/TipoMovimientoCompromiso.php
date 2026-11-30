@@ -12,6 +12,9 @@ enum TipoMovimientoCompromiso: string
     case Liberacion = 'liberacion';
     case Cancelacion = 'cancelacion';
     case VinculoContrato = 'vinculo_contrato';
+    // B-07: declaración de cumplimiento y liberación complementaria de un compromiso cumplido.
+    case Cumplimiento = 'cumplimiento';
+    case LiberacionComplementaria = 'liberacion_complementaria';
 
     public function etiqueta(): string
     {
@@ -23,6 +26,8 @@ enum TipoMovimientoCompromiso: string
             self::Liberacion => 'Liberación',
             self::Cancelacion => 'Cancelación',
             self::VinculoContrato => 'Vínculo con contrato',
+            self::Cumplimiento => 'Cumplimiento',
+            self::LiberacionComplementaria => 'Liberación complementaria',
         };
     }
 
@@ -36,6 +41,8 @@ enum TipoMovimientoCompromiso: string
             self::Liberacion => 'compromiso.liberado',
             self::Cancelacion => 'compromiso.cancelado',
             self::VinculoContrato => 'compromiso.contrato_vinculado',
+            self::Cumplimiento => 'compromiso.cumplido',
+            self::LiberacionComplementaria => 'compromiso.liberacion_complementaria',
         };
     }
 }

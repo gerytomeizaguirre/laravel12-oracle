@@ -3,10 +3,12 @@
 namespace App\Policies;
 
 use App\Enums\EstadoContrato;
+use App\Enums\FacultadContractual;
 use App\Enums\ModalidadProyecto;
 use App\Models\Contrato;
 use App\Models\Proyecto;
 use App\Models\User;
+use App\Queries\Proyectos\FacultadesContractuales;
 
 class ContratoPolicy
 {
@@ -22,9 +24,12 @@ class ContratoPolicy
 
     public function create(User $actor, Proyecto $proyecto): bool
     {
-        return $actor->tienePermiso('contratos.gestionar')
-            && $proyecto->modalidad !== ModalidadProyecto::Interna
-            && $actor->can('update', $proyecto);
+        $orden = $proyecto->operacion;
+
+        return $proyecto->modalidad !== ModalidadProyecto::Interna && $orden !== null
+            && $actor->can('view', $proyecto) && $orden->proceso_id !== null
+            && app(FacultadesContractuales::class)->tiene($actor, (int) $orden->area_id,
+                (int) $orden->proceso_id, FacultadContractual::Gestor);
     }
 
     public function update(User $actor, Contrato $contrato): bool
@@ -37,6 +42,15 @@ class ContratoPolicy
     public function documentar(User $actor, Contrato $contrato): bool
     {
         return $this->update($actor, $contrato);
+    }
+
+    public function decidir(User $actor, Contrato $contrato): bool
+    {
+        $orden = $contrato->proyecto->operacion;
+
+        return $this->view($actor, $contrato) && $orden !== null && $orden->proceso_id !== null
+            && app(FacultadesContractuales::class)->tiene($actor, (int) $orden->area_id,
+                (int) $orden->proceso_id, FacultadContractual::Responsable);
     }
 
     public function descargar(User $actor, Contrato $contrato): bool

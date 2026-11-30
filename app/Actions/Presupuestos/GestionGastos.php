@@ -34,6 +34,8 @@ use Illuminate\Validation\ValidationException;
  * importe vigente. Un gasto nunca reduce, libera ni modifica el compromiso, ni registra pagos (M10.4).
  * Orden de bloqueo: operación → presupuesto → contrato → compromiso → gastos del compromiso → gasto → movimientos;
  * el presupuesto serializa las escrituras económicas de la orden y todo se revalida dentro de la transacción.
+ * B-07 (D-16): un compromiso cumplido solo respalda el gasto corrector de un gasto anulado de ese mismo compromiso, por
+ * un importe no mayor que el original y dentro de su vigente; no admite gastos nuevos.
  */
 class GestionGastos
 {
@@ -87,8 +89,10 @@ class GestionGastos
                 throw ValidationException::withMessages(['version' => 'El borrador cambió o ya fue confirmado. Recarga la ficha.']);
             }
             $compromiso = $this->compromiso($presupuesto, $datos['compromiso_presupuestario_id'] ?? null);
-            if ($compromiso !== null && $compromiso->estado->terminal()) {
-                throw ValidationException::withMessages(['compromiso_presupuestario_id' => "El compromiso {$compromiso->codigo} está «{$compromiso->estado->etiqueta()}»: no respalda gastos."]);
+            $corrigeCumplido = $compromiso?->estado === EstadoCompromiso::Cumplido && ($datos['corrige_gasto_id'] ?? null) !== null;
+            if ($compromiso !== null && $compromiso->estado->terminal() && ! $corrigeCumplido) {
+                throw ValidationException::withMessages(['compromiso_presupuestario_id' => "El compromiso {$compromiso->codigo} está «{$compromiso->estado->etiqueta()}»: no respalda gastos nuevos."
+                    .($compromiso->estado === EstadoCompromiso::Cumplido ? ' Solo admite la corrección de un gasto anulado del mismo compromiso.' : '')]);
             }
             $partida = $this->partida($presupuesto, $compromiso, $datos['partida_presupuesto_id'] ?? null);
             $correccion = $datos['corrige_gasto_id'] ?? null;
@@ -103,6 +107,9 @@ class GestionGastos
                 }
                 if (Gasto::query()->where('corrige_gasto_id', $original->id)->when($gasto !== null, fn ($q) => $q->whereKeyNot($gasto->id))->exists()) {
                     throw ValidationException::withMessages(['corrige_gasto_id' => 'Esta corrección ya tiene un nuevo expediente.']);
+                }
+                if ($corrigeCumplido && Dinero::mayorQue($importe, $original->importe)) {
+                    throw ValidationException::withMessages(['importe' => 'En un compromiso cumplido, el gasto corrector no puede superar el importe del gasto anulado ('.Dinero::formatear($original->importe).').']);
                 }
             }
             $atributos = ['concepto' => trim($datos['concepto']), 'descripcion' => trim((string) ($datos['descripcion'] ?? '')) ?: null,
@@ -165,8 +172,11 @@ class GestionGastos
                 throw ValidationException::withMessages(['comprobante' => 'Adjunta al menos un comprobante privado antes de confirmar.']);
             }
             $compromiso = $this->compromiso($presupuesto, $gasto->compromiso_presupuestario_id);
-            if ($compromiso === null || $compromiso->estado !== EstadoCompromiso::Activo) {
-                throw ValidationException::withMessages(['compromiso_presupuestario_id' => 'Se requiere un compromiso activo autorizado de esta orden.']);
+            $original = $gasto->corrige_gasto_id === null ? null
+                : Gasto::query()->whereKey($gasto->corrige_gasto_id)->where('compromiso_presupuestario_id', $compromiso?->id)->first(['id', 'importe']);
+            $corrector = $compromiso?->estado === EstadoCompromiso::Cumplido && $original !== null && ! Dinero::mayorQue($gasto->importe, $original->importe);
+            if ($compromiso === null || ($compromiso->estado !== EstadoCompromiso::Activo && ! $corrector)) {
+                throw ValidationException::withMessages(['compromiso_presupuestario_id' => 'Se requiere un compromiso activo autorizado de esta orden (o, en uno cumplido, la corrección de su gasto anulado).']);
             }
             if ($gasto->contrato_id !== $compromiso->contrato_id || $gasto->moneda_id !== $compromiso->moneda_id ||
                 ($compromiso->partida_presupuesto_id !== null && $gasto->partida_presupuesto_id !== $compromiso->partida_presupuesto_id)) {

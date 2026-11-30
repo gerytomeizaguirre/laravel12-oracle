@@ -29,6 +29,16 @@ class Proveedor extends Model
         return ['activo' => 'boolean', 'version' => 'integer'];
     }
 
+    public function solicitudesHomologacion(): HasMany
+    {
+        return $this->hasMany(SolicitudHomologacion::class);
+    }
+
+    public function documentos(): HasMany
+    {
+        return $this->hasMany(DocumentoProveedor::class);
+    }
+
     public function versiones(): HasMany
     {
         return $this->hasMany(VersionProveedor::class);

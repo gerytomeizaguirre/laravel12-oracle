@@ -120,13 +120,17 @@ class ContratoController extends Controller
 
     public function estado(Request $request, Contrato $contrato, GestionContratos $gestion): RedirectResponse
     {
-        Gate::authorize('update', $contrato);
+        Gate::authorize('decidir', $contrato);
         $datos = $request->validate([
             'version' => ['required', 'integer', 'min:1'], 'estado' => ['required', Rule::enum(EstadoContrato::class)],
             'motivo' => ['required', 'string', 'min:5', 'max:1000'], 'fecha_formalizacion' => ['required_if:estado,formalizado', 'nullable', 'date', 'before_or_equal:'.Operacion::hoy()],
+            'documento_id' => ['required_if:estado,formalizado', 'nullable', 'integer', 'min:1'],
+            'firmas_verificadas' => ['required_if:estado,formalizado', 'accepted_if:estado,formalizado'],
+            'observaciones_firma' => ['required_if:estado,formalizado', 'nullable', 'string', 'min:10', 'max:2000'],
         ]);
         $gestion->cambiarEstado($request->user(), $contrato, (int) $datos['version'], EstadoContrato::from($datos['estado']),
-            $datos['motivo'], $datos['fecha_formalizacion'] ?? null);
+            $datos['motivo'], $datos['fecha_formalizacion'] ?? null, $datos['documento_id'] ?? null,
+            $datos['observaciones_firma'] ?? null, (bool) ($datos['firmas_verificadas'] ?? false));
 
         return redirect()->route('contratos.show', $contrato)->with('status', 'Estado contractual registrado.');
     }
@@ -195,6 +199,7 @@ class ContratoController extends Controller
             'moneda' => ['required', 'string', 'regex:/^[A-Z]{3}$/'],
             'fecha_inicio' => ['required', 'date'], 'fecha_vencimiento' => ['required', 'date', 'after_or_equal:fecha_inicio'],
             'proveedor_ids' => ['required', 'array', 'min:1'], 'proveedor_ids.*' => ['required', 'integer', 'distinct', 'min:1'],
+            'requiere_garantia' => ['required', 'boolean'],
         ];
     }
 }

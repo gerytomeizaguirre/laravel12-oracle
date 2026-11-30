@@ -12,7 +12,9 @@ use App\Enums\TipoAutorizacion;
 use App\Models\CierreFinanciero;
 use App\Models\ConciliacionFinanciera;
 use App\Models\Operacion;
+use App\Models\ReintegroPago;
 use App\Models\SolicitudAnulacionGasto;
+use App\Models\SolicitudAnulacionPago;
 use App\Models\SolicitudAutorizacion;
 use App\Models\SolicitudCierreCompromiso;
 use App\Models\SolicitudPago;
@@ -215,11 +217,10 @@ class GestionCierreFinanciero
                 ->where('estado', EstadoSolicitudAutorizacion::Pendiente->value)->exists()) {
                 throw ValidationException::withMessages(['cierre' => 'Hay una solicitud presupuestaria pendiente de decisión: debe resolverse antes del cierre.']);
             }
-            // D-08/D-14: también una anulación de gasto o una liberación o cancelación de compromiso pendientes.
-            if (SolicitudAnulacionGasto::query()->whereNotNull('abierta_gasto_id')->whereHas('gasto', fn ($q) => $q->where('operacion_id', $orden->id))->exists()
-                || SolicitudCierreCompromiso::query()->whereNotNull('abierta_compromiso_presupuestario_id')
-                    ->whereHas('compromiso', fn ($q) => $q->where('operacion_id', $orden->id))->exists()) {
-                throw ValidationException::withMessages(['cierre' => 'Hay una anulación de gasto o una liberación o cancelación de compromiso pendiente de autorización: debe resolverse antes del cierre.']);
+            // D-08/D-14 y B-06/B-07: también una anulación de gasto o de pago, un reintegro, o una liberación, reducción,
+            // cancelación o declaración de cumplimiento de compromiso pendientes.
+            if (self::correccionesPendientes($orden)) {
+                throw ValidationException::withMessages(['cierre' => 'Hay una corrección económica pendiente de autorización (anulación de gasto o de pago, reintegro, o liberación, reducción, cancelación o cumplimiento de un compromiso): debe resolverse antes del cierre.']);
             }
             $cierre->forceFill(['estado' => EstadoCierreFinanciero::Confirmado, 'abierta_operacion_id' => null,
                 'cerrada_operacion_id' => $orden->id, 'confirmado_por_id' => $actor->id, 'confirmado_at' => now(),
@@ -281,6 +282,17 @@ class GestionCierreFinanciero
 
             return $cierre;
         }));
+    }
+
+    /** B-06/B-07: solicitudes abiertas que cambiarían los datos certificados si se autorizaran. */
+    public static function correccionesPendientes(Operacion $orden): bool
+    {
+        $deLaOrden = fn ($q) => $q->where('operacion_id', $orden->id);
+
+        return SolicitudAnulacionGasto::query()->whereNotNull('abierta_gasto_id')->whereHas('gasto', $deLaOrden)->exists()
+            || SolicitudCierreCompromiso::query()->whereNotNull('abierta_compromiso_presupuestario_id')->whereHas('compromiso', $deLaOrden)->exists()
+            || SolicitudAnulacionPago::query()->whereNotNull('abierta_pago_id')->whereHas('pago', $deLaOrden)->exists()
+            || ReintegroPago::query()->whereNotNull('abierto_pago_id')->whereHas('pago', $deLaOrden)->exists();
     }
 
     /** @return list<int> quienes autorizaron alguna solicitud de pago de la orden (participación registrada, D5). */

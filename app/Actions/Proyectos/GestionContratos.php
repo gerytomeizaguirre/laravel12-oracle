@@ -2,20 +2,26 @@
 
 namespace App\Actions\Proyectos;
 
+use App\Actions\Presupuestos\BloquearPresupuesto;
 use App\Actions\Seguridad\RegistrarAuditoria;
 use App\Actions\Seguridad\RegistrarEnvioUnico;
 use App\Enums\EstadoCompromiso;
 use App\Enums\EstadoContrato;
+use App\Enums\FacultadContractual;
 use App\Models\CompromisoPresupuestario;
 use App\Models\Contrato;
+use App\Models\DocumentoContrato;
 use App\Models\Operacion;
 use App\Models\Presupuesto;
 use App\Models\Proveedor;
 use App\Models\Proyecto;
 use App\Models\User;
+use App\Models\VerificacionFirmaContrato;
+use App\Queries\Proyectos\FacultadesContractuales;
 use App\Support\Presupuestos\Dinero;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 
 class GestionContratos
@@ -26,6 +32,9 @@ class GestionContratos
 
         $contrato = app(RegistrarEnvioUnico::class)->ejecutar(Contrato::class, $actor, $datos['token_envio'], function () use ($actor, $proyecto, $datos) {
             return DB::transaction(function () use ($actor, $proyecto, $datos) {
+                $operacionId = $proyecto->operacion_id;
+                $operacion = Operacion::query()->whereKey($operacionId)->lockForUpdate()->firstOrFail();
+                BloquearPresupuesto::exigirSinCierreConfirmado($operacion);
                 $proyecto = Proyecto::query()->whereKey($proyecto->id)->lockForUpdate()->firstOrFail();
                 Gate::forUser($actor)->authorize('create', [Contrato::class, $proyecto]);
                 $proveedores = $this->proveedoresActivos($datos['proveedor_ids']);
@@ -61,6 +70,9 @@ class GestionContratos
         Gate::forUser($actor)->authorize('update', $contrato);
 
         return DB::transaction(function () use ($actor, $contrato, $datos) {
+            $operacionId = $contrato->proyecto()->value('operacion_id');
+            $operacion = Operacion::query()->whereKey($operacionId)->lockForUpdate()->firstOrFail();
+            BloquearPresupuesto::exigirSinCierreConfirmado($operacion);
             $actual = Contrato::query()->whereKey($contrato->id)->lockForUpdate()->firstOrFail();
             $actual->load('proyecto.operacion');
             Gate::forUser($actor)->authorize('update', $actual);
@@ -94,27 +106,78 @@ class GestionContratos
         });
     }
 
-    public function cambiarEstado(User $actor, Contrato $contrato, int $version, EstadoContrato $destino, string $motivo, ?string $fecha): Contrato
+    public function cambiarEstado(User $actor, Contrato $contrato, int $version, EstadoContrato $destino, string $motivo, ?string $fecha,
+        ?int $documentoId = null, ?string $observacionesFirma = null, bool $firmasVerificadas = false): Contrato
     {
-        Gate::forUser($actor)->authorize('update', $contrato);
+        Gate::forUser($actor)->authorize('decidir', $contrato);
 
-        return DB::transaction(function () use ($actor, $contrato, $version, $destino, $motivo, $fecha) {
+        return DB::transaction(function () use ($actor, $contrato, $version, $destino, $motivo, $fecha, $documentoId, $observacionesFirma, $firmasVerificadas) {
             // M10.2: operación → presupuesto → contrato, mismo orden que la activación económica.
             $operacionId = $contrato->proyecto()->value('operacion_id');
             $operacion = Operacion::query()->lockForUpdate()->findOrFail($operacionId);
+            BloquearPresupuesto::exigirSinCierreConfirmado($operacion);
             $presupuesto = Presupuesto::query()->where('operacion_id', $operacion->id)->lockForUpdate()->first();
             $actual = Contrato::query()->whereKey($contrato->id)->lockForUpdate()->firstOrFail();
             $actual->load('proyecto.operacion');
             if ((int) $actual->proyecto->operacion_id !== (int) $operacion->id) {
                 throw ValidationException::withMessages(['estado' => 'El proyecto del contrato cambió. Recarga la ficha.']);
             }
-            Gate::forUser($actor)->authorize('update', $actual);
+            Gate::forUser($actor)->authorize('decidir', $actual);
+            if ($destino === EstadoContrato::Formalizado && $actual->estado === EstadoContrato::Formalizado
+                && $actual->verificacionesFirma()->where('version_contrato', $version)
+                    ->where('documento_contrato_id', $documentoId)->where('verificada_por_id', $actor->id)->exists()) {
+                return $actual;
+            }
             $this->verificarVersion($actual, $version);
             if ($destino === EstadoContrato::Formalizado) {
-                if ($actual->estado !== EstadoContrato::Borrador || ! $actual->documentos()->where('version_contrato', $actual->version)
-                    ->where('tipo', 'contrato')->exists() || $actual->proveedores()->where('activo', false)->exists()
+                if ($actual->estado !== EstadoContrato::Borrador || $actual->proveedores()->where('activo', false)->exists()
                     || $actual->fecha_vencimiento->toDateString() < Operacion::hoy()) {
                     throw ValidationException::withMessages(['estado' => 'Para formalizar se requiere contrato vigente, partes activas y documento contractual de la versión actual.']);
+                }
+                $preparador = (int) $actual->versiones()->where('version', $version)->value('registrada_por_id');
+                if ($preparador === (int) $actor->id || (int) $actual->creado_por_id === (int) $actor->id) {
+                    throw ValidationException::withMessages(['estado' => 'Quien preparó o modificó esta versión no puede formalizarla.']);
+                }
+                $orden = $actual->proyecto->operacion;
+                if (! app(FacultadesContractuales::class)->tiene($actor, (int) $orden->area_id,
+                    (int) $orden->proceso_id, FacultadContractual::Responsable)) {
+                    throw ValidationException::withMessages(['estado' => 'La designación contractual ya no está vigente.']);
+                }
+                foreach ($actual->proveedores()->orderBy('proveedores.id')->lockForUpdate()->get() as $proveedor) {
+                    if (! GestionHomologaciones::homologadoPara($proveedor, (int) $orden->area_id, (int) $orden->proceso_id)) {
+                        throw ValidationException::withMessages(['estado' => 'Una parte no está homologada para el proceso de la orden.']);
+                    }
+                }
+                if (! $firmasVerificadas || $documentoId === null || mb_strlen(trim((string) $observacionesFirma)) < 10) {
+                    throw ValidationException::withMessages(['documento_id' => 'Verifica las firmas y documenta la revisión de la versión actual.']);
+                }
+                $documento = DocumentoContrato::query()->whereKey($documentoId)->where('contrato_id', $actual->id)
+                    ->where('version_contrato', $version)->where('tipo', 'contrato')->lockForUpdate()->first();
+                if (! $documento) {
+                    throw ValidationException::withMessages(['documento_id' => 'Selecciona el documento contractual de esta versión.']);
+                }
+                if ((int) $documento->registrado_por_id === (int) $actor->id) {
+                    throw ValidationException::withMessages(['documento_id' => 'Quien incorporó el documento no puede verificar su firma.']);
+                }
+                $stream = Storage::disk(DocumentoContrato::DISCO)->readStream($documento->ruta);
+                if (! is_resource($stream)) {
+                    throw ValidationException::withMessages(['documento_id' => 'No se pudo verificar la integridad del documento privado.']);
+                }
+                try {
+                    $hash = hash_init('sha256');
+                    hash_update_stream($hash, $stream);
+                    $sha256 = hash_final($hash);
+                } finally {
+                    fclose($stream);
+                }
+                if ($actual->requiere_garantia && ! $actual->garantias()->where('version_contrato', $version)
+                    ->where('fecha_inicio', '<=', Operacion::hoy())->where('fecha_vencimiento', '>=', Operacion::hoy())
+                    ->where('creada_por_id', '!=', $actor->id)
+                    ->whereDoesntHave('versiones', fn ($q) => $q->where('registrada_por_id', $actor->id))
+                    ->whereHas('documentos', fn ($q) => $q->where('registrado_por_id', '!=', $actor->id)
+                        ->whereColumn('documentos_garantia.version_garantia', 'garantias_contrato.version'))
+                    ->exists()) {
+                    throw ValidationException::withMessages(['estado' => 'Falta una garantía documentada y vigente de esta versión, preparada por otra persona.']);
                 }
                 if ($presupuesto !== null) {
                     $cubierto = Dinero::sumar(CompromisoPresupuestario::query()->where('contrato_id', $actual->id)
@@ -125,6 +188,12 @@ class GestionContratos
                     }
                 }
                 $actual->forceFill(['fecha_formalizacion' => $fecha, 'formalizado_por_id' => $actor->id, 'formalizado_at' => now()]);
+                (new VerificacionFirmaContrato)->forceFill([
+                    'contrato_id' => $actual->id, 'version_contrato' => $version,
+                    'documento_contrato_id' => $documento->id, 'verificada_por_id' => $actor->id,
+                    'verificada_at' => now(), 'sha256' => $sha256, 'resultado' => 'verificada',
+                    'observaciones' => trim($observacionesFirma),
+                ])->save();
             } elseif ($actual->estado !== EstadoContrato::Formalizado || ! in_array($destino, [EstadoContrato::Terminado, EstadoContrato::Cancelado], true)) {
                 throw ValidationException::withMessages(['estado' => 'Esta transición contractual no está permitida.']);
             }
@@ -183,6 +252,7 @@ class GestionContratos
             'referencia' => trim($datos['referencia']), 'objeto' => trim($datos['objeto']), 'alcance' => trim($datos['alcance']),
             'valor' => $datos['valor'], 'moneda' => strtoupper($datos['moneda']),
             'fecha_inicio' => $datos['fecha_inicio'], 'fecha_vencimiento' => $datos['fecha_vencimiento'],
+            'requiere_garantia' => (bool) ($datos['requiere_garantia'] ?? false),
         ];
     }
 
@@ -191,7 +261,7 @@ class GestionContratos
         $contrato->versiones()->forceCreate([
             'version' => $contrato->version, 'datos' => $contrato->only([
                 'codigo', 'proyecto_id', 'referencia', 'objeto', 'alcance', 'valor', 'moneda', 'fecha_formalizacion',
-                'fecha_inicio', 'fecha_vencimiento', 'estado', 'formalizado_por_id', 'formalizado_at',
+                'fecha_inicio', 'fecha_vencimiento', 'requiere_garantia', 'estado', 'formalizado_por_id', 'formalizado_at',
             ]) + ['proveedor_ids' => $contrato->proveedores()->pluck('proveedores.id')->all()],
             'motivo' => $motivo, 'registrada_por_id' => $actor->id, 'created_at' => now(),
         ]);

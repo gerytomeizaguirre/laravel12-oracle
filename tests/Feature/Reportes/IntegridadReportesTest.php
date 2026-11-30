@@ -173,7 +173,7 @@ class IntegridadReportesTest extends TestCase
         }
         $m111 = app(IndicadoresEconomicos::class)->consultar(Operacion::query()->visiblePara($this->admin))['XTS'];
         $this->assertSame($m111['gastado'], $d['totales']['Gastado confirmado · XTS']['valor']);
-        $this->assertSame($m111['pagado'], $d['totales']['Pagado registrado · XTS']['valor']);
+        $this->assertSame($m111['pagado'], $d['totales']['Pagado neto · XTS']['valor']);
         $this->assertSame($m111['desviacion'], $d['totales']['Desviación agregada (gastado - autorizado) · XTS']['valor']);
 
         // Vista previa, PDF y XLSX: mismos importes; ni los dos pagos ni los dos comprobantes multiplican el gasto.
@@ -189,7 +189,7 @@ class IntegridadReportesTest extends TestCase
         $datos = array_map(fn ($f) => array_combine(array_slice($encabezados, 0, count($f)), $f), $this->datosXlsx($hojas));
         $this->assertCount(1, $datos);
         $this->assertSame(['XTS', '5000.35', '4000.10', '1000.25', '-14999.65'], [$datos[0]['Moneda'], number_format($datos[0]['Gastado confirmado'], 2, '.', ''),
-            number_format($datos[0]['Pagado registrado'], 2, '.', ''), number_format($datos[0]['Pendiente de pago'], 2, '.', ''),
+            number_format($datos[0]['Pagado neto'], 2, '.', ''), number_format($datos[0]['Pendiente de pago'], 2, '.', ''),
             number_format($datos[0]['Desviación (gastado - autorizado)'], 2, '.', '')]);
         $totales = collect($hojas['Totales']['filas'])->filter(fn ($f) => is_string($f[0] ?? null))->mapWithKeys(fn ($f) => [$f[0] => $f[1] ?? null]);
         $this->assertSame('5000.35', number_format($totales['Gastado confirmado · XTS'], 2, '.', ''));

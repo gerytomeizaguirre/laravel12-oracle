@@ -22,7 +22,8 @@ class Pago extends Model
     protected function casts(): array
     {
         return ['estado' => EstadoPago::class, 'metodo' => MetodoPago::class, 'importe' => 'decimal:2', 'fecha_pago' => 'date',
-            'registrado_at' => 'datetime', 'cancelado_at' => 'datetime', 'version' => 'integer'];
+            'registrado_at' => 'datetime', 'cancelado_at' => 'datetime', 'anulado_at' => 'datetime', 'version' => 'integer',
+            'corrige_pago_id' => 'integer', 'anulado_por_id' => 'integer'];
     }
 
     protected static function booted(): void
@@ -103,5 +104,32 @@ class Pago extends Model
     public function solicitudes(): HasMany
     {
         return $this->hasMany(SolicitudPago::class);
+    }
+
+    /** B-06 (D-03): pago anulado al que este sustituye. */
+    public function corrige(): BelongsTo
+    {
+        return $this->belongsTo(self::class, 'corrige_pago_id');
+    }
+
+    /** B-06 (D-03): pagos que sustituyen a este (como máximo uno vigente). */
+    public function sustitutos(): HasMany
+    {
+        return $this->hasMany(self::class, 'corrige_pago_id');
+    }
+
+    public function anuladoPor(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'anulado_por_id');
+    }
+
+    public function anulaciones(): HasMany
+    {
+        return $this->hasMany(SolicitudAnulacionPago::class);
+    }
+
+    public function reintegros(): HasMany
+    {
+        return $this->hasMany(ReintegroPago::class);
     }
 }

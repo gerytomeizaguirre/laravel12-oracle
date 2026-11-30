@@ -32,6 +32,7 @@ class Contrato extends Model
             'estado' => EstadoContrato::class,
             'fecha_formalizacion' => 'date', 'fecha_inicio' => 'date', 'fecha_vencimiento' => 'date',
             'formalizado_at' => 'datetime', 'version' => 'integer', 'valor' => 'decimal:2',
+            'requiere_garantia' => 'boolean',
         ];
     }
 
@@ -48,6 +49,11 @@ class Contrato extends Model
     public function versiones(): HasMany
     {
         return $this->hasMany(VersionContrato::class);
+    }
+
+    public function verificacionesFirma(): HasMany
+    {
+        return $this->hasMany(VerificacionFirmaContrato::class);
     }
 
     /** M10.2: compromisos económicos vinculados (el valor nominal no se suma aparte). */

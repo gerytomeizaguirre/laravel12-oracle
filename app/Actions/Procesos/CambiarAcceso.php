@@ -3,6 +3,7 @@
 namespace App\Actions\Procesos;
 
 use App\Actions\Presupuestos\RevocarDesignacionesEconomicas;
+use App\Actions\Proyectos\RevocarDesignacionesContractuales;
 use App\Actions\Seguridad\RegistrarAuditoria;
 use App\Models\Proceso;
 use App\Models\User;
@@ -12,7 +13,8 @@ use Illuminate\Validation\ValidationException;
 
 class CambiarAcceso
 {
-    public function __construct(private RegistrarAuditoria $auditoria, private RevocarDesignacionesEconomicas $designaciones) {}
+    public function __construct(private RegistrarAuditoria $auditoria, private RevocarDesignacionesEconomicas $designaciones,
+        private RevocarDesignacionesContractuales $designacionesContractuales) {}
 
     public function ejecutar(User $actor, Proceso $proceso, User $usuario, bool $activo): void
     {
@@ -37,6 +39,7 @@ class CambiarAcceso
             // de nuevo el acceso no las reactiva.
             if (! $activo) {
                 $this->designaciones->porPerdidaProceso($actor, (int) $usuario->id, (int) $proceso->id);
+                $this->designacionesContractuales->porPerdidaProceso($actor, (int) $usuario->id, (int) $proceso->id);
             }
         });
     }

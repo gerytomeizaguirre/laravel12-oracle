@@ -4,6 +4,7 @@ namespace App\Actions\Usuarios;
 
 use App\Actions\Areas\GestionarAprobadorArea;
 use App\Actions\Presupuestos\RevocarDesignacionesEconomicas;
+use App\Actions\Proyectos\RevocarDesignacionesContractuales;
 use App\Actions\Seguridad\RegistrarAuditoria;
 use App\Enums\CausaRevocacionDesignacion;
 use App\Enums\Rol;
@@ -21,6 +22,7 @@ class AjustarResponsabilidadesDeArea
         private RegistrarAuditoria $auditoria,
         private GestionarAprobadorArea $aprobadores,
         private RevocarDesignacionesEconomicas $designaciones,
+        private RevocarDesignacionesContractuales $designacionesContractuales,
     ) {}
 
     public function aplicar(User $actor, User $usuario, string $rolNuevo, bool $activoNuevo, ?int $areaNueva, string $campo): void
@@ -74,6 +76,8 @@ class AjustarResponsabilidadesDeArea
         // cuenta no las reactiva: el Administrador debe registrar designaciones nuevas.
         $this->designaciones->porUsuario($actor, $usuario, $activoNuevo
             ? CausaRevocacionDesignacion::PerdidaRol : CausaRevocacionDesignacion::CuentaInactiva);
+        $this->designacionesContractuales->porUsuario($actor, $usuario, $activoNuevo
+            ? 'Pérdida del rol Supervisor.' : 'Cuenta desactivada.');
 
         // Solo supervisores activos supervisan áreas: se retiran sus asignaciones, con auditoría.
         foreach ($usuario->areasSupervisadas()->lockForUpdate()->get() as $area) {

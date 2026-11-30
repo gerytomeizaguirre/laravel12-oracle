@@ -65,6 +65,12 @@ class DestinatariosAviso
         return $this->designados($operacion, $excluidos, FacultadEconomica::Aprobador, 'autorizarCierreCompromiso');
     }
 
+    /** @param  list<int>  $excluidos  solicitante y participantes del pago (y, en la anulación, quien autorizó el pago) (B-06) */
+    public function autorizadoresCorreccionPago(Operacion $operacion, array $excluidos): array
+    {
+        return $this->designados($operacion, $excluidos, FacultadEconomica::Aprobador, 'autorizarCorreccionPago');
+    }
+
     /** @return list<int> */
     private function designados(Operacion $operacion, array $excluidos, FacultadEconomica $facultad, string $habilidad): array
     {

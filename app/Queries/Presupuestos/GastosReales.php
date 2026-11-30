@@ -84,6 +84,20 @@ class GastosReales
         return $this->sumar($q);
     }
 
+    /**
+     * B-07 (D-13): importe reservado por borradores del compromiso. No es gasto real, pero no se libera mientras exista:
+     * liberar ese saldo impediría confirmar el borrador o lo dejaría sin respaldo.
+     */
+    public function borradoresCompromiso(int $compromisoId, bool $bloquear = false): string
+    {
+        $q = Gasto::query()->where('gastos.estado', EstadoGasto::Borrador->value)->where('compromiso_presupuestario_id', $compromisoId)->orderBy('id');
+        if ($bloquear) {
+            $q->lockForUpdate();
+        }
+
+        return $this->sumar($q);
+    }
+
     private function vigentes(): Builder
     {
         return Gasto::query()->where('gastos.estado', EstadoGasto::Confirmado->value);

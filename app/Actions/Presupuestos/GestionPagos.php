@@ -27,7 +27,9 @@ use Illuminate\Validation\ValidationException;
  * - Registrar exige: gasto confirmado y vigente, saldo pendiente suficiente (Σ registrados + importe ≤ gasto), fecha ya
  *   ocurrida y no anterior al costo (un pago previo al costo sería un anticipo, sin política aprobada), comprobante del
  *   desembolso, referencia en transferencia/cheque y que esa referencia no esté ya registrada en su contexto.
- * - La reversión de un pago registrado no está habilitada: falta acreditar devoluciones o anulaciones bancarias (D-05).
+ * - B-06: un pago registrado no se edita ni se revierte aquí. Su anulación acreditada y sus reintegros son actos propios
+ *   (GestionCorreccionesPago); la corrección es anulación autorizada + pago sustituto (`corrige_pago_id`, D-03), que
+ *   sigue este mismo circuito: mismo gasto, contexto del gasto, solicitud y autorización independientes y saldo neto.
  * Orden de bloqueo: operación → presupuesto → contrato → compromiso → gasto → pagos registrados del gasto → pago → movimientos.
  */
 class GestionPagos
@@ -54,11 +56,12 @@ class GestionPagos
         }
         $gastoId = (int) ($datos['gasto_id'] ?? 0);
         $proveedorId = isset($datos['proveedor_id']) && $datos['proveedor_id'] !== '' ? (int) $datos['proveedor_id'] : null;
+        $corrigeId = isset($datos['corrige_pago_id']) && $datos['corrige_pago_id'] !== '' ? (int) $datos['corrige_pago_id'] : null;
         $huella = hash('sha256', json_encode([$actor->id, $orden->id, $gastoId, $importe, $fecha, $metodo->value,
-            $referencia, $proveedorId, $observacion], JSON_THROW_ON_ERROR));
+            $referencia, $proveedorId, $observacion, ...($corrigeId === null ? [] : [$corrigeId])], JSON_THROW_ON_ERROR));
 
         return $this->unico(fn () => DB::transaction(function () use ($actor, $orden, $datos, $pagoId, $importe, $fecha, $metodo,
-            $referencia, $observacion, $gastoId, $proveedorId, $huella) {
+            $referencia, $observacion, $gastoId, $proveedorId, $corrigeId, $huella) {
             $orden = $this->bloquear->orden($actor, $orden);
             $presupuesto = $this->bloquear->presupuesto($orden);
             if ($pagoId === null && ($previo = Pago::query()->where('token_envio', $datos['token_envio'])->first()) !== null) {
@@ -71,6 +74,9 @@ class GestionPagos
             $actual = $pagoId === null ? null : Pago::query()->whereKey($pagoId)->where('presupuesto_id', $presupuesto->id)->firstOrFail();
             if ($actual !== null && $actual->gasto_id !== $gastoId) {
                 throw ValidationException::withMessages(['gasto_id' => 'El gasto de un borrador de pago no cambia; cancela el borrador y crea otro.']);
+            }
+            if ($actual !== null && $corrigeId !== null && $actual->corrige_pago_id !== $corrigeId) {
+                throw ValidationException::withMessages(['corrige_pago_id' => 'El pago que sustituye un borrador no cambia; cancela el borrador y crea otro.']);
             }
             [$gasto, $contrato] = $this->contexto($presupuesto, $gastoId);
             $pago = $actual === null ? null : Pago::query()->whereKey($actual->id)->lockForUpdate()->firstOrFail();
@@ -89,6 +95,9 @@ class GestionPagos
                     throw ValidationException::withMessages(['version' => 'El borrador de pago cambió o ya no es editable. Recarga la ficha.']);
                 }
             }
+            if ($actual === null && $corrigeId !== null) {
+                $this->exigirSustituible($presupuesto, $gasto, $corrigeId);
+            }
             $this->exigirProveedor($contrato, $proveedorId);
             if ($fecha < $gasto->fecha_incurrido->toDateString()) {
                 throw ValidationException::withMessages(['fecha_pago' => 'La fecha del pago no puede ser anterior a la del costo: un pago previo sería un anticipo, que no está habilitado sin política aprobada.']);
@@ -102,7 +111,7 @@ class GestionPagos
             if ($pago === null) {
                 $pago = (new Pago)->forceFill($atributos + ['operacion_id' => $orden->id, 'presupuesto_id' => $presupuesto->id,
                     'gasto_id' => $gasto->id, 'compromiso_presupuestario_id' => $gasto->compromiso_presupuestario_id,
-                    'contrato_id' => $gasto->contrato_id, 'moneda_id' => $gasto->moneda_id, 'estado' => EstadoPago::Borrador,
+                    'contrato_id' => $gasto->contrato_id, 'moneda_id' => $gasto->moneda_id, 'estado' => EstadoPago::Borrador, 'corrige_pago_id' => $corrigeId,
                     'token_envio' => $datos['token_envio'], 'huella_envio' => $huella, 'creado_por_id' => $actor->id]);
                 $pago->save();
                 $pago->forceFill(['codigo' => sprintf('PAG-%d-%06d', now(Operacion::ZONA)->year, $pago->id)])->save();
@@ -114,7 +123,7 @@ class GestionPagos
                 $evento = 'pago.borrador_actualizado';
             }
             $this->auditar($evento, $pago, $actor, ['importe', 'fecha_pago', 'metodo', 'referencia', 'proveedor_id'],
-                ['estado' => EstadoPago::Borrador->value]);
+                ['estado' => EstadoPago::Borrador->value, 'corrige_pago_id' => $pago->corrige_pago_id]);
 
             return $pago;
         }));
@@ -191,7 +200,7 @@ class GestionPagos
                 return $pago;
             }
             if ($pago->estado !== EstadoPago::Borrador) {
-                throw ValidationException::withMessages(['estado' => 'Solo se cancela un borrador. Un pago registrado como efectuado no se revierte en SIGO sin una política de devoluciones (D-05).']);
+                throw ValidationException::withMessages(['estado' => 'Solo se cancela un borrador. Un pago registrado se corrige con una anulación acreditada o un reintegro autorizados (B-06).']);
             }
             if (mb_strlen($motivo) < 5 || mb_strlen($motivo) > 500) {
                 throw ValidationException::withMessages(['motivo_cancelacion' => 'Indica un motivo de entre 5 y 500 caracteres.']);
@@ -218,11 +227,29 @@ class GestionPagos
         }
     }
 
-    /** D-08: también se comprueba al solicitar la anulación, para no abrir solicitudes que no podrían autorizarse. */
+    /**
+     * D-08 y D-07 (B-06): un gasto se anula solo con pagado neto cero (sus pagos anulados o reintegrados por completo).
+     * La cadena de corrección de un gasto con pagos (D-28) no está aprobada. También se comprueba al solicitar.
+     */
     public function exigirSinPagosRegistrados(Gasto $gasto): void
     {
         if (Dinero::esPositivo($this->pagos->pagadoGasto($gasto->id, true))) {
-            throw ValidationException::withMessages(['motivo_anulacion' => 'El gasto tiene pagos registrados como efectuados: no puede anularse mientras esos desembolsos no tengan una resolución formal (devolución o anulación acreditada, pendiente de D-05).']);
+            throw ValidationException::withMessages(['motivo_anulacion' => 'El gasto conserva pagos con importe neto pagado: no puede anularse hasta que esos desembolsos se anulen o se reintegren por completo con su autorización (B-06). Corregir un gasto con pagos (D-28) no está aprobado.']);
+        }
+    }
+
+    /** D-03: el sustituto corrige un pago anulado del mismo gasto y es el único vigente (los borradores cancelados no cuentan). */
+    private function exigirSustituible(Presupuesto $presupuesto, Gasto $gasto, int $corrigeId): void
+    {
+        $original = Pago::query()->whereKey($corrigeId)->where('presupuesto_id', $presupuesto->id)->lockForUpdate()->firstOrFail();
+        if ($original->estado !== EstadoPago::Anulado) {
+            throw ValidationException::withMessages(['corrige_pago_id' => 'Solo se sustituye un pago anulado mediante una anulación autorizada.']);
+        }
+        if ($original->gasto_id !== $gasto->id) {
+            throw ValidationException::withMessages(['corrige_pago_id' => 'El pago sustituto debe liquidar el mismo gasto que el pago anulado.']);
+        }
+        if (Pago::query()->where('corrige_pago_id', $original->id)->where('estado', '<>', EstadoPago::Cancelado->value)->exists()) {
+            throw ValidationException::withMessages(['corrige_pago_id' => 'Ese pago anulado ya tiene un pago sustituto vigente.']);
         }
     }
 

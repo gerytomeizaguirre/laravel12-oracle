@@ -11,6 +11,7 @@ use App\Models\Gasto;
 use App\Models\Moneda;
 use App\Models\Pago;
 use App\Models\Presupuesto;
+use App\Models\ReintegroPago;
 use App\Models\VersionPresupuesto;
 use App\Support\Presupuestos\Dinero;
 use Illuminate\Database\Eloquent\Builder;
@@ -48,9 +49,13 @@ class IndicadoresEconomicos
             ->where('estado', EstadoGasto::Confirmado->value)->get(['moneda_id', 'importe']) as $gasto) {
             $sumar((int) $gasto->moneda_id, 'gastado', $gasto->importe);
         }
-        foreach (Pago::query()->whereIn('operacion_id', (clone $ordenes)->select('operaciones.id'))
-            ->where('estado', EstadoPago::Registrado->value)->get(['moneda_id', 'importe']) as $pago) {
-            $sumar((int) $pago->moneda_id, 'pagado', $pago->importe);
+        // B-06: pagado neto = pagos registrados − reintegros autorizados (los anulados no cuentan; sin importes negativos).
+        $pagos = Pago::query()->whereIn('operacion_id', (clone $ordenes)->select('operaciones.id'))
+            ->where('estado', EstadoPago::Registrado->value)->get(['id', 'moneda_id', 'importe']);
+        $reintegrado = ReintegroPago::query()->whereIn('pago_id', $pagos->modelKeys())->where('estado', ReintegroPago::AUTORIZADO)
+            ->get(['pago_id', 'importe'])->groupBy('pago_id')->map(fn ($r) => Dinero::sumar($r->pluck('importe')));
+        foreach ($pagos as $pago) {
+            $sumar((int) $pago->moneda_id, 'pagado', Dinero::restar($pago->importe, $reintegrado->get($pago->id, '0')));
         }
         ksort($acumulado);
         $resultado = [];
