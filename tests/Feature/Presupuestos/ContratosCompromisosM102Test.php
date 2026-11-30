@@ -229,7 +229,7 @@ class ContratosCompromisosM102Test extends TestCase
             'archivo' => UploadedFile::fake()->create('contrato.pdf', 20, 'application/pdf'),
         ])->assertSessionHasNoErrors();
         $formalizar = fn () => $this->actingAs($this->admin)->patch(route('contratos.estado', $contrato), [
-            'version' => $contrato->fresh()->version, 'estado' => 'formalizado', 'fecha_formalizacion' => now()->toDateString(),
+            'version' => $contrato->fresh()->version, 'estado' => 'formalizado', 'fecha_formalizacion' => Operacion::hoy(),
             'motivo' => 'Firma institucional documentada',
         ]);
 

@@ -60,7 +60,7 @@ class GastoController extends Controller
         $puedeGestionar = $request->user()->can('gestionarPresupuesto', $operacion);
         $compromisos = $puedeGestionar && $registro->estado->value === 'borrador'
             ? CompromisoPresupuestario::query()->where('presupuesto_id', $registro->presupuesto_id)->where('estado', EstadoCompromiso::Activo->value)
-                ->orderBy('codigo')->get(['id', 'codigo']) : collect();
+                ->orderBy('codigo')->get(['id', 'codigo', 'importe_vigente']) : collect();
         $partidas = $puedeGestionar && $registro->estado->value === 'borrador'
             ? PartidaPresupuesto::query()->whereHas('version', fn ($q) => $q->where('presupuesto_id', $registro->presupuesto_id)
                 ->where('estado', 'aprobada'))->orderBy('id')->get(['id', 'concepto', 'version_presupuesto_id']) : collect();

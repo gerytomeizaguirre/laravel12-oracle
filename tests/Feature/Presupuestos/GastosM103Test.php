@@ -60,6 +60,18 @@ class GastosM103Test extends TestCase
         ])->assertSessionHasNoErrors();
     }
 
+    public function test_selector_de_compromisos_en_ficha_de_borrador_muestra_importe_vigente_real(): void
+    {
+        $this->autorizado('10000');
+        $compromiso = $this->compromisoActivo('6000');
+        $gasto = $this->borrador('1000', $compromiso->id);
+
+        $this->actingAs($this->laura)->get(route('operaciones.presupuesto.gastos.show', [$this->operacion, $gasto]))
+            ->assertOk()
+            ->assertSee('vigente 6,000.00')
+            ->assertDontSee('vigente 0.00');
+    }
+
     public function test_gasto_confirmado_con_comprobante_no_altera_compromiso_ni_disponible(): void
     {
         $this->autorizado('10000');
