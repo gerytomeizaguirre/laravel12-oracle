@@ -1,0 +1,459 @@
+# Matriz de cierre funcional de SIGO 1.1
+
+**Fecha de elaboración:** 2026-11-29.
+
+**Estado:** «Matriz de cierre funcional preliminar. Decisiones acordadas funcionalmente, pendientes de ratificación
+formal».
+
+**Naturaleza:** matriz de cierre y seguimiento. No es un documento de decisiones ni autoriza implementar: cada fase
+requiere autorización separada (`REQUERIMIENTOS_SIGO.md` §7). Fuente principal: `AUDITORIA_CRUZADA_DECISIONES.md`,
+contrastada con `DECISIONES_D01_D02_D09.md`, `DECISIONES_D03_D08.md`, `DECISIONES_D04_D05_D07.md`,
+`DECISIONES_D06_D12.md`, `DECISIONES_D10_D11.md` y `REQUERIMIENTOS_SIGO.md`.
+
+## Estados utilizados
+
+| Estado | Significado |
+|---|---|
+| Implementada | Existe en el código, según la evidencia disponible. |
+| Pendiente de pruebas | Existe, pero falta comprobar su comportamiento frente a las reglas de 1.1. |
+| Parcial | Solo parte del requisito está implementada. |
+| Pendiente de implementación | Todavía no está desarrollada. |
+| Diferida | Excluida expresamente de SIGO 1.1. |
+| Validada | Superó las pruebas de aceptación correspondientes. |
+
+Una funcionalidad no está «validada» porque se informe que terminó de programarse. Una brecha asignada a un
+trabajo en curso sigue **pendiente** hasta que su entrega se evalúe con esta matriz.
+
+## 1. Resumen ejecutivo
+
+**Alcance.** SIGO 1.1 conserva la estructura de once módulos (M1–M11) y los cuatro roles fijos. Las doce decisiones
+D-01 a D-12 tienen propuesta funcional documentada; ninguna ampliación está ratificada formalmente (D-01 y D-02
+solo están confirmadas para F1.1).
+
+**Estado funcional.** La mayor parte de M1–M10 existe en el código. Los requisitos suman 108 RF (90 P0, 16 P1 y
+2 P2). Su clasificación en `REQUERIMIENTOS_SIGO.md` (B base, A ampliación, N nuevo, C condicional) describe el
+**origen** de cada requisito, no su implementación ni su validación. La revisión de coherencia del 2026-11-29
+contrastó individualmente los 90 P0 (§9): **73 tienen su criterio funcional implementado, 17 están parciales y
+ninguno está validado**.
+
+**Brechas.** 31 brechas técnicas (B-01 a B-31; B-30 y B-31 añadidas en la revisión de coherencia) separan el código
+de las reglas acordadas. Ninguna es una contradicción documental: las decisiones son correctas y el código está
+pendiente.
+
+**Riesgos principales:**
+
+| Riesgo | Efecto | Brechas |
+|---|---|---|
+| Acceso global del Auditor en órdenes, actividades, proyectos, recursos y áreas | Exposición de información fuera de los procesos asignados, contraria a D-02 confirmada. | B-01 |
+| Exposición económica y facultades operativas del Administrador | Consulta y gestión económica global; clasificación de tickets; bitácora con importes; gestión de órdenes, actividades y planes. | B-03, B-22, B-23, B-24, B-30 |
+| Disponibilidad presupuestaria al introducir «cumplido» | El cálculo actual suma solo compromisos activos: cumplir un compromiso liberaría por error lo ejecutado. | B-07 |
+| Finalización de órdenes bloqueada | El control financiero (RF-086) sigue no verificable, de modo que hoy ninguna orden puede finalizarse; además, las órdenes generales y preventivas son siempre «no verificables» en incidencias. | B-08, B-13 |
+| Migraciones históricas M10.1–M10.5 corregidas en su archivo original | Las bases donde ya se ejecutaron necesitan una migración correctiva hacia delante, todavía no decidida. | — (decisión pendiente del usuario) |
+| Trabajo local sin integrar | El árbol de trabajo contiene cambios de correo y documentación sin commit; la implementación de D-04/D-05/D-07 sigue en un worktree aislado. Los tres archivos de M10 antes sin identificar corresponden a la corrección del selector de compromisos de la rama actual y a la corrección de fecha de la prueba fallida (§9.4); no se han ejecutado. | — |
+
+## 2. Funcionalidades existentes
+
+Estados según la revisión estática del código. **Evidencia de pruebas disponible:** la suite automatizada completa
+se ejecutó el 2026-11-28 con 1526 de 1527 pruebas satisfactorias; el fallo
+(`ContratosCompromisosM102Test::test_contrato_nuevo_con_presupuesto_no_se_formaliza_sin_cobertura_activa_autorizada`)
+se debe a la diferencia de fecha UTC/local entre las 18:00 y las 24:00 de Honduras y es ajeno a las reglas de
+negocio. En Percona 8.4 aislado se verificaron las comparaciones exactas y los tokens de idempotencia de
+M10.1–M10.5. Ninguna funcionalidad tiene todavía pruebas de aceptación de las reglas 1.1.
+
+| Módulo | Funcionalidad que se conserva | Evidencia (código) | Estado | Pruebas pendientes |
+|---|---|---|---|---|
+| M1 | Cuatro roles fijos, autenticación, recuperación e invitación por correo | `Rol`, `EnviarAccesoUsuario`, `ContrasenaController` | Implementada (corrección de transporte de correo en el árbol de trabajo, sin commit) | Envío real en el servidor |
+| M2 | Procesos, subáreas y accesos explícitos (F1.1) | `proceso_usuario`, `CambiarAcceso`, `CambiarEstado` | Implementada; Pendiente de pruebas (D-01 §1, D-02 §2) | Inactivación sin bloqueo circular |
+| M2 | Áreas con bloqueo de inactivación | `CambiarEstadoArea` | Implementada | — |
+| M3 | Tipos, aplicabilidad tipo–proceso y activos (F1.2) | `GuardarActivo`, `CambiarAplicabilidad`, `Activo::visiblePara` | Implementada | — |
+| M4 | Catálogo versionado, criterios y periodicidad (F1.3) | `catalogo_actividades`, `ValidarPlantilla` | Implementada, pendiente de validación previa | — |
+| Navegación | «¿Qué va a trabajar hoy?» (F1.4) | `/despacho` | Implementada, pendiente de validación previa | — |
+| M5 | Órdenes, actividades y tareas; autorización técnica por aprobador designado; recepción M5.4; requisitos de cierre | `SolicitudAutorizacion`, `DecidirRecepcion`, `VerificarCierreOperacion`, `RequisitosOrden` | Implementada; Parcial frente a D-07 (B-11) | Recepción con incompatibilidades ampliadas |
+| M6 | Planes, programación por tiempo, ocurrencias únicas y vencidas, intervenciones con revisiones | `ProgramarMantenimiento`, `GenerarOcurrencia`, `GuardarIntervencion` | Implementada; Parcial frente a D-08 (por uso, B-10) | Programación por uso |
+| M7 | Tickets, clasificación, asignación, atención, resolución, verificación independiente, derivación única, reapertura por conformidad invalidada | `TicketPolicy`, `DerivarTicketCorrectivo`, `VigenciaResolucionTicket`, `ReabrirTicketInvalidado` | Implementada; Parcial frente a D-07 (B-18 a B-22, B-27 a B-29) | Ciclo D-07 completo |
+| M7 | Primera atención (primer paso a «en atención») | `IndicadoresTicket` | Implementada; Pendiente de pruebas (D-11 §2.3, etapa 1) | Caso de primera atención |
+| M8 | Proyectos, proveedores, contratos y garantías versionados, entregables y recepciones, vínculos ticket–proyecto | `GestionContratos`, `VersionContrato`, `VersionGarantia`, `EntregableProyecto` | Implementada; Parcial frente a D-06 (B-09) | Homologación y formalización independientes |
+| M8 | Ejecución mixta por entregable | `ModalidadProyecto`, `AsignacionEjecutor` | Implementada; Pendiente de pruebas (D-06 §2.5) | Asignación interna o externa exclusiva; RN-12 |
+| M9 | Recursos, reservas idempotentes, entregas y devoluciones, cancelación | `CrearReserva`, `CambiarEstadoReserva`, `MovimientoReserva` | Implementada; Parcial frente a D-12 (B-17) | Préstamos y concurrencia en Percona |
+| M10 | Presupuestos versionados con aprobación; compromisos; gastos con comprobante; pagos sin sobrepago ni anticipos; conciliación y solicitud de cierre | `ServicioCompromisos`, `GestionGastos`, `GestionPagos`, `GestionCierreFinanciero` | Implementada; Parcial frente a D-05 (cierre RF-086 bloqueado, B-05 a B-08) | Disponibilidad con cumplido; cierre |
+| M11 | Panel operativo e indicadores económicos; avisos internos | `PanelOperativo`, `IndicadoresEconomicos`, `AvisoInterno` | Parcial (definiciones estables D-11 y exportaciones pendientes) | D-11 §2.3 |
+| Transversal | Archivos privados con tipo real, nombre UUID y límite de 10 MB; bitácora de auditoría | `ArchivosPrivados`, `eventos_auditoria` | Implementada | Descargas auditadas (B-15) |
+
+## 3. Brechas técnicas obligatorias
+
+Prioridad: **crítica** (permisos, exposición de información o importes incorrectos), **alta** (separación de
+funciones o bloqueo de flujos), **media** (completitud funcional). «Codex» indica dependencia de la finalización,
+evaluación e integración del trabajo en curso de D-04/D-05/D-07; mientras tanto la brecha sigue pendiente.
+
+### 3.1 Destacadas por permisos y exposición de información
+
+**B-01, B-22, B-23, B-24 y B-30** encabezan el orden de trabajo.
+
+### 3.2 Matriz completa
+
+| ID | Descripción | Módulo | Decisión | Prioridad | Dependencias | Estado técnico conocido | Acción pendiente | Pruebas de aceptación | Solución técnica |
+|---|---|---|---|---|---|---|---|---|---|
+| B-01 | Auditor limitado a procesos asignados | M2, M5, M8, M9 | D-02 | Crítica | — | Acceso global en `OperacionPolicy`, `ActividadPolicy`, `ProyectoPolicy`, `RecursoPolicy`, `AreaPolicy` y sus scopes | Restringir Policies, scopes, contadores, búsquedas, descargas y exportaciones con un criterio común | D-01/D-02/D-09 §7, casos 6–10 | Criterio definido; detalle por diseñar |
+| B-02 | Designaciones excepcionales limitadas al acto | Transversal | D-02, D-04 (D4) | Alta | B-04; integración de B-01 | HEAD: no existen. Worktree: excepciones por proceso u operación, sin acto (§3.4) | Excepción ligada a un acto pendiente, agotable, sin listados ni `proceso_usuario` | §3.4, casos B-02 | Regla definida (D4); falta el diseño de detalle de la referencia al acto |
+| B-03 | Administrador sin gestión económica | M10 | D-04, A-04 (D2, D7) | Crítica | Codex (misma Policy) | HEAD: `gestionarPresupuesto` lo permite. Worktree: retirada la gestión; conserva la lectura (B-23) | Evaluar la entrega con §3.4 | §3.4, casos B-03 | Definida a nivel de regla; en curso (no evaluado) |
+| B-04 | Designaciones económicas | M1, M10 | D-04 (D1, D3, D5, D6, D9, D11) | Alta | Codex | HEAD: solo el aprobador técnico. Worktree: modelo implementado con diferencias respecto de D3, D4, D6, D9 y D11 (§3.4) | Corregir las diferencias y evaluar | §3.4, casos B-04 | Definida a nivel de regla; en curso (no evaluado) |
+| B-05 | Gasto confirmado por revisor independiente | M10 | D-05 | Alta | B-04, Codex | Quien registra puede confirmar | Confirmación por revisor distinto del registrador | Registrador rechazado; revisor aceptado | En curso (no evaluado) |
+| B-06 | Pago con autorización independiente; corrección y devolución | M10 | D-05 | Alta | B-04, Codex | Borrador → registrado, sin autorización ni reversos | Paso de autorización; corrección y devolución auditadas | Solicitante no autoriza; reverso sin gasto negativo | Autorización en curso; **corrección y devolución sin diseño técnico definido** |
+| B-07 | Compromiso cumplido, liberación parcial y disponibilidad | M10, M11 | D-05 | Crítica | Codex | `DisponibilidadPresupuestaria::comprometido` e `IndicadoresEconomicos` suman solo activos | Importe neto comprometido = original − liberado, también para cumplidos | Ejemplo L 100,000 / 70,000 / 30,000 | Regla definida (D-05 §3.6.1) |
+| B-08 | Cierre financiero por conciliador independiente | M10, M5 | D-05 | Alta | B-04, B-07, Codex | `decidirCierreFinanciero` deniega siempre (RF-086 no habilitado) | Decisión del conciliador; «no aplica» confirmado | Cierre con y sin movimientos | Decisión definida; **reapertura y ajuste poscierre sin mecanismo ratificado** |
+| B-09 | Homologación y formalización independientes; Administrador fuera de M8 | M8 | D-06 | Alta | B-04 | `ProveedorPolicy` (solo Administrador), `ContratoPolicy`, `GestionContratos`, `GarantiaContratoPolicy` | Designaciones contractuales e incompatibilidades | D-06/D-12 §7, casos 1–9 | Definida a nivel de regla |
+| B-10 | Medidores, lecturas, programación por uso y alertas | M3, M6 | D-03, D-08 | Media | — | No existen; solo se programan planes por tiempo | Modelo de medidores, lecturas, revisiones y alertas | D-03/D-08 | **Sin diseño técnico definido** |
+| B-11 | Revisor técnico independiente en M5.4 | M5 | D-07 | Alta | Codex | Solo se impide a quien solicitó | Excluir Supervisor responsable, ejecutores y responsables de la intervención | Cada persona incompatible rechazada | Referencia: `VigenciaResolucionTicket::impedimentoVerificacion` |
+| B-12 | Inactivación sin nuevas selecciones ni bloqueo circular | M2, M5, M6, M9 | D-01 | Media | — | Comprobación parcial (activos) | Verificar todas las altas y permitir cierres de lo existente | D-01/D-02/D-09 §7, casos 1–5 | Definida a nivel de regla |
+| B-13 | Incidencias verificables en órdenes generales y preventivas | M5, M7 | D-07 | Alta | — | Siempre «no verificable» | Modelar una relación verificable por tipo de orden | D-07 §4.1 | **Sin diseño técnico definido** |
+| B-14 | QR opaco y autenticado | M3, M9 | D-09 | Media | B-01 | No existe | Identificador aleatorio, invalidable; alternativa manual | D-01/D-02/D-09 §7, casos 13–17 | Definida a nivel de regla |
+| B-15 | Versionado, clasificación individual, descargas auditadas, destinatarios de avisos | Transversal | D-10 | Media | B-01, B-04 | No existen; avisos sin destinatarios por designación | Clase por documento, versiones inmutables, registro de descargas | D-10 §1 | **Sin diseño técnico definido** |
+| B-16 | Indicadores con definición estable | M11 | D-11 | Media | B-01, B-07, B-21, B-25 | Panel e indicadores parciales | Definiciones de D-11 §2.2 y exportaciones con igual alcance | D-11 §2.3 | Definida a nivel de regla |
+| B-17 | Préstamos entre procesos y áreas; Administrador sin facultades operativas en M9 | M9 | D-12 | Alta | B-04 (aprobador); la retirada del Administrador no depende | `CrearReserva` no compara procesos; `RecursoPolicy::gestiona` global para el Administrador | Aprobación independiente; retirar acciones operativas del Administrador | D-06/D-12 §7, casos 10–19 | Definida a nivel de regla |
+| B-18 | Tickets anteriores a la inactivación completables | M7 | D-01, D-07 | Alta | — | `TicketPolicy::gestiona` y `verificarResolucion` exigen proceso activo | Permitir atención, verificación y cierre de tickets anteriores | Ticket de proceso inactivo verificable; alta nueva rechazada | Definida a nivel de regla |
+| B-19 | Reapertura por el solicitante dentro de 7 días | M7 | D-07 | Media | — | Solo reabre el verificador | Acción del solicitante con plazo, estado y relación con la orden | D-07 §4.2 | Definida a nivel de regla |
+| B-20 | Cierre sin intervención con verificación independiente | M7 | D-07 | Media | — | No existe | Propuesta del Supervisor y verificación independiente | D-07 §4.4.2 | Definida a nivel de regla |
+| B-21 | SLA configurable, esperas y ciclos; textos que citan D-03 | M7, M11 | D-07, D-11 | Media | Parámetros institucionales | No existe; `ReporteTickets` y `TendenciasTickets` citan D-03 | Configuración por prioridad, esperas registradas; corregir la referencia | D-07 §4.4.4 | Definida a nivel de regla; valores pendientes |
+| B-22 | Triage sin Administrador | M7 | D-07, A-03 | Crítica | — | `TicketPolicy::gestiona` incluye al Administrador | Retirar clasificación y asignación del rol | Administrador rechazado; Supervisor del proceso aceptado | Definida a nivel de regla |
+| B-23 | Administrador sin detalle económico | M10, M11 | D-02, A-04 | Crítica | Codex (Policies económicas compartidas) | `Rol.php` concede `presupuestos.consultar` y `presupuestos.gestionar`; `PanelOperativo` con importes | Retirar detalle en Policies, Actions, consultas, panel (solo recuentos), descargas y exportaciones | Administrador sin importes por pantalla, ruta, descarga ni exportación | Definida a nivel de regla |
+| B-24 | Bitácora con campos económicos ocultos al Administrador | Transversal | D-02, A-04 | Crítica | B-23 | Los eventos económicos se muestran íntegros | Ocultar campos económicos en consultas administrativas sin alterar el registro | Evento con importe sin importe para el Administrador; íntegro para autorizados | **Sin diseño técnico definido** |
+| B-25 | Períodos de indisponibilidad por activo | M3, M6 | D-03, A-08 | Media | — | Solo `estado_tecnico` e `indisponibilidad_minutos` manual | Períodos con instantes real y de registro, sin solapamientos, con concurrencia | D-03 §2.5 | **Sin diseño técnico definido** |
+| B-26 | Intervenciones vinculadas al período | M6 | D-03, A-08 | Media | B-25 | `GuardarIntervencion` admite minutos libres | Vincular al período; minutos existentes como legado | Sin suma doble; legado excluido | Depende de B-25 |
+| B-27 | Primera verificación válida y ciclos de resolución | M7, M11 | D-07, D-11 | Media | B-19, B-28 | `IndicadoresTicket` usa la conformidad vigente y `cerrado_at` | Reconstruir ciclos; primera verificación no rectificada | D-11 §2.3, etapa 2 | **Sin diseño técnico definido** (modelo de ciclos) |
+| B-28 | Rectificación de verificaciones de tickets sin orden | M7 | D-07 | Media | — | `ReabrirTicketInvalidado` solo cubre conformidades invalidadas | Procedimiento de D-07 §4.4.8 | Solicitante y verificador original no deciden | Definida a nivel de regla |
+| B-29 | Vigencia de los límites de SLA por ticket | M7 | D-07 | Media | B-21 | No existe | Referencia de cada ticket a sus límites al crearse | Cambio de límite sin efecto retroactivo | Definida a nivel de regla |
+| B-30 | Facultades operativas indebidas del Administrador en M5 y M6 | M5, M6 | D-02, D-04, A-03 | Alta (elevable a crítica si permite eludir autorizaciones o conformidades; ver §3.3) | — | Comprobado en código (§3.3) | Separar facultades administrativas de actuaciones operativas, verificando cada permiso; no retirar automáticamente la configuración legítima | El Administrador no ejecuta decisiones operativas por su rol, ni por URL directa ni mediante acciones internas | Definida a nivel de regla |
+| B-31 | Tipo de proveedor: persona individual o empresa | M8 | D-06 (§2.3, §2.4) | Media | — | La tabla `proveedores` (`razon_social`, `nombre_comercial`, `identificador_registral`…) no distingue persona de empresa | Registrar el tipo explícito del proveedor | Alta de proveedor persona y empresa; el tipo no se infiere de la razón social | **Sin diseño técnico definido** (tratamiento de los registros existentes) |
+
+### 3.3 Detalle de B-30 (comprobado en el código el 2026-11-29)
+
+| Módulo | Acción | Administrador por su rol | Evidencia |
+|---|---|---|---|
+| M5 | Crear órdenes y correctivos | Sí (global) | `OperacionPolicy::create`; `CorrectivoController` usa `create` |
+| M5 | Editar, cambiar estado (incluida la cancelación) y repetir la cancelación | Sí (global) | `OperacionPolicy::update`, `cambiarEstado`, `confirmarCancelacion` → `gestiona` |
+| M5 | Solicitar autorización técnica y recepción | Sí (global) | `OperacionPolicy::solicitarAutorizacion`, `solicitarRecepcion` |
+| M5 | Crear, editar, reasignar, cancelar, iniciar y completar actividades; gestionar tareas; notas y evidencias | Sí (global) | `ActividadPolicy::gestiona` |
+| M5 | Decidir autorización técnica, decidir recepción, registrar intervención, decidir cierre financiero | **No** | `decidirAutorizacion` y `revisarRecepcion` exigen aprobador designado; `registrarIntervencion` exige Operador; `decidirCierreFinanciero` deniega siempre |
+| M5/M10 | Preparar y presentar presupuestos | Sí | Ya cubierto por B-03 |
+| M6 | Crear, editar, activar y suspender planes; omitir ocurrencias | Sí (en cualquier proceso) | `PlanMantenimientoPolicy::gestionaProceso`; `OmitirOcurrencia` usa `update` |
+| M6 | Registrar intervenciones | **No** | `participaEnIntervencion` exige Operador responsable |
+
+**Prioridad:** se mantiene **alta**. Con el código actual el rol no permite decidir autorizaciones, conformidades
+ni el cierre financiero, de modo que no elude esos controles; sí solicita, ejecuta y cancela trabajo operativo
+contra A-03. Que alguna de estas acciones sea configuración legítima (por ejemplo, la definición de planes)
+requiere decisión expresa antes de retirarla.
+
+### 3.4 B-02, B-03 y B-04: decisiones y diferencias de la implementación en curso
+
+**Decisiones** (acordadas funcionalmente el 2026-11-29, pendientes de ratificación formal): D1–D9 y D11 de
+`DECISIONES_D04_D05_D07.md` §2.4; D10 diferida a B-09.
+
+**Brechas técnicas pendientes.** Revisión estática del worktree `feature/sigo-11-d040507` (código sin confirmar, no
+evaluado con pruebas). No se marca nada como implementado ni validado.
+
+| Decisión | Implementación en el worktree | Diferencia pendiente |
+|---|---|---|
+| D1 | Tablas `designaciones_economicas` y `eventos_designacion_economica`; `aprobadores_area` sin cambios. | Ninguna. |
+| D2 | `decidirPresupuesto` exige al aprobador económico; la autorización técnica sigue en `aprobadores_area`. | Inspeccionar si quien edita partidas sin crear ni presentar la versión queda excluido. |
+| D3 | `limite_importe` y `moneda_id` opcionales, con CHECK o triggers. | Retirarlos de la migración sin aplicar. |
+| D4 | Excepciones por proceso u operación, con vencimiento; sin vínculo a un acto. Una excepción por proceso abre los expedientes económicos de todas sus órdenes por URL. | Ligar la excepción a un acto pendiente, agotarla al decidirse y no transferirla. |
+| D5 | Confirmación de gasto y autorización de pago comprueban al autor del registro; la aprobación presupuestaria comprueba solicitante, creador y presentador. | Conciliación frente a quien autorizó pagos: pendiente con B-08. |
+| D6 | La solicitud queda pendiente; no se identificó un motivo visible ni un aviso al Administrador. | Añadir el motivo y el aviso sin datos económicos sensibles. |
+| D7 | No se generan designaciones automáticas. | Plan de designaciones previo al despliegue. |
+| D8 | `verPresupuesto` limita al Auditor a sus procesos asignados. | Ninguna. |
+| D9 | `verPresupuesto` exige una designación a cualquier Supervisor. | Lectura restringida del Supervisor de `supervisor_id` (§2.4.2 de D-04/D-05/D-07). |
+| D11 | Reactivar un mismo alcance reutiliza la fila y sobrescribe sus parámetros; los eventos solo guardan acción y motivo; no hay revocación automática (bloquea en cada uso y la designación vuelve a surtir efecto si se restituye el requisito). | Conservar cada designación con sus parámetros y revocar explícitamente por las seis causas. |
+| Convenciones | Validación dentro de la Action, sin Form Request; `vigente_desde` admite fechas pasadas. | Form Requests; impedir inicios retroactivos. |
+| Fuera del alcance | El Administrador conserva la lectura económica completa. | **B-23** (grupo 1), sin ampliar este encargo. |
+| Documentación | El worktree trabaja con la versión anterior de D-04/D-05/D-07 (sin A-04 restrictiva ni §4.4.8) y no contiene la auditoría ni D-01/D-02/D-09. | Reconciliar con los documentos vigentes. |
+
+**Criterios de aceptación:**
+
+| Brecha | Casos |
+|---|---|
+| B-02 | Excepción válida solo para su acto; acto distinto de la misma orden denegado; otra orden y listados denegados (IDOR); agotamiento al decidir; no transferencia a una versión sustituta; vencimiento y revocación; cuenta inactiva o pérdida de rol sin reactivación; manipulación de `excepcional`, `area_id` u `operacion_id`; incompatibilidades de §5 aplicadas; sin filas en `proceso_usuario`. |
+| B-03 | El Administrador no prepara, presenta, aprueba, confirma ni autoriza (pantalla, ruta y Action); gestiona designaciones con registro; Supervisor sin designación sin actos económicos; aprobador sin aprobar su propia preparación; aprobaciones históricas íntegras; consulta y ejecución diferenciadas; `presupuestos.administrar` conservado. |
+| B-04 | Designación ordinaria válida; revocada, vencida o con inicio retroactivo denegada; proceso fuera del alcance denegado; incompatibilidades de preparación y aprobación, de registro y confirmación de gasto, y de autorización de pago y conciliación; duplicados y concurrencia (designar o revocar durante una decisión, en Percona); falta de persona independiente con motivo y aviso; reactivación sin pérdida de historial; las seis causas de revocación; lectura del Supervisor de `supervisor_id` limitada a §2.4.2. |
+
+**Orden:** endurecer B-04 y cerrar B-03 dentro del trabajo en curso; B-02 después de integrar B-01, porque la
+denegación de listados depende de los nuevos scopes por proceso. `OperacionPolicy` la modifican ambos trabajos: hay
+riesgo de conflicto al integrar.
+
+## 4. Parámetros institucionales
+
+| Parámetro | Decisión | Quién lo define | Quién lo ratifica |
+|---|---|---|---|
+| Valores de SLA por prioridad | D-07 §4.4.4 | Institución | Asesor |
+| Límites monetarios por designación (diferidos por D3) | D-04 §2.1, §2.4 | Institución (montos reales, no de maqueta) | Asesor |
+| Evidencias para cumplido, liberación, corrección y devolución; compromisos sin contrato | D-05 §7 | Institución | Asesor |
+| Mecanismo de reapertura financiera y ajuste poscierre | D-05 §3.7 | Diseño técnico propuesto por el equipo | Asesor |
+| Documentos externos mínimos por tipo de proveedor | D-06 §8 | Institución | Asesor |
+| Causas de indisponibilidad y evidencias de inicios retrospectivos | D-03 §2.5 | Institución | Asesor |
+| Catálogo inicial de unidades e inclusión de la vibración | D-03 §2.2 | Institución (confiabilidad de la medición) | Asesor |
+| Umbral de revisión de lecturas atrasadas (72 h propuesto) | D-03 §2.4 | Institución | Asesor |
+| Plazo de reapertura de tickets (7 días propuesto) | D-07 §4.2 | Institución | Asesor |
+| Plazos de retención documental | D-10 §1.1 | Institución (normativa) | Asesor |
+| Clasificación de evidencias operativas sensibles | D-10 §1.2 | Institución | Asesor |
+| Información estructural mínima de áreas para el Auditor | D-02 §2.2 | Institución | Asesor |
+| Evidencias y validador de la regularización de órdenes sin proceso | D-02 §3 | Institución | Asesor |
+| Política de invalidación y regeneración de QR | D-09 §4.1 | Institución | Asesor |
+| «Inicio» de una orden para el tiempo de cierre técnico | D-11 §4 | Equipo, con criterio institucional | Asesor |
+| Modificación de D-01 sobre planes | D-01 §1.3 | — | Asesor (nueva ratificación) |
+
+## 5. Funcionalidades diferidas
+
+| Capacidad | Justificación | Referencia |
+|---|---|---|
+| Cuadrillas | Sin RF propio; las actividades ya se asignan a distintos responsables. | D-06/D-12 §3.2 |
+| Kits | Sin requisito P0; añade complejidad a M9. | D-06/D-12 §3.2 |
+| Consumibles y consumo sin devolución | RF-078 es P1 y condicional. | D-06/D-12 §3.2 |
+| Operación sin conexión | RF-106 es P2 condicional; requiere sincronización, conflictos y protección local. | D-09 §4.1 |
+| Disponibilidad porcentual, MTBF y OEE | Requieren datos completos y validados. | D-03 §2.5, D-11 §2.1 |
+| Mantenimiento predictivo o por umbral automático | Las alertas de condición no generan trabajo automático en 1.1. | D-03/D-08 §3.3 |
+| Supervisión económica global | No se crea esa facultad; requeriría una designación expresa. | D-02 §2.4 |
+| Cuentas de acceso y portal de proveedores | Los proveedores no tienen cuentas en 1.1. | D-06 §2.4 |
+| Derivaciones múltiples de un ticket | Una derivación principal por ticket. | D-07 §4.4.3 |
+| Varias órdenes principales por proyecto | Una orden principal por proyecto. | D-06 §2.3 |
+| Catálogos administrables de M9 y responsable individual de custodia | Enums fijos y custodia por área. | D-06/D-12 §3.5 |
+| Reservas por Operadores | Solo Supervisores autorizados. | D-06/D-12 §3.5 |
+| Anticipos y desglose fiscal | Anticipos deshabilitados; importes con impuestos incluidos. | D-05 §3.6 |
+| Datos bancarios de proveedores | Fuera de la decisión sobre cuentas de acceso. | D-06 §2.4 |
+
+## 6. Orden de implementación propuesto
+
+**Propuesta de ejecución, no una orden de modificar el código.** Cada grupo requiere autorización separada.
+
+| Orden | Grupo | Brechas | Dependencias |
+|---|---|---|---|
+| 1 | **Seguridad y alcance** — D-02 / A-04 | **B-01, B-22, B-23, B-24, B-30**; retirada del Administrador en B-17 | B-23 comparte Policies económicas con el trabajo en curso: coordinar con su integración |
+| 2 | **Designaciones y separación de funciones** — D-04 | B-04, B-03, B-02 | Evaluar e integrar la entrega en curso antes de continuar; B-02 después de integrar B-01 (§3.4) |
+| 3 | **Finanzas y cierre** — D-05 / D-07 | B-07, B-05, B-06, B-08, B-11, B-13 | Grupo 2; B-08 después de B-07 |
+| 4 | **Contratos y recursos** — D-06 / D-12 | B-09, B-17, B-31 | Modelo de designaciones (grupo 2); B-31 no depende |
+| 5 | **Estructura, mantenimiento y movilidad** — D-01 / D-03 / D-08 / D-09 | B-12, B-18, B-25, B-26, B-10, B-14 | B-26 después de B-25; B-14 después de B-01 |
+| 6 | **Documentación, tickets e indicadores** — D-07 / D-10 / D-11 | B-15, B-19, B-20, B-21, B-27, B-28, B-29, B-16 | B-16 al final (depende de B-01, B-07, B-21, B-25); B-27 después de B-19 y B-28 |
+
+## 7. Criterios de aceptación
+
+### 7.1 Por grupo
+
+| Grupo | Se considera completado cuando… |
+|---|---|
+| 1 | El Auditor solo accede a sus procesos asignados (incluida la economía, en lectura) en listados, fichas, URL, búsquedas, contadores, descargas y exportaciones; el Administrador no clasifica tickets, no ve detalle económico ni importes en la bitácora y no ejecuta acciones operativas. |
+| 2 | Las designaciones tienen ámbito, vigencia, motivo y auditoría; el Administrador no las recibe; las incompatibilidades se comprueban por operación; sin personal independiente, la operación queda pendiente. |
+| 3 | La disponibilidad cumple el ejemplo de D-05 §3.6.1; gasto y pago requieren personas independientes; el cierre financiero lo decide un conciliador; la recepción técnica excluye a todas las personas incompatibles; las incidencias de cada tipo de orden son verificables. |
+| 4 | Proveedores con tipo persona o empresa, homologados con alcance, formalización independiente, adendas versionadas; préstamos entre procesos y áreas con aprobación independiente; el Administrador sin facultades operativas en M8/M9. |
+| 5 | Ninguna alta usa estructuras inactivas y lo existente puede cerrarse; períodos de indisponibilidad sin solapamientos ni suma con minutos legados; lecturas y QR según D-03/D-09. |
+| 6 | Documentos versionados con descargas auditadas; ciclo completo de tickets de D-07; indicadores con definición estable y exportaciones con el mismo alcance que el panel. |
+
+### 7.2 Condiciones para cerrar SIGO 1.1
+
+- Las funcionalidades P0 del alcance académico están implementadas y verificadas.
+- No quedan brechas críticas de autorización, acceso o separación de funciones.
+- Las operaciones financieras no generan disponibilidades incorrectas ni duplican importes.
+- Las reglas de cierre técnico y financiero son comprobables.
+- Las pruebas automatizadas y las pruebas de integración relevantes son satisfactorias.
+- Las migraciones y los datos históricos se conservan sin alteraciones indebidas.
+- La documentación coincide con el comportamiento implementado.
+- Las decisiones que requieren aprobación institucional han sido ratificadas.
+
+No se fija fecha de finalización: depende de la integración del trabajo en curso, de las pruebas y de la
+ratificación del asesor.
+
+## 8. Estado de validación
+
+| Grupo | Implementación | Pruebas automatizadas (SQLite) | Integración (Percona aislado) | Revisión | Ratificación formal |
+|---|---|---|---|---|---|
+| 1 — Seguridad y alcance | Pendiente de implementación | Pendiente | Pendiente | Pendiente | Pendiente |
+| 2 — Designaciones | En curso en worktree aislado (no evaluado) | Pendiente de evaluar | Pendiente | Pendiente | Pendiente |
+| 3 — Finanzas y cierre | En curso parcial (no evaluado); B-13 sin diseño | Pendiente de evaluar | Pendiente (M10.1–M10.5: comparaciones exactas verificadas) | Pendiente | Pendiente |
+| 4 — Contratos y recursos | Pendiente de implementación | Pendiente | Pendiente (concurrencia de reservas no ejecutada) | Pendiente | Pendiente |
+| 5 — Estructura, mantenimiento y movilidad | Pendiente de implementación | Pendiente | Pendiente | Pendiente | Pendiente (incluye nueva ratificación de D-01) |
+| 6 — Documentación, tickets e indicadores | Pendiente de implementación | Pendiente (plan en D-11 §2.3) | Pendiente | Pendiente | Pendiente |
+
+**Revisiones:**
+
+1. Revisión de coherencia entre las brechas, las doce decisiones y los requisitos P0: **realizada el 2026-11-29**
+   (§9–§11). Añadió B-30 y B-31.
+2. Evaluación de la entrega de D-04/D-05/D-07 con esta matriz: qué se completó, qué falló y qué debe corregirse.
+   Pendiente hasta que termine el trabajo en curso.
+
+## 9. Trazabilidad de los 90 requisitos P0
+
+Revisión del 2026-11-29, exclusivamente documental y de lectura del código; no se ejecutaron pruebas ni se leyó
+el worktree del trabajo en curso.
+
+### 9.1 Criterios de la matriz
+
+| Columna | Valores |
+|---|---|
+| Implementación | **Completa**: el criterio del RF existe en el código. **Parcial**: falta parte del criterio. **Pendiente**: no existe. Una brecha que afecta a las reglas 1.1 se registra aparte y no convierte el criterio en «Completa» o «Parcial» por sí sola, salvo cuando contradice el propio criterio. |
+| Evidencia | Clase, columna o enlace que respalda el criterio. |
+| Brechas | Brechas abiertas que afectan al RF. «(T)» marca dependencia del trabajo en curso de D-04/D-05/D-07. |
+| Prueba | **Existente**: hay archivos de prueba del comportamiento, satisfactorios en la ejecución del 2026-11-28, **sin reejecutar** en esta revisión; la asociación se hizo por archivo y módulo, no inspeccionando cada caso. **Pendiente**: no se identificó prueba. **Fallida**: falló en la última ejecución. Las pruebas existentes cubren el comportamiento actual, no las reglas nuevas de 1.1. |
+| Verificación | **Código**: comprobado en el código durante esta revisión. **Registro**: tomado del registro de requisitos o de revisiones anteriores; requiere inspección para confirmarlo. **Inspección**: hay una duda concreta, descrita en §11.2. |
+| Estado final | **Pendiente**: ningún RF está validado. **Pendiente (candidato)**: criterio completo, sin brechas abiertas y con pruebas existentes; puede validarse con las pruebas de aceptación. |
+
+### 9.2 Matriz
+
+| RF | Módulo | Implementación | Evidencia | Brechas | Prueba | Verificación | Estado final |
+|---|---|---|---|---|---|---|---|
+| RF-001 | M1 | Completa | Autenticación con limitación de intentos | — | Existente (`AutenticacionTest`) | Registro | Pendiente (candidato) |
+| RF-002 | M1 | Completa | Enum `Rol` con cuatro roles | B-23 | Existente (`RolTest`) | Código | Pendiente |
+| RF-003 | M1 | Completa | `EnviarAccesoUsuario`, `InvitacionUsuario` (corrección de transporte sin commit) | — | Existente (`InvitacionUsuarioTest`; `EnvioCorreoTest` sin commit) | Código | Pendiente (candidato) |
+| RF-004 | M1 | Completa | `ProtegerUltimoAdministrador` | — | Existente (`GestionUsuariosTest`) | Código | Pendiente (candidato) |
+| RF-005 | M1 | Parcial | `proceso_usuario` y scopes; Auditor global en cinco Policies | B-01, B-02, B-23 | Existente (comportamiento anterior a 1.1) | Código | Pendiente |
+| RF-006 | M2 | Completa | Áreas y procesos en entidades distintas (F1.1) | — | Existente (`ProcesosSubareasTest`, `GestionAreasTest`) | Registro | Pendiente (candidato) |
+| RF-007 | M2 | Completa | `GuardarFicha`, `CambiarEstado` | — | Existente (`ProcesosSubareasTest`) | Código | Pendiente (candidato) |
+| RF-008 | M2 | Completa | Procesos como registros, sin lista fija | — | Existente (`ProcesosSubareasTest`) | Registro | Pendiente (candidato) |
+| RF-009 | M2 | Completa | Subáreas de un nivel con padre permanente | — | Existente (`ProcesosSubareasTest`) | Registro | Pendiente (candidato) |
+| RF-010 | M2 | Completa | `OpcionesFicha` | — | Existente (`ProcesosSubareasTest`) | Registro | Pendiente (candidato) |
+| RF-011 | M2 | Parcial | `CambiarAcceso`, `GestionarAprobadorArea`; sin designaciones de D-04 | B-04 (T) | Existente (aprobador técnico) | Código | Pendiente |
+| RF-012 | M2 | Parcial | Inactivación con historia; altas y cierres según D-01 incompletos | B-12, B-18 | Existente (comportamiento anterior) | Código | Pendiente |
+| RF-014 | M3 | Completa | `GuardarTipoActivo` | — | Existente (`TiposActivoTest`) | Código | Pendiente (candidato) |
+| RF-015 | M3 | Completa | `GuardarActivo` con código permanente | — | Existente (`ActivosTest`) | Código | Pendiente (candidato) |
+| RF-016 | M3 | Completa | `ValidarActivo`: subárea del mismo proceso | — | Existente (`ActivosTest`) | Registro | Pendiente (candidato) |
+| RF-017 | M3 | Completa | Columnas `ubicacion`, `marca`, `modelo`, `numero_serie`, `especificaciones` | — | Existente (`ActivosTest`) | Código | Pendiente (candidato) |
+| RF-018 | M3 | Completa | Inactivación con `HistorialTecnicoActivo` | B-12 | Existente (`ActivosTest`) | Registro | Pendiente |
+| RF-021 | M4 | Completa | `GestionarAplicacion`, `aplicaciones_catalogo` | — | Existente (`AplicabilidadCatalogoTest`) | Código | Pendiente (candidato) |
+| RF-022 | M4 | Completa | Versiones con criterios | — | Existente (`PlantillasCatalogoTest`) | Registro | Pendiente (candidato) |
+| RF-023 | M4 | Completa | Columnas de periodicidad (tiempo, uso y combinación) | — | Existente (`PlantillasCatalogoTest`) | Registro | Pendiente (candidato) |
+| RF-024 | M4 | Completa | Reglas de aplicabilidad sin activo | — | Existente (`AplicabilidadCatalogoTest`) | Registro | Pendiente (candidato) |
+| RF-025 | M4 | Completa | `catalogo_actividades` separado de `actividades` | — | Existente (`PlantillasCatalogoTest`, `MigracionCatalogoTest`) | Código | Pendiente (candidato) |
+| RF-026 | M4 | Completa | `ValidarPlantilla` | — | Existente (`PlantillasCatalogoTest`) | Código | Pendiente (candidato) |
+| RF-027 | M6 + M4 | Parcial | `GenerarOcurrencia` idempotente, solo por tiempo | B-10 | Existente (`ProgramacionPreventivaTest`) | Código | Pendiente |
+| RF-030 | NAV | Completa | `/despacho`, `ContextoDespacho` | — | Existente (`DespachoTest`) | Código | Pendiente (candidato) |
+| RF-031 | NAV | Completa | Recorrido de `ContextoDespacho` | — | Existente (`DespachoTest`) | Registro | Pendiente (candidato) |
+| RF-032 | NAV | Completa | Filtro de activos por contexto | — | Existente (`DespachoTest`) | Registro | Pendiente (candidato) |
+| RF-033 | NAV | Completa | `ActividadesAplicables` | — | Existente (`DespachoTest`) | Registro | Pendiente (candidato) |
+| RF-034 | NAV | Completa | Enlaces «Crear orden de trabajo» y «Crear proyecto» desde el despacho | — | Existente (`DespachoTest`) | Código | Pendiente (candidato) |
+| RF-035 | NAV | Completa | Acciones mostradas según Policies | B-01, B-22, B-30 | Existente (`DespachoTest`) | Código | Pendiente |
+| RF-037 | M5 | Completa | `CrearOperacion` con proceso; el tipo se deduce de relaciones | B-30 | Existente (`CreacionOrdenesTest`) | Inspección | Pendiente |
+| RF-038 | M5 | Completa | `EstadoOperacion` | — | Existente (`EstadoOperacionTest`, `CicloDeVidaOperacionTest`) | Código | Pendiente (candidato) |
+| RF-039 | M5 | Completa | `VerificarPlanificacion`, `GestionarTarea`, reservas | B-30 | Existente (`GestionOperacionesTest`, `TareasActividadTest`) | Registro | Pendiente |
+| RF-040 | M5 | Completa | `SolicitarAutorizacion` | B-04 (T), B-30 | Existente (`AutorizacionOrdenesTest`) | Código | Pendiente |
+| RF-041 | M5 | Completa | `RequisitosOrden` exige autorización vigente | — | Existente (`AutorizacionOrdenesTest`) | Código | Pendiente (candidato) |
+| RF-042 | M5 | Completa | `EstadoSolicitudAutorizacion::Devuelta` | — | Existente (`AutorizacionOrdenesTest`) | Código | Pendiente (candidato) |
+| RF-043 | M5 | Completa | `GestionarTarea`, `RegistrarSeguimientoActividad`, `ArchivosPrivados` | B-15 | Existente (`TareasActividadTest`, `SeguimientoActividadTest`, `AlmacenamientoEvidenciasTest`) | Código | Pendiente |
+| RF-044 | M5 | Completa | `SolicitarRecepcion`, `DecidirRecepcion` | B-11 (T) | Existente (`RecepcionOrdenesTest`) | Código | Pendiente |
+| RF-045 | M5 | Parcial | `VerificarCierreOperacion`; `FinanzasNoDisponibles` vinculada (§10) | B-07 (T), B-08 (T), B-13 | Existente (comprueban el bloqueo) | Código | Pendiente |
+| RF-046 | M5 | Completa | Transiciones, `CancelarActividadesDeOperacion`, `CancelarReservasPendientes` | — | Existente (`ReprogramacionOperacionTest`, `CancelacionReservasM94Test`) | Código | Pendiente (candidato) |
+| RF-047 | M5 | Completa | `ResolverContextoOperacion` | — | Existente (`CreacionOrdenesTest`) | Registro | Pendiente (candidato) |
+| RF-048 | M6 | Completa | `GuardarPlanMantenimiento` | B-30 | Existente (`PlanesMantenimientoTest`) | Código | Pendiente |
+| RF-049 | M6 | Parcial | `ProgramarMantenimiento`, solo por tiempo | B-10, B-30 | Existente (`ProgramacionPreventivaTest`) | Código | Pendiente |
+| RF-050 | M6 | Completa | `DerivarTicketCorrectivo`, `RegistrarMantenimientoCorrectivo` | B-30 | Existente (`CorrectivosTest`, `DerivacionM73Test`) | Código | Pendiente |
+| RF-051 | M6 | Completa | `GuardarIntervencion` (solo Operador responsable) | B-26 | Existente (`IntervencionesTest`) | Código | Pendiente |
+| RF-052 | M6 | Completa | `ListadoPlanes`, `ReporteMantenimiento` | — | Existente (`ProgramacionPreventivaTest`, `ReporteMantenimientoTest`) | Registro | Pendiente (candidato) |
+| RF-053 | M6 | Completa | `HistorialTecnicoActivo` | — | Pendiente | Inspección | Pendiente |
+| RF-056 | M7 | Completa | `RegistrarTicket` | — | Existente (`TicketsM71Test`) | Código | Pendiente (candidato) |
+| RF-057 | M7 | Completa | `ClasificarTicket` | B-22 | Existente (`TicketsM71Test`) | Código | Pendiente |
+| RF-058 | M7 | Completa | `DerivarTicketCorrectivo`, `VincularTicketProyecto` | — | Existente (`DerivacionM73Test`, `SeguimientoM85Test`) | Código | Pendiente (candidato) |
+| RF-059 | M7 | Completa | `IniciarAtencionTicket`, `RegistrarSeguimientoTicket` | — | Existente (`SeguimientoM72Test`) | Código | Pendiente (candidato) |
+| RF-060 | M7 | Parcial | `DecidirVerificacionTicket`, `VigenciaResolucionTicket` | B-18, B-19, B-20, B-27, B-28 | Existente (`ResolucionM74Test`) | Código | Pendiente |
+| RF-062 | M8 | Completa | `CrearProyecto` | — | Existente (`ProyectosM81Test`) | Código | Pendiente (candidato) |
+| RF-063 | M8 | Completa | `ModalidadProyecto` | — | Existente (`ProyectosM81Test`) | Código | Pendiente (candidato) |
+| RF-064 | M8 | Completa | `GestionProveedores` (solo Administrador) | B-09 | Existente (`ContratosM82Test`) | Código | Pendiente |
+| RF-065 | M8 | Completa | `GestionContratos`; `fecha_inicio`, `fecha_vencimiento`, versiones | B-09 | Existente (`ContratosM82Test`) | Código | Pendiente |
+| RF-066 | M8 | Completa | `EntregableProyecto`, `GestionCronograma` | — | Existente (`CronogramaM83Test`) | Código | Pendiente (candidato) |
+| RF-067 | M8 | Completa | `AsignacionEjecutor` | — | Existente (`CronogramaM83Test`) | Código | Pendiente (candidato) |
+| RF-068 | M8 | Completa | Pago contractual sobre gasto confirmado (M10.4) | B-05 (T), B-06 (T) | Existente (`PagosM104Test`) | Registro | Pendiente |
+| RF-069 | M8 | Completa | `DecidirPresentacion` | — | Existente (`RecepcionGarantiasM84Test`) | Código | Pendiente (candidato) |
+| RF-072 | M9 | Completa | `CrearRecurso`; `TipoRecurso` individual y por cantidad | — | Existente (`CatalogoRecursosM91Test`) | Código | Pendiente (candidato) |
+| RF-073 | M9 | Completa | `CrearReserva`, `ValidarReservasEnPeriodo` | — | Existente (`MotorReservasM92Test`, `ReservasConcurrenciaHttpE23BTest`); Percona pendiente | Código | Pendiente (candidato) |
+| RF-074 | M9 | Completa | Reserva vinculada a orden y actividad | B-17 | Existente (`MotorReservasM92Test`, `IntegracionReservasOperacionesTest`) | Código | Pendiente |
+| RF-075 | M9 | Completa | `CambiarEstadoReserva`, `MovimientoReserva` | — | Existente (`EntregaDevolucionM93Test`) | Código | Pendiente (candidato) |
+| RF-076 | M9 | Completa | `ReglasRecurso`, `InactivarRecurso` | — | Existente (`EntregaDevolucionM93Test`) | Registro | Pendiente (candidato) |
+| RF-077 | M9 | Completa | `CancelarReservasPendientes` | — | Existente (`CancelacionReservasM94Test`) | Código | Pendiente (candidato) |
+| RF-079 | M10 | Completa | `CrearPresupuesto` (uno por orden) | B-03 (T), B-23 | Existente (`PresupuestosM101Test`) | Código | Pendiente |
+| RF-080 | M10 | Completa | Versiones inmutables; aprobado = última aprobada | — | Existente (`VersionesAutorizadasM101Test`, `InmutabilidadVersionesM101Test`) | Código | Pendiente (candidato) |
+| RF-081 | M10 | Completa | `CrearCompromiso`, `VincularContratoCompromiso` | B-07 (T) | Fallida (1 caso en `ContratosCompromisosM102Test`, §9.4); resto existente | Código | Pendiente |
+| RF-082 | M10 | Completa | `GestionGastos`, `AdjuntarComprobanteGasto` | B-05 (T) | Existente (`GastosM103Test`) | Código | Pendiente |
+| RF-083 | M10 | Completa | `GestionPagos` | B-06 (T) | Existente (`PagosM104Test`) | Código | Pendiente |
+| RF-084 | M10 | Completa | `ConciliacionEconomica` | B-07 (T) | Existente (`ConciliacionM105Test`) | Código | Pendiente |
+| RF-085 | M10 | Parcial | `AutorizacionPresupuestaria` sobre el motor M5.3; regla institucional pendiente | B-04 (T) | Existente (`AutorizacionPresupuestariaM101Test`) | Registro | Pendiente |
+| RF-086 | M10 | Parcial | `GestionCierreFinanciero` registra solicitudes; `decidirCierreFinanciero` deniega siempre | B-08 (T) | Existente (comprueban el bloqueo, `VigenciaCierreFinancieroE23CTest`) | Código | Pendiente |
+| RF-087 | M10 | Parcial | Catálogo `Moneda` elegido por presupuesto; sin moneda configurada de la organización | — | Existente (pruebas M10) | Inspección | Pendiente |
+| RF-088 | M11 | Parcial | `PanelOperativo` con alcance global del Auditor e importes para el Administrador | B-01, B-23 | Existente (`PanelOperativoTest`, `IntegridadPanelM111Test`) | Código | Pendiente |
+| RF-089 | M11 | Parcial | Informe «Actividades y cumplimiento operativo»; metas sin definición estable | B-16 | Existente (pruebas de informes) | Inspección | Pendiente |
+| RF-090 | M11 | Completa | `ReporteMantenimiento` y panel | B-16 | Existente (`ReporteMantenimientoTest`) | Registro | Pendiente |
+| RF-091 | M11 | Parcial | Avance físico: `IndicadoresEntregablesProyecto`; financiero: `FinanzasProyectoNoDisponibles` vinculada | B-16 | Existente (`SeguimientoM85Test`) | Código | Pendiente |
+| RF-092 | M11 | Completa | `IndicadoresEconomicos` | B-07 (T), B-23 | Existente (`IndicadoresEconomicosTest`) | Código | Pendiente |
+| RF-093 | M11 | Completa | `PanelOperativo`, `ReporteReservas` | B-01 | Existente (`PanelOperativoTest`) | Registro | Pendiente |
+| RF-094 | M11 | Completa | `GeneradorPdf`, `GeneradorXlsx` | B-01, B-23 | Existente (`PrecisionXlsxTest`, `LecturaDocumentosTest`, `SeguridadReportesTest`) | Código | Pendiente |
+| RF-097 | SRV | Completa | `RegistrarAuditoria`, `eventos_auditoria` | B-24 | Existente (varias) | Código | Pendiente |
+| RF-098 | SRV | Completa | `ArchivosPrivados` | B-15 | Existente (`AlmacenamientoEvidenciasTest`) | Código | Pendiente |
+| RF-099 | SRV | Parcial | Inactivación con historia; altas y cierres según D-01 incompletos | B-12, B-18 | Existente (comportamiento anterior) | Registro | Pendiente |
+| RF-100 | SRV | Parcial | Procesos, tipos de activo y plantillas configurables; sin catálogo de tipos de orden | — | Existente | Inspección | Pendiente |
+| RF-102 | SRV | Completa | Form Requests, Policies y asignación masiva explícita | — | Existente (pruebas de manipulación por módulo) | Registro | Pendiente (candidato) |
+| RF-103 | SRV | Parcial | Pruebas de migración por módulo; migraciones correctivas de M10.1–M10.5 sin decidir | — | Existente (`MigracionesM1Test` a `M6`, migraciones por módulo) | Código | Pendiente |
+| RF-104 | M1 | Completa | `PerfilController`, `CambiarContrasenaSolicitud`, `ContrasenaController` | — | Existente (`PerfilTest`, `RecuperacionContrasenaTest`) | Código | Pendiente (candidato) |
+| RF-105 | M8 + M1 | Parcial | Proveedores sin cuentas de acceso; sin tipo persona o empresa | B-31 | Pendiente | Código | Pendiente |
+
+### 9.3 Respuestas a las cuatro preguntas
+
+| Pregunta | Respuesta verificable (2026-11-29) |
+|---|---|
+| ¿Cuántos P0 están completamente implementados? | **73 de 90** tienen el criterio funcional implementado; **46** de ellos no tienen además brechas abiertas. **17** son parciales y **ninguno** está pendiente de implementación. |
+| ¿Cuántos tienen pruebas satisfactorias? | **87** tienen pruebas existentes que pasaron el 2026-11-28 (sin reejecutar); **2** no tienen prueba identificada (RF-053, RF-105) y **1** tiene un caso fallido (RF-081). **Ninguno** tiene pruebas de aceptación de 1.1: **0 validados**; **45** son candidatos a validación. |
+| ¿Qué brechas impiden completar una operación de principio a fin? | **B-08** (ninguna orden puede finalizar) y **B-13** (órdenes generales y preventivas); además **B-07** para que la conciliación sea correcta y **B-04** para disponer de las personas independientes. Detalle en §10. |
+| ¿Qué depende del trabajo en curso o de ratificación? | **13 P0** dependen del trabajo en curso: RF-011, 040, 044, 045, 068, 079, 081, 082, 083, 084, 085, 086 y 092. **Todos** dependen de la ratificación formal de sus decisiones; los parámetros institucionales de §4 afectan expresamente a RF-012/099 (nueva ratificación de D-01), RF-049 (unidades y umbral de lecturas), RF-057/060 (SLA y plazo de reapertura), RF-064/065/105 (documentos externos), RF-083/086 (evidencias y poscierre) y RF-085 (regla de autorización presupuestaria). |
+
+### 9.4 Prueba fallida del 2026-11-28
+
+`ContratosCompromisosM102Test::test_contrato_nuevo_con_presupuesto_no_se_formaliza_sin_cobertura_activa_autorizada`
+falló por usar la fecha UTC (`now()->toDateString()`) frente a la fecha civil de Honduras entre las 18:00 y las
+24:00. El árbol de trabajo contiene una corrección local que usa `Operacion::hoy()`. **No se ha ejecutado ni
+integrado**: el fallo sigue documentado hasta comprobarlo. Los otros dos cambios locales de M10 (`GastoController`
+y una prueba nueva en `GastosM103Test`) corresponden a la corrección del selector de compromisos de la rama actual,
+también sin ejecutar.
+
+## 10. Bloqueos de una demostración completa
+
+Recorrido exigido: registrar → autorizar → ejecutar → verificar → conciliar → finalizar.
+
+| Etapa | Situación en el código (comprobada) | Brecha |
+|---|---|---|
+| Registrar y planificar | Disponible (Supervisor; hoy también el Administrador). | B-30 |
+| Autorizar | Disponible con aprobador técnico designado distinto del solicitante. | B-04 para las designaciones económicas |
+| Ejecutar | Disponible: actividades, tareas, evidencias e intervención técnica del Operador. | — |
+| Verificar (recepción) | Disponible; la incompatibilidad no incluye aún a todas las personas de D-07. | B-11 |
+| Incidencias | Solo verificables en órdenes **correctivas** y de **proyecto**; en órdenes generales y preventivas `IncidenciasDeOrden` devuelve siempre «no verificable». | **B-13** |
+| Conciliar | La conciliación y la solicitud de cierre financiero existen; la disponibilidad aún no contempla «cumplido». | B-07 |
+| Finalizar | **Imposible para todas las órdenes**: `AppServiceProvider` vincula `ControlFinancieroOrden` a `FinanzasNoDisponibles`, que devuelve siempre «no verificable», y `OperacionPolicy::decidirCierreFinanciero` deniega a todos. | **B-08** |
+
+**Consecuencia:** hoy una demostración llega como máximo a una orden en revisión con recepción conforme y solicitud
+de cierre financiero registrada. Resuelta B-08, solo podrían finalizarse órdenes correctivas o de proyecto; las
+preventivas, núcleo de M6, seguirán bloqueadas hasta resolver B-13. La demostración necesita además usuarios
+distintos para cada función incompatible (solicitante, aprobador, Operador, revisor y conciliador).
+
+## 11. Hallazgos de la revisión de coherencia
+
+### 11.1 Comprobados en el código
+
+| Hallazgo | Tratamiento |
+|---|---|
+| Facultades operativas del Administrador en M5 y M6 sin identificador | **B-30** (§3.3). |
+| D-06 decide un tipo explícito de proveedor (persona o empresa), pero la tabla `proveedores` no lo tiene | **B-31**. RF-105 pasa a parcial. |
+| La finalización depende de dos bloqueos independientes (finanzas e incidencias), no solo de RF-086 | Registrado en §10; B-13 sin diseño técnico es el bloqueo más largo. |
+| El despacho ya ofrece crear orden, correctivo, proyecto y ticket; las instrucciones del proyecto describen F1.4 con las acciones de registro «Próximamente» | Inconsistencia documental fuera del alcance autorizado; se señala para actualizar esas instrucciones cuando se autorice. |
+| Los tres archivos de M10 antes sin identificar | Identificados (§9.4); siguen sin ejecutar ni integrar. |
+
+### 11.2 Pendientes de inspección (sin brecha asignada)
+
+No se asigna brecha porque no hay una decisión funcional que el código incumpla, o porque la duda requiere leer
+más código o la intención del requisito.
+
+| RF | Duda |
+|---|---|
+| RF-037 | La orden no tiene un campo de tipo; el tipo (general, preventiva, correctiva, de proyecto) se deduce de sus relaciones. Confirmar si eso satisface «crear orden con proceso y tipo». |
+| RF-053 | `HistorialTecnicoActivo` existe, pero el despacho ofrece «Consultar historial técnico completo» como «Próximamente» y no se identificó una prueba propia. |
+| RF-087 | Las monedas son un catálogo elegido por presupuesto; no hay moneda configurada de la organización. Ninguna decisión D-xx lo trata. |
+| RF-089 | Hay un informe de cumplimiento operativo, pero «metas» no tiene definición estable en D-11. |
+| RF-100 | Procesos, tipos de activo y plantillas son configurables; no se identificó un catálogo de «tipos de gestión» de órdenes. |
+
+### 11.3 Coherencia entre decisiones, requisitos y brechas
+
+- Cada una de las 31 brechas remite al menos a una decisión y aparece en el orden de implementación (§6).
+- Ninguna de las 12 decisiones contradice un RF P0. Las reglas que restringen un RF (Auditor por procesos,
+  Administrador sin economía ni triage) son restricciones de D-02 confirmadas, no contradicciones.
+- No se marca ninguna brecha como resuelta por estar asignada al trabajo en curso: B-03 a B-08 y B-11 siguen
+  pendientes hasta evaluar su entrega con esta matriz.
