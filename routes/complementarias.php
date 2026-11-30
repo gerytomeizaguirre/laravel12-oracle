@@ -5,6 +5,7 @@
  * (auth, cuenta.activa, auth.session y cuenta.privada). Cada acción vuelve a autorizar con su Policy.
  */
 
+use App\Http\Controllers\Dashboard\CentroMandoController;
 use App\Http\Controllers\Planificacion\GanttController;
 use App\Http\Controllers\Qr\QrController;
 use App\Models\Operacion;
@@ -29,6 +30,9 @@ Route::controller(QrController::class)->name('qr.')->group(function () {
         Route::patch('/recursos/{recurso}/qr/invalidar', 'invalidarRecurso')->name('recurso.invalidar');
     });
 });
+
+// Mejora 3 (M11, D-11): centro de mando ejecutivo de solo lectura. Cada población aplica su scope visiblePara.
+Route::get('/centro-mando', [CentroMandoController::class, 'index'])->name('centro-mando');
 
 // Mejora 4: planificación visual Gantt (solo lectura) sobre las fechas existentes de M5 y M8.
 Route::controller(GanttController::class)->group(function () {

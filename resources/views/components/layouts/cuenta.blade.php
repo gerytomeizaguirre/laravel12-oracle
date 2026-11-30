@@ -2,6 +2,7 @@
 @php
     $enlaces = [
         ['grupo' => 'Inicio', 'ruta' => 'dashboard', 'activa' => 'dashboard', 'texto' => 'Panel de control', 'visible' => true],
+        ['grupo' => 'Inicio', 'ruta' => 'centro-mando', 'activa' => 'centro-mando', 'texto' => 'Centro de mando', 'visible' => \App\Queries\Dashboard\CentroMando::disponiblePara(auth()->user())],
         ['grupo' => 'Inicio', 'ruta' => 'calendario', 'activa' => 'calendario', 'texto' => 'Calendario', 'visible' => true],
         ['grupo' => 'Inicio', 'ruta' => 'notificaciones.index', 'activa' => 'notificaciones.*', 'texto' => 'Notificaciones', 'visible' => true],
         ['grupo' => 'Inicio', 'ruta' => 'reportes.index', 'activa' => 'reportes.*', 'texto' => 'Reportes', 'visible' => app(\App\Support\Reportes\CatalogoReportes::class)->disponiblesPara(auth()->user()) !== []],
