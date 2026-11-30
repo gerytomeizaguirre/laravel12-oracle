@@ -8,6 +8,7 @@
     <p class="mb-4 text-sm text-slate-500">
         <a href="{{ route('operaciones.index') }}" class="hover:underline">Operaciones</a> <span class="mx-1" aria-hidden="true">/</span>
         <span class="text-blue-700">{{ $operacion->codigo }}</span>
+        <span class="mx-1" aria-hidden="true">·</span> <a href="{{ route('gantt.orden', $operacion) }}" class="enlace">Ver cronograma Gantt</a>
     </p>
     <x-avisos />
 

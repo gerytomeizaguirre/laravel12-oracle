@@ -552,6 +552,10 @@ Route::middleware('cuenta.privada')->group(function () {
                     Route::patch('/{recurso}/reservas/{reserva}/cancelar', 'cancelar')->name('reservas.cancelar');
                 });
             });
+
+        // Fase 5: mejoras complementarias (Gantt, QR, centro de mando e inspecciones), en archivo propio para
+        // limitar conflictos con los desarrollos paralelos. Hereda auth, cuenta activa y sesión de este grupo.
+        require __DIR__.'/complementarias.php';
     });
 });
 

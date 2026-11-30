@@ -18,6 +18,7 @@
         ['grupo' => 'Activos y equipos', 'ruta' => 'lecturas.revision', 'activa' => 'lecturas.revision', 'texto' => 'Lecturas por revisar', 'visible' => auth()->user()->can('revisarAlguna', \App\Models\LecturaMedidor::class)],
         ['grupo' => 'Activos y equipos', 'ruta' => 'tipos-activo.index', 'activa' => 'tipos-activo.*', 'texto' => 'Tipos de activo', 'visible' => auth()->user()->can('viewAny', \App\Models\TipoActivo::class)],
         ['grupo' => 'Planificación', 'ruta' => 'catalogo.index', 'activa' => 'catalogo.*', 'texto' => 'Catálogo de actividades', 'visible' => auth()->user()->can('viewAny', \App\Models\CatalogoActividad::class)],
+        ['grupo' => 'Planificación', 'ruta' => 'gantt.cartera', 'activa' => 'gantt.*', 'texto' => 'Cronograma Gantt', 'visible' => auth()->user()->can('viewAny', \App\Models\Operacion::class)],
         ['grupo' => 'Planificación', 'ruta' => 'planes.index', 'activa' => 'planes.*', 'texto' => 'Planes preventivos', 'visible' => auth()->user()->can('viewAny', \App\Models\PlanMantenimiento::class)],
         ['grupo' => 'Organización', 'ruta' => 'areas.index', 'activa' => 'areas.*', 'texto' => 'Áreas y departamentos', 'visible' => auth()->user()->can('viewAny', \App\Models\Area::class)],
         ['grupo' => 'Organización', 'ruta' => 'procesos.index', 'activa' => 'procesos.*', 'texto' => 'Procesos y subáreas', 'visible' => auth()->user()->can('viewAny', \App\Models\Proceso::class)],

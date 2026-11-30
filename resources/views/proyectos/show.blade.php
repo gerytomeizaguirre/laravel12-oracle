@@ -11,6 +11,7 @@
     <p class="mb-4 text-sm text-slate-500">
         <a href="{{ route('proyectos.index') }}" class="hover:underline">Proyectos</a> <span class="mx-1" aria-hidden="true">/</span>
         <span class="text-blue-700">{{ $proyecto->codigo }}</span>
+        <span class="mx-1" aria-hidden="true">·</span> <a href="{{ route('gantt.proyecto', $proyecto) }}" class="enlace">Ver cronograma Gantt</a>
     </p>
     <x-avisos />
 
