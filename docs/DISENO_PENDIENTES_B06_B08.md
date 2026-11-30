@@ -552,3 +552,171 @@ Alcance: A-1, D-08, D-14 y D-19. Quedan fuera los procedimientos contractuales D
   - reapertura y ajustes poscierre (B8-2, B8-3);
   - órdenes canceladas (B8-4).
 - Certificaciones diferidas: Percona 8.4 (ver `docs/AJUSTES_B05_B08.md` §6) y pruebas integrales de la Fase 6.
+
+## 9. Segunda ronda de programación: B-06 y B-07 (2026-11-30)
+
+Alcance: D-01 a D-07 (pagos) y D-09, D-13 y D-16 (compromisos **sin contrato**), con la adaptación de la conciliación (B-08) a los netos nuevos. No se programaron la reapertura ni los ajustes poscierre (D-20 a D-25) ni los procedimientos contractuales (D-17, D-18, D-26 y D-27).
+
+### 9.1 Procedimientos implementados
+
+**Pagos (B-06)**
+
+| Acto | Quién solicita / autoriza | Excluidos de autorizar | Efecto |
+|---|---|---|---|
+| Anulación acreditada (D-01, D-02) | Gestor con motivo y evidencia / aprobador con designación ordinaria vigente | Solicitante; quien preparó, editó o registró el pago; quien autorizó su solicitud de pago | `registrado → anulado` (todos los datos se conservan); pagado neto ↓, pendiente ↑; movimiento `anulacion` |
+| Pago sustituto (D-03) | Circuito ordinario de pago (borrador, evidencia, solicitud, autorización independiente, registro) | Los de B-05 | Nuevo pago con `corrige_pago_id` → pago anulado del mismo gasto; uno vigente por anulado; límite: pendiente del gasto |
+| Reintegro (D-05) | Gestor con importe, fecha, referencia opcional, motivo y evidencia del ingreso / aprobador ordinario | Solicitante; quien preparó, editó o registró el pago | Solo al autorizarse: pagado neto del pago ↓; parciales hasta el neto reintegrable; gasto, compromiso y disponibilidad sin cambios |
+
+- Pagado neto = Σ pagos `registrado` − Σ reintegros autorizados de esos pagos. Los pagos anulados no cuentan y no se restan otra vez. Ningún importe es negativo.
+- Un pago con reintegros solicitados o autorizados no se anula: el dinero salió. Hay como máximo una anulación y un reintegro abiertos por pago, y no conviven.
+- D-06: el reintegro no corrige el gasto. Si además disminuyó la obligación, el gasto se corrige por separado y sin automatismo.
+- D-07: un gasto solo se anula con pagado neto cero, es decir, con sus pagos anulados o reintegrados por completo.
+- SIGO no ejecuta transferencias ni operaciones bancarias: registra hechos acreditados.
+- Las solicitudes pueden retirarse, y el retiro queda en el historial.
+- Aviso D6: si no hay aprobador elegible, se avisa al Administrador.
+- La ficha del pago muestra:
+  - el desglose bruto / reintegrado / neto;
+  - los formularios de corrección;
+  - el historial de correcciones, con quién solicitó y quién autorizó;
+  - las evidencias descargables;
+  - los vínculos entre el pago original y su sustituto.
+
+**Compromisos (B-07)**
+
+| Acto | Reglas | Efecto |
+|---|---|---|
+| Declaración de cumplimiento (D-09) | Activo, sin contrato. Requiere: ejecutado > 0; ningún gasto en borrador; ninguna anulación de gasto pendiente; todos los gastos con comprobante. El importe liberado se calcula en el servidor y se revalida al autorizar | Si queda saldo no ejecutado: movimiento `reduccion` y, a continuación, `cumplimiento`. El vigente del cumplido es lo ejecutado; disponible ↑ por lo liberado |
+| Liberación parcial con gastos (D-13) | Activo, sin contrato. Importe ≤ vigente − confirmados − borradores, con vigente resultante > 0 | `reduccion`; vigente ↓, disponible ↑ |
+| Liberación complementaria (D-16) | Cumplido con gasto confirmado y remanente (por ejemplo, tras anular un gasto) | `liberacion_complementaria`; sigue cumplido |
+| Liberación total de un cumplido (D-16) | Cumplido sin gastos confirmados ni borradores | `cumplido → liberado`. Se conservan la fecha, el actor y el motivo de la declaración |
+| Gasto corrector en un cumplido (D-16) | Corrige un gasto anulado del mismo compromiso; importe ≤ el original y dentro del vigente | Confirmación por el circuito B-05. Un cumplido no admite gastos nuevos |
+
+- Todas las solicitudes siguen el circuito D-14: las autoriza un aprobador ordinario distinto del solicitante. D-10: quien confirmó los gastos sí puede autorizar.
+- No hay entrada directa: `AjustarCompromiso::ejecutar` sigue rechazando la reducción.
+- Un remanente de un compromiso cumplido nunca se libera automáticamente. La conciliación lo marca como Pendiente con un mensaje específico, lo que impide confirmar el cierre.
+- El panel del presupuesto muestra por compromiso:
+  - original;
+  - vigente;
+  - ejecutado;
+  - reservado por borradores;
+  - remanente liberable;
+  - liberado acumulado;
+  - el historial de solicitudes con su evidencia.
+
+**Conciliación (B-08)**
+
+La conciliación, el informe económico (vista previa, PDF y XLSX) y el panel M11.1 usan el pagado neto:
+- Los reintegros autorizados entran en la huella de la conciliación: una solicitud de cierre pendiente queda desactualizada cuando cambian (P5).
+- Un pago reintegrado por completo en un gasto anulado no se cuenta como «pago sin gasto vigente».
+- El informe económico separa las columnas «Pagado neto», «Pagos anulados» y «Reintegrado».
+
+Los controles existentes se conservan:
+- conciliador independiente;
+- devolución D-19;
+- cierre confirmado;
+- «no aplica»;
+- bloqueo poscierre;
+- huella e invalidación;
+- requisito económico para finalizar.
+
+El cierre no se confirma mientras haya abiertas solicitudes de cualquiera de estos tipos:
+- anulación de gasto o de pago;
+- reintegro;
+- liberación, reducción, cancelación o cumplimiento de compromiso.
+
+Se distinguen tres situaciones:
+1. Una conciliación pendiente queda invalidada cuando cambian los datos.
+2. Un cierre confirmado se conserva como historia.
+3. Después del cierre, las correcciones quedan bloqueadas por `BloquearPresupuesto` hasta que se programen D-20 a D-25.
+
+**Evidencia**
+- Archivos privados (PDF, JPG o PNG, hasta 10 MB) en `evidencias_correccion_economica`, uno por acto, inmutables.
+- Descarga en `operaciones.presupuesto.evidencias-correccion.download`, con `verDetalleEconomico`. La evidencia se resuelve dentro de la orden, de modo que un ID ajeno responde 404.
+- Las respuestas llevan `Cache-Control: private, no-store` y `nosniff`.
+- La evidencia de una corrección de pago no puede reutilizar un comprobante de la orden ni la evidencia de otro acto vigente del mismo pago.
+
+### 9.2 Migraciones nuevas (ampliaciones compatibles; no ejecutadas sobre bases persistentes)
+
+- `2028_03_01_000001_habilitar_correcciones_pago_b06.php`:
+  - columnas en `pagos`: `corrige_pago_id`, `anulado_por_id`, `anulado_at`;
+  - tablas `solicitudes_anulacion_pago`, `reintegros_pago` y `evidencias_correccion_economica`;
+  - reglas en la base:
+    - estado `anulado` solo con una solicitud autorizada por el mismo actor;
+    - independencia del registrador y del autorizador del pago;
+    - lo reintegrado nunca supera el importe del pago (al solicitar y al autorizar);
+    - sustituto único y válido;
+    - historial sin edición ni borrado.
+- `2028_03_01_000002_habilitar_cumplimiento_compromisos_b07.php`:
+  - tipo de solicitud `cumplimiento` (importe ≥ 0);
+  - movimientos `cumplimiento` y `liberacion_complementaria`, con su ecuación en el historial encadenado;
+  - transiciones `cumplido → cumplido` con vigente menor y `cumplido → liberado`;
+  - los datos de la declaración y el contrato de un cumplido son inmutables.
+- Ambas reversiones se niegan si existen datos y proceden vacías; hay pruebas de ello.
+
+### 9.3 Decisiones aplicadas de forma provisional (pendientes de ratificación)
+
+- D-01, D-02, D-03, D-05, D-06 y D-07: según la matriz.
+- D-03: límite del sustituto = pendiente del gasto. Un sustituto cancelado libera el vínculo.
+- D-05: un reintegro abierto por pago. No se admite anulación con reintegros.
+- D-09 (parcial): se implementa como cumplimiento más liberación del no ejecutado en el mismo acto.
+- D-10: no se excluye a quien confirmó los gastos.
+- **D-11 (institucional): regla de evidencia provisional, pendiente de ratificación.**
+  - Evidencia obligatoria:
+    - al liberar saldo de un compromiso con gastos (confirmados o en borrador);
+    - en el cumplimiento que libera saldo;
+    - en cualquier liberación de un cumplido.
+  - Evidencia opcional: en la liberación, reducción o cancelación sin gastos y en el cumplimiento sin saldo a liberar.
+  - Si aparecen gastos entre la solicitud y la autorización, la autorización exige evidencia.
+- D-13: el saldo reservado por borradores tampoco se libera.
+- **D-15 (técnica): se aparta de la recomendación de la matriz (columna con CHECK).** El liberado se deriva de los movimientos de reducción, liberación y liberación complementaria. La ecuación queda protegida por el historial encadenado `movimientos_m102_historial`. **Decisión técnica aprobada para la integración B-09:** no se agrega columna `importe_liberado`; se conserva el importe original y se derivan las liberaciones parciales y complementarias de movimientos auditables, sin contarlas dos veces. La integridad, inmutabilidad y concurrencia reales requieren certificación en Percona 8.4.
+- D-16: según la matriz.
+
+### 9.4 Pendientes
+
+- **D-04** (notas sin efecto económico): no implementada (opcional).
+- **D-12** (catálogo de tipos de compromiso): diferida; decisión institucional.
+- **D-28** (corregir un gasto con pagos calculando el pendiente sobre la cadena): no aprobada.
+  - Un gasto con pagado neto positivo sigue sin poder anularse.
+  - Si el efecto sobre la obligación no puede determinarse, la operación queda pendiente; no se generan saldos ficticios.
+- **Dependen de B-09:**
+  - D-17, D-18, D-26 y D-27;
+  - el cumplimiento y la liberación de compromisos contractuales, que siguen rechazados con un mensaje explícito;
+  - la conciliación de órdenes con contrato (B8-5).
+
+### 9.5 Integración pendiente con D-20 a D-25
+
+- **D-20 / D-21 (reapertura):** al reabrir, `BloquearPresupuesto` deberá admitir de nuevo los actos de B-06 y B-07. La huella ya incluye pagos anulados, reintegros y movimientos de compromiso, de modo que una conciliación nueva reflejará los cambios.
+- **D-22 / D-23 (ajustes poscierre):**
+  - envolverán los mismos actos de `GestionCorreccionesPago`, `GestionCierreCompromiso` y la corrección de gasto, sin modificar el cierre confirmado;
+  - quién autoriza (D-23) sigue siendo una decisión institucional;
+  - los informes tendrán que distinguir los importes certificados en el cierre de los ajustados después.
+- **D-24 / D-25 (órdenes canceladas):** usarán el mismo pagado neto. Una orden cancelada con pagos registrados necesitará anulaciones o reintegros antes de su cierre de cancelación.
+- **Integración local con B-09 (resuelta; procedimientos contractuales pendientes):**
+  - B-09 aporta designaciones contractuales y modifica `GestionContratos` y sus políticas; la segunda ronda financiera permanece íntegra;
+  - se combinaron `RegistrarAuditoria` y `routes/web.php`; `OperacionPolicy` y `DestinatariosAviso` conservaron sus cambios financieros sin solapamiento;
+  - las migraciones financieras `2028_03_01_*` preceden a la contractual `2028_03_02_000001`;
+  - en el nombre «D-06» hay una colisión entre la matriz de B-06 y la numeración de B-09.
+
+### 9.6 Certificaciones pendientes en Percona 8.4
+
+Se suman a las del §6, sin ejecutar:
+1. CHECK y triggers de las dos migraciones nuevas. Incluye:
+   - las comparaciones en centavos;
+   - `exacto()` sobre los estados;
+   - las claves foráneas, que solo se crean en MySQL.
+2. Concurrencia:
+   - reintegro simultáneo con otro reintegro o con una anulación del mismo pago (`abierto_pago_id` y `abierta_pago_id` únicos);
+   - sustituto simultáneo;
+   - cumplimiento simultáneo con la confirmación de un gasto del compromiso.
+3. Orden de bloqueo: operación → presupuesto → gasto → pagos del gasto → pago → acto, y compromiso → gastos.
+4. Reversión de las dos migraciones sobre datos existentes (debe negarse).
+5. Rendimiento del pagado neto en informes con muchos pagos y reintegros.
+
+## 10. Consolidación con B-09 (2026-11-30)
+
+- **Commits:** la segunda ronda financiera (§9) y la contratación B-09/D-06 quedaron consolidadas localmente en el commit de código `af7a616`; la documentación va en el commit siguiente.
+- **Detalle de la integración:** el respaldo verificado, la explicación de la diferencia de aserciones (1,718/27,347 → 1,726/27,147, sin pérdida de cobertura) y la incidencia de Pint sobre la migración histórica M8.5 están en `docs/AVANCE_B09_D06.md`, «Consolidación local».
+- **Decisiones abiertas:**
+  - D-17, D-18 y D-20 a D-27;
+  - los criterios institucionales de contratación aún no ratificados;
+  - D-04, D-12 y D-28 (§9.4).
