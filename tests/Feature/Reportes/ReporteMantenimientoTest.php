@@ -90,7 +90,7 @@ class ReporteMantenimientoTest extends TestCase
         $plan = $this->plan();
         app(ProgramarMantenimiento::class)->ejecutar($this->hoy);
         $orden = Operacion::query()->sole();
-        DB::table('ocurrencias_mantenimiento')->insert(['plan_mantenimiento_id' => $plan->id, 'fecha_programada' => '2027-04-04', 'estado' => 'bloqueada',
+        DB::table('ocurrencias_mantenimiento')->insert(['plan_mantenimiento_id' => $plan->id, 'fecha_programada' => '2027-04-04', 'clave_hito' => 'tiempo:2027-04-04', 'estado' => 'bloqueada',
             'origen' => 'programador', 'motivos' => json_encode(['ejecutor_id']), 'created_at' => now(), 'updated_at' => now()]);
         $correctiva = Operacion::factory()->create(['area_id' => $this->elec->area_id, 'supervisor_id' => $this->laura->id, 'proceso_id' => $this->elec->id,
             'activo_id' => $this->tablero->id, 'codigo' => 'OP-CORR-001']);

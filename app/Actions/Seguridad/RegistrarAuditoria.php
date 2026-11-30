@@ -57,7 +57,14 @@ class RegistrarAuditoria
             'version_catalogo_actividad_id', 'responsable_id', 'periodicidad', 'tiempo_intervalo', 'tiempo_unidad', 'uso_intervalo',
             'uso_unidad', 'combinacion', 'fecha_inicio', 'proxima_fecha', 'activo',
             // M6.2: configuración de generación y ocurrencias.
-            'supervisor_id', 'ejecutor_id', 'prioridad', 'plazo_dias', 'ocurrencia', 'operacion_id', 'motivos', 'motivo_revision'],
+            'supervisor_id', 'ejecutor_id', 'prioridad', 'plazo_dias', 'ocurrencia', 'operacion_id', 'motivos', 'motivo_revision',
+            // Fase 4 (D-08): medidor y ciclos de uso.
+            'medidor_id', 'ciclo', 'referencia'],
+        // Fase 4 (D-03/D-08): medición. Nunca observaciones, motivos ni textos libres.
+        'medidor' => ['activo_id', 'variable_medicion_id', 'nombre', 'instalado_at', 'umbral_minimo', 'umbral_maximo', 'activo', 'sustitucion'],
+        'lectura_medidor' => ['medidor_id', 'valor', 'medido_at', 'estado', 'motivos_revision', 'revision', 'correccion', 'observaciones'],
+        'variable_medicion' => ['codigo', 'nombre', 'unidad', 'tipo', 'decimales', 'descripcion', 'activo'],
+        'alerta_condicion' => ['estado', 'decision', 'seguimiento', 'ticket_id', 'operacion_id', 'lecturas_asociadas'],
         'ticket' => ['codigo', 'tipo', 'titulo', 'descripcion', 'proceso_id', 'subarea_id', 'activo_id', 'prioridad',
             'estado', 'responsable_id', 'asignacion', 'motivo', 'seguimiento', 'evidencia', 'resolucion', 'verificacion', 'proyecto_id'],
         // M8.1: ficha del proyecto (nombres de campo; nombre, objetivo, alcance y motivo nunca se copian).
@@ -136,7 +143,14 @@ class RegistrarAuditoria
             'uso_unidad', 'combinacion', 'fecha_inicio', 'proxima_fecha',
             // M6.2: IDs y claves estables (el motivo de revisión queda en la ocurrencia, no en la bitácora).
             'supervisor_id', 'ejecutor_id', 'prioridad', 'plazo_dias', 'ocurrencia_id', 'fecha_programada', 'estado_ocurrencia',
-            'operacion_id', 'actividad_id', 'motivos', 'origen', 'lote'],
+            'operacion_id', 'actividad_id', 'motivos', 'origen', 'lote',
+            'medidor_id', 'ciclo_id', 'ciclo_numero', 'estado_ciclo', 'lectura_id', 'clave_hito', 'criterio', 'hito'],
+        'medidor' => ['activo_id', 'variable_medicion_id', 'instalado_at', 'umbral_minimo', 'umbral_maximo', 'activo', 'medidor_anterior_id',
+            'medidor_nuevo_id', 'lectura_final_id', 'lectura_inicial_id', 'base_valor', 'base_acumulado', 'planes_trasladados'],
+        'lectura_medidor' => ['medidor_id', 'activo_id', 'lectura_id', 'valor', 'valor_equivalente', 'medido_at', 'estado', 'motivos_revision',
+            'origen', 'corrige_lectura_id', 'motivo_correccion', 'motivo_decision', 'operacion_id', 'intervencion_id'],
+        'variable_medicion' => ['codigo', 'unidad', 'tipo', 'decimales', 'activo'],
+        'alerta_condicion' => ['medidor_id', 'activo_id', 'lectura_id', 'condicion', 'estado', 'ticket_id', 'operacion_id', 'lecturas_asociadas'],
         'ticket' => ['codigo', 'tipo', 'proceso_id', 'subarea_id', 'activo_id', 'prioridad', 'estado',
             'responsable_id', 'asignacion_id', 'seguimiento_id', 'evidencia_id', 'orden_correctiva_id', 'operacion_id',
             'resolucion_id', 'verificacion_id', 'decision', 'version', 'proyecto_id', 'vinculo_id'],
@@ -233,6 +247,12 @@ class RegistrarAuditoria
     public function registrarPlan(string $accion, PlanMantenimiento $plan, ?User $actor, array $campos = [], array $valores = []): void
     {
         $this->insertar($accion, 'plan_mantenimiento', $plan->id, null, $actor?->id, $campos, $valores);
+    }
+
+    /** Fase 4: medidores, lecturas, variables de medición y alertas de condición. */
+    public function registrarMedicion(string $accion, string $tipo, int $entidadId, ?User $actor, array $campos = [], array $valores = []): void
+    {
+        $this->insertar($accion, $tipo, $entidadId, null, $actor?->id, $campos, $valores);
     }
 
     public function registrarTicket(string $accion, Ticket $ticket, User $actor, array $campos = [], array $valores = []): void

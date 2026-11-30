@@ -4,6 +4,8 @@ namespace App\Http\Controllers\Notificaciones;
 
 use App\Http\Controllers\Controller;
 use App\Models\Actividad;
+use App\Models\AlertaCondicion;
+use App\Models\LecturaMedidor;
 use App\Models\Operacion;
 use App\Models\Ticket;
 use App\Notifications\AvisoInterno;
@@ -26,6 +28,9 @@ class NotificacionController extends Controller
         'actividad' => [Actividad::class, 'actividades.show'],
         'ticket' => [Ticket::class, 'tickets.show'],
         'operacion' => [Operacion::class, 'operaciones.show'],
+        // Fase 4: lecturas pendientes de revisión y alertas de condición.
+        'lectura_medidor' => [LecturaMedidor::class, 'lecturas.show'],
+        'alerta_condicion' => [AlertaCondicion::class, 'alertas-condicion.show'],
     ];
 
     public function index(Request $request): View

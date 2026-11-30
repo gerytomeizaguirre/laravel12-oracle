@@ -2,12 +2,12 @@
 
 namespace App\Models;
 
+use App\Casts\UnidadUsoCast;
 use App\Enums\CombinacionPeriodicidad;
 use App\Enums\Periodicidad;
 use App\Enums\Prioridad;
 use App\Enums\Rol;
 use App\Enums\UnidadTiempo;
-use App\Enums\UnidadUso;
 use App\Models\Concerns\DescribePeriodicidad;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -35,7 +35,7 @@ class PlanMantenimiento extends Model
             'periodicidad' => Periodicidad::class,
             'tiempo_unidad' => UnidadTiempo::class,
             'tiempo_intervalo' => 'integer',
-            'uso_unidad' => UnidadUso::class,
+            'uso_unidad' => UnidadUsoCast::class,
             'uso_intervalo' => 'integer',
             'combinacion' => CombinacionPeriodicidad::class,
             'fecha_inicio' => 'date',
@@ -43,6 +43,24 @@ class PlanMantenimiento extends Model
             'prioridad' => Prioridad::class,
             'plazo_dias' => 'integer',
         ];
+    }
+
+    /** @return BelongsTo<Medidor, $this> Fase 4: medidor de uso del activo. */
+    public function medidor(): BelongsTo
+    {
+        return $this->belongsTo(Medidor::class);
+    }
+
+    /** @return HasMany<CicloMantenimiento, $this> */
+    public function ciclos(): HasMany
+    {
+        return $this->hasMany(CicloMantenimiento::class, 'plan_mantenimiento_id');
+    }
+
+    /** Ciclo no cerrado (abierto o pendiente de referencia); a lo sumo uno por plan. */
+    public function cicloVigente(): ?CicloMantenimiento
+    {
+        return CicloMantenimiento::query()->where('abierto_plan_id', $this->id)->first();
     }
 
     /** @return BelongsTo<User, $this> M6.2: supervisor a cargo de las órdenes generadas. */

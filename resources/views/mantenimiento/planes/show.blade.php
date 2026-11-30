@@ -87,6 +87,10 @@
         </section>
     </div>
 
+    @if($uso ?? null)
+        @include('mantenimiento.planes.partials.uso')
+    @endif
+
     <section class="panel mt-6" aria-labelledby="programacion-titulo">
         <h2 id="programacion-titulo" class="text-lg font-semibold">Programación de órdenes</h2>
         <dl class="mt-4 grid gap-4 text-sm sm:grid-cols-2 lg:grid-cols-5">

@@ -64,9 +64,13 @@ class CalendarioPreventivoTest extends TestCase
     {
         $calendario = new CalendarioPreventivo;
         $this->assertNotNull($calendario->impedimento($this->plan(['periodicidad' => 'bajo_demanda'])));
-        $this->assertStringContainsString('horómetro', $calendario->impedimento($this->plan(['periodicidad' => 'uso', 'uso_intervalo' => 500, 'uso_unidad' => 'horas_funcionamiento'])));
-        $this->assertNotNull($calendario->impedimento($this->plan(['periodicidad' => 'tiempo_y_uso', 'tiempo_intervalo' => 1, 'tiempo_unidad' => 'meses',
+        // Fase 4 (D-08): la forma por uso y combinada es admisible; el medidor y la referencia aprobada los exige VigenciaPlan.
+        $this->assertNull($calendario->impedimento($this->plan(['periodicidad' => 'uso', 'uso_intervalo' => 500, 'uso_unidad' => 'horas_funcionamiento'])));
+        $this->assertNotNull($calendario->impedimento($this->plan(['periodicidad' => 'uso', 'uso_unidad' => 'horas_funcionamiento'])));
+        $this->assertNull($calendario->impedimento($this->plan(['periodicidad' => 'tiempo_y_uso', 'tiempo_intervalo' => 1, 'tiempo_unidad' => 'meses',
             'uso_intervalo' => 500, 'uso_unidad' => 'horas_funcionamiento', 'combinacion' => 'lo_que_ocurra_primero'])));
+        $this->assertNotNull($calendario->impedimento($this->plan(['periodicidad' => 'tiempo_y_uso', 'tiempo_intervalo' => 1, 'tiempo_unidad' => 'meses',
+            'uso_intervalo' => 500, 'uso_unidad' => 'horas_funcionamiento'])));
         $this->assertNotNull($calendario->impedimento($this->plan(['tiempo_intervalo' => null, 'tiempo_unidad' => 'meses'])));
         foreach (['meses', 'anios'] as $unidad) {
             $plan = $this->plan(['tiempo_intervalo' => 1, 'tiempo_unidad' => $unidad, 'fecha_inicio' => '2027-01-31']);

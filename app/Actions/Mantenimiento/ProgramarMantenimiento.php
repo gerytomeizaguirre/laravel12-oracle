@@ -2,6 +2,8 @@
 
 namespace App\Actions\Mantenimiento;
 
+use App\Actions\Medicion\ProcesarEfectosLectura;
+use App\Enums\CombinacionPeriodicidad;
 use App\Enums\Periodicidad;
 use App\Models\Operacion;
 use App\Models\PlanMantenimiento;
@@ -17,7 +19,11 @@ use Illuminate\Support\Str;
  */
 class ProgramarMantenimiento
 {
-    public function __construct(private GenerarOcurrencia $generar) {}
+    public function __construct(
+        private GenerarOcurrencia $generar,
+        private EvaluarPlanUso $uso,
+        private ProcesarEfectosLectura $efectos,
+    ) {}
 
     /**
      * @param  list<int>  $planes  limitar a estos planes (vacío: todos los elegibles)
@@ -30,9 +36,17 @@ class ProgramarMantenimiento
         $maximo = max(1, (int) config('mantenimiento.maximo_por_plan', 31));
         $lote = (string) Str::uuid();
         $resumen = ['lote' => $lote, 'hoy' => $hoy->toDateString(), 'hasta' => $hasta->toDateString(),
-            'examinados' => 0, 'generadas' => 0, 'existentes' => 0, 'bloqueados' => 0, 'vencidas' => 0, 'errores' => 0];
+            'examinados' => 0, 'examinados_uso' => 0, 'generadas' => 0, 'existentes' => 0, 'bloqueados' => 0, 'vencidas' => 0, 'errores' => 0];
 
-        $ids = PlanMantenimiento::query()->where('activo', true)->where('periodicidad', Periodicidad::Tiempo->value)
+        // Fase 4: lecturas válidas cuyos efectos no llegaron a procesarse (red de seguridad), antes de evaluar.
+        if ($planes === []) {
+            $this->efectos->pendientes();
+        }
+
+        // Serie por fechas: «por tiempo» y el criterio de tiempo de «independientes».
+        $ids = PlanMantenimiento::query()->where('activo', true)
+            ->where(fn ($q) => $q->where('periodicidad', Periodicidad::Tiempo->value)->orWhere(fn ($q) => $q
+                ->where('periodicidad', Periodicidad::TiempoYUso->value)->where('combinacion', CombinacionPeriodicidad::Independientes->value)))
             ->whereNotNull('proxima_fecha')->whereDate('proxima_fecha', '<=', $hasta->toDateString())
             ->when($planes !== [], fn ($q) => $q->whereKey($planes))->orderBy('id')->pluck('id');
 
@@ -53,6 +67,28 @@ class ProgramarMantenimiento
                 }
                 if ($paso['resultado'] !== 'generada') {
                     break;
+                }
+            }
+        }
+
+        // Fase 4 (D-08): ciclos de uso de todos los planes por uso o combinados (hitos por uso y, en «lo que ocurra
+        // primero», por fecha). Idempotente: cada hito tiene su clave única.
+        $usoIds = PlanMantenimiento::query()->where('activo', true)->whereNotNull('medidor_id')
+            ->whereIn('periodicidad', [Periodicidad::Uso->value, Periodicidad::TiempoYUso->value])
+            ->when($planes !== [], fn ($q) => $q->whereKey($planes))->orderBy('id')->pluck('id');
+        foreach ($usoIds as $id) {
+            $resumen['examinados_uso'] = ($resumen['examinados_uso'] ?? 0) + 1;
+            foreach ($this->uso->ejecutar((int) $id, $hoy, $lote, $origen) as $resultado => $cantidad) {
+                $clave = match ($resultado) {
+                    'generada' => 'generadas',
+                    'existente' => 'existentes',
+                    'bloqueada' => 'bloqueados',
+                    'vencida' => 'vencidas',
+                    'fallida', 'conflicto' => 'errores',
+                    default => null,
+                };
+                if ($clave !== null) {
+                    $resumen[$clave] += $cantidad;
                 }
             }
         }

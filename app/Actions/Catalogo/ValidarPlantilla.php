@@ -7,8 +7,9 @@ use App\Enums\CombinacionPeriodicidad;
 use App\Enums\NivelAplicacion;
 use App\Enums\Periodicidad;
 use App\Enums\UnidadTiempo;
-use App\Enums\UnidadUso;
 use App\Models\CatalogoActividad;
+use App\Queries\Medicion\CatalogoVariables;
+use App\Support\Medicion\UnidadUso;
 use Illuminate\Validation\Rule;
 
 /**
@@ -95,9 +96,10 @@ class ValidarPlantilla
             'tiempo_unidad' => ['nullable', 'required_if:periodicidad,tiempo,tiempo_y_uso', Rule::enum(UnidadTiempo::class)],
             'tiempo_intervalo' => ['nullable', 'required_if:periodicidad,tiempo,tiempo_y_uso', 'integer', 'min:1',
                 'max:'.($tiempo?->maximo() ?? UnidadTiempo::Dias->maximo())],
-            'uso_unidad' => ['nullable', 'required_if:periodicidad,uso,tiempo_y_uso', Rule::enum(UnidadUso::class)],
+            // D-03 §2.2: solo variables de uso acumulado activas del catálogo (conserva el código horas_funcionamiento).
+            'uso_unidad' => ['nullable', 'required_if:periodicidad,uso,tiempo_y_uso', Rule::in(app(CatalogoVariables::class)->codigosUsoActivos())],
             'uso_intervalo' => ['nullable', 'required_if:periodicidad,uso,tiempo_y_uso', 'integer', 'min:1',
-                'max:'.UnidadUso::HorasFuncionamiento->maximo()],
+                'max:'.UnidadUso::MAXIMO],
             // Sin valor por defecto: una combinación tiempo + uso exige elegir su significado (D-08).
             'combinacion' => ['nullable', 'required_if:periodicidad,tiempo_y_uso', Rule::enum(CombinacionPeriodicidad::class)],
             'criterios' => ['required', 'array', 'min:1', 'max:'.self::MAX_CRITERIOS],
@@ -133,7 +135,8 @@ class ValidarPlantilla
             'activo.prohibited' => 'Utiliza las acciones Activar o Desactivar.',
             'tiempo_intervalo.required_if' => 'Indica cada cuántos días, semanas, meses o años se repite.',
             'tiempo_unidad.required_if' => 'Elige la unidad de tiempo.',
-            'uso_intervalo.required_if' => 'Indica cada cuántas horas de funcionamiento se repite.',
+            'uso_intervalo.required_if' => 'Indica cada cuántas unidades de uso se repite.',
+            'uso_unidad.in' => 'Elige una variable de uso acumulado activa del catálogo de medición.',
             'uso_unidad.required_if' => 'Elige la unidad de uso.',
             'tiempo_intervalo.integer' => 'El intervalo debe ser un número entero positivo.',
             'tiempo_intervalo.min' => 'El intervalo debe ser un número entero positivo.',

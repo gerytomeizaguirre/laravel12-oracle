@@ -98,7 +98,7 @@ class CalendarioPreventivoTest extends TestCase
         app(ProgramarMantenimiento::class)->ejecutar($this->hoy);
         $orden = Operacion::query()->sole();
         $this->assertSame('2027-03-04', $orden->fecha_inicio->toDateString());
-        DB::table('ocurrencias_mantenimiento')->insert(['plan_mantenimiento_id' => $plan->id, 'fecha_programada' => '2027-04-04', 'estado' => 'bloqueada',
+        DB::table('ocurrencias_mantenimiento')->insert(['plan_mantenimiento_id' => $plan->id, 'fecha_programada' => '2027-04-04', 'clave_hito' => 'tiempo:2027-04-04', 'estado' => 'bloqueada',
             'origen' => 'programador', 'motivos' => json_encode(['ejecutor_id']), 'created_at' => now(), 'updated_at' => now()]);
 
         $ids = array_column($this->eventos($this->laura, '2027-03-04', '2027-05-04'), 'id');

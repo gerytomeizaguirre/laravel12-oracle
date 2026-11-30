@@ -4,6 +4,7 @@
         <div><p class="font-mono text-sm text-blue-800">{{ $activo->codigo }}</p><h1 class="mt-1 break-words text-3xl font-bold">{{ $activo->nombre }}</h1>
             <p class="mt-1 text-sm text-slate-600">{{ $activo->tipo->nombre }}{{ $activo->tipo->activo ? '' : ' (tipo inactivo)' }}</p></div>
         <div class="flex flex-wrap items-center gap-4">
+            <a class="enlace text-sm" href="{{ route('medicion.show', $activo) }}">Medidores y lecturas</a>
             @include('activos.partials.estado-tecnico')
             @include('procesos.partials.estado', ['ficha' => $activo])
             @can('update', $activo)

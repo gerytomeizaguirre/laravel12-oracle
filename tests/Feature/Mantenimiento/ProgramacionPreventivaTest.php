@@ -302,7 +302,7 @@ class ProgramacionPreventivaTest extends TestCase
             if (! $hecho && str_starts_with($consulta->sql, 'select * from "ocurrencias_mantenimiento"')) {
                 $hecho = true;
                 DB::table('ocurrencias_mantenimiento')->insert(['plan_mantenimiento_id' => $plan->id, 'fecha_programada' => $fecha.' 00:00:00',
-                    'estado' => 'generada', 'origen' => 'programador', 'intentos' => 1, 'created_at' => now(), 'updated_at' => now()]);
+                    'clave_hito' => 'tiempo:'.$fecha, 'estado' => 'generada', 'origen' => 'programador', 'intentos' => 1, 'created_at' => now(), 'updated_at' => now()]);
             }
         });
         $resumen = $this->programar();

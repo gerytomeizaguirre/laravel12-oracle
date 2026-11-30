@@ -5,12 +5,15 @@ namespace App\Actions\Mantenimiento;
 use App\Actions\Actividades\ValidarAsignacionActividad;
 use App\Actions\Operaciones\VerificarResponsablesOperacion;
 use App\Actions\Seguridad\RegistrarAuditoria;
+use App\Enums\CriterioOcurrencia;
 use App\Enums\EstadoActividad;
+use App\Enums\EstadoCicloMantenimiento;
 use App\Enums\EstadoOcurrencia;
 use App\Enums\EstadoOperacion;
 use App\Models\Actividad;
 use App\Models\Activo;
 use App\Models\CatalogoActividad;
+use App\Models\CicloMantenimiento;
 use App\Models\OcurrenciaMantenimiento;
 use App\Models\Operacion;
 use App\Models\PlanMantenimiento;
@@ -36,7 +39,7 @@ use Throwable;
  * fallida · conflicto · sin_pendientes · inactivo.
  *
  * Idempotencia sin depender de bloqueos de fila (SQLite y Percona se comportan distinto):
- * 1. UNIQUE (plan, fecha_programada): dos procesos no pueden insertar la misma ocurrencia; el perdedor recibe una
+ * 1. UNIQUE (plan, clave_hito) (Fase 4; antes plan + fecha): dos procesos no pueden insertar la misma ocurrencia; el perdedor recibe una
  *    violación de unicidad, se revierte entero y cuenta como «existente».
  * 2. Reclamación condicional de una ocurrencia pendiente (UPDATE … WHERE estado NO resuelto).
  * 3. Avance condicional del plan (UPDATE … WHERE proxima_fecha = fecha procesada): si otro proceso ya avanzó, se
@@ -148,7 +151,7 @@ class GenerarOcurrencia
      */
     private function ocurrencia(int $planId, string $fecha): ?OcurrenciaMantenimiento
     {
-        $previa = OcurrenciaMantenimiento::query()->where('plan_mantenimiento_id', $planId)->whereDate('fecha_programada', $fecha)->first();
+        $previa = OcurrenciaMantenimiento::query()->where('plan_mantenimiento_id', $planId)->where('clave_hito', self::claveTiempo($fecha))->first();
 
         return $previa === null ? null : OcurrenciaMantenimiento::query()->lockForUpdate()->find($previa->id);
     }
@@ -159,7 +162,7 @@ class GenerarOcurrencia
         $ahora = now();
         if ($ocurrencia === null) {
             $ocurrencia = (new OcurrenciaMantenimiento)->forceFill(['plan_mantenimiento_id' => $plan->id, 'fecha_programada' => $fecha,
-                'estado' => EstadoOcurrencia::Generada, 'origen' => $origen, 'lote' => $lote, 'intentos' => 1,
+                'criterio' => CriterioOcurrencia::Tiempo, 'clave_hito' => self::claveTiempo($fecha), 'estado' => EstadoOcurrencia::Generada, 'origen' => $origen, 'lote' => $lote, 'intentos' => 1,
                 'primer_intento_at' => $ahora, 'ultimo_intento_at' => $ahora]);
             $ocurrencia->save();
 
@@ -286,7 +289,7 @@ class GenerarOcurrencia
         $ahora = now();
         $cambia = $ocurrencia === null || $ocurrencia->estado !== $estado || ($ocurrencia->motivos ?? []) !== ($motivos ?: []);
         $ocurrencia ??= (new OcurrenciaMantenimiento)->forceFill(['plan_mantenimiento_id' => $plan->id, 'fecha_programada' => $fecha,
-            'origen' => $origen, 'intentos' => 0, 'primer_intento_at' => $intento ? $ahora : null]);
+            'criterio' => CriterioOcurrencia::Tiempo, 'clave_hito' => self::claveTiempo($fecha), 'origen' => $origen, 'intentos' => 0, 'primer_intento_at' => $intento ? $ahora : null]);
         $ocurrencia->forceFill(['estado' => $estado, 'motivos' => $motivos ?: null, 'lote' => $lote,
             'intentos' => $ocurrencia->intentos + ($intento ? 1 : 0), 'ultimo_intento_at' => $intento ? $ahora : $ocurrencia->ultimo_intento_at]);
         $ocurrencia->primer_intento_at ??= $intento ? $ahora : null;
@@ -331,6 +334,171 @@ class GenerarOcurrencia
             'ocurrencia_id' => $ocurrencia->id, 'fecha_programada' => $ocurrencia->fecha_programada->toDateString(),
             'estado_ocurrencia' => $ocurrencia->estado->value, 'motivos' => $ocurrencia->motivos, 'origen' => $origen, 'lote' => $lote,
         ]);
+    }
+
+    public static function claveTiempo(string $fecha): string
+    {
+        return 'tiempo:'.$fecha;
+    }
+
+    /**
+     * Fase 4 (D-08 §3.1): procesa UN hito de un ciclo de uso en su propia transacción, con las mismas garantías que la
+     * serie por fechas: UNIQUE (plan, clave_hito), reclamación condicional de una ocurrencia pendiente y orden, actividad
+     * y auditoría confirmadas juntas. El ciclo debe seguir abierto (una intervención conforme concurrente lo cierra).
+     * Un hito superado por una lectura posterior, o con fecha anterior a hoy, queda «vencido» sin orden: nada retroactivo.
+     *
+     * @param  array{clave: string, ciclo_id: int, hito: int, fecha: string, alcanzado: string, umbral: ?string, lectura_id: ?int, vencida: bool}  $hito
+     * @return array{resultado: string, fecha: ?string, ocurrencia_id: ?int, operacion_id: ?int}
+     */
+    public function generarHito(int $planId, array $hito, string $lote, string $origen = 'programador'): array
+    {
+        $fecha = $hito['fecha'];
+        try {
+            return DB::transaction(fn () => $this->pasoHito($planId, $hito, $lote, $origen));
+        } catch (UniqueConstraintViolationException|ConflictoProgramacion) {
+            return $this->resultado('existente', $fecha);
+        } catch (ValidationException $error) {
+            $motivos = array_values(array_unique(array_map(fn ($clave) => $clave === 'responsable_id' ? 'ejecutor_id' : $clave, array_keys($error->errors()))));
+
+            return $this->registrarHitoSinOrden($planId, $hito, EstadoOcurrencia::Bloqueada, $motivos, $lote, $origen);
+        } catch (QueryException|PDOException $error) {
+            if ($this->causedByConcurrencyError($error)) {
+                return $this->resultado('conflicto', $fecha);
+            }
+            Log::warning('Programación por uso: error de base de datos al generar.', ['plan_id' => $planId, 'error' => class_basename($error)]);
+
+            return $this->registrarHitoSinOrden($planId, $hito, EstadoOcurrencia::Fallida, ['error'], $lote, $origen);
+        } catch (Throwable $error) {
+            Log::warning('Programación por uso: error inesperado al generar.', ['plan_id' => $planId, 'error' => class_basename($error)]);
+
+            return $this->registrarHitoSinOrden($planId, $hito, EstadoOcurrencia::Fallida, ['error'], $lote, $origen);
+        }
+    }
+
+    private function pasoHito(int $planId, array $hito, string $lote, string $origen): array
+    {
+        $plan = PlanMantenimiento::query()->lockForUpdate()->find($planId);
+        if (! $plan || ! $plan->activo) {
+            return $this->resultado('inactivo', null);
+        }
+        if (! $this->cicloAbierto($plan, $hito['ciclo_id'])) {
+            return $this->resultado('sin_pendientes', null);
+        }
+        $fecha = $hito['fecha'];
+        $ocurrencia = $this->ocurrenciaHito($plan->id, $hito['clave']);
+        if ($ocurrencia !== null && ($ocurrencia->estado->resuelta() || $ocurrencia->operacion_id !== null
+            || $ocurrencia->estado === EstadoOcurrencia::Vencida)) {
+            return $this->resultado('existente', $fecha, $ocurrencia);
+        }
+        if ($hito['vencida']) {
+            $ocurrencia = $this->marcarHito($plan, $ocurrencia, $hito, EstadoOcurrencia::Vencida, ['superado'], $lote, $origen, false);
+
+            return $this->resultado('vencida', $fecha, $ocurrencia);
+        }
+        $impedimentos = $this->vigencia->impedimentos($plan);
+        unset($impedimentos['fecha_inicio']);
+        $motivos = array_keys($impedimentos + $this->vigencia->faltantesGeneracion($plan));
+        if ($motivos !== []) {
+            $ocurrencia = $this->marcarHito($plan, $ocurrencia, $hito, EstadoOcurrencia::Bloqueada, $motivos, $lote, $origen, true);
+
+            return $this->resultado('bloqueada', $fecha, $ocurrencia);
+        }
+
+        $ahora = now();
+        if ($ocurrencia === null) {
+            $ocurrencia = (new OcurrenciaMantenimiento)->forceFill($this->atributosHito($plan, $hito) + [
+                'estado' => EstadoOcurrencia::Generada, 'origen' => $origen, 'lote' => $lote, 'intentos' => 1,
+                'primer_intento_at' => $ahora, 'ultimo_intento_at' => $ahora]);
+            $ocurrencia->save();
+        } else {
+            $reclamada = OcurrenciaMantenimiento::query()->whereKey($ocurrencia->id)->whereNull('operacion_id')
+                ->whereNotIn('estado', EstadoOcurrencia::valoresResueltos())
+                ->update(['estado' => EstadoOcurrencia::Generada->value, 'origen' => $origen, 'lote' => $lote, 'intentos' => $ocurrencia->intentos + 1,
+                    'primer_intento_at' => $ocurrencia->primer_intento_at ?? $ahora, 'ultimo_intento_at' => $ahora, 'updated_at' => $ahora,
+                    'lectura_medidor_id' => $hito['lectura_id'], 'criterio_alcanzado' => $hito['alcanzado'], 'fecha_programada' => $fecha]);
+            if ($reclamada !== 1) {
+                throw new ConflictoProgramacion;
+            }
+            $ocurrencia->refresh();
+        }
+        [$operacion, $actividad] = $this->crearOrden($plan, CarbonImmutable::parse($fecha, Operacion::ZONA));
+        $ocurrencia->forceFill(['operacion_id' => $operacion->id, 'version_catalogo_actividad_id' => $plan->version_catalogo_actividad_id,
+            'generada_at' => now(), 'motivos' => null])->save();
+
+        $this->auditoria->registrarPlan('plan_mantenimiento.ocurrencia_generada', $plan, null, ['ocurrencia', 'operacion_id'], [
+            'ocurrencia_id' => $ocurrencia->id, 'fecha_programada' => $fecha, 'estado_ocurrencia' => EstadoOcurrencia::Generada->value,
+            'operacion_id' => $operacion->id, 'actividad_id' => $actividad->id, 'origen' => $origen, 'lote' => $lote,
+            'clave_hito' => $hito['clave'], 'criterio' => $hito['alcanzado'], 'ciclo_id' => $hito['ciclo_id'], 'hito' => $hito['hito'],
+            'lectura_id' => $hito['lectura_id'],
+        ]);
+
+        return $this->resultado('generada', $fecha, $ocurrencia, $operacion->id);
+    }
+
+    private function cicloAbierto(PlanMantenimiento $plan, int $cicloId): bool
+    {
+        $ciclo = CicloMantenimiento::query()->lockForUpdate()->find($cicloId);
+
+        return $ciclo !== null && (int) $ciclo->plan_mantenimiento_id === $plan->id && $ciclo->estado === EstadoCicloMantenimiento::Abierto;
+    }
+
+    private function ocurrenciaHito(int $planId, string $clave): ?OcurrenciaMantenimiento
+    {
+        $previa = OcurrenciaMantenimiento::query()->where('plan_mantenimiento_id', $planId)->where('clave_hito', $clave)->first();
+
+        return $previa === null ? null : OcurrenciaMantenimiento::query()->lockForUpdate()->find($previa->id);
+    }
+
+    private function atributosHito(PlanMantenimiento $plan, array $hito): array
+    {
+        return ['plan_mantenimiento_id' => $plan->id, 'fecha_programada' => $hito['fecha'], 'criterio' => CriterioOcurrencia::Uso,
+            'clave_hito' => $hito['clave'], 'ciclo_mantenimiento_id' => $hito['ciclo_id'], 'hito' => $hito['hito'],
+            'criterio_alcanzado' => $hito['alcanzado'], 'umbral_uso' => $hito['umbral'], 'lectura_medidor_id' => $hito['lectura_id']];
+    }
+
+    private function marcarHito(PlanMantenimiento $plan, ?OcurrenciaMantenimiento $ocurrencia, array $hito, EstadoOcurrencia $estado,
+        array $motivos, string $lote, string $origen, bool $intento): OcurrenciaMantenimiento
+    {
+        sort($motivos);
+        $ahora = now();
+        $cambia = $ocurrencia === null || $ocurrencia->estado !== $estado || ($ocurrencia->motivos ?? []) !== $motivos;
+        $ocurrencia ??= (new OcurrenciaMantenimiento)->forceFill($this->atributosHito($plan, $hito) + ['origen' => $origen, 'intentos' => 0]);
+        $ocurrencia->forceFill(['estado' => $estado, 'motivos' => $motivos ?: null, 'lote' => $lote,
+            'intentos' => $ocurrencia->intentos + ($intento ? 1 : 0), 'ultimo_intento_at' => $intento ? $ahora : $ocurrencia->ultimo_intento_at]);
+        $ocurrencia->primer_intento_at ??= $intento ? $ahora : null;
+        $ocurrencia->save();
+        if ($cambia) {
+            $this->auditoria->registrarPlan('plan_mantenimiento.ocurrencia_'.$estado->value, $plan, null, ['ocurrencia', 'motivos'], [
+                'ocurrencia_id' => $ocurrencia->id, 'fecha_programada' => $hito['fecha'], 'estado_ocurrencia' => $estado->value,
+                'motivos' => $ocurrencia->motivos, 'origen' => $origen, 'lote' => $lote, 'clave_hito' => $hito['clave'],
+                'ciclo_id' => $hito['ciclo_id'], 'hito' => $hito['hito'],
+            ]);
+        }
+
+        return $ocurrencia;
+    }
+
+    private function registrarHitoSinOrden(int $planId, array $hito, EstadoOcurrencia $estado, array $motivos, string $lote, string $origen): array
+    {
+        $resultado = $estado === EstadoOcurrencia::Fallida ? 'fallida' : 'bloqueada';
+        try {
+            return DB::transaction(function () use ($planId, $hito, $estado, $motivos, $lote, $origen, $resultado) {
+                $plan = PlanMantenimiento::query()->lockForUpdate()->find($planId);
+                if (! $plan || ! $this->cicloAbierto($plan, $hito['ciclo_id'])) {
+                    return $this->resultado('existente', $hito['fecha']);
+                }
+                $ocurrencia = $this->ocurrenciaHito($planId, $hito['clave']);
+                if ($ocurrencia !== null && ($ocurrencia->estado->resuelta() || $ocurrencia->operacion_id !== null)) {
+                    return $this->resultado('existente', $hito['fecha'], $ocurrencia);
+                }
+
+                return $this->resultado($resultado, $hito['fecha'], $this->marcarHito($plan, $ocurrencia, $hito, $estado, $motivos, $lote, $origen, true));
+            });
+        } catch (Throwable $error) {
+            Log::warning('Programación por uso: no se pudo registrar el resultado del hito.', ['plan_id' => $planId, 'error' => class_basename($error)]);
+
+            return $this->resultado('fallida', $hito['fecha']);
+        }
     }
 
     private function resultado(string $resultado, ?string $fecha, ?OcurrenciaMantenimiento $ocurrencia = null, ?int $operacionId = null): array

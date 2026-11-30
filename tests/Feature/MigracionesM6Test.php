@@ -74,7 +74,7 @@ class MigracionesM6Test extends TestCase
         $ordenes = fn () => DB::table('operaciones')->insertGetId(['nombre' => 'Orden', 'objetivo' => 'Objetivo', 'area_id' => Area::factory()->create()->id,
             'supervisor_id' => User::factory()->rol('supervisor')->create()->id, 'prioridad' => 'media', 'fecha_inicio' => '2027-01-10', 'fecha_limite' => '2027-01-12', 'estado' => 'borrador']);
         $orden = $ordenes();
-        $ocurrencia = fn (array $cambios = []) => $cambios + ['plan_mantenimiento_id' => $planId, 'fecha_programada' => '2027-01-10',
+        $ocurrencia = fn (array $cambios = []) => $cambios + ['plan_mantenimiento_id' => $planId, 'fecha_programada' => '2027-01-10', 'clave_hito' => 'tiempo:2027-01-10',
             'estado' => 'generada', 'origen' => 'programador', 'operacion_id' => $orden];
 
         DB::table('ocurrencias_mantenimiento')->insert($ocurrencia());

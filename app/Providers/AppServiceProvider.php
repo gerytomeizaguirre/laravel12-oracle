@@ -8,6 +8,7 @@ use App\Contracts\Proyectos\ControlConformidadEntregables;
 use App\Contracts\Proyectos\ControlPreparacionProyecto;
 use App\Contracts\Proyectos\IndicadoresFinancierosProyecto;
 use App\Models\User;
+use App\Queries\Medicion\CatalogoVariables;
 use App\Queries\Operaciones\FinanzasNoDisponibles;
 use App\Queries\Operaciones\IncidenciasDeOrden;
 use App\Queries\Proyectos\ConformidadEntregablesProyecto;
@@ -35,6 +36,8 @@ class AppServiceProvider extends ServiceProvider
         // M8.4: conformidad individual de entregables como requisito de la recepción técnica global M5 (no la decide).
         $this->app->bind(ControlConformidadEntregables::class, ConformidadEntregablesProyecto::class);
         $this->app->bind(IndicadoresFinancierosProyecto::class, FinanzasProyectoNoDisponibles::class);
+        // Fase 4 (D-03): catálogo de variables de medición, leído una vez por petición.
+        $this->app->scoped(CatalogoVariables::class);
     }
 
     /**

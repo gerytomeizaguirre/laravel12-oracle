@@ -2,9 +2,14 @@
 
 namespace App\Queries\Mantenimiento;
 
+use App\Enums\EstadoCicloMantenimiento;
+use App\Enums\Periodicidad;
 use App\Enums\Rol;
+use App\Enums\TipoVariableMedicion;
 use App\Models\Activo;
 use App\Models\CatalogoActividad;
+use App\Models\CicloMantenimiento;
+use App\Models\Medidor;
 use App\Models\Operacion;
 use App\Models\PlanMantenimiento;
 use App\Models\Proceso;
@@ -57,11 +62,46 @@ class VigenciaPlan
         }
         if ($motivo = $this->calendario->impedimento($plan)) {
             $motivos['periodicidad'] = $motivo;
-        } elseif ($plan->proxima_fecha && $plan->proxima_fecha->format('Y-m-d') < CarbonImmutable::now(Operacion::ZONA)->format('Y-m-d')) {
+        } elseif ($plan->periodicidad?->usaUso()) {
+            $motivos += $this->impedimentosUso($plan, $activo);
+        }
+        if (! isset($motivos['periodicidad']) && $this->calendario->seriePorFechas($plan) && $plan->proxima_fecha && $plan->proxima_fecha->format('Y-m-d') < CarbonImmutable::now(Operacion::ZONA)->format('Y-m-d')) {
             $motivos['fecha_inicio'] = 'La próxima fecha prevista ya pasó sin orden generada: queda pendiente de revisión y no se genera de forma retroactiva (D-08). Omite la ocurrencia vencida con motivo o, con el plan inactivo, ajusta la fecha de inicio.';
         }
 
         return $motivos;
+    }
+
+    /**
+     * Fase 4 (D-08 §3.1–3.2): un plan por uso exige un activo concreto, un medidor de uso acumulado vigente de ese activo
+     * con la misma variable y un ciclo abierto con referencia aprobada. Nunca se presume una referencia en cero.
+     *
+     * @return array<string, string>
+     */
+    public function impedimentosUso(PlanMantenimiento $plan, ?Activo $activo): array
+    {
+        if ($activo === null) {
+            return ['activo_id' => 'El plan por uso necesita un activo concreto: el uso se mide en el medidor de un equipo.'];
+        }
+        $medidor = $plan->medidor_id ? Medidor::query()->with('variable')->find($plan->medidor_id) : null;
+        if (! $medidor || ! $medidor->activo || (int) $medidor->activo_id !== (int) $activo->id
+            || $medidor->variable->tipo !== TipoVariableMedicion::UsoAcumulado || $medidor->variable->codigo !== $plan->uso_unidad?->value) {
+            return ['medidor_id' => 'Asigna un medidor vigente del activo que mida la misma variable de uso del plan.'];
+        }
+        $ciclo = CicloMantenimiento::query()->where('abierto_plan_id', $plan->id)->first();
+        if ($ciclo === null) {
+            return ['referencia' => 'Falta la lectura inicial aprobada por el Supervisor del proceso: sin referencia válida el plan no puede activarse ni generar trabajo (no se presume cero).'];
+        }
+        if ($ciclo->estado !== EstadoCicloMantenimiento::Abierto) {
+            return ['referencia' => 'La intervención conforme cerró el ciclo anterior, pero su lectura todavía no es válida: el plan espera una referencia válida para continuar.'];
+        }
+        if ($this->calendario->porCiclos($plan) && $plan->periodicidad === Periodicidad::TiempoYUso && $ciclo->numero === 1 && $ciclo->fecha_base
+            && $ciclo->fecha_base->format('Y-m-d') < CarbonImmutable::now(Operacion::ZONA)->format('Y-m-d')
+            && ! $ciclo->ocurrencias()->exists()) {
+            return ['fecha_inicio' => 'La primera fecha prevista del criterio de tiempo ya pasó: no se genera de forma retroactiva (D-08). Con el plan inactivo, ajusta la fecha de inicio y vuelve a aprobar la referencia.'];
+        }
+
+        return [];
     }
 
     /**

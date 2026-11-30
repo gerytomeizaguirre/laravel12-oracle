@@ -16,7 +16,7 @@ class GuardarIntervencionSolicitud extends FormRequest
 {
     protected function prepareForValidation(): void
     {
-        foreach (['activo_id', 'indisponibilidad_minutos', 'falla_detectada', 'observaciones', 'recomendaciones'] as $campo) {
+        foreach (['activo_id', 'indisponibilidad_minutos', 'falla_detectada', 'observaciones', 'recomendaciones', 'lectura_valor', 'lectura_medido_at'] as $campo) {
             if ($this->input($campo) === '') {
                 $this->merge([$campo => null]);
             }
@@ -49,6 +49,9 @@ class GuardarIntervencionSolicitud extends FormRequest
             'trabajo_realizado' => ['required', 'string', 'min:10', 'max:5000'],
             'observaciones' => ['nullable', 'string', 'max:2000'],
             'recomendaciones' => ['nullable', 'string', 'max:2000'],
+            // Fase 4 (D-08): lectura del medidor del plan por uso; su obligatoriedad y coherencia las comprueba la acción.
+            'lectura_valor' => ['nullable', 'string', 'max:20'],
+            'lectura_medido_at' => ['nullable', 'date_format:Y-m-d\TH:i'],
             'revision' => $correccion ? ['required', 'integer', 'min:1'] : ['prohibited'],
             'motivo' => $correccion ? ['required', 'string', 'min:10', 'max:500'] : ['prohibited'],
         ];
@@ -60,6 +63,7 @@ class GuardarIntervencionSolicitud extends FormRequest
             'tipo.required' => 'Indica el tipo de mantenimiento.',
             'resultado.required' => 'Indica el resultado de la intervención.',
             'ejecutor_id.required' => 'Indica el responsable de ejecución.',
+            'lectura_medido_at.date_format' => 'La medición debe tener fecha y hora válidas.',
             'inicio_real.required' => 'Indica el inicio real.',
             'inicio_real.date_format' => 'El inicio real debe tener fecha y hora válidas.',
             'fin_real.required' => 'Indica la finalización real.',

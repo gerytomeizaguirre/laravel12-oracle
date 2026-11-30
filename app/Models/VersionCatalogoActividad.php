@@ -2,11 +2,12 @@
 
 namespace App\Models;
 
+use App\Casts\UnidadUsoCast;
 use App\Enums\CombinacionPeriodicidad;
 use App\Enums\Periodicidad;
 use App\Enums\UnidadTiempo;
-use App\Enums\UnidadUso;
 use App\Models\Concerns\DescribePeriodicidad;
+use App\Support\Medicion\UnidadUso;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -38,7 +39,7 @@ class VersionCatalogoActividad extends Model
     {
         return [
             'numero' => 'integer', 'evidencia_requerida' => 'boolean', 'periodicidad' => Periodicidad::class,
-            'tiempo_unidad' => UnidadTiempo::class, 'tiempo_intervalo' => 'integer', 'uso_unidad' => UnidadUso::class,
+            'tiempo_unidad' => UnidadTiempo::class, 'tiempo_intervalo' => 'integer', 'uso_unidad' => UnidadUsoCast::class,
             'uso_intervalo' => 'integer', 'combinacion' => CombinacionPeriodicidad::class,
         ];
     }
@@ -64,7 +65,7 @@ class VersionCatalogoActividad extends Model
         $valores = [];
         foreach (self::CAMPOS_DEFINICION as $campo) {
             $valor = $this->getAttribute($campo);
-            $valores[$campo] = $valor instanceof \BackedEnum ? $valor->value : $valor;
+            $valores[$campo] = $valor instanceof \BackedEnum || $valor instanceof UnidadUso ? $valor->value : $valor;
         }
         $valores['criterios'] = $this->criterios->map(fn (CriterioCumplimiento $c) => [
             'descripcion' => $c->descripcion, 'obligatorio' => (bool) $c->obligatorio,

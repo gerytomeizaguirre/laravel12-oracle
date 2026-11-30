@@ -2,18 +2,25 @@
 
 namespace App\Actions\Mantenimiento;
 
+use App\Actions\Medicion\ProcesarEfectosLectura;
+use App\Actions\Medicion\RegistrarLectura;
 use App\Actions\Seguridad\RegistrarAuditoria;
 use App\Enums\EstadoActividad;
 use App\Enums\EstadoOperacion;
+use App\Enums\OrigenLectura;
 use App\Enums\ResultadoIntervencion;
 use App\Enums\TipoIntervencion;
 use App\Models\Activo;
 use App\Models\IntervencionMantenimiento;
+use App\Models\LecturaMedidor;
+use App\Models\Medidor;
 use App\Models\OcurrenciaMantenimiento;
 use App\Models\Operacion;
 use App\Models\OrdenCorrectiva;
+use App\Models\PlanMantenimiento;
 use App\Models\User;
 use App\Queries\Operaciones\AutorizacionOrden;
+use App\Support\Medicion\Medida;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
@@ -38,6 +45,8 @@ class GuardarIntervencion
     public function __construct(
         private AutorizacionOrden $autorizacion,
         private RegistrarAuditoria $auditoria,
+        private RegistrarLectura $lecturas,
+        private ProcesarEfectosLectura $efectos,
     ) {}
 
     /**
@@ -112,6 +121,10 @@ class GuardarIntervencion
             $intervencion = $actual->refresh();
         }
 
+        // Fase 4 (D-08 §3.2): una orden de un plan por uso registra la lectura del medidor del plan con la intervención.
+        // Esa lectura será la referencia del ciclo siguiente cuando la recepción técnica sea conforme.
+        $this->registrarLectura($actor, $operacion, $intervencion, $datos);
+
         $intervencion->revisiones()->forceCreate($contenido + [
             'numero' => $intervencion->revision,
             'motivo' => $correccion ? trim((string) $datos['motivo']) : null,
@@ -122,6 +135,34 @@ class GuardarIntervencion
         $this->auditar($actor, $operacion, $intervencion, $cambiados, $antes, $correccion);
 
         return $intervencion;
+    }
+
+    private function registrarLectura(User $actor, Operacion $operacion, IntervencionMantenimiento $intervencion, array $datos): void
+    {
+        $plan = $intervencion->plan_mantenimiento_id ? PlanMantenimiento::query()->find($intervencion->plan_mantenimiento_id) : null;
+        if (! $plan || ! $plan->periodicidad?->usaUso() || $plan->medidor_id === null
+            || LecturaMedidor::query()->where('intervencion_mantenimiento_id', $intervencion->id)->exists()) {
+            return;
+        }
+        $medidor = Medidor::query()->with(['variable', 'activoMedido.proceso'])->lockForUpdate()->find($plan->medidor_id);
+        if (! $medidor || ! $medidor->activo) {
+            throw ValidationException::withMessages(['lectura_valor' => 'El medidor del plan no está vigente: el Supervisor debe registrar su sustitución antes de cerrar la intervención.']);
+        }
+        if (($datos['lectura_valor'] ?? null) === null || ($datos['lectura_medido_at'] ?? null) === null) {
+            throw ValidationException::withMessages(['lectura_valor' => "La orden procede de un plan por uso: registra la lectura de {$medidor->variable->nombre} ({$medidor->variable->unidad}) y su fecha y hora de medición."]);
+        }
+        $medido = Medida::instante($datos['lectura_medido_at']);
+        if ($medido !== null && $medido->lessThan(CarbonImmutable::instance($intervencion->inicio_real))) {
+            throw ValidationException::withMessages(['lectura_medido_at' => 'La lectura debe medirse durante o después de la intervención.']);
+        }
+        try {
+            $lectura = $this->lecturas->insertar($actor, $medidor, $datos['lectura_valor'], $datos['lectura_medido_at'], OrigenLectura::Intervencion,
+                $operacion->id, $intervencion->id, null);
+        } catch (ValidationException $error) {
+            $claves = ['valor' => 'lectura_valor', 'medido_at' => 'lectura_medido_at'];
+            throw ValidationException::withMessages(collect($error->errors())->mapWithKeys(fn ($m, $k) => [$claves[$k] ?? 'lectura_valor' => $m])->all());
+        }
+        $this->efectos->despuesDelCommit($lectura);
     }
 
     /** Valida las relaciones con filas bloqueadas y devuelve el contenido normalizado (instantes en UTC). */

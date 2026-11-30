@@ -21,7 +21,7 @@ class ValidarPlanMantenimiento
     public static function normalizar(array $datos): array
     {
         $normalizados = ValidarPlantilla::normalizar($datos);
-        foreach (['subarea_id', 'activo_id', 'supervisor_id', 'ejecutor_id', 'prioridad', 'plazo_dias'] as $campo) {
+        foreach (['subarea_id', 'activo_id', 'medidor_id', 'supervisor_id', 'ejecutor_id', 'prioridad', 'plazo_dias'] as $campo) {
             if (array_key_exists($campo, $normalizados) && ($normalizados[$campo] === '' || $normalizados[$campo] === null)) {
                 $normalizados[$campo] = null;
             }
@@ -44,6 +44,8 @@ class ValidarPlanMantenimiento
             'proceso_id' => ['required', 'integer', 'min:1'],
             'subarea_id' => ['nullable', 'integer', 'min:1'],
             'activo_id' => ['nullable', 'integer', 'min:1'],
+            // Fase 4 (D-08): medidor de uso del activo; la coherencia se comprueba con filas bloqueadas en la acción.
+            'medidor_id' => ['nullable', 'integer', 'min:1'],
             'catalogo_actividad_id' => ['required', 'integer', 'min:1'],
             'responsable_id' => ['required', 'integer', 'min:1'],
             'fecha_inicio' => ['required', 'date_format:Y-m-d', 'after_or_equal:2000-01-01', 'before_or_equal:2100-12-31'],

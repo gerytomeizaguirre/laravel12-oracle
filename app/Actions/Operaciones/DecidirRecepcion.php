@@ -2,6 +2,7 @@
 
 namespace App\Actions\Operaciones;
 
+use App\Actions\Mantenimiento\CerrarCicloUso;
 use App\Actions\Seguridad\RegistrarAuditoria;
 use App\Contracts\Proyectos\ControlConformidadEntregables;
 use App\Enums\EstadoOperacion;
@@ -37,6 +38,7 @@ class DecidirRecepcion
         private RequisitosOrden $requisitos,
         private RegistrarAuditoria $auditoria,
         private ControlConformidadEntregables $entregablesProyecto,
+        private CerrarCicloUso $ciclos,
     ) {}
 
     public function ejecutar(User $actor, Operacion $operacion, RecepcionOrden $recepcion, EstadoRecepcion $decision, ?string $motivo): RecepcionOrden
@@ -104,6 +106,11 @@ class DecidirRecepcion
                 'recepcion_numero' => $recepcion->numero,
                 'recepcion_estado' => ['antes' => EstadoRecepcion::Pendiente->value, 'despues' => $decision->value],
             ]);
+
+            // Fase 4 (D-08 §3.2): la conformidad de una orden preventiva por uso renueva el ciclo del plan (misma transacción).
+            if ($decision === EstadoRecepcion::Conforme) {
+                $this->ciclos->porRecepcionConforme($operacion, $actor);
+            }
 
             // Devuelta: la orden regresa a ejecución mediante una transición registrada con el motivo de la devolución.
             if ($decision === EstadoRecepcion::Devuelta) {

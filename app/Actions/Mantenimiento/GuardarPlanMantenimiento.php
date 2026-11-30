@@ -5,8 +5,11 @@ namespace App\Actions\Mantenimiento;
 use App\Actions\Seguridad\RegistrarAuditoria;
 use App\Enums\EstadoOcurrencia;
 use App\Enums\Rol;
+use App\Enums\TipoVariableMedicion;
 use App\Models\Activo;
 use App\Models\CatalogoActividad;
+use App\Models\CicloMantenimiento;
+use App\Models\Medidor;
 use App\Models\OcurrenciaMantenimiento;
 use App\Models\PlanMantenimiento;
 use App\Models\Proceso;
@@ -34,7 +37,7 @@ class GuardarPlanMantenimiento
 {
     private const VALORES_AUDITABLES = ['codigo', 'activo', 'proceso_id', 'subarea_id', 'activo_id', 'catalogo_actividad_id',
         'version_catalogo_actividad_id', 'responsable_id', 'periodicidad', 'tiempo_intervalo', 'tiempo_unidad', 'uso_intervalo',
-        'uso_unidad', 'combinacion', 'fecha_inicio', 'proxima_fecha', 'supervisor_id', 'ejecutor_id', 'prioridad', 'plazo_dias'];
+        'uso_unidad', 'combinacion', 'fecha_inicio', 'proxima_fecha', 'supervisor_id', 'ejecutor_id', 'prioridad', 'plazo_dias', 'medidor_id'];
 
     public function __construct(
         private RegistrarAuditoria $auditoria,
@@ -129,8 +132,35 @@ class GuardarPlanMantenimiento
             throw ValidationException::withMessages(['ejecutor_id' => $motivo]);
         }
 
+        // Fase 4 (D-08): medidor de uso del activo, de la misma variable. Con ciclos de uso ya iniciados, la base de la
+        // programación (periodicidad, variable, intervalos, activo y medidor) no cambia: un cambio de medidor se registra
+        // como sustitución formal y otra periodicidad requiere un plan nuevo, para no perder la trazabilidad.
+        $usaUso = in_array($v['periodicidad'], ['uso', 'tiempo_y_uso'], true);
+        $medidorId = $usaUso && isset($v['medidor_id']) ? (int) $v['medidor_id'] : null;
+        if ($medidorId !== null && $cambia('medidor_id', $medidorId)) {
+            $medidor = Medidor::query()->with('variable')->lockForUpdate()->find($medidorId);
+            if (! $medidor || ! $activo || (int) $medidor->activo_id !== (int) $activo->id || ! $medidor->activo
+                || $medidor->variable->tipo !== TipoVariableMedicion::UsoAcumulado || $medidor->variable->codigo !== ($v['uso_unidad'] ?? null)) {
+                throw ValidationException::withMessages(['medidor_id' => 'Elige un medidor vigente del activo del plan que mida la variable de uso indicada.']);
+            }
+        }
+        if ($actual && CicloMantenimiento::query()->where('plan_mantenimiento_id', $actual->id)->exists()) {
+            $base = ['periodicidad' => $v['periodicidad'], 'combinacion' => $v['combinacion'] ?? null, 'uso_unidad' => $v['uso_unidad'] ?? null,
+                'uso_intervalo' => $v['uso_intervalo'] ?? null, 'activo_id' => $activo?->id, 'medidor_id' => $medidorId,
+                'tiempo_intervalo' => $v['tiempo_intervalo'] ?? null, 'tiempo_unidad' => $v['tiempo_unidad'] ?? null];
+            $actualBase = ['periodicidad' => $actual->periodicidad?->value, 'combinacion' => $actual->combinacion?->value,
+                'uso_unidad' => $actual->uso_unidad?->value, 'uso_intervalo' => $actual->uso_intervalo, 'activo_id' => $actual->activo_id,
+                'medidor_id' => $actual->medidor_id, 'tiempo_intervalo' => $actual->tiempo_intervalo, 'tiempo_unidad' => $actual->tiempo_unidad?->value];
+            foreach ($base as $campo => $valor) {
+                if ((string) $valor !== (string) $actualBase[$campo]) {
+                    throw ValidationException::withMessages([$campo => 'El plan ya tiene ciclos de uso: su periodicidad, variable, intervalos, activo y medidor no se modifican. Para otra periodicidad crea un plan nuevo; un cambio de medidor se registra como sustitución en el activo.']);
+                }
+            }
+        }
+
         $plan = $actual ?? new PlanMantenimiento;
         $antes = $plan->getAttributes();
+        $plan->medidor_id = $medidorId;
         $proximaAnterior = $actual?->proxima_fecha?->format('Y-m-d');
         $plan->forceFill([
             'nombre' => $v['nombre'], 'descripcion' => $v['descripcion'] ?? null,

@@ -187,17 +187,27 @@
                 <p class="text-xs text-slate-500 sm:col-span-2">Meses y años se cuentan sobre el calendario real. Con repetición mensual o anual, elige un día de inicio del 1 al 28 (los días 29–31 dependen de una decisión pendiente, D-08).</p>
             </div>
             <div class="grid gap-4 sm:col-span-2 sm:grid-cols-2" data-seccion="uso">
-                <x-campo name="uso_intervalo" type="number" label="Cada (horas de funcionamiento)" :value="$plan->uso_intervalo" min="1" step="1" inputmode="numeric" />
+                <x-campo name="uso_intervalo" type="number" label="Cada (unidades de uso acumulado)" :value="$plan->uso_intervalo" min="1" step="1" inputmode="numeric" />
                 <div>
-                    <label for="uso_unidad" class="mb-2 block text-sm font-medium">Unidad de uso</label>
+                    <label for="uso_unidad" class="mb-2 block text-sm font-medium">Variable de uso</label>
                     <select id="uso_unidad" name="uso_unidad" class="campo" {!! $error('uso_unidad') !!}>
-                        @foreach(\App\Enums\UnidadUso::cases() as $unidad)
-                            <option value="{{ $unidad->value }}" @selected(old('uso_unidad', $plan->uso_unidad?->value) === $unidad->value)>{{ ucfirst($unidad->etiqueta()) }}</option>
+                        @foreach(app(\App\Queries\Medicion\CatalogoVariables::class)->usoActivas() as $variable)
+                            <option value="{{ $variable->codigo }}" @selected(old('uso_unidad', $plan->uso_unidad?->value) === $variable->codigo)>{{ $variable->etiqueta() }}</option>
                         @endforeach
                     </select>
                     @error('uso_unidad')<p id="uso_unidad-error" class="mt-2 text-sm text-red-700">{{ $message }}</p>@enderror
                 </div>
-                <p class="text-xs text-slate-500 sm:col-span-2">Sin lecturas de horómetro el plan puede guardarse, pero no activarse. Los kilómetros no son una unidad definida todavía.</p>
+                <div class="sm:col-span-2">
+                    <label for="medidor_id" class="mb-2 block text-sm font-medium">Medidor de uso del activo</label>
+                    <select id="medidor_id" name="medidor_id" class="campo" {!! $error('medidor_id') !!}>
+                        <option value="">Sin medidor (el plan no podrá activarse)</option>
+                        @foreach($medidoresUso ?? [] as $medidor)
+                            <option value="{{ $medidor->id }}" @selected((string) old('medidor_id', $plan->medidor_id) === (string) $medidor->id)>{{ $medidor->activoMedido->codigo }} · {{ $medidor->nombre }} ({{ $medidor->variable->etiqueta() }})</option>
+                        @endforeach
+                    </select>
+                    @error('medidor_id')<p id="medidor_id-error" class="mt-2 text-sm text-red-700">{{ $message }}</p>@enderror
+                </div>
+                <p class="text-xs text-slate-500 sm:col-span-2">D-08: el plan por uso requiere un activo, un medidor de uso acumulado de ese activo y una lectura inicial aprobada por el Supervisor gestor. Sin ella queda bloqueado y no genera trabajo; nunca se presume una referencia en cero.</p>
             </div>
             <div class="sm:col-span-2" data-seccion="combinacion" role="radiogroup" aria-label="Combinación de tiempo y uso" @error('combinacion') aria-describedby="combinacion-error" @enderror>
                 <p class="mb-2 text-sm font-medium">¿Cómo se combinan tiempo y uso?</p>

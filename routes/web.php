@@ -18,6 +18,10 @@ use App\Http\Controllers\Despacho\DespachoController;
 use App\Http\Controllers\Mantenimiento\CorrectivoController;
 use App\Http\Controllers\Mantenimiento\IntervencionController;
 use App\Http\Controllers\Mantenimiento\PlanMantenimientoController;
+use App\Http\Controllers\Medicion\AlertaCondicionController;
+use App\Http\Controllers\Medicion\LecturaController;
+use App\Http\Controllers\Medicion\MedicionController;
+use App\Http\Controllers\Medicion\VariableMedicionController;
 use App\Http\Controllers\Notificaciones\NotificacionController;
 use App\Http\Controllers\Operaciones\AutorizacionOperacionController;
 use App\Http\Controllers\Operaciones\OperacionController;
@@ -64,6 +68,7 @@ use App\Models\Recurso;
 use App\Models\Ticket;
 use App\Models\TipoActivo;
 use App\Models\User;
+use App\Models\VariableMedicion;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', function () {
@@ -232,6 +237,45 @@ Route::middleware('cuenta.privada')->group(function () {
                 Route::patch('/{activo}/desactivar', 'desactivar')->name('desactivar');
             });
 
+        // Fase 4 (D-03/D-08): medidores, lecturas y alertas de condición. La consulta sigue la visibilidad del activo;
+        // registrar, revisar, corregir y decidir se autorizan en las acciones (MedidorPolicy, LecturaMedidorPolicy,
+        // AlertaCondicionPolicy). Un ID ajeno responde 403/404; nada se elimina.
+        Route::middleware('can:viewAny,'.Activo::class)->whereNumber(['activo', 'medidor', 'lectura', 'alerta'])->group(function () {
+            Route::controller(MedicionController::class)->group(function () {
+                Route::get('/activos/{activo}/medicion', 'show')->name('medicion.show');
+                Route::post('/activos/{activo}/medidores', 'storeMedidor')->name('medidores.store');
+                Route::get('/medidores/{medidor}', 'editMedidor')->name('medidores.edit');
+                Route::put('/medidores/{medidor}', 'updateMedidor')->name('medidores.update');
+                Route::patch('/medidores/{medidor}/retirar', 'retirarMedidor')->name('medidores.retirar');
+                Route::post('/medidores/{medidor}/sustituir', 'sustituir')->name('medidores.sustituir');
+                Route::get('/medidores/{medidor}/lecturas/crear', 'createLectura')->name('lecturas.create');
+                Route::post('/medidores/{medidor}/lecturas', 'storeLectura')->name('lecturas.store');
+            });
+            Route::controller(LecturaController::class)->prefix('lecturas')->name('lecturas.')->group(function () {
+                Route::get('/revision', 'revision')->name('revision');
+                Route::get('/{lectura}', 'show')->name('show');
+                Route::patch('/{lectura}/revisar', 'revisar')->name('revisar');
+                Route::post('/{lectura}/corregir', 'corregir')->name('corregir');
+            });
+            Route::controller(AlertaCondicionController::class)->prefix('alertas-condicion')->name('alertas-condicion.')->group(function () {
+                Route::get('/', 'index')->name('index');
+                Route::get('/{alerta}', 'show')->name('show');
+                Route::post('/{alerta}/seguimientos', 'anotar')->name('anotar');
+                Route::patch('/{alerta}/decidir', 'decidir')->name('decidir');
+            });
+        });
+        // D-03 §2.2: catálogo de variables y unidades de medición, solo Administrador.
+        Route::middleware('can:viewAny,'.VariableMedicion::class)->prefix('variables-medicion')->name('variables-medicion.')
+            ->whereNumber('variable')->controller(VariableMedicionController::class)->group(function () {
+                Route::get('/', 'index')->name('index');
+                Route::get('/crear', 'create')->name('create');
+                Route::post('/', 'store')->name('store');
+                Route::get('/{variable}/editar', 'edit')->name('edit');
+                Route::put('/{variable}', 'update')->name('update');
+                Route::patch('/{variable}/activar', 'activar')->name('activar');
+                Route::patch('/{variable}/desactivar', 'desactivar')->name('desactivar');
+            });
+
         // F1.3 (M4): catálogo de actividades. Administrador gestiona; los demás consultan las plantillas con
         // reglas en procesos asignados (CatalogoActividadPolicy y CatalogoActividad::visiblePara).
         Route::middleware('can:viewAny,'.CatalogoActividad::class)->prefix('catalogo-actividades')->name('catalogo.')
@@ -267,6 +311,8 @@ Route::middleware('cuenta.privada')->group(function () {
                 Route::put('/{plan}', 'update')->name('update');
                 Route::patch('/{plan}/activar', 'activar')->name('activar');
                 Route::patch('/{plan}/desactivar', 'desactivar')->name('desactivar');
+                // Fase 4 (D-08 §3.2): referencia de uso aprobada por el Supervisor del proceso.
+                Route::post('/{plan}/referencia-uso', 'aprobarReferencia')->name('referencia');
                 // M6.2: la ocurrencia se resuelve dentro de su plan (un ID ajeno responde 404).
                 Route::patch('/{plan}/ocurrencias/{ocurrencia}/omitir', 'omitir')->name('ocurrencias.omitir')
                     ->whereNumber('ocurrencia')->scopeBindings();

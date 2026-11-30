@@ -21,6 +21,10 @@ class AvisoInterno extends Notification
         'recepcion.solicitada' => 'Solicitud de recepción técnica',
         'reserva.registrada' => 'Reserva para tu actividad',
         'reserva.cancelada' => 'Reserva cancelada',
+        // Fase 4 (D-03/D-08): avisos internos a los Supervisores del proceso; nunca externos.
+        'lectura.revision' => 'Lectura pendiente de revisión',
+        'lectura.devuelta' => 'Lectura devuelta para corrección',
+        'condicion.alerta' => 'Alerta de condición',
     ];
 
     public function __construct(

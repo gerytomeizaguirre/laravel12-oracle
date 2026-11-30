@@ -3,6 +3,7 @@
 namespace App\Actions\Mantenimiento;
 
 use App\Actions\Seguridad\RegistrarAuditoria;
+use App\Enums\CriterioOcurrencia;
 use App\Enums\EstadoOcurrencia;
 use App\Models\OcurrenciaMantenimiento;
 use App\Models\Operacion;
@@ -49,7 +50,8 @@ class OmitirOcurrencia
             $fecha = $ocurrencia->fecha_programada->toDateString();
             $antes = $plan->proxima_fecha?->format('Y-m-d');
             $despues = $antes;
-            if ($antes === $fecha) {
+            // Fase 4: un hito de uso no pertenece a la serie por fechas; omitirlo no mueve la próxima fecha.
+            if ($antes === $fecha && $ocurrencia->criterio === CriterioOcurrencia::Tiempo) {
                 $siguiente = $this->calendario->siguienteDespuesDe($plan, CarbonImmutable::parse($fecha, Operacion::ZONA));
                 $plan->forceFill(['proxima_fecha' => $siguiente?->toDateString()])->save();
                 $despues = $siguiente?->toDateString();

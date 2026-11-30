@@ -9,6 +9,10 @@
         : ($ejecutores->contains('id', auth()->id()) ? (string) auth()->id() : '');
     $ejecutor = (string) old('ejecutor_id', $intervencion?->ejecutor_id ?? $ejecutorPorDefecto);
     $titulo = ($corrigiendo ? 'Corregir intervención · ' : 'Registrar intervención · ').$operacion->codigo;
+    // Fase 4 (D-08): una orden de un plan por uso registra la lectura del medidor del plan con la intervención.
+    $planUso = $operacion->ocurrenciaPreventiva ? App\Models\PlanMantenimiento::query()->with('medidor.variable')->find($operacion->ocurrenciaPreventiva->plan_mantenimiento_id) : null;
+    $medidorUso = $planUso?->periodicidad?->usaUso() ? $planUso->medidor : null;
+    $lecturaUso = $intervencion ? App\Models\LecturaMedidor::query()->where('intervencion_mantenimiento_id', $intervencion->id)->first() : null;
 @endphp
 <x-layouts.cuenta :title="$titulo" seccion="Operaciones">
     <a class="enlace text-sm" href="{{ route('operaciones.show', $operacion) }}#intervencion">Volver a la orden</a>
@@ -104,6 +108,28 @@
                 <p id="indisponibilidad-ayuda" class="mt-2 text-xs text-slate-500">Déjalo vacío si no se conoce. No se calcula ni se estima.</p>
                 @error('indisponibilidad_minutos')<p id="indisponibilidad_minutos-error" class="mt-2 text-sm text-red-700">{{ $message }}</p>@enderror
             </div>
+            @if($medidorUso)
+                <div class="rounded-xl border border-blue-200 bg-blue-50 p-4 sm:col-span-2" data-lectura-uso>
+                    <p class="text-sm font-semibold">Lectura de {{ $medidorUso->variable->nombre }} ({{ $medidorUso->nombre }})</p>
+                    @if($lecturaUso)
+                        <p class="mt-1 text-sm">Registrada: {{ App\Support\Medicion\Medida::mostrar((string) $lecturaUso->valor, $medidorUso->variable->decimales) }} {{ $medidorUso->variable->unidad }} · {{ $lecturaUso->estado->etiqueta() }}. Las correcciones de la lectura se hacen desde su ficha.</p>
+                    @else
+                        <p class="mt-1 text-xs text-slate-600">Obligatoria: la orden procede de un plan por uso. Cuando la recepción técnica sea conforme, esta lectura será la referencia del ciclo siguiente.</p>
+                        <div class="mt-3 grid gap-4 sm:grid-cols-2">
+                            <div>
+                                <label for="lectura_valor" class="mb-2 block text-sm font-medium">Valor ({{ $medidorUso->variable->unidad }})</label>
+                                <input id="lectura_valor" name="lectura_valor" type="text" inputmode="decimal" maxlength="20" class="campo" required value="{{ old('lectura_valor') }}" {!! $error('lectura_valor') !!}>
+                                @error('lectura_valor')<p id="lectura_valor-error" class="mt-2 text-sm text-red-700">{{ $message }}</p>@enderror
+                            </div>
+                            <div>
+                                <label for="lectura_medido_at" class="mb-2 block text-sm font-medium">Fecha y hora de la medición</label>
+                                <input id="lectura_medido_at" name="lectura_medido_at" type="datetime-local" class="campo" required value="{{ old('lectura_medido_at') }}" {!! $error('lectura_medido_at') !!}>
+                                @error('lectura_medido_at')<p id="lectura_medido_at-error" class="mt-2 text-sm text-red-700">{{ $message }}</p>@enderror
+                            </div>
+                        </div>
+                    @endif
+                </div>
+            @endif
             <div>
                 <label for="resultado" class="mb-2 block text-sm font-medium">Resultado</label>
                 <select id="resultado" name="resultado" class="campo" required {!! $error('resultado') !!}>

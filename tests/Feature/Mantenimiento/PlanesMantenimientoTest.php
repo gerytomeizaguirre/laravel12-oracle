@@ -166,10 +166,10 @@ class PlanesMantenimientoTest extends TestCase
         $this->crear(['periodicidad' => 'uso', 'uso_intervalo' => '500', 'uso_unidad' => 'kilometros'])->assertSessionHasErrors('uso_unidad');
         $this->assertSame(0, PlanMantenimiento::query()->count());
 
-        // Por uso: sin lecturas de horómetro, solo inactivo.
+        // Fase 4 (D-08): por uso, sin medidor ni lectura inicial aprobada, solo inactivo.
         $uso = ['periodicidad' => 'uso', 'uso_intervalo' => '500', 'uso_unidad' => 'horas_funcionamiento'];
-        $this->crear($uso)->assertSessionHasErrors('periodicidad');
-        $this->assertStringContainsString('lecturas de horómetro', session('errors')->first('periodicidad'));
+        $this->crear($uso)->assertSessionHasErrors('medidor_id');
+        $this->assertStringContainsString('medidor', session('errors')->first('medidor_id'));
         $this->crear($uso + ['activo' => '0'])->assertSessionHasNoErrors();
         $plan = $this->plan();
         $this->assertNull($plan->proxima_fecha);

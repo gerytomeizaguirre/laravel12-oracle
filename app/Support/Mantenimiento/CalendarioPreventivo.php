@@ -2,6 +2,7 @@
 
 namespace App\Support\Mantenimiento;
 
+use App\Enums\CombinacionPeriodicidad;
 use App\Enums\Periodicidad;
 use App\Enums\UnidadTiempo;
 use App\Models\Operacion;
@@ -17,22 +18,56 @@ use Carbon\CarbonInterface;
  *   aritmética de calendario real (inicio + k·N meses/años), nunca 30 o 365 días fijos.
  * - Meses o años desde un día 29, 30 o 31 (o 29 de febrero): no todos los meses/años tienen ese día y qué fecha
  *   corresponde es una decisión pendiente (D-08). El plan se guarda, pero no puede activarse.
- * - Por uso o combinada tiempo + uso: SIGO no registra lecturas de horómetro (RF-019/RF-054). El plan se guarda,
- *   pero no puede activarse. Los kilómetros no son una unidad definida en el catálogo.
+ * - Fase 4 (D-08): por uso y combinada tiempo + uso. La forma de la periodicidad se comprueba aquí; el medidor y la
+ *   referencia de uso aprobada (sin ella no hay activación) los comprueba VigenciaPlan. La serie por fechas se usa en
+ *   «por tiempo» y en el criterio de tiempo de «independientes»; «por uso» y «lo que ocurra primero» se programan por
+ *   ciclos (EvaluarPlanUso), con la fecha de cada hito calculada desde la base del ciclo (fechaHito).
  * - Bajo demanda: no es una periodicidad preventiva; se rechaza en el formulario.
  * - Inicio en el pasado: la recuperación de ocurrencias omitidas es D-08; un plan activo exige próxima fecha
  *   igual o posterior a hoy.
  */
 class CalendarioPreventivo
 {
+    /** Serie de fechas desde el inicio: «por tiempo» y el criterio de tiempo de «independientes». */
+    public function seriePorFechas(PlanMantenimiento $plan): bool
+    {
+        return $plan->periodicidad === Periodicidad::Tiempo
+            || ($plan->periodicidad === Periodicidad::TiempoYUso && $plan->combinacion === CombinacionPeriodicidad::Independientes);
+    }
+
+    /** Programación por ciclos de uso: «por uso» y «lo que ocurra primero». */
+    public function porCiclos(PlanMantenimiento $plan): bool
+    {
+        return $plan->periodicidad === Periodicidad::Uso
+            || ($plan->periodicidad === Periodicidad::TiempoYUso && $plan->combinacion === CombinacionPeriodicidad::LoQueOcurraPrimero);
+    }
+
+    /** Fecha del hito k (k ≥ 1) por el criterio de tiempo de un ciclo: base + (k − 1)·N, en calendario real. */
+    public function fechaHito(PlanMantenimiento $plan, CarbonImmutable $base, int $k): CarbonImmutable
+    {
+        return $this->enSerie($plan, $base->startOfDay(), $k - 1);
+    }
+
+    /** Base del ciclo siguiente a una intervención conforme: fecha de la intervención + N (calendario real). */
+    public function baseTrasIntervencion(PlanMantenimiento $plan, CarbonImmutable $fecha): CarbonImmutable
+    {
+        return $this->enSerie($plan, $fecha->startOfDay(), 1);
+    }
+
     /** Motivo por el que la periodicidad del plan no puede usarse en un plan activo; null si es admisible. */
     public function impedimento(PlanMantenimiento $plan): ?string
     {
         if ($plan->periodicidad === null || $plan->periodicidad === Periodicidad::BajoDemanda) {
             return 'Un plan preventivo necesita una periodicidad; «bajo demanda» no programa mantenimientos.';
         }
-        if ($plan->periodicidad->usaUso()) {
-            return 'La periodicidad por uso (horas de funcionamiento) requiere lecturas de horómetro, que SIGO todavía no registra (RF-054), y las reglas pendientes de D-08. El plan puede guardarse inactivo.';
+        if ($plan->periodicidad->usaUso() && ($plan->uso_unidad === null || ! $plan->uso_intervalo)) {
+            return 'Indica la variable de uso y cada cuántas unidades se repite.';
+        }
+        if ($plan->periodicidad === Periodicidad::Uso) {
+            return null;
+        }
+        if ($plan->periodicidad === Periodicidad::TiempoYUso && $plan->combinacion === null) {
+            return 'Indica cómo se combinan tiempo y uso.';
         }
         if ($plan->tiempo_unidad === null || ! $plan->tiempo_intervalo) {
             return 'Indica cada cuántos días, semanas, meses o años se repite.';
@@ -53,7 +88,7 @@ class CalendarioPreventivo
      */
     public function proximaFecha(PlanMantenimiento $plan, ?CarbonInterface $ultimaResuelta = null): ?CarbonImmutable
     {
-        if ($plan->periodicidad !== Periodicidad::Tiempo || $plan->fecha_inicio === null) {
+        if (! $this->seriePorFechas($plan) || $plan->fecha_inicio === null) {
             return null;
         }
         $inicio = CarbonImmutable::parse($plan->fecha_inicio->format('Y-m-d'), Operacion::ZONA)->startOfDay();
@@ -67,7 +102,7 @@ class CalendarioPreventivo
     /** Primera fecha de la serie estrictamente posterior a $fecha; null si la periodicidad no es programable. */
     public function siguienteDespuesDe(PlanMantenimiento $plan, CarbonImmutable $fecha): ?CarbonImmutable
     {
-        if ($this->impedimento($plan) !== null) {
+        if ($this->impedimento($plan) !== null || ! $this->seriePorFechas($plan)) {
             return null;
         }
         $inicio = CarbonImmutable::parse($plan->fecha_inicio->format('Y-m-d'), Operacion::ZONA)->startOfDay();
@@ -111,7 +146,7 @@ class CalendarioPreventivo
     public function fechasPrevistas(PlanMantenimiento $plan, int $cantidad = 4): array
     {
         $base = $plan->proxima_fecha ?? $plan->fecha_inicio;
-        if ($this->impedimento($plan) !== null || $base === null) {
+        if ($this->impedimento($plan) !== null || $base === null || ! $this->seriePorFechas($plan)) {
             return [];
         }
         $base = CarbonImmutable::parse($base->format('Y-m-d'), Operacion::ZONA)->startOfDay();

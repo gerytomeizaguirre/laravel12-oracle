@@ -78,8 +78,8 @@
                 <div>
                     <label for="uso_unidad" class="mb-2 block text-sm font-medium">Unidad de uso</label>
                     <select id="uso_unidad" name="uso_unidad" class="campo" @error('uso_unidad') aria-invalid="true" aria-describedby="uso_unidad-error" @enderror>
-                        @foreach(\App\Enums\UnidadUso::cases() as $unidad)
-                            <option value="{{ $unidad->value }}" @selected(old('uso_unidad', $version->uso_unidad?->value) === $unidad->value)>{{ ucfirst($unidad->etiqueta()) }}</option>
+                        @foreach(app(\App\Queries\Medicion\CatalogoVariables::class)->usoActivas() as $variable)
+                            <option value="{{ $variable->codigo }}" @selected(old('uso_unidad', $version->uso_unidad?->value) === $variable->codigo)>{{ $variable->etiqueta() }}</option>
                         @endforeach
                     </select>
                     @error('uso_unidad')<p id="uso_unidad-error" class="mt-2 text-sm text-red-700">{{ $message }}</p>@enderror

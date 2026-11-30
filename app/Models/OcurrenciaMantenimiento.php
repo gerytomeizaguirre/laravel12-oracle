@@ -2,13 +2,16 @@
 
 namespace App\Models;
 
+use App\Enums\CriterioOcurrencia;
 use App\Enums\EstadoOcurrencia;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 /**
- * M6.2: fecha programada de un plan preventivo y su resultado. Única por (plan, fecha) en la base. La orden
- * vinculada es una operación M5 normal; no se borra desde la aplicación.
+ * M6.2: fecha programada de un plan preventivo y su resultado. La orden vinculada es una operación M5 normal; no se
+ * borra desde la aplicación. Fase 4 (D-08): única por (plan, clave_hito): 	iempo:AAAA-MM-DD para la serie por fechas,
+ * uso:c{ciclo}:h{hito} para el uso y ciclo:c{ciclo}:h{hito} para «lo que ocurra primero». El segundo criterio que
+ * alcanza el mismo hito no crea otra ocurrencia.
  */
 class OcurrenciaMantenimiento extends Model
 {
@@ -33,6 +36,9 @@ class OcurrenciaMantenimiento extends Model
         'fecha_inicio' => 'Fechas de la orden no válidas.',
         'error' => 'Error inesperado al generar; la transacción se revirtió.',
         'plan_modificado' => 'El plan cambió su serie de fechas.',
+        'medidor_id' => 'Falta el medidor de uso del activo o no es válido.',
+        'referencia' => 'Falta una referencia de uso válida (lectura inicial aprobada o lectura de la intervención).',
+        'superado' => 'Una lectura posterior ya alcanzó un hito siguiente: no se genera de forma retroactiva.',
     ];
 
     protected function casts(): array
@@ -46,6 +52,9 @@ class OcurrenciaMantenimiento extends Model
             'ultimo_intento_at' => 'datetime',
             'generada_at' => 'datetime',
             'revisada_at' => 'datetime',
+            'criterio' => CriterioOcurrencia::class,
+            'hito' => 'integer',
+            'umbral_uso' => 'decimal:3',
         ];
     }
 
@@ -71,6 +80,28 @@ class OcurrenciaMantenimiento extends Model
     public function revisadaPor(): BelongsTo
     {
         return $this->belongsTo(User::class, 'revisada_por_id');
+    }
+
+    /** @return BelongsTo<CicloMantenimiento, $this> */
+    public function ciclo(): BelongsTo
+    {
+        return $this->belongsTo(CicloMantenimiento::class, 'ciclo_mantenimiento_id');
+    }
+
+    /** @return BelongsTo<LecturaMedidor, $this> */
+    public function lectura(): BelongsTo
+    {
+        return $this->belongsTo(LecturaMedidor::class, 'lectura_medidor_id');
+    }
+
+    public function descripcionHito(): string
+    {
+        if ($this->criterio !== CriterioOcurrencia::Uso || $this->hito === null) {
+            return 'Por fecha';
+        }
+        $ciclo = $this->ciclo?->numero;
+
+        return 'Ciclo '.($ciclo ?? '?').', hito '.$this->hito.($this->criterio_alcanzado === 'tiempo' ? ' (alcanzado por tiempo)' : ' (alcanzado por uso)');
     }
 
     /** @return list<string> */
