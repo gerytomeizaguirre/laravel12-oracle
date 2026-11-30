@@ -35,13 +35,14 @@ class RecuperacionContrasenaTest extends TestCase
         $this->assertDatabaseCount('password_reset_tokens', 1);
     }
 
-    public function test_el_correo_usa_app_url_y_el_transporte_log_local(): void
+    public function test_el_correo_usa_app_url_y_el_transporte_configurado(): void
     {
         config(['app.url' => 'https://sigo.example.test']);
         $usuario = User::factory()->create();
         $mensaje = (new RestablecerContrasena('token-de-prueba'))->toMail($usuario);
 
-        $this->assertSame('log', $mensaje->mailer);
+        // Sin transporte forzado: usa MAIL_MAILER (por defecto «log»; ver EnvioCorreoTest).
+        $this->assertNull($mensaje->mailer);
         $this->assertStringStartsWith('https://sigo.example.test/restablecer-contrasena/token-de-prueba?email=', $mensaje->actionUrl);
         $this->assertSame('Restablecer tu contraseña de SIGO', $mensaje->subject);
     }

@@ -24,9 +24,9 @@ class InvitacionUsuario extends Notification
         ], false);
         $horas = intdiv((int) config('auth.passwords.invitaciones.expire'), 60);
 
-        // Fuera de producción el enlace solo se escribe en el log local ignorado; nunca se envía.
+        // Transporte de MAIL_MAILER (config/mail.php). Sin configurarlo, el valor por defecto es «log»: el enlace solo
+        // se escribe en el log local ignorado y no se envía. Con SMTP configurado se envía también en local.
         return (new MailMessage)
-            ->mailer(app()->isProduction() ? config('mail.default') : 'log')
             ->subject('Activa tu cuenta de SIGO')
             ->greeting('Hola, '.$notifiable->name)
             ->line('Un administrador creó tu cuenta en SIGO, el Sistema Integral de Gestión Operativa.')

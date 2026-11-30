@@ -30,13 +30,14 @@ class InvitacionUsuarioTest extends TestCase
         ]);
     }
 
-    public function test_la_invitacion_no_contiene_contrasena_y_usa_log_local(): void
+    public function test_la_invitacion_no_contiene_contrasena_y_usa_el_transporte_configurado(): void
     {
         config(['app.url' => 'https://sigo.example.test']);
         $usuario = User::factory()->pendiente()->create();
         $mensaje = (new InvitacionUsuario('token-de-prueba'))->toMail($usuario);
 
-        $this->assertSame('log', $mensaje->mailer);
+        // Sin transporte forzado: usa MAIL_MAILER (por defecto «log»; ver EnvioCorreoTest).
+        $this->assertNull($mensaje->mailer);
         $this->assertStringStartsWith('https://sigo.example.test/activar-cuenta/token-de-prueba?email=', $mensaje->actionUrl);
         $this->assertStringContainsString('48 horas', implode(' ', $mensaje->outroLines));
         $this->assertStringNotContainsStringIgnoringCase('contraseña temporal', implode(' ', array_merge($mensaje->introLines, $mensaje->outroLines)));

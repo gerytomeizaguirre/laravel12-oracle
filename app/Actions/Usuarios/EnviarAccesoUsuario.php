@@ -6,8 +6,10 @@ use App\Actions\Seguridad\RegistrarAuditoria;
 use App\Enums\Rol;
 use App\Models\User;
 use App\Notifications\InvitacionUsuario;
+use App\Support\Correo\CorreoFallido;
 use Illuminate\Support\Facades\Password;
 use Illuminate\Validation\ValidationException;
+use Symfony\Component\Mailer\Exception\TransportExceptionInterface;
 
 /**
  * Envía a la persona un enlace temporal de un solo uso: invitación si aún no estableció
@@ -27,16 +29,22 @@ class EnviarAccesoUsuario
         }
 
         $credenciales = ['email' => $usuario->email, 'activo' => true, 'rol' => Rol::valores()];
+        $broker = $usuario->contrasena_pendiente ? 'invitaciones' : 'users';
+        $accion = $usuario->contrasena_pendiente ? 'invitacion.enviada' : 'acceso.enlace_enviado';
 
-        if ($usuario->contrasena_pendiente) {
-            $estado = Password::broker('invitaciones')->sendResetLink(
-                $credenciales + ['contrasena_pendiente' => true],
-                fn (User $destinatario, string $token) => $destinatario->notify(new InvitacionUsuario($token)),
-            );
-            $accion = 'invitacion.enviada';
-        } else {
-            $estado = Password::broker('users')->sendResetLink($credenciales);
-            $accion = 'acceso.enlace_enviado';
+        try {
+            $estado = $usuario->contrasena_pendiente
+                ? Password::broker('invitaciones')->sendResetLink(
+                    $credenciales + ['contrasena_pendiente' => true],
+                    fn (User $destinatario, string $token) => $destinatario->notify(new InvitacionUsuario($token)),
+                )
+                : Password::broker('users')->sendResetLink($credenciales);
+        } catch (TransportExceptionInterface $e) {
+            // El servidor de correo rechazó o no aceptó el envío: el enlace no llegó, así que no se conserva ni se audita.
+            Password::broker($broker)->deleteToken($usuario);
+            CorreoFallido::registrar($e, $accion, $usuario->id);
+
+            throw ValidationException::withMessages(['acceso' => 'No se pudo enviar el correo. Revisa la configuración de correo del servidor e inténtalo de nuevo.']);
         }
 
         if ($estado === Password::RESET_THROTTLED) {

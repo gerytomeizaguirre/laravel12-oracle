@@ -8,6 +8,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Acceso\RecuperarContrasenaSolicitud;
 use App\Http\Requests\Acceso\RestablecerContrasenaSolicitud;
 use App\Models\User;
+use App\Support\Correo\CorreoFallido;
 use Illuminate\Auth\Events\PasswordReset;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -15,6 +16,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Password;
 use Illuminate\Support\Str;
 use Illuminate\View\View;
+use Symfony\Component\Mailer\Exception\TransportExceptionInterface;
 
 class ContrasenaController extends Controller
 {
@@ -25,11 +27,17 @@ class ContrasenaController extends Controller
 
     public function email(RecuperarContrasenaSolicitud $request): RedirectResponse
     {
-        Password::broker('users')->sendResetLink([
-            'email' => $request->validated('email'),
-            'activo' => true,
-            'rol' => array_column(Rol::cases(), 'value'),
-        ]);
+        $credenciales = ['email' => $request->validated('email'), 'activo' => true, 'rol' => array_column(Rol::cases(), 'value')];
+        try {
+            Password::broker('users')->sendResetLink($credenciales);
+        } catch (TransportExceptionInterface $e) {
+            // Se registra para diagnóstico y se descarta el enlace no entregado, sin revelar si la cuenta existe.
+            $usuario = Password::broker('users')->getUser($credenciales);
+            if ($usuario !== null) {
+                Password::broker('users')->deleteToken($usuario);
+            }
+            CorreoFallido::registrar($e, 'acceso.recuperacion_solicitada', $usuario?->getAuthIdentifier());
+        }
 
         // Misma respuesta para cuentas existentes, desconocidas, inactivas y solicitudes repetidas.
         return back()->with('status', 'Si la cuenta tiene acceso a SIGO, recibirás un enlace para restablecer tu contraseña.');

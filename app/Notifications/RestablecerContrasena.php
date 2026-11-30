@@ -15,9 +15,9 @@ class RestablecerContrasena extends ResetPassword
             'email' => $notifiable->getEmailForPasswordReset(),
         ], false);
 
-        // Fuera de producción el enlace solo se escribe en el log local ignorado; nunca se envía.
+        // Transporte de MAIL_MAILER (config/mail.php). Sin configurarlo, el valor por defecto es «log»: el enlace solo
+        // se escribe en el log local ignorado y no se envía. Con SMTP configurado se envía también en local.
         return (new MailMessage)
-            ->mailer(app()->isProduction() ? config('mail.default') : 'log')
             ->subject('Restablecer tu contraseña de SIGO')
             ->greeting('Hola, '.$notifiable->name)
             ->line('Recibimos una solicitud para restablecer tu contraseña.')
