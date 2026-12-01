@@ -52,6 +52,8 @@ PHP 8.4.28 está instalado en `C:\php84\php.exe`, según confirmación del usuar
 
 ## Pruebas y entrega
 
+- Consolidación local de ciclos de tickets B-19/B-20/B-28: commit de código y pruebas `ff10d3abd65bababba00696cb80889f9053d242e`. Las tres brechas siguen PARCIALES; las decisiones institucionales y la certificación Percona permanecen pendientes. Véase `docs/INTEGRACION_B19_B20_B28.md`.
+
 - Ajustar la validación al cambio. Para documentación e ignorados bastan comprobaciones estáticas; no ejecutar Laravel ni migraciones por rutina.
 - Para desarrollo autorizado, pruebas Unit de reglas y Feature de rutas, validación, Policies y transiciones. Cubrir acceso permitido y denegado de los cuatro roles, cruces entre áreas, manipulación de IDs, usuarios inactivos, recuperación y cargas de archivos cuando correspondan.
 - `phpunit.xml` configura SQLite `:memory:`. Verificar que no haya variables exportadas o caché de configuración que impidan ese aislamiento. No usar la base local ni credenciales reales en pruebas; usar factories y almacenamiento/correo simulados. No ejecutar pruebas que arranquen Laravel mientras esté prohibido cargar `.env`.
