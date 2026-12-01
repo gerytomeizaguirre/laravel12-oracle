@@ -25,6 +25,7 @@ use App\Models\User;
 use App\Queries\Despacho\ContextoDespacho;
 use App\Queries\Mantenimiento\OpcionesCorrectivo;
 use App\Queries\Operaciones\IncidenciasOrdenGeneral;
+use App\Queries\Tickets\ContinuidadTicket;
 use App\Queries\Tickets\IndicadoresTicket;
 use App\Queries\Tickets\VigenciaResolucionTicket;
 use Illuminate\Http\RedirectResponse;
@@ -205,6 +206,7 @@ class TicketController extends Controller
             'vinculoOrden' => $vinculoOrdenVisible, 'vinculoOrdenOculto' => $vinculoOrdenVigente !== null && $vinculoOrdenVisible === null,
             'puedeVincularOrden' => $puedeVincularOrden, 'ordenesCandidatas' => $ordenesCandidatas, 'historialOrdenes' => $historialOrdenes,
             'tokenVinculoOrden' => (string) Str::uuid(),
+            'continuidadInactivo' => app(ContinuidadTicket::class)->aplica($ticket),
             'linea' => $linea, 'tokenSeguimiento' => (string) Str::uuid(), 'tokenResolucion' => (string) Str::uuid(),
             'puedeDerivar' => $puedeDerivar, 'supervisoresDerivacion' => $supervisoresDerivacion,
             'ultimaResolucion' => $ultimaResolucion, 'puedeVerificar' => $puedeVerificar, 'impedimentoVerificacion' => $impedimento,

@@ -5,7 +5,7 @@
     @endphp
     <div class="mb-6">
         <h1 class="text-3xl font-bold tracking-tight">Centro de mando</h1>
-        <p class="mt-2 max-w-4xl text-sm text-slate-600">Situación consolidada de tu alcance al {{ $corte->setTimezone($zona)->format('d/m/Y H:i') }}. Todas las cifras salen de los registros de SIGO con el mismo alcance que sus listados; el período solo afecta al mantenimiento realizado y a las ocurrencias programadas.</p>
+        <p class="mt-2 max-w-4xl text-sm text-slate-600">Situación consolidada de tu alcance al {{ $corte->setTimezone($zona)->format('d/m/Y H:i') }}. Todas las cifras salen de los registros de SIGO con el mismo alcance que sus listados; el período solo afecta al mantenimiento realizado, a las ocurrencias programadas y a los indicadores del período.</p>
     </div>
 
     <form method="GET" action="{{ route('centro-mando') }}" class="mb-6 grid gap-4 rounded-2xl border border-slate-100 bg-white p-5 shadow-sm md:grid-cols-5" aria-label="Filtros del centro de mando">
@@ -53,7 +53,47 @@
                 <dl class="mt-2 grid grid-cols-2 gap-2 text-sm">@foreach($datos['trabajo']['actividades'] as $estado)<div><dt class="text-slate-600">{{ $estado['nombre'] }}</dt><dd class="font-semibold tabular-nums">{{ $estado['total'] }}</dd></div>@endforeach</dl>
             </div>
         </div>
-        <p class="mt-2 text-xs text-slate-500">El cumplimiento preventivo en porcentaje y el tiempo de cierre técnico no se calculan todavía: requieren definiciones pendientes (B-16; «inicio» de la orden, D-11 §4).</p>
+    </section>
+
+    {{-- Indicadores oficiales del período (B-16, D-11 §2.2) --}}
+    @php($oficiales = $datos['oficiales'])
+    <section aria-labelledby="oficiales-titulo" class="mb-6" data-centro="oficiales">
+        <h2 id="oficiales-titulo" class="mb-3 text-xl font-semibold">Indicadores del período</h2>
+        <div class="grid gap-4 lg:grid-cols-3">
+            @if($oficiales['preventivo'] !== null)
+                @php($preventivo = $oficiales['preventivo'])
+                <div class="{{ $tarjeta }}">
+                    <h3 class="text-sm font-semibold">Cumplimiento preventivo</h3>
+                    <p class="mt-2 text-3xl font-bold tabular-nums" data-cumplimiento-preventivo>{{ $preventivo['porcentaje'] === null ? 'Sin ocurrencias exigibles' : $preventivo['porcentaje'].' %' }}</p>
+                    <dl class="mt-3 grid grid-cols-2 gap-2 text-sm">
+                        <div><dt class="text-slate-600">Exigibles</dt><dd class="font-semibold tabular-nums" data-exigibles>{{ $preventivo['exigibles'] }}</dd></div>
+                        <div><dt class="text-slate-600">Cumplidas a tiempo</dt><dd class="font-semibold tabular-nums" data-a-tiempo>{{ $preventivo['cumplidas_a_tiempo'] }}</dd></div>
+                        <div><dt class="text-slate-600">Recibidas tarde</dt><dd class="font-semibold tabular-nums">{{ $preventivo['cumplidas_tarde'] }}</dd></div>
+                        <div><dt class="text-slate-600">Vencidas · omitidas</dt><dd class="font-semibold tabular-nums">{{ $preventivo['vencidas'] }} · {{ $preventivo['omitidas'] }}</dd></div>
+                    </dl>
+                    <p class="mt-2 text-xs text-slate-500">Por fecha programada. A tiempo: recepción conforme vigente hasta la fecha límite de la orden. Se excluyen solo las {{ $preventivo['descartadas'] }} descartadas por cambio del plan.</p>
+                </div>
+            @endif
+            <div class="{{ $tarjeta }}">
+                <h3 class="text-sm font-semibold">Origen de las órdenes registradas</h3>
+                <dl class="mt-2 grid grid-cols-2 gap-2 text-sm" data-origen>
+                    @foreach(App\Queries\Indicadores\IndicadoresOficiales::ORIGENES as $clave => $etiqueta)<div><dt class="text-slate-600">{{ $etiqueta }}</dt><dd class="font-semibold tabular-nums" data-origen-{{ $clave }}>{{ $oficiales['origen'][$clave] }}</dd></div>@endforeach
+                    <div><dt class="text-slate-600">Total</dt><dd class="font-semibold tabular-nums" data-origen-total>{{ $oficiales['origen']['total'] }}</dd></div>
+                </dl>
+                <p class="mt-3 text-sm"><span class="text-slate-600">Con recepción conforme en el período:</span> <span class="font-semibold tabular-nums" data-cierre-tecnico>{{ $oficiales['cierre']['cerradas_tecnicamente'] }}</span></p>
+                <p class="mt-2 text-xs text-slate-500">Por fecha de registro; cada orden en una sola categoría. El tiempo de cierre técnico no se calcula hasta ratificar el inicio de la orden (D-11 §4).</p>
+            </div>
+            <div class="{{ $tarjeta }}">
+                <h3 class="text-sm font-semibold">Tickets</h3>
+                <dl class="mt-2 grid grid-cols-2 gap-2 text-sm" data-tickets-periodo>
+                    <div><dt class="text-slate-600">Registrados en el período</dt><dd class="font-semibold tabular-nums" data-tickets-registrados>{{ $oficiales['tickets']['registrados'] }}</dd></div>
+                    <div><dt class="text-slate-600">Cerrados con verificación</dt><dd class="font-semibold tabular-nums" data-tickets-resueltos>{{ $oficiales['tickets']['resueltos_verificados'] }}</dd></div>
+                    <div><dt class="text-slate-600">Abiertos al corte</dt><dd class="font-semibold tabular-nums">{{ $oficiales['tickets']['abiertos'] }}</dd></div>
+                    <div><dt class="text-slate-600">De ellos, por verificar</dt><dd class="font-semibold tabular-nums" data-tickets-por-verificar>{{ $oficiales['tickets']['pendientes_verificacion'] }}</dd></div>
+                </dl>
+                <p class="mt-2 text-xs text-slate-500">Una resolución propuesta no cuenta como resuelta hasta su verificación conforme. Los tiempos de atención y resolución quedan pendientes de ratificar sus marcas (D-11 §4).</p>
+            </div>
+        </div>
     </section>
 
     {{-- Activos --}}

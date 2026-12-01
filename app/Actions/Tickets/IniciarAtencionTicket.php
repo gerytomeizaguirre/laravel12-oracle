@@ -7,6 +7,7 @@ use App\Enums\EstadoTicket;
 use App\Enums\TipoSeguimientoTicket;
 use App\Models\Ticket;
 use App\Models\User;
+use App\Queries\Tickets\ContinuidadTicket;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
@@ -39,6 +40,9 @@ class IniciarAtencionTicket
             $this->auditoria->registrarTicket('ticket.atencion_iniciada', $ticket, $actor,
                 ['estado', 'seguimiento'], ['estado' => ['antes' => EstadoTicket::Asignado->value,
                     'despues' => EstadoTicket::EnAtencion->value], 'seguimiento_id' => $seguimiento->id, 'version' => $ticket->version]);
+
+            // B-18: acto de continuidad sobre un ticket anterior a la inactivación de su proceso.
+            app(ContinuidadTicket::class)->registrar($this->auditoria, $ticket, $actor, 'atencion_iniciada');
 
             return $ticket;
         });

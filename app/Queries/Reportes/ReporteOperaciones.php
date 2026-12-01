@@ -5,6 +5,7 @@ namespace App\Queries\Reportes;
 use App\Enums\EstadoOperacion;
 use App\Models\Operacion;
 use App\Models\User;
+use App\Queries\Indicadores\IndicadoresOficiales;
 use App\Support\Reportes\Columna;
 use App\Support\Reportes\FiltrosReporte;
 use App\Support\Reportes\Formato;
@@ -15,6 +16,8 @@ use Illuminate\Support\Collection;
 /** R1 (RF-088, RF-094): órdenes de trabajo visibles con su estado actual y el atraso calculado por la regla de M5. */
 class ReporteOperaciones extends ReporteConsulta
 {
+    public function __construct(private IndicadoresOficiales $indicadores) {}
+
     public function clave(): string
     {
         return 'operaciones';
@@ -119,11 +122,17 @@ class ReporteOperaciones extends ReporteConsulta
     public function totales(User $actor, FiltrosReporte $filtros): array
     {
         $consulta = $this->consulta($actor, $filtros);
+        // B-16: mismas fórmulas que el centro de mando (IndicadoresOficiales), sobre el resultado filtrado completo.
+        $trabajo = $this->indicadores->trabajoPendiente($consulta);
+        $origen = $this->indicadores->origenOrdenes($consulta);
 
         return [
             self::total('Total de órdenes', (clone $consulta)->reorder()->count()),
             ...$this->totalesPorEstado($consulta, $this->estados(), 'operaciones.estado'),
-            self::total('Atrasadas (no terminales con fecha límite vencida)', (clone $consulta)->reorder()->atrasadas()->count()),
+            self::total('Pendientes (no terminales)', $trabajo['pendientes']),
+            self::total('Atrasadas (no terminales con fecha límite vencida)', $trabajo['vencidas']),
+            self::total('Pendientes en plazo', $trabajo['en_plazo']),
+            ...array_map(fn (string $clave) => self::total('Origen: '.IndicadoresOficiales::ORIGENES[$clave], $origen[$clave]), array_keys(IndicadoresOficiales::ORIGENES)),
         ];
     }
 

@@ -231,6 +231,7 @@ class ReservasHeredadasM91Test extends TestCase
 
     public function test_un_activo_m3_inhabilitado_o_no_operativo_impide_reservar_y_entregar_pero_no_cancelar(): void
     {
+        $this->operacion->forceFill(['proceso_id' => $this->hidro->id])->save();
         $recurso = Recurso::factory()->en($this->area)->create(['codigo' => 'BOM-REC', 'proceso_id' => $this->hidro->id,
             'subarea_id' => $this->bombeo->id, 'activo_id' => $this->bomba->id]);
         $pendiente = $this->reserva($recurso, '2026-11-30 08:00', '2026-11-30 12:00');

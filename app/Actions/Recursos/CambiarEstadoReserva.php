@@ -69,6 +69,14 @@ class CambiarEstadoReserva
             $recurso = $reserva->recurso;
             $ahora = CarbonImmutable::now();
 
+            // Una fila histórica o insertada por otra vía tampoco acredita la decisión
+            // independiente de D-12. Su entrega permanece bloqueada hasta existir
+            // un expediente de préstamo aprobado y verificable.
+            if ((int) $recurso->area_id !== (int) $reserva->operacion->area_id
+                || ($recurso->proceso_id !== null && (int) $recurso->proceso_id !== (int) $reserva->operacion->proceso_id)) {
+                throw ValidationException::withMessages(['estado' => 'La entrega requiere una aprobación independiente del préstamo entre áreas o procesos.']);
+            }
+
             if ($reserva->operacion->estado !== EstadoOperacion::EnEjecucion) {
                 throw ValidationException::withMessages(['estado' => "La operación {$reserva->operacion->codigo} debe estar en ejecución para entregar el recurso."]);
             }

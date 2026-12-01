@@ -48,12 +48,18 @@ class PrivacidadReservasOrdenM94Test extends TestCase
         return $this->actingAs($actor ?? $this->laura)->patch(route('operaciones.estado', $this->operacion), ['estado' => 'cancelada', 'motivo' => self::MOTIVO]);
     }
 
-    /** Reserva del generador entregada por el Administrador (flujo M9.3 real). */
+    /** Entrega M9.3 válida antes de adscribir históricamente el recurso a un proceso reservado. */
     private function ocultoEntregado(): Reserva
     {
         $reserva = $this->reserva($this->oculto, '2026-12-02 08:00', '2026-12-02 12:00', ['creado_por_id' => $this->admin->id]);
         $this->travelTo(CarbonImmutable::parse('2026-12-02 09:00', Operacion::ZONA));
+        $procesoReservado = $this->oculto->proceso_id;
+        DB::table('recursos')->where('id', $this->oculto->id)->update(['proceso_id' => null]);
         $this->actingAs($this->admin)->patch(route('recursos.reservas.activar', [$this->oculto, $reserva]), $this->datosEntrega())->assertSessionHasNoErrors();
+        // El expediente de privacidad debe seguir protegiendo una entrega histórica aunque
+        // el recurso se adscribiera después a un proceso que Laura no tiene asignado.
+        DB::table('recursos')->where('id', $this->oculto->id)->update(['proceso_id' => $procesoReservado]);
+        $this->oculto->refresh();
         // El aviso de éxito pertenece a la sesión del Administrador: no debe arrastrarse a las peticiones de Laura.
         $this->flushSession();
 

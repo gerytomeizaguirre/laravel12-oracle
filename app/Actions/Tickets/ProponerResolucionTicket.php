@@ -9,6 +9,7 @@ use App\Models\EvidenciaTicket;
 use App\Models\ResolucionTicket;
 use App\Models\Ticket;
 use App\Models\User;
+use App\Queries\Tickets\ContinuidadTicket;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Str;
@@ -68,6 +69,9 @@ class ProponerResolucionTicket
             $this->auditoria->registrarTicket('ticket.resolucion_propuesta', $ticket, $actor,
                 ['resolucion', 'estado', 'seguimiento'], ['resolucion_id' => $resolucion->id,
                     'seguimiento_id' => $seguimiento->id, 'version' => $ticket->version + 1]);
+
+            // B-18: acto de continuidad sobre un ticket anterior a la inactivación de su proceso.
+            app(ContinuidadTicket::class)->registrar($this->auditoria, $ticket, $actor, 'resolucion_propuesta');
 
             return $resolucion;
         });

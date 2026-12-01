@@ -8,6 +8,7 @@ use App\Models\Operacion;
 use App\Models\Proyecto;
 use App\Models\Ticket;
 use App\Models\User;
+use App\Queries\Tickets\ContinuidadTicket;
 
 class TicketPolicy
 {
@@ -84,11 +85,18 @@ class TicketPolicy
 
     public function agregarSeguimiento(User $actor, Ticket $ticket): bool
     {
-        if ($ticket->estado !== EstadoTicket::EnAtencion || ! $ticket->proceso->activo) {
+        if ($ticket->estado !== EstadoTicket::EnAtencion || ! $this->continuidad()->operable($ticket)) {
             return false;
         }
         if ($this->operadorResponsable($actor, $ticket)) {
             return true;
+        }
+        if (! $ticket->proceso->activo) {
+            // B-18: en continuidad solo el Supervisor del área con acceso vigente al proceso; el rol de
+            // Administrador no concede este acto sobre un proceso inactivo.
+            return $actor->tienePermiso('tickets.supervisar') && $actor->tienePermiso('tickets.gestionar')
+                && $actor->rolDefinido() === Rol::Supervisor && $actor->supervisaArea((int) $ticket->proceso->area_id)
+                && $ticket->proceso->tieneAccesoExplicito($actor);
         }
 
         return $actor->tienePermiso('tickets.supervisar') && $this->gestiona($actor, $ticket);
@@ -103,7 +111,7 @@ class TicketPolicy
     {
         return $actor->rolDefinido() === Rol::Supervisor
             && $actor->tienePermiso('operaciones.autorizar')
-            && $ticket->proceso->activo
+            && $this->continuidad()->operable($ticket)
             && $actor->supervisaArea((int) $ticket->proceso->area_id)
             && $actor->esAprobadorDeArea((int) $ticket->proceso->area_id)
             && $ticket->proceso->tieneAccesoExplicito($actor);
@@ -118,12 +126,18 @@ class TicketPolicy
     {
         return $actor->tienePermiso('tickets.atender')
             && $actor->rolDefinido() === Rol::Operador
-            && $ticket->proceso->activo
+            && $this->continuidad()->operable($ticket)
             && (int) $ticket->responsable_id === $actor->id
             && (int) $actor->area_id === (int) $ticket->proceso->area_id
             && $ticket->proceso->tieneAccesoExplicito($actor);
     }
 
+    private function continuidad(): ContinuidadTicket
+    {
+        return app(ContinuidadTicket::class);
+    }
+
+    /** Gestionar (clasificar, asignar, derivar, vincular) es trabajo nuevo: exige proceso activo también en B-18. */
     private function gestiona(User $actor, Ticket $ticket): bool
     {
         if (! $actor->tienePermiso('tickets.gestionar')) {

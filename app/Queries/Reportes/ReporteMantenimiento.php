@@ -9,6 +9,7 @@ use App\Models\Operacion;
 use App\Models\PlanMantenimiento;
 use App\Models\User;
 use App\Queries\Calendario\CalendarioInstitucional;
+use App\Queries\Indicadores\IndicadoresOficiales;
 use App\Support\Reportes\Columna;
 use App\Support\Reportes\DefinicionReporte;
 use App\Support\Reportes\FiltrosReporte;
@@ -29,7 +30,7 @@ class ReporteMantenimiento extends DefinicionReporte
     /** @var array<string, list<array{plan: PlanMantenimiento, dia: string}>> */
     private array $previstas = [];
 
-    public function __construct(private CalendarioInstitucional $calendario) {}
+    public function __construct(private CalendarioInstitucional $calendario, private IndicadoresOficiales $indicadores) {}
 
     public function clave(): string
     {
@@ -124,6 +125,11 @@ class ReporteMantenimiento extends DefinicionReporte
             }
             $totales[] = self::total('Preventivo con intervención registrada', IntervencionMantenimiento::query()
                 ->whereIn('ocurrencia_mantenimiento_id', (clone $ocurrencias)->select('ocurrencias_mantenimiento.id'))->count());
+            // B-16 (D-11 §2.2): misma fórmula que el centro de mando; sin exigibles el porcentaje queda vacío.
+            $cumplimiento = $this->indicadores->cumplimientoPreventivo($ocurrencias);
+            $totales[] = self::total('Preventivo exigible (sin descartes del plan)', $cumplimiento['exigibles']);
+            $totales[] = self::total('Preventivo cumplido a tiempo (recepción conforme hasta la fecha límite)', $cumplimiento['cumplidas_a_tiempo']);
+            $totales[] = self::total('Cumplimiento preventivo', $cumplimiento['porcentaje'], 'porcentaje');
         }
         if (isset($s['correctivo'])) {
             $correctivas = $s['correctivo']['consulta']();

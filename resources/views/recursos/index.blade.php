@@ -18,6 +18,9 @@
         @can('create', App\Models\Recurso::class)
             <a href="{{ route('recursos.create') }}" class="boton"><span aria-hidden="true" class="mr-2">+</span> Nuevo recurso</a>
         @endcan
+        @if($rol === App\Enums\Rol::Supervisor)
+            <a href="{{ route('prestamos.index') }}" class="enlace text-sm">Solicitudes de préstamo</a>
+        @endif
     </div>
 
     <x-avisos />

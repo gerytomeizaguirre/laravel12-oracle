@@ -12,6 +12,7 @@ use App\Models\ResolucionTicket;
 use App\Models\Ticket;
 use App\Models\User;
 use App\Models\VerificacionTicket;
+use App\Queries\Tickets\ContinuidadTicket;
 use App\Queries\Tickets\VigenciaResolucionTicket;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -100,6 +101,8 @@ class DecidirVerificacionTicket
                         'resolucion_id' => $resolucion->id, 'verificacion_id' => $verificacion->id, 'version' => $version + 1,
                     ]);
                 }
+                // B-18: acto de continuidad sobre un ticket anterior a la inactivación de su proceso.
+                app(ContinuidadTicket::class)->registrar($this->auditoria, $ticket->refresh(), $actor, 'verificacion_decidida');
 
                 return $verificacion;
             });

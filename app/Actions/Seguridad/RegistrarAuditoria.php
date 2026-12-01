@@ -55,6 +55,8 @@ class RegistrarAuditoria
             'area_id', 'ubicacion', 'descripcion', 'reserva',
             // M9.1: contexto organizativo, observaciones, versión y motivo de inactivación (solo nombres de campo).
             'proceso_id', 'subarea_id', 'activo_id', 'observaciones', 'version', 'motivo',
+            // B-17: solicitud de préstamo pendiente (finalidad y token nunca se copian).
+            'solicitud_prestamo',
             // Fase 5 (D-09): QR del recurso (el identificador nunca se copia).
             'qr'],
         'plan_mantenimiento' => ['codigo', 'nombre', 'descripcion', 'proceso_id', 'subarea_id', 'activo_id', 'catalogo_actividad_id',
@@ -145,6 +147,8 @@ class RegistrarAuditoria
             'reserva_id', 'reserva_estado', 'operacion_id', 'actividad_id', 'cantidad', 'inicio', 'fin',
             // M9.1: identificadores de contexto y número de versión; observaciones y motivo nunca se copian.
             'proceso_id', 'subarea_id', 'activo_id', 'version',
+            // B-17: identificador de la solicitud de préstamo pendiente.
+            'solicitud_prestamo_id',
             // M9.3: movimiento físico (identificadores y cantidades); observaciones y token nunca se copian.
             'movimiento_id', 'pendiente', 'responsable_id',
             // M9.4: cancelación causada por una orden o actividad (origen y transición M5); el motivo nunca se copia.

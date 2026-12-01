@@ -189,6 +189,11 @@ class CrearReserva
         if ($operacion === null || (int) $operacion->area_id !== (int) $recurso->area_id) {
             throw ValidationException::withMessages(['operacion_id' => 'Selecciona una operación del área custodio del recurso.']);
         }
+        // D-12: un recurso adscrito a un proceso no puede pasar a otro proceso mediante
+        // la reserva ordinaria. El préstamo exige una decisión independiente aún no habilitada.
+        if ($recurso->proceso_id !== null && (int) $recurso->proceso_id !== (int) $operacion->proceso_id) {
+            throw ValidationException::withMessages(['operacion_id' => 'El préstamo entre procesos requiere aprobación independiente. La reserva ordinaria no lo autoriza.']);
+        }
         if (! $operacion->area()->where('activo', true)->exists()
             || ($operacion->proceso_id !== null && ! Proceso::query()->whereKey($operacion->proceso_id)
                 ->lockForUpdate()->where('activo', true)->exists())

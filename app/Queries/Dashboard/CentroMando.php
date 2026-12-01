@@ -4,7 +4,6 @@ namespace App\Queries\Dashboard;
 
 use App\Enums\EstadoAlertaCondicion;
 use App\Enums\EstadoOcurrencia;
-use App\Enums\EstadoOperacion;
 use App\Enums\EstadoTecnico;
 use App\Enums\Rol;
 use App\Enums\TipoIntervencion;
@@ -14,7 +13,9 @@ use App\Models\IntervencionMantenimiento;
 use App\Models\OcurrenciaMantenimiento;
 use App\Models\Operacion;
 use App\Models\PlanMantenimiento;
+use App\Models\Ticket;
 use App\Models\User;
+use App\Queries\Indicadores\IndicadoresOficiales;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 
@@ -24,13 +25,13 @@ use Illuminate\Database\Eloquent\Builder;
  * condición. Cada población usa el scope visiblePara de su entidad (mismo alcance que listados y fichas) y los mismos
  * filtros de área y proceso.
  *
- * Solo definiciones estables de D-11 §2.2 o conteos directos de estado. No se calculan (pendientes de B-16, B-25 o de
- * definiciones de D-11): criticidad de activos, disponibilidad porcentual, MTBF/OEE, cumplimiento preventivo en
- * porcentaje ni tiempo de cierre técnico.
+ * Solo definiciones estables de D-11 §2.2 (B-16: IndicadoresOficiales) o conteos directos de estado. No se calculan
+ * (pendientes de B-25 o de ratificar D-11 §4): criticidad de activos, disponibilidad porcentual, MTBF/OEE, tiempo de
+ * cierre técnico ni tiempos de atención y resolución de tickets.
  */
 class CentroMando
 {
-    public function __construct(private PanelOperativo $panel) {}
+    public function __construct(private PanelOperativo $panel, private IndicadoresOficiales $indicadores) {}
 
     /**
      * Vista ejecutiva: Administrador, Supervisor y Auditor (cada uno con su alcance). El Operador conserva su panel
@@ -59,8 +60,12 @@ class CentroMando
         $finUtc = CarbonImmutable::createFromFormat('!Y-m-d', $hasta->format('Y-m-d'), Operacion::ZONA)->addDay()->utc();
 
         $porEstadoTecnico = (clone $activos)->toBase()->selectRaw('estado_tecnico, count(*) as total')->groupBy('estado_tecnico')->pluck('total', 'estado_tecnico');
-        $pendientes = array_sum(array_map(fn (array $e) => $e['total'],
-            array_filter($base['operaciones']['estados'], fn (string $estado) => ! EstadoOperacion::from($estado)->terminal(), ARRAY_FILTER_USE_KEY)));
+        $trabajo = $this->indicadores->trabajoPendiente($ordenes);
+        $tickets = Ticket::query()->visiblePara($actor)
+            ->when($procesoId, fn (Builder $q) => $q->where('proceso_id', $procesoId))
+            ->when($areaId, fn (Builder $q) => $q->whereHas('proceso', fn (Builder $p) => $p->where('area_id', $areaId)));
+        $ocurrenciasExigibles = OcurrenciaMantenimiento::query()->whereIn('plan_mantenimiento_id', (clone $planes)->select('planes_mantenimiento.id'))
+            ->whereBetween('fecha_programada', [$desde->format('Y-m-d'), $hasta->format('Y-m-d')]);
         $intervenciones = IntervencionMantenimiento::query()->whereIn('operacion_id', (clone $ordenes)->select('operaciones.id'))
             ->where('fin_real', '>=', $inicioUtc)->where('fin_real', '<', $finUtc)
             ->toBase()->selectRaw('tipo, count(*) as total')->groupBy('tipo')->pluck('total', 'tipo');
@@ -77,10 +82,8 @@ class CentroMando
                     ->with('proceso:id,codigo,nombre')->orderBy('codigo')->limit(10)->get(['id', 'codigo', 'nombre', 'estado_tecnico', 'proceso_id']),
             ],
             'trabajo' => [
-                // D-11 §2.2 «Trabajo pendiente»: cada orden una vez; vencidas ⊂ pendientes; en plazo = pendientes − vencidas.
-                'pendientes' => $pendientes,
-                'vencidas' => $base['operaciones']['atrasadas'],
-                'en_plazo' => $pendientes - $base['operaciones']['atrasadas'],
+                // D-11 §2.2 «Trabajo pendiente» (B-16, IndicadoresOficiales): cada orden una vez; vencidas ⊂ pendientes.
+                ...$trabajo,
                 'estados' => $base['operaciones']['estados'],
                 'actividades' => $base['actividades']['estados'],
                 'actividades_atrasadas' => $base['actividades']['atrasadas'],
@@ -105,6 +108,13 @@ class CentroMando
                     ? AlertaCondicion::query()->whereIn('activo_id', (clone $activos)->select('activos.id'))
                         ->where('estado', EstadoAlertaCondicion::Abierta->value)->count()
                     : null,
+            ],
+            // B-16: indicadores oficiales del período (D-11 §2.2), con las mismas fórmulas que los informes R1, R2 y R3.
+            'oficiales' => [
+                'origen' => $this->indicadores->origenOrdenes((clone $ordenes)->where('operaciones.created_at', '>=', $inicioUtc)->where('operaciones.created_at', '<', $finUtc)),
+                'cierre' => $this->indicadores->cierreTecnico($ordenes, $desde, $hasta),
+                'tickets' => $this->indicadores->tickets($tickets, $desde, $hasta),
+                'preventivo' => $actor->can('viewAny', PlanMantenimiento::class) ? $this->indicadores->cumplimientoPreventivo($ocurrenciasExigibles) : null,
             ],
             // Mismo criterio y la misma consulta que el panel (presupuestos.consultar); sin permiso no llega a la vista.
             'finanzas' => $base['finanzas'],

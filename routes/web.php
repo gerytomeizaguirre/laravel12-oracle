@@ -614,6 +614,9 @@ Route::middleware('cuenta.privada')->group(function () {
                 });
             });
 
+        // B-17: solicitudes pendientes; la aprobación institucional permanece bloqueada.
+        require __DIR__.'/prestamos.php';
+
         // Fase 5: mejoras complementarias (Gantt, QR, centro de mando e inspecciones), en archivo propio para
         // limitar conflictos con los desarrollos paralelos. Hereda auth, cuenta activa y sesión de este grupo.
         require __DIR__.'/complementarias.php';

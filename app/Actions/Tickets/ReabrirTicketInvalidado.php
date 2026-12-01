@@ -8,6 +8,7 @@ use App\Enums\EstadoTicket;
 use App\Enums\TipoSeguimientoTicket;
 use App\Models\Ticket;
 use App\Models\User;
+use App\Queries\Tickets\ContinuidadTicket;
 use App\Queries\Tickets\VigenciaResolucionTicket;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -50,6 +51,9 @@ class ReabrirTicketInvalidado
             ]);
             $this->auditoria->registrarTicket('ticket.reabierto', $ticket, $actor,
                 ['estado', 'seguimiento', 'motivo'], ['seguimiento_id' => $seguimiento->id, 'version' => $version + 1]);
+
+            // B-18: acto de continuidad sobre un ticket anterior a la inactivación de su proceso.
+            app(ContinuidadTicket::class)->registrar($this->auditoria, $ticket, $actor, 'reabierto');
 
             return $ticket->refresh();
         });

@@ -9,6 +9,7 @@ use App\Models\Evidencia;
 use App\Models\SeguimientoTicket;
 use App\Models\Ticket;
 use App\Models\User;
+use App\Queries\Tickets\ContinuidadTicket;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
@@ -90,6 +91,9 @@ class RegistrarSeguimientoTicket
                 $this->auditoria->registrarTicket('ticket.seguimiento_registrado', $ticket, $actor,
                     ['seguimiento', ...($evidencia ? ['evidencia'] : [])],
                     ['seguimiento_id' => $seguimiento->id, 'evidencia_id' => $evidencia?->id]);
+
+                // B-18: acto de continuidad sobre un ticket anterior a la inactivación de su proceso.
+                app(ContinuidadTicket::class)->registrar($this->auditoria, $ticket, $actor, 'seguimiento_registrado');
 
                 return $seguimiento;
             });

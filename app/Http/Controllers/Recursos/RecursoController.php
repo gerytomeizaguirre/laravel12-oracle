@@ -206,6 +206,7 @@ class RecursoController extends Controller
     private function operacionesReservables(Recurso $recurso, User $actor): Collection
     {
         return Operacion::query()->where('area_id', $recurso->area_id)->conProcesoAlAlcance($actor)
+            ->when($recurso->proceso_id !== null, fn ($q) => $q->where('proceso_id', $recurso->proceso_id))
             ->whereIn('estado', array_map(fn ($e) => $e->value, CrearReserva::ESTADOS_OPERACION))
             ->with(['actividades' => fn ($q) => $q->whereIn('estado', EstadoActividad::valoresNoTerminales())
                 ->orderBy('codigo')->select(['id', 'codigo', 'nombre', 'operacion_id', 'fecha_inicio', 'fecha_limite'])])
