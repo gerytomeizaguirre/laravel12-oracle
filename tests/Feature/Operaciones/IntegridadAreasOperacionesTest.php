@@ -53,7 +53,7 @@ class IntegridadAreasOperacionesTest extends TestCase
         $this->assertTrue($this->area->fresh()->activo);
 
         $operacion->forceFill(['estado' => EstadoOperacion::Cancelada])->save();
-        $this->patch(route('areas.desactivar', $this->area))->assertSessionHasNoErrors();
+        $this->patch(route('areas.desactivar', $this->area), ['motivo' => 'Reorganización administrativa aprobada.'])->assertSessionHasNoErrors();
         $this->assertFalse($this->area->fresh()->activo);
         // La historia se conserva y sigue consultable.
         $this->get(route('operaciones.show', $operacion))->assertOk()->assertSee('inactiva');

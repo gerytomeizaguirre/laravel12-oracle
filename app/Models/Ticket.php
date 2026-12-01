@@ -92,6 +92,17 @@ class Ticket extends Model
         return $this->hasOne(VinculoTicketProyecto::class)->whereNotNull('ticket_activo_id');
     }
 
+    /** B-13: asociaciones (vigente y retiradas) con órdenes generales o preventivas. */
+    public function vinculosOrden(): HasMany
+    {
+        return $this->hasMany(VinculoTicketOrden::class);
+    }
+
+    public function ordenVigente(): HasOne
+    {
+        return $this->hasOne(VinculoTicketOrden::class)->whereNotNull('ticket_activo_id');
+    }
+
     public function resoluciones(): HasMany
     {
         return $this->hasMany(ResolucionTicket::class);

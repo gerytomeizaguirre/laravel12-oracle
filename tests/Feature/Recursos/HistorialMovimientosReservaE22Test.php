@@ -197,14 +197,17 @@ class HistorialMovimientosReservaE22Test extends TestCase
         // Solo migraciones de fases posteriores, revisadas, se ordenan después de esta (D-04/D-05: designaciones
         // económicas, solicitudes de pago y estado cumplido; Fase 4: medición y uso; Fase 5: códigos QR e inspecciones;
         // Fase 6: cierre financiero B-08, correcciones B-06/B-07, actuaciones contractuales preparatorias y
-        // reapertura, ajustes poscierre y cierre de cancelación B-08).
+        // reapertura, ajustes poscierre y cierre de cancelación B-08; independencia del revisor B-11 e incidencias B-13;
+        // versionado de evidencias de actividad B-15).
         $this->assertSame(['2027_11_01_000001_crear_designaciones_economicas_d04.php', '2027_11_01_000002_crear_solicitudes_pago_d05.php',
             '2027_11_01_000003_preparar_estado_cumplido_d05.php', '2027_12_01_000001_crear_medicion_y_uso_d03_d08.php',
             '2028_01_10_000001_crear_codigos_qr_d09.php', '2028_01_20_000001_crear_inspecciones_dinamicas.php',
             '2028_02_01_000001_habilitar_cierre_financiero_b08.php', '2028_02_02_000001_crear_autorizaciones_anulacion_cierre_compromiso.php',
             '2028_03_01_000001_habilitar_correcciones_pago_b06.php', '2028_03_01_000002_habilitar_cumplimiento_compromisos_b07.php',
             '2028_03_02_000001_contratacion_independiente_d06.php', '2028_03_03_000001_preparar_actuaciones_contractuales.php',
-            '2028_04_01_000001_habilitar_reapertura_poscierre_cancelacion_b08.php'],
+            '2028_04_01_000001_habilitar_reapertura_poscierre_cancelacion_b08.php',
+            '2028_05_01_000001_independencia_revisor_incidencias_ordenes_b11_b13.php',
+            '2028_05_01_000001_versionar_evidencias_actividad_b15.php'],
             array_values(array_slice($nombres, array_search(self::MIGRACION, $nombres, true) + 1)));
         $this->assertGreaterThan(0, strcmp(self::MIGRACION, '2027_10_15_000001_crear_notificaciones_m112.php'));
     }

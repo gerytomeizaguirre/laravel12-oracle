@@ -74,7 +74,7 @@
             <p class="mt-1 text-sm text-slate-600">Solicitada por {{ $recepcionPendiente->solicitante?->name ?? 'cuenta no disponible' }} el {{ $recepcionPendiente->created_at->timezone($zona)->format('d/m/Y H:i') }}. El revisor inspecciona las actividades, tareas y evidencias antes de decidir.</p>
             @if($revisoresDisponibles === 0)
                 <p class="mt-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900" role="status">
-                    No hay ningún revisor elegible: debe designarse como aprobador técnico del área un supervisor que no sea el supervisor a cargo, ni responsable de actividades de la orden, ni quien solicitó la recepción. La recepción sigue pendiente.
+                    No hay ningún revisor elegible: debe designarse como aprobador técnico del área un supervisor que no haya supervisado, preparado ni ejecutado trabajo de la orden, ni solicitado sus recepciones. La recepción sigue pendiente.
                 </p>
             @endif
 
@@ -98,7 +98,7 @@
                         <span>Si declaro conforme, confirmo que no conozco incidencias pendientes sin registrar relacionadas con esta orden. Esta declaración no sustituye la verificación automática de tickets.</span>
                     </label>
                     @if($errors->has('declara_sin_incidencias'))<p class="mt-2 text-sm text-red-700" role="alert">{{ $errors->first('declara_sin_incidencias') }}</p>@endif
-                    <label for="motivo-recepcion" class="mb-2 mt-4 block text-sm font-medium">Motivo u observación <span class="font-normal text-slate-500">(obligatorio para devolver o rechazar)</span></label>
+                    <label for="motivo-recepcion" class="mb-2 mt-4 block text-sm font-medium">Motivo u observación <span class="font-normal text-slate-500">(obligatorio para devolver o rechazar; al declarar conforme se guarda como observación del revisor)</span></label>
                     <textarea id="motivo-recepcion" name="motivo" rows="3" maxlength="2000" class="campo"
                         @if($errors->has('motivo')) aria-invalid="true" aria-describedby="motivo-recepcion-error" @endif>{{ old('motivo') }}</textarea>
                     @if($errors->has('motivo'))<p id="motivo-recepcion-error" class="mt-2 text-sm text-red-700">{{ $errors->first('motivo') }}</p>@endif
@@ -107,6 +107,8 @@
                 </form>
             @elseif($decideSuPropiaRecepcion)
                 <p class="mt-3 text-sm text-slate-600">Solicitaste esta recepción: debe decidirla otro revisor autorizado.</p>
+            @elseif($impedimentoRevisor)
+                <p class="mt-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900" role="status" data-impedimento-revisor>{{ $impedimentoRevisor }}</p>
             @endif
         </div>
     @endif
@@ -165,6 +167,18 @@
                     @endif
                     @if($recepcion->motivo_decision)
                         <p class="mt-1 whitespace-pre-line break-words text-slate-700"><span class="font-medium">Motivo:</span> {{ $recepcion->motivo_decision }}</p>
+                    @endif
+                    @if($recepcion->observaciones_decision)
+                        <p class="mt-1 whitespace-pre-line break-words text-slate-700" data-observaciones-revisor><span class="font-medium">Observaciones del revisor:</span> {{ $recepcion->observaciones_decision }}</p>
+                    @endif
+                    @if(is_array($recepcion->independencia))
+                        @php($ind = $recepcion->independencia)
+                        <p class="mt-1 text-xs text-slate-500" data-independencia-revisor>
+                            Independencia comprobada al decidir (versión <span class="font-mono">{{ substr((string) ($ind['huella_revisada'] ?? ''), 0, 12) }}</span>):
+                            {{ count($ind['ejecutores'] ?? []) }} {{ count($ind['ejecutores'] ?? []) === 1 ? 'persona ejecutó' : 'personas ejecutaron' }},
+                            {{ count($ind['preparadores'] ?? []) }} {{ count($ind['preparadores'] ?? []) === 1 ? 'preparó' : 'prepararon' }}
+                            y {{ count($ind['supervisores'] ?? []) }} {{ count($ind['supervisores'] ?? []) === 1 ? 'supervisó' : 'supervisaron' }} el trabajo; ninguna es el revisor.
+                        </p>
                     @endif
                     @if($recepcion->estado === App\Enums\EstadoRecepcion::Conforme && $loop->first && ! $conformidadVigente)
                         <p class="mt-2 text-xs font-semibold text-amber-800">El trabajo cambió después de esta conformidad: ya no habilita el cierre.</p>

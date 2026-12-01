@@ -68,6 +68,56 @@
             </ol>
         @endif
     </section>
+    <section class="panel mt-6 scroll-mt-6" id="orden-relacionada" aria-labelledby="titulo-orden-relacionada" data-orden-vinculada>
+        <h2 class="text-lg font-semibold" id="titulo-orden-relacionada">Orden general o preventiva relacionada</h2>
+        <p class="mt-1 text-sm text-slate-500">La asociación no resuelve el ticket: su cierre exige resolución, recepción técnica conforme de esa orden y verificación independiente. La orden no puede finalizarse mientras el ticket siga abierto.</p>
+        @if($vinculoOrden)
+            <p class="mt-2 text-sm">{{ \App\Models\VinculoTicketOrden::etiquetaTipo($vinculoOrden->tipo_orden) }} {{ $vinculoOrden->operacion->codigo }} · {{ $vinculoOrden->operacion->nombre }} ({{ $vinculoOrden->operacion->estado->etiqueta() }}). Asociada por {{ $vinculoOrden->vinculadoPor->name }} el {{ $vinculoOrden->vinculado_at->timezone(\App\Models\Operacion::ZONA)->format('d/m/Y H:i') }}.</p>
+            <a class="enlace mt-2 inline-block" href="{{ route('operaciones.show', $vinculoOrden->operacion) }}#incidencias-orden">Ver orden</a>
+        @elseif($vinculoOrdenOculto)
+            <p class="mt-2 text-sm text-slate-600">El ticket está asociado a una orden fuera de tu alcance.</p>
+        @else
+            <p class="mt-2 text-sm text-slate-600">Sin orden general o preventiva asociada.</p>
+        @endif
+        @if($puedeVincularOrden && $ordenesCandidatas->isNotEmpty())
+            <form class="mt-4 space-y-3" method="POST" action="{{ route('tickets.orden.store', $ticket) }}" data-envio-unico novalidate>
+                @csrf
+                <input type="hidden" name="version" value="{{ $ticket->version }}">
+                <input type="hidden" name="token_envio" value="{{ old('token_envio', $tokenVinculoOrden) }}">
+                <label class="block text-sm font-medium" for="operacion_id">Orden autorizada del mismo proceso, subárea y activo</label>
+                <select class="campo" id="operacion_id" name="operacion_id" required @error('operacion_id') aria-invalid="true" aria-describedby="operacion-id-error" @enderror>
+                    <option value="">Selecciona una orden</option>
+                    @foreach($ordenesCandidatas as $opcion)<option value="{{ $opcion->orden->id }}" @selected(old('operacion_id') == $opcion->orden->id)>{{ $opcion->orden->codigo }} · {{ \App\Models\VinculoTicketOrden::etiquetaTipo($opcion->tipo) }} · {{ $opcion->orden->nombre }}</option>@endforeach
+                </select>
+                @error('operacion_id')<p id="operacion-id-error" role="alert" class="text-sm text-red-700">{{ $message }}</p>@enderror
+                @error('token_envio')<p role="alert" class="text-sm text-red-700">{{ $message }}</p>@enderror
+                @if($vinculoOrden)
+                    <label class="block text-sm font-medium" for="motivo-orden">Motivo de rectificación</label>
+                    <textarea class="campo" id="motivo-orden" name="motivo" rows="2" minlength="10" maxlength="2000" required>{{ old('motivo') }}</textarea>
+                @endif
+                <button class="boton" type="submit">{{ $vinculoOrden ? 'Rectificar asociación' : 'Asociar a la orden' }}</button>
+            </form>
+        @elseif($puedeVincularOrden)
+            <p class="mt-2 text-sm text-slate-600">No hay órdenes generales o preventivas autorizadas, no terminales, con el mismo proceso, subárea y activo del ticket.</p>
+        @endif
+        @if($vinculoOrden && $puedeVincularOrden)
+            <form class="mt-4 space-y-2 border-t pt-3" method="POST" action="{{ route('tickets.orden.destroy', $ticket) }}" novalidate>
+                @csrf @method('DELETE')
+                <input type="hidden" name="version" value="{{ $ticket->version }}">
+                <label class="block text-sm font-medium" for="motivo-desvinculacion-orden">Motivo para desvincular de la orden</label>
+                <textarea class="campo" id="motivo-desvinculacion-orden" name="motivo" rows="2" minlength="10" maxlength="2000" required></textarea>
+                <button class="boton" type="submit">Desvincular con historial</button>
+            </form>
+        @endif
+        @if($historialOrdenes->isNotEmpty())
+            <h3 class="mt-5 font-semibold">Historial de asociaciones accesibles</h3>
+            <ol class="mt-2 space-y-2 text-sm">
+                @foreach($historialOrdenes as $historico)
+                    <li>{{ $historico->operacion->codigo }} · {{ \App\Models\VinculoTicketOrden::etiquetaTipo($historico->tipo_orden) }} · {{ $historico->vinculadoPor->name }} · {{ $historico->vinculado_at->timezone(\App\Models\Operacion::ZONA)->format('d/m/Y H:i') }} · {{ $historico->retirado_at ? 'retirada por '.$historico->retiradoPor?->name : 'vigente' }}@if($historico->motivo_retiro) · Motivo: {{ $historico->motivo_retiro }}@endif</li>
+                @endforeach
+            </ol>
+        @endif
+    </section>
     <section class="panel mt-6" id="derivacion" aria-labelledby="titulo-derivacion">
         <h2 class="text-lg font-semibold" id="titulo-derivacion">Mantenimiento correctivo</h2>
         @if($correctivo = $ticket->ordenCorrectiva)

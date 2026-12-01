@@ -15,7 +15,7 @@ use App\Support\Operaciones\RequisitoCierre;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\Schema;
 
-/** Evalúa relaciones explícitas de correctivos y proyectos; no infiere incidencias de todo el proceso. */
+/** Evalúa relaciones explícitas de correctivos, proyectos y (B-13) órdenes generales o preventivas; no infiere incidencias de todo el proceso. */
 class IncidenciasDeOrden implements ControlIncidenciasOrden
 {
     public function __construct(private VigenciaResolucionTicket $vigencia) {}
@@ -80,8 +80,10 @@ class IncidenciasDeOrden implements ControlIncidenciasOrden
                         : "Todos los tickets relacionados con el proyecto {$proyecto->codigo} tienen cierre verificado vigente.");
             }
             if ($correctivo === null) {
-                return self::resultado($etiqueta, EstadoRequisito::NoVerificable,
-                    'Esta orden general o preventiva no tiene una relación explícita de tickets modelada. No se presume que carezca de incidencias.');
+                // B-13: órdenes generales y preventivas mediante la relación explícita vinculos_ticket_orden.
+                [$estado, $detalle] = app(IncidenciasOrdenGeneral::class)->evaluar($operacion);
+
+                return self::resultado($etiqueta, $estado, $detalle);
             }
             if ($correctivo->origen === OrigenCorrectivo::Manual && $correctivo->ticket_id === null) {
                 return self::resultado($etiqueta, EstadoRequisito::Cumplido,

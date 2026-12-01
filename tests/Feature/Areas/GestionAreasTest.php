@@ -193,14 +193,15 @@ class GestionAreasTest extends TestCase
 
         // Con integrantes solo inactivos sí puede desactivarse; la historia se conserva.
         $integrante->forceFill(['activo' => false])->save();
-        $this->patch(route('areas.desactivar', $area))->assertSessionHasNoErrors();
+        $this->patch(route('areas.desactivar', $area), ['motivo' => 'Reorganización administrativa aprobada.'])->assertSessionHasNoErrors();
         $this->assertFalse($area->fresh()->activo);
         $this->assertSame(2, $area->integrantes()->count());
         $this->assertSame(['area', $area->id, $this->admin->id], [
             $this->eventos('area.desactivada')->sole()->entidad_tipo, $this->eventos('area.desactivada')->sole()->entidad_id, $this->eventos('area.desactivada')->sole()->actor_id,
         ]);
+        $this->assertSame('Reorganización administrativa aprobada.', json_decode($this->eventos('area.desactivada')->sole()->valores, true)['motivo']);
 
-        $this->patch(route('areas.activar', $area))->assertSessionHasNoErrors();
+        $this->patch(route('areas.activar', $area), ['motivo' => 'Reactivación de la unidad organizativa.'])->assertSessionHasNoErrors();
         $this->assertTrue($area->fresh()->activo);
         $this->assertCount(1, $this->eventos('area.activada'));
     }

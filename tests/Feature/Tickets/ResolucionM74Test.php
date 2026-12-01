@@ -450,8 +450,9 @@ class ResolucionM74Test extends TestCase
     public function test_alcance_del_control_de_incidencias_cumplido_bloqueado_o_no_verificable(): void
     {
         $general = Operacion::factory()->en($this->area, $this->elena)->create(['proceso_id' => $this->proceso->id]);
-        $this->assertSame(EstadoRequisito::NoVerificable, $this->incidencias($general)->estado);
-        $this->assertStringContainsString('no tiene una relación explícita de tickets', $this->incidencias($general)->detalle);
+        // B-13: orden general con la relación explícita vinculos_ticket_orden íntegra y vacía: consulta completa.
+        $this->assertSame(EstadoRequisito::Cumplido, $this->incidencias($general)->estado);
+        $this->assertStringContainsString('no hay tickets relacionados', $this->incidencias($general)->detalle);
 
         // Correctivo manual sin ticket: la relación explícita se consultó completa y no hay incidencias vinculadas,
         // aunque existan tickets abiertos ajenos en el mismo proceso.

@@ -10,6 +10,7 @@ use App\Enums\EstadoRecepcion;
 use App\Models\Operacion;
 use App\Models\RecepcionOrden;
 use App\Models\User;
+use App\Queries\Operaciones\IndependenciaRevisor;
 use App\Queries\Operaciones\RequisitosOrden;
 use Illuminate\Database\DetectsConcurrencyErrors;
 use Illuminate\Database\QueryException;
@@ -41,6 +42,7 @@ class DecidirRecepcion
         private RegistrarAuditoria $auditoria,
         private ControlConformidadEntregables $entregablesProyecto,
         private CerrarCicloUso $ciclos,
+        private IndependenciaRevisor $independencia,
     ) {}
 
     public function ejecutar(User $actor, Operacion $operacion, RecepcionOrden $recepcion, EstadoRecepcion $decision, ?string $motivo,
@@ -57,12 +59,15 @@ class DecidirRecepcion
         if ($decision === EstadoRecepcion::Conforme && ! $declaraSinIncidencias) {
             throw ValidationException::withMessages(['declara_sin_incidencias' => 'Confirma expresamente que no conoces incidencias pendientes sin registrar.']);
         }
+        // B-11: al declarar conforme, el motivo es la declaración fija de D-07 y el texto del revisor se conserva aparte.
+        $observaciones = null;
         if ($decision === EstadoRecepcion::Conforme) {
+            $observaciones = $motivo;
             $motivo = self::DECLARACION;
         }
 
         try {
-            return $this->registrar($actor, $operacion, $recepcion, $decision, $motivo);
+            return $this->registrar($actor, $operacion, $recepcion, $decision, $motivo, $observaciones);
         } catch (QueryException|PDOException $error) {
             // Solo el conflicto de concurrencia; cualquier otro error de base de datos se propaga intacto.
             if (! $this->causedByConcurrencyError($error)) {
@@ -72,17 +77,20 @@ class DecidirRecepcion
         }
     }
 
-    private function registrar(User $actor, Operacion $operacion, RecepcionOrden $recepcion, EstadoRecepcion $decision, ?string $motivo): RecepcionOrden
+    private function registrar(User $actor, Operacion $operacion, RecepcionOrden $recepcion, EstadoRecepcion $decision, ?string $motivo,
+        ?string $observaciones): RecepcionOrden
     {
-        return DB::transaction(function () use ($actor, $operacion, $recepcion, $decision, $motivo) {
+        return DB::transaction(function () use ($actor, $operacion, $recepcion, $decision, $motivo, $observaciones) {
             $operacion = Operacion::query()->lockForUpdate()->findOrFail($operacion->getKey());
             // La recepción se busca dentro de su orden: un ID ajeno responde 404.
             $recepcion = RecepcionOrden::query()->whereKey($recepcion->getKey())->where('operacion_id', $operacion->id)->lockForUpdate()->firstOrFail();
             Gate::forUser($actor)->authorize('revisarRecepcion', $operacion);
 
-            // Separación de funciones: quien solicitó la recepción no la decide.
-            if ((int) $recepcion->solicitada_por_id === $actor->id) {
-                throw ValidationException::withMessages(['decision' => 'No puedes decidir una recepción que solicitaste tú: debe resolverla otro revisor autorizado.']);
+            // B-11 (D-07 §4): separación de funciones con la historia completa de la orden bloqueada (solicitante,
+            // supervisores actuales y anteriores, ejecutores y preparadores), no solo con la asignación actual.
+            $participantes = $this->independencia->participantes($operacion);
+            if (($impedimento = $this->independencia->impedimento($actor, $operacion, $recepcion, $participantes)) !== null) {
+                throw ValidationException::withMessages(['decision' => $impedimento]);
             }
 
             $ultima = $operacion->recepciones()->max('numero');
@@ -105,7 +113,9 @@ class DecidirRecepcion
             $afectadas = RecepcionOrden::query()->whereKey($recepcion->id)
                 ->where('estado', EstadoRecepcion::Pendiente->value)->whereNull('decidida_por_id')->toBase()
                 ->update(['estado' => $decision->value, 'decidida_por_id' => $actor->id, 'decidida_at' => now(),
-                    'huella_decision' => $huella, 'motivo_decision' => $motivo, 'updated_at' => now()]);
+                    'huella_decision' => $huella, 'motivo_decision' => $motivo, 'observaciones_decision' => $observaciones,
+                    'independencia' => json_encode($this->independencia->registro($operacion, $recepcion, $actor, $participantes), JSON_THROW_ON_ERROR),
+                    'updated_at' => now()]);
             if ($afectadas !== 1) {
                 throw ValidationException::withMessages(['decision' => "La recepción n.º {$recepcion->numero} ya fue resuelta por otra persona. Actualiza la página."]);
             }

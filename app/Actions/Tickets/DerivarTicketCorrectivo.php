@@ -43,6 +43,10 @@ class DerivarTicketCorrectivo
                 if ($ticket->proyectoVigente()->exists()) {
                     throw ValidationException::withMessages(['ticket' => 'El ticket ya está asociado a un proyecto; no puede generar además una orden correctiva.']);
                 }
+                // B-13: una sola relación principal por ticket.
+                if ($ticket->ordenVigente()->exists()) {
+                    throw ValidationException::withMessages(['ticket' => 'El ticket ya está asociado a una orden general o preventiva; retira esa asociación con motivo antes de derivarlo.']);
+                }
                 if ($ticket->version !== (int) $datos['version']) {
                     throw ValidationException::withMessages(['version' => 'El ticket cambió. Actualiza la página antes de derivarlo.']);
                 }

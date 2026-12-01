@@ -207,6 +207,10 @@
 
             @include('operaciones.partials.recepcion', ['errors' => old('_formulario') === 'recepcion' ? $errors : new \Illuminate\Support\ViewErrorBag])
 
+            @if($incidenciasOrden)
+                @include('operaciones.partials.incidencias-orden', ['datos' => $incidenciasOrden])
+            @endif
+
             @include('operaciones.partials.intervencion')
 
             <section id="actividades" class="panel scroll-mt-6" aria-labelledby="actividades-titulo">

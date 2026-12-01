@@ -62,6 +62,20 @@ class TicketPolicy
             && $actor->can('view', $ticket);
     }
 
+    /**
+     * B-13: asociar un ticket con una orden general o preventiva lo hace quien gestiona el ticket (Supervisor del proceso)
+     * y puede consultar la orden y crear órdenes; la acción comprueba tipo, alcance y estado con filas bloqueadas.
+     */
+    public function vincularOrden(User $actor, Ticket $ticket, Operacion $operacion): bool
+    {
+        // D-07 §4.4.1 y A-03: el Administrador no gestiona incidencias por su rol; lo hace el Supervisor del proceso.
+        return $actor->rolDefinido() === Rol::Supervisor
+            && $this->gestiona($actor, $ticket)
+            && $actor->can('view', $ticket)
+            && $actor->can('view', $operacion)
+            && $actor->can('create', Operacion::class);
+    }
+
     public function iniciarAtencion(User $actor, Ticket $ticket): bool
     {
         return $ticket->estado === EstadoTicket::Asignado

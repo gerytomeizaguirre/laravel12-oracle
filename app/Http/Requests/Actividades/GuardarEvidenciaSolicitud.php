@@ -5,6 +5,7 @@ namespace App\Http\Requests\Actividades;
 use App\Models\Evidencia;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Validation\Rule;
 
 class GuardarEvidenciaSolicitud extends FormRequest
 {
@@ -18,11 +19,14 @@ class GuardarEvidenciaSolicitud extends FormRequest
     public function rules(): array
     {
         // La extensión enviada y el tipo real del contenido deben estar en la lista permitida.
-        return ['archivo' => ['required', 'file',
-            'extensions:'.implode(',', Evidencia::EXTENSIONES),
-            'mimes:'.implode(',', Evidencia::EXTENSIONES),
-            'mimetypes:'.implode(',', Evidencia::MIMES),
-            'max:'.Evidencia::TAMANO_MAXIMO_KB]];
+        return ['clasificacion' => ['sometimes', Rule::in(['operativa', 'operativa_sensible'])],
+            'evidencia_anterior_id' => ['nullable', 'integer', 'min:1'],
+            'motivo_version' => ['nullable', 'string', 'max:1000'],
+            'archivo' => ['required', 'file',
+                'extensions:'.implode(',', Evidencia::EXTENSIONES),
+                'mimes:'.implode(',', Evidencia::EXTENSIONES),
+                'mimetypes:'.implode(',', Evidencia::MIMES),
+                'max:'.Evidencia::TAMANO_MAXIMO_KB]];
     }
 
     public function messages(): array
@@ -40,5 +44,10 @@ class GuardarEvidenciaSolicitud extends FormRequest
     public function archivo(): UploadedFile
     {
         return $this->file('archivo');
+    }
+
+    public function datosVersion(): array
+    {
+        return $this->safe()->only(['clasificacion', 'evidencia_anterior_id', 'motivo_version']);
     }
 }

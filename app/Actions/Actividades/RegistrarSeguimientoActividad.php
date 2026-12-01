@@ -40,7 +40,7 @@ class RegistrarSeguimientoActividad
         });
     }
 
-    public function evidencia(User $actor, Actividad $actividad, UploadedFile $archivo): Evidencia
+    public function evidencia(User $actor, Actividad $actividad, UploadedFile $archivo, array $clasificacion = []): Evidencia
     {
         $mime = (string) $archivo->getMimeType();
         if (! isset(self::EXTENSION_POR_MIME[$mime])) {
@@ -49,6 +49,17 @@ class RegistrarSeguimientoActividad
         $ruta = 'evidencias/actividades/'.$actividad->getKey().'/'.Str::uuid().'.'.self::EXTENSION_POR_MIME[$mime];
         $nombre = $this->nombreSeguro($archivo->getClientOriginalName(), self::EXTENSION_POR_MIME[$mime]);
         $tamano = (int) $archivo->getSize();
+        $clase = (string) ($clasificacion['clasificacion'] ?? 'operativa');
+        if (! in_array($clase, ['operativa', 'operativa_sensible'], true)) {
+            throw ValidationException::withMessages(['clasificacion' => 'Selecciona una clasificación operativa permitida.']);
+        }
+        $anteriorId = isset($clasificacion['evidencia_anterior_id']) ? (int) $clasificacion['evidencia_anterior_id'] : null;
+        $motivoVersion = trim((string) ($clasificacion['motivo_version'] ?? ''));
+        if (($anteriorId === null && $motivoVersion !== '') || ($anteriorId !== null
+            && (mb_strlen($motivoVersion) < 10 || mb_strlen($motivoVersion) > 1000))) {
+            throw ValidationException::withMessages(['motivo_version' => 'Explica la nueva versión en 10 a 1,000 caracteres.']);
+        }
+        $sha256 = hash_file('sha256', $archivo->getRealPath());
 
         // Se autoriza antes de escribir en disco; la transacción vuelve a comprobarlo con bloqueo.
         Gate::forUser($actor)->authorize('agregarEvidencia', $actividad);
@@ -57,9 +68,19 @@ class RegistrarSeguimientoActividad
         }
 
         try {
-            return DB::transaction(function () use ($actor, $actividad, $ruta, $nombre, $mime, $tamano) {
+            return DB::transaction(function () use ($actor, $actividad, $ruta, $nombre, $mime, $tamano,
+                $clase, $anteriorId, $motivoVersion, $sha256) {
                 $actividad = ($this->bloquear)($actividad);
                 Gate::forUser($actor)->authorize('agregarEvidencia', $actividad);
+                $anterior = $anteriorId === null ? null : Evidencia::query()->whereKey($anteriorId)
+                    ->where('actividad_id', $actividad->id)->lockForUpdate()->first();
+                if ($anteriorId !== null && ($anterior === null
+                    || Evidencia::query()->where('evidencia_anterior_id', $anteriorId)->exists())) {
+                    throw ValidationException::withMessages(['evidencia_anterior_id' => 'La evidencia anterior no pertenece a la actividad o ya tiene una versión posterior.']);
+                }
+                if ($anterior?->clasificacion === 'operativa_sensible' && $clase !== 'operativa_sensible') {
+                    throw ValidationException::withMessages(['clasificacion' => 'Una evidencia sensible no puede perder su clasificación mediante otra versión.']);
+                }
 
                 $evidencia = $actividad->evidencias()->forceCreate([
                     'user_id' => $actor->id,
@@ -67,6 +88,9 @@ class RegistrarSeguimientoActividad
                     'ruta' => $ruta,
                     'mime' => $mime,
                     'tamano' => $tamano,
+                    'clasificacion' => $clase, 'numero_version' => $anterior ? ($anterior->numero_version ?? 1) + 1 : 1,
+                    'evidencia_anterior_id' => $anterior?->id, 'motivo_version' => $anterior ? $motivoVersion : null,
+                    'sha256' => $sha256,
                 ]);
                 $this->auditoria->registrarActividad('actividad.evidencia_agregada', $actividad, $actor, ['evidencia'], [
                     'evidencia_id' => ['antes' => null, 'despues' => $evidencia->id],

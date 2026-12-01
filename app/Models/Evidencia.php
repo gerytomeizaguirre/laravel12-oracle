@@ -31,7 +31,7 @@ class Evidencia extends Model
 
     protected function casts(): array
     {
-        return ['tamano' => 'integer'];
+        return ['tamano' => 'integer', 'numero_version' => 'integer'];
     }
 
     /** @return BelongsTo<Actividad, $this> */

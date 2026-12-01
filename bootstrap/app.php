@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Middleware\AuditarDescargaPrivada;
 use App\Http\Middleware\ProtegerPaginasDeCuenta;
 use App\Http\Middleware\VerificarCuentaActiva;
 use App\Support\Concurrencia\ErrorConcurrencia;
@@ -17,6 +18,7 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
+        $middleware->web(append: [AuditarDescargaPrivada::class]);
         $middleware->redirectGuestsTo(fn () => route('login'));
         $middleware->redirectUsersTo(fn () => route('perfil.edit'));
         $middleware->alias([

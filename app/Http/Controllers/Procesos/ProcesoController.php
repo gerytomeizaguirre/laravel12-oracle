@@ -78,14 +78,14 @@ class ProcesoController extends Controller
 
     public function activar(Request $request, Proceso $proceso, CambiarEstado $cambiar): RedirectResponse
     {
-        $cambiar->ejecutar($request->user(), $proceso, true);
+        $cambiar->ejecutar($request->user(), $proceso, true, is_string($request->input('motivo')) ? $request->input('motivo') : null);
 
         return back()->with('status', 'Proceso activado. Se conservan los estados propios de sus subáreas.');
     }
 
     public function desactivar(Request $request, Proceso $proceso, CambiarEstado $cambiar): RedirectResponse
     {
-        $cambiar->ejecutar($request->user(), $proceso, false);
+        $cambiar->ejecutar($request->user(), $proceso, false, is_string($request->input('motivo')) ? $request->input('motivo') : null);
 
         return back()->with('status', 'Proceso desactivado. Se conservan sus subáreas, accesos e historial.');
     }

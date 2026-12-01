@@ -15,6 +15,8 @@ use App\Models\RevisionIntervencion;
 use App\Models\Ticket;
 use App\Models\User;
 use App\Queries\Operaciones\ConformidadOrden;
+use App\Queries\Operaciones\IncidenciasOrdenGeneral;
+use App\Queries\Operaciones\IndependenciaRevisor;
 
 /**
  * M7.4: validez de la resolución de un ticket. Comprueba la integridad de la relación ticket → orden correctiva,
@@ -52,6 +54,26 @@ class VigenciaResolucionTicket
             return ['estado' => EstadoRequisito::Cumplido,
                 'detalle' => 'La orden central del proyecto tiene recepción técnica conforme y vigente.',
                 'recepcion' => $recepcionProyecto];
+        }
+        // B-13: asociación con una orden general o preventiva; la solución la acredita la recepción de esa misma orden.
+        $vinculoOrden = $ticket->ordenVigente;
+        if ($vinculoOrden !== null) {
+            $orden = $vinculoOrden->operacion;
+            if ($correctivo !== null || $orden === null || (int) $vinculoOrden->ticket_activo_id !== (int) $ticket->id
+                || app(IncidenciasOrdenGeneral::class)->tipoOrden($orden) !== $vinculoOrden->tipo_orden
+                || (int) $orden->proceso_id !== (int) $ticket->proceso_id
+                || self::id($orden->subarea_id) !== self::id($ticket->subarea_id) || self::id($orden->activo_id) !== self::id($ticket->activo_id)) {
+                return ['estado' => EstadoRequisito::NoVerificable, 'detalle' => 'La asociación entre el ticket y la orden general o preventiva no es íntegra.', 'recepcion' => null];
+            }
+            if ($orden->estado === EstadoOperacion::Cancelada) {
+                return ['estado' => EstadoRequisito::Pendiente, 'detalle' => "La orden {$orden->codigo} está cancelada y no acredita la solución.", 'recepcion' => null];
+            }
+            $recepcionOrden = $this->conformidad->ultimaRecepcion($orden);
+            if (! $this->recepcionVigente($orden, $recepcionOrden)) {
+                return ['estado' => EstadoRequisito::Pendiente, 'detalle' => "La orden {$orden->codigo} no tiene recepción técnica conforme y vigente que acredite la solución.", 'recepcion' => $recepcionOrden];
+            }
+
+            return ['estado' => EstadoRequisito::Cumplido, 'detalle' => "Recepción técnica n.º {$recepcionOrden->numero} conforme y vigente de la orden {$orden->codigo}.", 'recepcion' => $recepcionOrden];
         }
         if ($correctivo === null) {
             return ['estado' => EstadoRequisito::Cumplido, 'detalle' => 'El ticket no tiene orden correctiva vinculada.', 'recepcion' => null];
@@ -104,7 +126,7 @@ class VigenciaResolucionTicket
         if ($tecnico['estado'] !== EstadoRequisito::Cumplido) {
             return ['estado' => $tecnico['estado'], 'detalle' => $tecnico['detalle']];
         }
-        if (($ticket->ordenCorrectiva !== null || $ticket->proyectoVigente !== null)
+        if (($ticket->ordenCorrectiva !== null || $ticket->proyectoVigente !== null || $ticket->ordenVigente !== null)
             && ((int) $verificacion->recepcion_orden_id !== (int) $tecnico['recepcion']?->id
             || $verificacion->huella_recepcion !== $tecnico['recepcion']?->huella_decision)) {
             return ['estado' => EstadoRequisito::Pendiente, 'detalle' => 'La recepción técnica vigente ya no es la que se verificó al cerrar el ticket.'];
@@ -124,9 +146,15 @@ class VigenciaResolucionTicket
         if ((int) $resolucion->propuesta_por_id === $id || (int) $ticket->responsable_id === $id) {
             return 'Quien atendió el ticket o propuso la resolución no puede verificarla.';
         }
-        $orden = $ticket->ordenCorrectiva?->operacion ?? $ticket->proyectoVigente?->proyecto?->operacion;
+        $orden = $ticket->ordenCorrectiva?->operacion ?? $ticket->proyectoVigente?->proyecto?->operacion
+            ?? $ticket->ordenVigente?->operacion;
         if ($orden === null) {
             return null;
+        }
+        // B-11/B-13: quien supervisó, preparó o ejecutó el trabajo de la orden asociada, incluso antes de un cambio de
+        // responsables, tampoco verifica la resolución que esa orden acredita.
+        if ($ticket->ordenVigente !== null && app(IndependenciaRevisor::class)->impedimento($actor, $orden) !== null) {
+            return 'Quien supervisó, preparó o ejecutó el trabajo de la orden asociada no verifica la resolución.';
         }
         if ((int) $orden->supervisor_id === $id || $orden->actividades()->where('responsable_id', $id)->exists()) {
             return 'El supervisor o un ejecutor de la orden vinculada no verifica su propio trabajo.';

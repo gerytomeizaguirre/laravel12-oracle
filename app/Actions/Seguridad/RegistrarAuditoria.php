@@ -31,8 +31,8 @@ class RegistrarAuditoria
 {
     /** Nombres de campos admitidos por entidad. Nunca se guardan sus valores, salvo VALORES. */
     private const CAMPOS = [
-        'proceso' => ['codigo', 'nombre', 'descripcion', 'area_id', 'responsable_id', 'activo', 'accesos'],
-        'subarea' => ['codigo', 'nombre', 'descripcion', 'proceso_id', 'responsable_id', 'activo'],
+        'proceso' => ['codigo', 'nombre', 'descripcion', 'area_id', 'responsable_id', 'activo', 'accesos', 'motivo'],
+        'subarea' => ['codigo', 'nombre', 'descripcion', 'proceso_id', 'responsable_id', 'activo', 'motivo'],
         'tipo_activo' => ['codigo', 'nombre', 'descripcion', 'activo', 'aplicabilidad'],
         'activo' => ['codigo', 'nombre', 'tipo_activo_id', 'proceso_id', 'subarea_id', 'ubicacion', 'marca', 'modelo', 'numero_serie',
             'descripcion', 'especificaciones', 'estado_tecnico', 'activo', 'fecha_puesta_servicio', 'responsable_id',
@@ -41,7 +41,7 @@ class RegistrarAuditoria
         'catalogo_actividad' => ['codigo', 'nombre', 'descripcion', 'objetivo', 'indicaciones', 'evidencia_requerida', 'evidencia_detalle',
             'periodicidad', 'criterios', 'activo', 'aplicabilidad'],
         'usuario' => ['name', 'email', 'telefono', 'cargo', 'rol', 'activo', 'area_id', 'designacion_economica', 'designacion_contractual'],
-        'area' => ['codigo', 'nombre', 'descripcion', 'responsable_id', 'activo', 'supervisores', 'aprobadores'],
+        'area' => ['codigo', 'nombre', 'descripcion', 'responsable_id', 'activo', 'supervisores', 'aprobadores', 'motivo'],
         'operacion' => ['codigo', 'nombre', 'objetivo', 'descripcion', 'area_id', 'supervisor_id', 'prioridad', 'fecha_inicio', 'fecha_limite', 'estado',
             'proceso_id', 'subarea_id', 'activo_id', 'autorizacion', 'recepcion',
             // M6.3: intervención técnica (nombres de campo; los textos nunca se copian).
@@ -106,8 +106,8 @@ class RegistrarAuditoria
      * Textos libres (nombre, objetivo, descripción, motivos) nunca se copian a la bitácora.
      */
     private const VALORES = [
-        'proceso' => ['codigo', 'area_id', 'responsable_id', 'activo', 'usuario_id', 'acceso_activo'],
-        'subarea' => ['codigo', 'proceso_id', 'responsable_id', 'activo'],
+        'proceso' => ['codigo', 'area_id', 'responsable_id', 'activo', 'usuario_id', 'acceso_activo', 'motivo'],
+        'subarea' => ['codigo', 'proceso_id', 'responsable_id', 'activo', 'motivo'],
         'tipo_activo' => ['codigo', 'activo', 'proceso_id', 'aplicable'],
         // Ubicación, marca, modelo, serie, descripción y especificaciones son texto libre: solo su nombre de campo.
         'activo' => ['codigo', 'tipo_activo_id', 'proceso_id', 'subarea_id', 'estado_tecnico', 'activo', 'fecha_puesta_servicio', 'responsable_id',
@@ -123,7 +123,7 @@ class RegistrarAuditoria
         'usuario' => ['rol', 'activo', 'area_id', 'designacion_id', 'facultad', 'proceso_id', 'operacion_id', 'excepcional',
             'acto_tipo', 'acto_id', 'acto_version', 'vigente_desde', 'vigente_hasta', 'designacion_activa', 'causa'],
         // M5.3: designación de aprobadores como identificador y estado de la designación.
-        'area' => ['codigo', 'activo', 'responsable_id', 'supervisores', 'aprobador_id', 'aprobador_activo'],
+        'area' => ['codigo', 'activo', 'responsable_id', 'supervisores', 'aprobador_id', 'aprobador_activo', 'motivo'],
         // M5.1: contexto de la orden y plantilla/versión del catálogo solo como identificadores.
         // M5.3: solicitud (id, tipo, número) y estados de la solicitud y de la autorización; observaciones y
         // motivos nunca se copian (quedan en la propia solicitud).

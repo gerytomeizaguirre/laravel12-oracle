@@ -3,6 +3,9 @@
     <form method="POST" action="{{ route('areas.desactivar', $area) }}"
         data-confirmar="¿Desactivar el área {{ $area->codigo }}? Se conservará su historia y no podrá asignarse a cuentas.">
         @csrf @method('PATCH')
+        <label class="block text-sm" for="motivo-desactivar-area-{{ $area->id }}">Motivo de inactivación</label>
+        <textarea id="motivo-desactivar-area-{{ $area->id }}" name="motivo" required minlength="10" maxlength="1000" rows="2" class="campo w-full">{{ old('motivo') }}</textarea>
+        @error('motivo') <p role="alert" class="text-sm text-red-700">{{ $message }}</p> @enderror
         <button type="submit" aria-label="Desactivar el área {{ $area->nombre }}" @class([
             'cursor-pointer rounded font-medium text-red-700 hover:underline focus-visible:outline-2 focus-visible:outline-red-600',
             'px-2 py-1 text-sm' => $compacto,
@@ -12,6 +15,9 @@
 @else
     <form method="POST" action="{{ route('areas.activar', $area) }}">
         @csrf @method('PATCH')
+        <label class="block text-sm" for="motivo-activar-area-{{ $area->id }}">Motivo de reactivación</label>
+        <textarea id="motivo-activar-area-{{ $area->id }}" name="motivo" required minlength="10" maxlength="1000" rows="2" class="campo w-full">{{ old('motivo') }}</textarea>
+        @error('motivo') <p role="alert" class="text-sm text-red-700">{{ $message }}</p> @enderror
         <button type="submit" aria-label="Activar el área {{ $area->nombre }}" @class([
             'cursor-pointer rounded font-medium text-teal-800 hover:underline focus-visible:outline-2 focus-visible:outline-teal-600',
             'px-2 py-1 text-sm' => $compacto,

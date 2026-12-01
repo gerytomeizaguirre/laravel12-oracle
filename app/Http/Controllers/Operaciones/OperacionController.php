@@ -25,12 +25,15 @@ use App\Models\Actividad;
 use App\Models\Area;
 use App\Models\Evidencia;
 use App\Models\Operacion;
+use App\Models\RecepcionOrden;
 use App\Models\Recurso;
 use App\Models\Tarea;
 use App\Models\User;
 use App\Queries\Despacho\ContextoDespacho;
 use App\Queries\Operaciones\AutorizacionOrden;
 use App\Queries\Operaciones\HistorialAuditoriaOperacion;
+use App\Queries\Operaciones\IncidenciasOrdenGeneral;
+use App\Queries\Operaciones\IndependenciaRevisor;
 use App\Queries\Operaciones\ListadoOperaciones;
 use App\Queries\Operaciones\OpcionesContextoOrden;
 use App\Queries\Operaciones\RequisitosOrden;
@@ -162,6 +165,11 @@ class OperacionController extends Controller
         $iniciada = in_array($operacion->estado, [EstadoOperacion::EnEjecucion, EstadoOperacion::EnRevision, EstadoOperacion::Finalizada], true);
         $requisitosCierre = $operacion->estado === EstadoOperacion::EnRevision ? $requisitos->cierreTecnico($operacion) : [];
         $puedeDecidirRecepcion = $recepcionPendiente !== null && $actor->can('decidirRecepcion', $operacion);
+        // B-11: la vista explica el impedimento; DecidirRecepcion vuelve a comprobarlo con la orden bloqueada.
+        $independencia = app(IndependenciaRevisor::class);
+        $participantesRecepcion = $recepcionPendiente !== null ? $independencia->participantes($operacion) : null;
+        $impedimentoRevisor = $puedeDecidirRecepcion
+            ? $independencia->impedimento($actor, $operacion, $recepcionPendiente, $participantesRecepcion) : null;
 
         // M9.4 (privacidad): solo se individualizan las reservas cuyo recurso la cuenta puede consultar (mismo criterio
         // que RecursoPolicy::view). Las demás no llegan a la vista: solo cuentan en los totales globales. La integridad
@@ -201,9 +209,13 @@ class OperacionController extends Controller
             'conformidadVigente' => $requisitos->conformidadVigente($operacion, $ultimaRecepcion),
             'puedeSolicitarRecepcion' => $actor->can('solicitarRecepcion', $operacion),
             // Separación de funciones visible: quien solicitó la recepción no ve el formulario de decisión.
-            'puedeDecidirRecepcion' => $puedeDecidirRecepcion && (int) $recepcionPendiente->solicitada_por_id !== $actor->id,
+            'puedeDecidirRecepcion' => $puedeDecidirRecepcion && $impedimentoRevisor === null,
             'decideSuPropiaRecepcion' => $puedeDecidirRecepcion && (int) $recepcionPendiente->solicitada_por_id === $actor->id,
-            'revisoresDisponibles' => $recepcionPendiente !== null ? $this->revisoresElegibles($operacion, (int) $recepcionPendiente->solicitada_por_id) : null,
+            'impedimentoRevisor' => $impedimentoRevisor,
+            'revisoresDisponibles' => $recepcionPendiente !== null
+                ? $this->revisoresElegibles($operacion, $recepcionPendiente, $participantesRecepcion) : null,
+            // B-13: incidencias asociadas a una orden general o preventiva (consulta y gestión desde el expediente del ticket).
+            'incidenciasOrden' => app(IncidenciasOrdenGeneral::class)->paraVista($operacion, $actor),
             'estadoAutorizacion' => $estadoAutorizacion,
             'solicitudes' => $solicitudes,
             'ultimaSolicitud' => $ultima,
@@ -290,11 +302,14 @@ class OperacionController extends Controller
      * M5.4: revisores que podrían decidir la recepción pendiente (aprobadores designados del área que cumplen la
      * separación de funciones). Solo se informa cuántos hay, para avisar si falta designar uno válido.
      */
-    private function revisoresElegibles(Operacion $operacion, int $solicitante): int
+    private function revisoresElegibles(Operacion $operacion, RecepcionOrden $recepcion, array $participantes): int
     {
+        $independencia = app(IndependenciaRevisor::class);
+
         return $operacion->area->aprobadores()->wherePivot('activo', true)->where('users.activo', true)
-            ->where('users.rol', Rol::Supervisor->value)->whereKeyNot($solicitante)->get(['users.id', 'users.rol', 'users.activo'])
-            ->filter(fn (User $revisor) => Gate::forUser($revisor)->allows('decidirRecepcion', $operacion))->count();
+            ->where('users.rol', Rol::Supervisor->value)->whereKeyNot((int) $recepcion->solicitada_por_id)->get(['users.id', 'users.rol', 'users.activo'])
+            ->filter(fn (User $revisor) => Gate::forUser($revisor)->allows('decidirRecepcion', $operacion)
+                && $independencia->impedimento($revisor, $operacion, $recepcion, $participantes) === null)->count();
     }
 
     /** Áreas activas en las que la cuenta puede crear o mover operaciones. */

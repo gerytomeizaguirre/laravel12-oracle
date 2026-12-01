@@ -27,7 +27,7 @@ class SeguimientoActividadController extends Controller
     public function evidencia(GuardarEvidenciaSolicitud $request, Actividad $actividad, RegistrarSeguimientoActividad $seguimiento): RedirectResponse
     {
         try {
-            $evidencia = $seguimiento->evidencia($request->user(), $actividad, $request->archivo());
+            $evidencia = $seguimiento->evidencia($request->user(), $actividad, $request->archivo(), $request->datosVersion());
         } catch (ValidationException $error) {
             throw $error->errorBag('evidencia');
         }

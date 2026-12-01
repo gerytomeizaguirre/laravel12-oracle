@@ -46,6 +46,10 @@ class VincularTicketProyecto
                 if ($ticket->ordenCorrectiva()->exists()) {
                     throw ValidationException::withMessages(['ticket' => 'El ticket ya originó una orden correctiva; no puede derivarse también al proyecto.']);
                 }
+                // B-13: una sola relación principal por ticket.
+                if ($ticket->ordenVigente()->exists()) {
+                    throw ValidationException::withMessages(['ticket' => 'El ticket ya está asociado a una orden general o preventiva; retira esa asociación con motivo antes de asociarlo al proyecto.']);
+                }
                 $orden = $proyecto->operacion;
                 if ($orden->estado->terminal() || ! $orden->proceso?->activo
                     || (int) $ticket->proceso_id !== (int) $orden->proceso_id

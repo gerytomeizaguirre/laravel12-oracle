@@ -9,8 +9,10 @@ use App\Enums\EstadoReserva;
 use App\Models\Actividad;
 use App\Models\Activo;
 use App\Models\Operacion;
+use App\Models\Proceso;
 use App\Models\Recurso;
 use App\Models\Reserva;
+use App\Models\Subarea;
 use App\Models\User;
 use App\Queries\Recursos\OcupacionRecurso;
 use App\Support\Concurrencia\TransaccionAcotada;
@@ -186,6 +188,17 @@ class CrearReserva
         // Sin préstamos entre áreas: la operación debe ser del área custodio del recurso.
         if ($operacion === null || (int) $operacion->area_id !== (int) $recurso->area_id) {
             throw ValidationException::withMessages(['operacion_id' => 'Selecciona una operación del área custodio del recurso.']);
+        }
+        if (! $operacion->area()->where('activo', true)->exists()
+            || ($operacion->proceso_id !== null && ! Proceso::query()->whereKey($operacion->proceso_id)
+                ->lockForUpdate()->where('activo', true)->exists())
+            || ($operacion->subarea_id !== null && ! Subarea::query()->whereKey($operacion->subarea_id)
+                ->lockForUpdate()->where('activo', true)->exists())
+            || ($recurso->proceso_id !== null && ! Proceso::query()->whereKey($recurso->proceso_id)
+                ->lockForUpdate()->where('activo', true)->exists())
+            || ($recurso->subarea_id !== null && ! Subarea::query()->whereKey($recurso->subarea_id)
+                ->lockForUpdate()->where('activo', true)->exists())) {
+            throw ValidationException::withMessages(['operacion_id' => 'La estructura de la orden o del recurso está inactiva y no admite reservas nuevas.']);
         }
         if (! in_array($operacion->estado, self::ESTADOS_OPERACION, true)) {
             throw ValidationException::withMessages(['operacion_id' => "La operación {$operacion->codigo} está «{$operacion->estado->etiqueta()}» y no admite reservas nuevas."]);

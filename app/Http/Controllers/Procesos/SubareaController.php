@@ -59,14 +59,14 @@ class SubareaController extends Controller
 
     public function activar(Request $request, Proceso $proceso, Subarea $subarea, CambiarEstado $cambiar): RedirectResponse
     {
-        $cambiar->ejecutar($request->user(), $subarea, true);
+        $cambiar->ejecutar($request->user(), $subarea, true, is_string($request->input('motivo')) ? $request->input('motivo') : null);
 
         return back()->with('status', 'Subárea activada.');
     }
 
     public function desactivar(Request $request, Proceso $proceso, Subarea $subarea, CambiarEstado $cambiar): RedirectResponse
     {
-        $cambiar->ejecutar($request->user(), $subarea, false);
+        $cambiar->ejecutar($request->user(), $subarea, false, is_string($request->input('motivo')) ? $request->input('motivo') : null);
 
         return back()->with('status', 'Subárea desactivada. Su historial se conserva.');
     }

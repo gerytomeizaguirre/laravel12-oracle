@@ -80,6 +80,8 @@ class Proceso extends Model
     /** Contrato para altas futuras: nunca usar visiblePara solo como selector de trabajo. */
     public function scopeSeleccionablesPara(Builder $consulta, User $actor): void
     {
-        $consulta->visiblePara($actor)->where('procesos.activo', true);
+        $consulta->visiblePara($actor)->where('procesos.activo', true)
+            ->where(fn (Builder $q) => $q->whereNull('procesos.area_id')
+                ->orWhereHas('area', fn (Builder $area) => $area->where('areas.activo', true)));
     }
 }

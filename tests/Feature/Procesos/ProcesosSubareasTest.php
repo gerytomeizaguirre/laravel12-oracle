@@ -150,7 +150,7 @@ class ProcesosSubareasTest extends TestCase
         $admin = User::factory()->administrador()->create();
         $proceso = app(GuardarFicha::class)->proceso($admin, $this->ficha(['codigo' => 'PR-HIST', 'nombre' => 'Proceso histórico']));
         $sub = app(GuardarFicha::class)->subarea($admin, $proceso, $this->ficha(['codigo' => 'SUB-HIST', 'nombre' => 'Subárea histórica']));
-        app(CambiarEstado::class)->ejecutar($admin, $proceso, false);
+        app(CambiarEstado::class)->ejecutar($admin, $proceso, false, 'Proceso desactivado para conservar historia.');
         $auditor = User::factory()->rol('auditor')->create();
         $operador = User::factory()->rol('operador')->create();
         $ajeno = User::factory()->rol('auditor')->create();
@@ -301,7 +301,7 @@ class ProcesosSubareasTest extends TestCase
         $inactiva = $this->subarea($proceso, ['codigo' => 'SUB-02', 'activo' => false]);
         $lector = User::factory()->create();
         $proceso->usuarios()->attach($lector, ['activo' => true]);
-        $this->actingAs($admin)->patch(route('procesos.desactivar', $proceso))->assertSessionHasNoErrors();
+        $this->actingAs($admin)->patch(route('procesos.desactivar', $proceso), ['motivo' => 'Proceso inactivado por reorganización.'])->assertSessionHasNoErrors();
         $this->patch(route('procesos.desactivar', $proceso))->assertSessionHasNoErrors();
         $this->assertDatabaseCount('eventos_auditoria', 1);
         $this->assertTrue($sub->fresh()->activo);
@@ -311,12 +311,12 @@ class ProcesosSubareasTest extends TestCase
         $this->actingAs($lector)->get(route('procesos.subareas.show', [$proceso, $sub]))->assertOk();
         $this->actingAs($admin)->post(route('procesos.subareas.store', $proceso), $this->ficha())->assertSessionHasErrors('estado');
         $this->patch(route('procesos.subareas.activar', [$proceso, $inactiva]))->assertSessionHasErrors('estado');
-        $this->patch(route('procesos.activar', $proceso))->assertSessionHasNoErrors();
+        $this->patch(route('procesos.activar', $proceso), ['motivo' => 'Proceso reactivado para nuevas operaciones.'])->assertSessionHasNoErrors();
         $this->assertFalse($inactiva->fresh()->activo);
         $this->assertSame([$sub->id], Subarea::query()->seleccionablesPara($lector, $proceso)->pluck('id')->all());
-        $this->patch(route('procesos.subareas.desactivar', [$proceso, $sub]))->assertSessionHasNoErrors();
+        $this->patch(route('procesos.subareas.desactivar', [$proceso, $sub]), ['motivo' => 'Subárea inactivada por reorganización.'])->assertSessionHasNoErrors();
         $this->assertSame(0, Subarea::query()->seleccionablesPara($lector, $proceso)->count());
-        $this->patch(route('procesos.subareas.activar', [$proceso, $sub]))->assertSessionHasNoErrors();
+        $this->patch(route('procesos.subareas.activar', [$proceso, $sub]), ['motivo' => 'Subárea reactivada para nuevas operaciones.'])->assertSessionHasNoErrors();
         $this->assertSame(1, Subarea::query()->seleccionablesPara($lector, $proceso)->count());
         $this->assertDatabaseCount('procesos', 1);
         $this->assertDatabaseCount('subareas', 2);
@@ -419,7 +419,7 @@ class ProcesosSubareasTest extends TestCase
         $lector = User::factory()->create();
         $this->mock(RegistrarAuditoria::class)->shouldReceive('registrarOrganizacion')->twice()->andThrow(new \RuntimeException('Fallo'));
         foreach ([fn () => app(CambiarAcceso::class)->ejecutar($admin, $proceso, $lector, true),
-            fn () => app(CambiarEstado::class)->ejecutar($admin, $proceso, false)] as $accion) {
+            fn () => app(CambiarEstado::class)->ejecutar($admin, $proceso, false, 'Proceso desactivado con auditoría.')] as $accion) {
             try {
                 $accion();
                 $this->fail('Debía revertir');

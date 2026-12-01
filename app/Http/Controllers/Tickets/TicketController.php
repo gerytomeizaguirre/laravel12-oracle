@@ -16,6 +16,7 @@ use App\Http\Requests\Tickets\ClasificarTicketSolicitud;
 use App\Http\Requests\Tickets\ListarTicketsSolicitud;
 use App\Http\Requests\Tickets\RegistrarTicketSolicitud;
 use App\Models\Activo;
+use App\Models\Operacion;
 use App\Models\Proceso;
 use App\Models\Proyecto;
 use App\Models\Subarea;
@@ -23,6 +24,7 @@ use App\Models\Ticket;
 use App\Models\User;
 use App\Queries\Despacho\ContextoDespacho;
 use App\Queries\Mantenimiento\OpcionesCorrectivo;
+use App\Queries\Operaciones\IncidenciasOrdenGeneral;
 use App\Queries\Tickets\IndicadoresTicket;
 use App\Queries\Tickets\VigenciaResolucionTicket;
 use Illuminate\Http\RedirectResponse;
@@ -83,6 +85,16 @@ class TicketController extends Controller
                 ]);
             }
         }
+        // B-13: registrar una incidencia desde una orden precarga su contexto (solo si la cuenta puede consultar la orden).
+        // No crea la asociación: la decide el Supervisor del proceso al clasificar y asignar (VincularTicketOrden).
+        if ($request->query('desde') === 'orden') {
+            $orden = Operacion::query()->find((int) $request->query('operacion'));
+            $valida = $orden !== null && $orden->proceso_id !== null && $actor->can('view', $orden);
+            $origen = ['valido' => $valida, 'orden' => $valida ? $orden->codigo : null];
+            if ($valida) {
+                $valores = array_filter(['proceso_id' => $orden->proceso_id, 'subarea_id' => $orden->subarea_id, 'activo_id' => $orden->activo_id]);
+            }
+        }
 
         return view('tickets.crear', [
             'procesos' => Proceso::query()->seleccionablesPara($actor)->orderBy('nombre')->get(['id', 'codigo', 'nombre']),
@@ -114,7 +126,9 @@ class TicketController extends Controller
             'seguimientos.autor', 'seguimientos.evidencia', 'ordenCorrectiva.operacion',
             'resoluciones.autor', 'resoluciones.evidencias', 'resoluciones.verificacion.verificador', 'resoluciones.verificacion.recepcion']);
         $actor = $request->user();
-        $puedeDerivar = $ticket->ordenCorrectiva === null && ! $ticket->proyectoVigente()->exists() && $ticket->tipo === TipoTicket::Falla
+        $vinculoOrdenVigente = $ticket->ordenVigente()->with(['operacion', 'vinculadoPor:id,name'])->first();
+        $puedeDerivar = $ticket->ordenCorrectiva === null && ! $ticket->proyectoVigente()->exists() && $vinculoOrdenVigente === null
+            && $ticket->tipo === TipoTicket::Falla
             && in_array($ticket->estado, [EstadoTicket::Asignado, EstadoTicket::EnAtencion], true)
             && $actor->can('derivarCorrectivo', $ticket);
         $supervisoresDerivacion = $puedeDerivar ? $opcionesCorrectivo->para($actor)['supervisores']
@@ -153,7 +167,7 @@ class TicketController extends Controller
         $historialProyectos = $ticket->vinculosProyecto()->with(['proyecto.operacion', 'vinculadoPor', 'retiradoPor'])
             ->orderBy('id')->get()->filter(fn ($v) => $actor->can('view', $v->proyecto));
         $puedeVincularProyecto = $actor->can('assign', $ticket) && $actor->can('create', Proyecto::class)
-            && $ticket->ordenCorrectiva === null
+            && $ticket->ordenCorrectiva === null && $vinculoOrdenVigente === null
             && in_array($ticket->estado, [EstadoTicket::Asignado, EstadoTicket::EnAtencion], true);
         $busquedaProyecto = $request->query('proyecto_q', '');
         $busquedaProyecto = is_string($busquedaProyecto) ? mb_substr(trim($busquedaProyecto), 0, 100) : '';
@@ -170,13 +184,33 @@ class TicketController extends Controller
                 ->with('operacion:id,nombre,area_id,supervisor_id,proceso_id')->orderByDesc('id')->limit(100)->get()
                 ->filter(fn ($proyecto) => $actor->can('vincularProyecto', [$ticket, $proyecto])) : collect();
 
+        // B-13: asociación con una orden general o preventiva (relación principal única; ver VincularTicketOrden).
+        $puedeVincularOrden = $actor->can('assign', $ticket) && $actor->can('create', Operacion::class)
+            && $ticket->ordenCorrectiva === null && ! $ticket->proyectoVigente()->exists()
+            && in_array($ticket->estado, [EstadoTicket::Asignado, EstadoTicket::EnAtencion], true);
+        $tipos = app(IncidenciasOrdenGeneral::class);
+        $ordenesCandidatas = $puedeVincularOrden
+            ? Operacion::query()->visiblePara($actor)->where('proceso_id', $ticket->proceso_id)->where('subarea_id', $ticket->subarea_id)
+                ->where('activo_id', $ticket->activo_id)->whereNotIn('estado', [EstadoOperacion::Cancelada->value, EstadoOperacion::Finalizada->value])
+                ->whereDoesntHave('ordenCorrectiva')->whereDoesntHave('proyecto')
+                ->orderByDesc('id')->limit(100)->get(['id', 'codigo', 'nombre', 'area_id', 'supervisor_id', 'proceso_id', 'subarea_id', 'activo_id', 'estado'])
+                ->filter(fn (Operacion $orden) => $actor->can('vincularOrden', [$ticket, $orden]))
+                ->map(fn (Operacion $orden) => (object) ['orden' => $orden, 'tipo' => $tipos->tipoOrden($orden)])->values()
+            : collect();
+        $vinculoOrdenVisible = $vinculoOrdenVigente && $actor->can('view', $vinculoOrdenVigente->operacion) ? $vinculoOrdenVigente : null;
+        $historialOrdenes = $ticket->vinculosOrden()->with(['operacion', 'vinculadoPor:id,name', 'retiradoPor:id,name'])
+            ->orderBy('id')->get()->filter(fn ($v) => $actor->can('view', $v->operacion))->values();
+
         return view('tickets.show', ['ticket' => $ticket, 'candidatos' => $candidatos,
+            'vinculoOrden' => $vinculoOrdenVisible, 'vinculoOrdenOculto' => $vinculoOrdenVigente !== null && $vinculoOrdenVisible === null,
+            'puedeVincularOrden' => $puedeVincularOrden, 'ordenesCandidatas' => $ordenesCandidatas, 'historialOrdenes' => $historialOrdenes,
+            'tokenVinculoOrden' => (string) Str::uuid(),
             'linea' => $linea, 'tokenSeguimiento' => (string) Str::uuid(), 'tokenResolucion' => (string) Str::uuid(),
             'puedeDerivar' => $puedeDerivar, 'supervisoresDerivacion' => $supervisoresDerivacion,
             'ultimaResolucion' => $ultimaResolucion, 'puedeVerificar' => $puedeVerificar, 'impedimentoVerificacion' => $impedimento,
             'evidenciasCitables' => $evidenciasCitables,
             'vigenciaCierre' => $ticket->estado === EstadoTicket::Cerrado ? $vigencia->cierreVigente($ticket) : null,
-            'vigenciaTecnica' => ($ticket->ordenCorrectiva || $vinculoProyecto) ? $vigencia->requisitoTecnico($ticket) : null,
+            'vigenciaTecnica' => ($ticket->ordenCorrectiva || $vinculoProyecto || $vinculoOrdenVigente) ? $vigencia->requisitoTecnico($ticket) : null,
             'tiempos' => $indicadores->calcular($ticket),
             'vinculoProyecto' => $vinculoProyectoVisible, 'puedeVincularProyecto' => $puedeVincularProyecto,
             'historialProyectos' => $historialProyectos,

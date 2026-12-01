@@ -3,7 +3,9 @@
     <h1 class="mb-2 mt-4 text-3xl font-bold">Registrar ticket</h1>
     <p class="mb-6 text-sm text-slate-600">Describe la falla o solicitud. La prioridad y el responsable se definirán después de clasificarla. No se crea una orden de trabajo.</p>
     <x-avisos />
-    @if($origen)<p class="mb-5 rounded-lg bg-blue-50 p-4 text-sm text-blue-900" role="status">{{ $origen['valido'] ? 'Contexto precargado desde «¿Qué va a trabajar hoy?». Revísalo antes de registrar.' : 'El contexto del despacho ya no está disponible. Selecciona un proceso autorizado.' }}</p>@endif
+    @if($origen && array_key_exists('orden', $origen))
+        <p class="mb-5 rounded-lg bg-blue-50 p-4 text-sm text-blue-900" role="status" data-origen-orden>{{ $origen['valido'] ? 'Contexto precargado desde la orden '.$origen['orden'].'. Tras clasificar y asignar el ticket, el Supervisor del proceso lo asocia a la orden desde su expediente.' : 'La orden indicada no está disponible. Selecciona un proceso autorizado.' }}</p>
+    @elseif($origen)<p class="mb-5 rounded-lg bg-blue-50 p-4 text-sm text-blue-900" role="status">{{ $origen['valido'] ? 'Contexto precargado desde «¿Qué va a trabajar hoy?». Revísalo antes de registrar.' : 'El contexto del despacho ya no está disponible. Selecciona un proceso autorizado.' }}</p>@endif
     @error('acceso')<p role="alert" class="mb-4 text-red-700">{{ $message }}</p>@enderror
     <form method="POST" action="{{ route('tickets.store') }}" class="panel max-w-3xl space-y-5" data-envio-unico novalidate>
         @csrf <input type="hidden" name="token_envio" value="{{ old('token_envio', $token) }}">

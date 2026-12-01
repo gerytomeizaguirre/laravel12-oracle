@@ -42,6 +42,9 @@ class VigenciaPlan
         if (! $proceso?->activo) {
             $motivos['proceso_id'] = 'El proceso del plan está inactivo.';
         }
+        if ($proceso?->area_id !== null && ! $proceso->area?->activo) {
+            $motivos['area_id'] = 'El área del plan está inactiva.';
+        }
         if ($subarea && (! $subarea->activo || (int) $subarea->proceso_id !== (int) $plan->proceso_id)) {
             $motivos['subarea_id'] = 'La subárea del plan está inactiva o no pertenece a su proceso.';
         }

@@ -219,19 +219,19 @@ class RecepcionOrdenesTest extends TestCase
         $this->assertNotNull($recepcion->huella_decision);
         $this->assertSame(EstadoOperacion::EnRevision, $this->operacion->fresh()->estado);
 
-        // Todos los requisitos técnicos cumplidos salvo M7, que no puede verificarse; M10 se muestra aparte.
+        // Todos los requisitos técnicos cumplidos. B-13: en esta orden general la consulta de asociaciones B-13 es
+        // completa y sin tickets, así que M7 se cumple; el bloqueo restante es el cierre financiero (M10), aparte.
         $requisitos = collect(app(RequisitosOrden::class)->cierreTecnico($this->operacion->fresh()))->keyBy('clave');
-        foreach (['actividades', 'tareas', 'evidencias', 'autorizacion', 'recepcion', 'recursos'] as $clave) {
+        foreach (['actividades', 'tareas', 'evidencias', 'autorizacion', 'recepcion', 'recursos', 'incidencias'] as $clave) {
             $this->assertSame(EstadoRequisito::Cumplido, $requisitos[$clave]->estado, $clave);
         }
-        $this->assertSame(EstadoRequisito::NoVerificable, $requisitos['incidencias']->estado);
         $this->actingAs($this->laura)->get(route('operaciones.show', $this->operacion))
             ->assertSee(['Recepción técnica conforme', 'Incidencias resueltas (M7)', 'Validación financiera (M10)',
                 'falta el cierre financiero confirmado', 'Aún no puede finalizarse'])
             ->assertDontSee('value="finalizada"', false);
 
         $this->estado('finalizada')->assertSessionHasErrors('estado');
-        $this->assertStringContainsString('(M7)', $this->error('estado'));
+        $this->assertStringContainsString('(M10)', $this->error('estado'));
         $this->assertStringNotContainsString('recepción', $this->error('estado'));
         $this->assertSame(EstadoOperacion::EnRevision, $this->operacion->fresh()->estado);
 

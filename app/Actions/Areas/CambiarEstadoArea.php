@@ -6,16 +6,18 @@ use App\Actions\Seguridad\RegistrarAuditoria;
 use App\Models\Area;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
 
 class CambiarEstadoArea
 {
     public function __construct(private RegistrarAuditoria $auditoria) {}
 
-    public function ejecutar(User $actor, Area $area, bool $activo): Area
+    public function ejecutar(User $actor, Area $area, bool $activo, ?string $motivo = null): Area
     {
-        return DB::transaction(function () use ($actor, $area, $activo) {
+        return DB::transaction(function () use ($actor, $area, $activo, $motivo) {
             $area = Area::query()->lockForUpdate()->findOrFail($area->getKey());
+            Gate::forUser($actor)->authorize('cambiarEstado', $area);
 
             if ($area->activo === $activo) {
                 return $area;
@@ -38,9 +40,15 @@ class CambiarEstadoArea
                 }
             }
 
+            $motivo = trim((string) $motivo);
+            if (mb_strlen($motivo) < 10 || mb_strlen($motivo) > 1000) {
+                throw ValidationException::withMessages(['motivo' => 'Explica el cambio de estado en 10 a 1,000 caracteres.']);
+            }
+
             $area->forceFill(['activo' => $activo])->save();
-            $this->auditoria->registrarArea($activo ? 'area.activada' : 'area.desactivada', $area, $actor, ['activo'], [
+            $this->auditoria->registrarArea($activo ? 'area.activada' : 'area.desactivada', $area, $actor, ['activo', 'motivo'], [
                 'activo' => ['antes' => ! $activo, 'despues' => $activo],
+                'motivo' => $motivo,
             ]);
 
             return $area;

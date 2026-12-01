@@ -111,7 +111,7 @@ class AreaController extends Controller
     public function activar(Request $request, Area $area, CambiarEstadoArea $cambiar): RedirectResponse
     {
         Gate::authorize('cambiarEstado', $area);
-        $cambiar->ejecutar($request->user(), $area, true);
+        $cambiar->ejecutar($request->user(), $area, true, is_string($request->input('motivo')) ? $request->input('motivo') : null);
 
         return back()->with('status', "El área {$area->codigo} fue activada.");
     }
@@ -119,7 +119,7 @@ class AreaController extends Controller
     public function desactivar(Request $request, Area $area, CambiarEstadoArea $cambiar): RedirectResponse
     {
         Gate::authorize('cambiarEstado', $area);
-        $cambiar->ejecutar($request->user(), $area, false);
+        $cambiar->ejecutar($request->user(), $area, false, is_string($request->input('motivo')) ? $request->input('motivo') : null);
 
         return back()->with('status', "El área {$area->codigo} fue desactivada. Su historia se conserva.");
     }

@@ -135,6 +135,7 @@ Route::middleware('cuenta.privada')->group(function () {
             ->whereNumber('ticket')->middleware(['can:viewAny,'.Ticket::class, 'throttle:seguimiento'])->name('tickets.proyecto.store');
         Route::delete('/tickets/{ticket}/proyecto', [VinculoTicketProyectoController::class, 'destroy'])
             ->whereNumber('ticket')->middleware(['can:viewAny,'.Ticket::class, 'throttle:seguimiento'])->name('tickets.proyecto.destroy');
+        require __DIR__.'/tickets-ordenes.php';
         Route::middleware('can:viewAny,'.Ticket::class)->prefix('tickets')->name('tickets.')
             ->controller(ResolucionTicketController::class)->whereNumber(['ticket', 'resolucion'])->group(function () {
                 Route::post('/{ticket}/resoluciones', 'proponer')->middleware('throttle:seguimiento')->name('resoluciones.store');

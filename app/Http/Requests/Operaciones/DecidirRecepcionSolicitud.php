@@ -28,6 +28,8 @@ class DecidirRecepcionSolicitud extends FormRequest
             'motivo' => [Rule::requiredIf(fn () => in_array($this->input('decision'), ['devuelta', 'rechazada'], true)), 'nullable', 'string', 'min:5', 'max:2000'],
             'declara_sin_incidencias' => ['accepted_if:decision,conforme'],
             'decidida_por_id' => ['prohibited'], 'huella_decision' => ['prohibited'],
+            // B-11: el revisor y la copia de independencia salen de la sesión y de la orden, nunca del formulario.
+            'revisor_id' => ['prohibited'], 'independencia' => ['prohibited'], 'observaciones_decision' => ['prohibited'],
         ];
     }
 

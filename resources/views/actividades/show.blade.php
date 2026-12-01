@@ -323,6 +323,26 @@
                             aria-describedby="archivo-ayuda{{ $errorEvidencia ? ' archivo-error' : '' }}" @if($errorEvidencia) aria-invalid="true" @endif>
                         <p id="archivo-ayuda" class="mt-2 text-xs text-slate-500">JPG, PNG o PDF de hasta 10 MB. El archivo es privado: solo quienes pueden consultar la actividad lo descargan.</p>
                         @if($errorEvidencia)<p id="archivo-error" class="mt-2 text-sm text-red-700">{{ $errorEvidencia }}</p>@endif
+                        <label for="clasificacion-evidencia" class="mt-3 block text-sm font-medium">Clasificación de esta evidencia</label>
+                        <select id="clasificacion-evidencia" name="clasificacion" class="campo" required>
+                            <option value="operativa" @selected(old('clasificacion') === 'operativa')>Operativa</option>
+                            <option value="operativa_sensible" @selected(old('clasificacion') === 'operativa_sensible')>Operativa sensible</option>
+                        </select>
+                        @error('clasificacion', 'evidencia')<p role="alert" class="text-sm text-red-700">{{ $message }}</p>@enderror
+                        <label for="evidencia-anterior" class="mt-3 block text-sm font-medium">Nueva versión de una evidencia (opcional)</label>
+                        <select id="evidencia-anterior" name="evidencia_anterior_id" class="campo">
+                            <option value="">Archivo nuevo</option>
+                            @php($reemplazadas = $evidencias->pluck('evidencia_anterior_id')->filter()->all())
+                            @foreach($evidencias as $anterior)
+                                @unless(in_array($anterior->id, $reemplazadas, true))
+                                    <option value="{{ $anterior->id }}" @selected((int) old('evidencia_anterior_id') === $anterior->id)>#{{ $anterior->id }} · {{ $anterior->nombre_original }}</option>
+                                @endunless
+                            @endforeach
+                        </select>
+                        @error('evidencia_anterior_id', 'evidencia')<p role="alert" class="text-sm text-red-700">{{ $message }}</p>@enderror
+                        <label for="motivo-version" class="mt-3 block text-sm font-medium">Motivo de la nueva versión</label>
+                        <textarea id="motivo-version" name="motivo_version" class="campo" maxlength="1000">{{ old('motivo_version') }}</textarea>
+                        @error('motivo_version', 'evidencia')<p role="alert" class="text-sm text-red-700">{{ $message }}</p>@enderror
                         <button type="submit" class="boton mt-3">Subir evidencia</button>
                     </form>
                 @endif
@@ -336,6 +356,7 @@
                                 <div class="min-w-0">
                                     <a href="{{ route('actividades.evidencias.show', [$actividad, $evidencia]) }}" class="enlace block truncate text-sm">{{ $evidencia->nombre_original }}</a>
                                     <p class="text-xs text-slate-500">{{ $evidencia->tamanoLegible() }} · {{ $evidencia->usuario?->name ?? 'cuenta no disponible' }} · {{ $evidencia->created_at?->timezone($zona)->format('d/m/Y H:i') }}</p>
+                                    <p class="text-xs text-slate-500">{{ $evidencia->clasificacion ? str_replace('_', ' ', $evidencia->clasificacion) : 'Histórica sin clasificación individual' }} · {{ $evidencia->numero_version ? 'versión '.$evidencia->numero_version : 'versión histórica no numerada' }}@if($evidencia->evidencia_anterior_id) · sustituye #{{ $evidencia->evidencia_anterior_id }}@endif</p>
                                 </div>
                             </li>
                         @endforeach

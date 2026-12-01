@@ -40,8 +40,9 @@ class GuardarFicha
                     $actual = $actual->newQuery()->lockForUpdate()->findOrFail($actual->id);
                     abort_if($padre && $actual->proceso_id !== $padre->id, 404);
                     Gate::forUser($actor)->authorize('update', $actual);
-                } elseif ($padre && ! $padre->activo) {
-                    throw ValidationException::withMessages(['estado' => 'Activa el proceso antes de crear subáreas.']);
+                } elseif ($padre && (! $padre->activo || ($padre->area_id !== null
+                    && ! Area::query()->whereKey($padre->area_id)->where('activo', true)->exists()))) {
+                    throw ValidationException::withMessages(['estado' => 'Activa el proceso y su área antes de crear subáreas.']);
                 }
 
                 // Bloquear referencias antes de revalidar su vigencia, incluso en llamadas a la acción.
