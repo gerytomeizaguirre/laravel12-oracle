@@ -52,6 +52,14 @@ class RegistrarTicket
                 }
             }
         }
+        // B-19 (D-07 §4.2): el solicitante vincula el reporte nuevo a un ticket suyo ya cerrado; el anterior no cambia.
+        $anterior = null;
+        if (($datos['ticket_anterior_id'] ?? null) !== null) {
+            $anterior = Ticket::query()->lockForUpdate()->find($datos['ticket_anterior_id']);
+            if (! $anterior || Gate::forUser($actor)->denies('registrarVinculado', $anterior)) {
+                throw ValidationException::withMessages(['ticket_anterior_id' => 'Solo puedes vincular el reporte a un ticket cerrado que tú registraste.']);
+            }
+        }
 
         $ticket = (new Ticket)->forceFill([
             'codigo' => 'TCK-'.strtoupper((string) Str::ulid()),
@@ -59,13 +67,14 @@ class RegistrarTicket
             'tipo' => $datos['tipo'], 'titulo' => $datos['titulo'], 'descripcion' => $datos['descripcion'],
             'proceso_id' => $proceso->id, 'subarea_id' => $subarea?->id, 'activo_id' => $activo?->id,
             'creado_por_id' => $actor->id, 'prioridad' => null, 'estado' => EstadoTicket::PendienteClasificacion,
-            'responsable_id' => null, 'version' => 1,
+            'responsable_id' => null, 'version' => 1, 'ticket_anterior_id' => $anterior?->id,
         ]);
         $ticket->save();
         $this->auditoria->registrarTicket('ticket.creado', $ticket, $actor,
-            ['codigo', 'tipo', 'titulo', 'descripcion', 'proceso_id', 'subarea_id', 'activo_id', 'estado'],
+            ['codigo', 'tipo', 'titulo', 'descripcion', 'proceso_id', 'subarea_id', 'activo_id', 'estado', ...($anterior ? ['ticket_anterior_id'] : [])],
             ['codigo' => $ticket->codigo, 'tipo' => $ticket->tipo->value, 'proceso_id' => $proceso->id,
-                'subarea_id' => $subarea?->id, 'activo_id' => $activo?->id, 'estado' => $ticket->estado->value]);
+                'subarea_id' => $subarea?->id, 'activo_id' => $activo?->id, 'estado' => $ticket->estado->value,
+                ...($anterior ? ['ticket_anterior_id' => $anterior->id] : [])]);
 
         return $ticket;
     }

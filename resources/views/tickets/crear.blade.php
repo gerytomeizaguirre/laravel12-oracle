@@ -3,12 +3,17 @@
     <h1 class="mb-2 mt-4 text-3xl font-bold">Registrar ticket</h1>
     <p class="mb-6 text-sm text-slate-600">Describe la falla o solicitud. La prioridad y el responsable se definirán después de clasificarla. No se crea una orden de trabajo.</p>
     <x-avisos />
-    @if($origen && array_key_exists('orden', $origen))
+    @php($anteriorId = $origen && array_key_exists('ticket', $origen) && ! $origen['valido'] ? null : old('ticket_anterior_id', $origen['ticket_id'] ?? null))
+    @if($origen && array_key_exists('ticket', $origen))
+        <p class="mb-5 rounded-lg bg-blue-50 p-4 text-sm text-blue-900" role="status" data-origen-ticket>{{ $origen['valido'] ? 'Este reporte quedará vinculado al ticket cerrado '.$origen['ticket'].', que no se modifica. Revisa el contexto precargado antes de registrar.' : 'El ticket indicado no está disponible para vincular. Puedes registrar un reporte nuevo sin vínculo.' }}</p>
+    @elseif($origen && array_key_exists('orden', $origen))
         <p class="mb-5 rounded-lg bg-blue-50 p-4 text-sm text-blue-900" role="status" data-origen-orden>{{ $origen['valido'] ? 'Contexto precargado desde la orden '.$origen['orden'].'. Tras clasificar y asignar el ticket, el Supervisor del proceso lo asocia a la orden desde su expediente.' : 'La orden indicada no está disponible. Selecciona un proceso autorizado.' }}</p>
     @elseif($origen)<p class="mb-5 rounded-lg bg-blue-50 p-4 text-sm text-blue-900" role="status">{{ $origen['valido'] ? 'Contexto precargado desde «¿Qué va a trabajar hoy?». Revísalo antes de registrar.' : 'El contexto del despacho ya no está disponible. Selecciona un proceso autorizado.' }}</p>@endif
     @error('acceso')<p role="alert" class="mb-4 text-red-700">{{ $message }}</p>@enderror
+    @error('ticket_anterior_id')<p role="alert" class="mb-4 text-red-700">{{ $message }}</p>@enderror
     <form method="POST" action="{{ route('tickets.store') }}" class="panel max-w-3xl space-y-5" data-envio-unico novalidate>
         @csrf <input type="hidden" name="token_envio" value="{{ old('token_envio', $token) }}">
+        @if($anteriorId)<input type="hidden" name="ticket_anterior_id" value="{{ $anteriorId }}">@endif
         <div><label class="mb-1 block text-sm font-medium" for="tipo">Tipo de reporte</label><select class="campo" id="tipo" name="tipo" required @error('tipo') aria-invalid="true" aria-describedby="tipo-error" @enderror><option value="">Selecciona</option>@foreach($tipos as $tipo)<option value="{{ $tipo->value }}" @selected(old('tipo') === $tipo->value)>{{ $tipo->etiqueta() }}</option>@endforeach</select>@error('tipo')<p id="tipo-error" class="text-sm text-red-700">{{ $message }}</p>@enderror</div>
         <div data-contexto-orden class="grid gap-4 sm:grid-cols-3">
             <div><label class="mb-1 block text-sm font-medium" for="proceso_id">Proceso</label><select class="campo" id="proceso_id" name="proceso_id" required @error('proceso_id') aria-invalid="true" aria-describedby="proceso_id-error" @enderror><option value="">Selecciona</option>@foreach($procesos as $proceso)<option value="{{ $proceso->id }}" @selected(old('proceso_id', $valores['proceso_id'] ?? '') == $proceso->id)>{{ $proceso->codigo }} · {{ $proceso->nombre }}</option>@endforeach</select>@error('proceso_id')<p id="proceso_id-error" class="text-sm text-red-700">{{ $message }}</p>@enderror</div>

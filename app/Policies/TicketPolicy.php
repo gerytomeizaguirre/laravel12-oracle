@@ -122,6 +122,56 @@ class TicketPolicy
         return $this->verificarResolucion($actor, $ticket);
     }
 
+    /**
+     * B-19 (D-07 §4.2): pide la reapertura de un ticket cerrado solo quien lo reportó, con la facultad de reportar y
+     * acceso vigente al ticket. No es triage ni una facultad del rol: el Administrador solo la tiene sobre sus propios
+     * reportes, como cualquier solicitante. Plazo, orden finalizada y proceso inactivo los comprueba ReaperturaSolicitante.
+     */
+    public function solicitarReapertura(User $actor, Ticket $ticket): bool
+    {
+        return $ticket->estado === EstadoTicket::Cerrado
+            && (int) $ticket->creado_por_id === (int) $actor->id
+            && $actor->tienePermiso('tickets.registrar')
+            && $this->continuidad()->operable($ticket)
+            && $this->view($actor, $ticket);
+    }
+
+    /** B-19: el solicitante de un ticket cerrado registra otro reporte vinculado a él (plazo vencido u orden finalizada). */
+    public function registrarVinculado(User $actor, Ticket $anterior): bool
+    {
+        return $anterior->estado === EstadoTicket::Cerrado
+            && (int) $anterior->creado_por_id === (int) $actor->id
+            && $this->create($actor)
+            && $this->view($actor, $anterior);
+    }
+
+    /**
+     * B-20 (D-07 §4.4.2): desde «pendiente de clasificación», el Supervisor del proceso propone cerrar sin intervención.
+     * Es un acto de triage: exige proceso activo como clasificar (B-18) y nunca lo tiene el Administrador (B-22).
+     */
+    public function proponerCierreSinIntervencion(User $actor, Ticket $ticket): bool
+    {
+        return $ticket->estado === EstadoTicket::PendienteClasificacion && $this->gestiona($actor, $ticket);
+    }
+
+    /**
+     * B-28 (D-07 §4.4.8): el Supervisor del proceso (incluido el verificador original mientras lo sea) solicita la
+     * rectificación de una verificación. Las condiciones del ticket las comprueba SolicitarRectificacionTicket.
+     */
+    public function solicitarRectificacion(User $actor, Ticket $ticket): bool
+    {
+        return $actor->rolDefinido() === Rol::Supervisor
+            && $actor->tienePermiso('tickets.supervisar')
+            && $this->continuidad()->operable($ticket)
+            && $actor->supervisaArea((int) $ticket->proceso->area_id)
+            && $ticket->proceso->tieneAccesoExplicito($actor);
+    }
+
+    public function decidirRectificacion(User $actor, Ticket $ticket): bool
+    {
+        return $this->verificarResolucion($actor, $ticket);
+    }
+
     private function operadorResponsable(User $actor, Ticket $ticket): bool
     {
         return $actor->tienePermiso('tickets.atender')

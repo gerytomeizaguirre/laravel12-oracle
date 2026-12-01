@@ -216,20 +216,69 @@
         @if($puedeVerificar)
             <form method="POST" action="{{ route('tickets.resoluciones.verificar', [$ticket, $ultimaResolucion]) }}" class="mt-4 space-y-3" data-envio-unico novalidate>
                 @csrf @method('PATCH')<input type="hidden" name="version" value="{{ $ticket->version }}">
-                <h3 class="font-semibold">Decidir verificación de la resolución n.º {{ $ultimaResolucion->numero }}</h3>
+                <h3 class="font-semibold">Decidir verificación {{ $ultimaResolucion->sin_intervencion ? 'del cierre sin intervención' : 'de la resolución' }} n.º {{ $ultimaResolucion->numero }}</h3>
                 @error('version', 'verificacion')<p role="alert" class="text-sm text-red-700">{{ $message }}</p>@enderror
-                <div><label class="mb-1 block text-sm font-medium" for="decision-verificacion">Decisión</label><select class="campo" id="decision-verificacion" name="decision" required @error('decision', 'verificacion') aria-invalid="true" aria-describedby="decision-verificacion-error" @enderror><option value="">Selecciona</option><option value="conforme" @selected(old('decision') === 'conforme')>Conforme y cerrar</option><option value="devuelta" @selected(old('decision') === 'devuelta')>Devolver a atención</option></select>@error('decision', 'verificacion')<p id="decision-verificacion-error" role="alert" class="text-sm text-red-700">{{ $message }}</p>@enderror</div>
+                <div><label class="mb-1 block text-sm font-medium" for="decision-verificacion">Decisión</label><select class="campo" id="decision-verificacion" name="decision" required @error('decision', 'verificacion') aria-invalid="true" aria-describedby="decision-verificacion-error" @enderror><option value="">Selecciona</option><option value="conforme" @selected(old('decision') === 'conforme')>Conforme y cerrar</option><option value="devuelta" @selected(old('decision') === 'devuelta')>{{ $ultimaResolucion->sin_intervencion ? 'Devolver al trámite de clasificación' : 'Devolver a atención' }}</option></select>@error('decision', 'verificacion')<p id="decision-verificacion-error" role="alert" class="text-sm text-red-700">{{ $message }}</p>@enderror</div>
                 <div><label class="mb-1 block text-sm font-medium" for="motivo-verificacion">Motivo de devolución <span class="font-normal text-slate-500">(obligatorio si se devuelve)</span></label><textarea class="campo" id="motivo-verificacion" name="motivo" rows="2" maxlength="2000" @error('motivo', 'verificacion') aria-invalid="true" aria-describedby="motivo-verificacion-error" @enderror>{{ old('motivo') }}</textarea>@error('motivo', 'verificacion')<p id="motivo-verificacion-error" role="alert" class="text-sm text-red-700">{{ $message }}</p>@enderror</div>
                 <button class="boton" type="submit">Registrar decisión</button>
             </form>
+        @endif
+        @if($puedeSolicitarRectificacion)
+            <form method="POST" action="{{ route('tickets.rectificaciones.store', $ticket) }}" enctype="multipart/form-data" class="mt-5 space-y-3 border-t pt-4" data-envio-unico>
+                @csrf
+                <input type="hidden" name="version" value="{{ $ticket->version }}">
+                <input type="hidden" name="token_envio" value="{{ old('token_envio', $tokenRectificacion) }}">
+                <h3 class="font-semibold">Solicitar rectificación de la verificación</h3>
+                @error('version', 'rectificacion')<p role="alert" class="text-sm text-red-700">{{ $message }}</p>@enderror
+                @error('rectificacion', 'rectificacion')<p role="alert" class="text-sm text-red-700">{{ $message }}</p>@enderror
+                <p class="text-sm text-slate-600">Solo para tickets sin orden. La verificación original permanece en el historial hasta que otra persona decida.</p>
+                <label class="block text-sm" for="rectificacion-motivo">Motivo del error</label>
+                <textarea class="campo" id="rectificacion-motivo" name="motivo" minlength="10" maxlength="2000" required>{{ old('motivo') }}</textarea>
+                @error('motivo', 'rectificacion')<p role="alert" class="text-sm text-red-700">{{ $message }}</p>@enderror
+                <label class="block text-sm" for="rectificacion-archivo">Evidencia privada (PDF, JPG o PNG)</label>
+                <input class="campo" id="rectificacion-archivo" name="archivo" type="file" accept=".pdf,.jpg,.jpeg,.png" required>
+                @error('archivo', 'rectificacion')<p role="alert" class="text-sm text-red-700">{{ $message }}</p>@enderror
+                <button class="boton" type="submit">Solicitar revisión</button>
+            </form>
+        @endif
+        @if($rectificacionPendiente && ($ticket->estado !== \App\Enums\EstadoTicket::Cerrado
+            || (int) $rectificacionPendiente->verificacion_ticket_id !== (int) $ultimaResolucion?->verificacion?->id))
+            <p class="mt-4 rounded-lg bg-slate-50 p-3 text-sm text-slate-700" role="status" data-rectificacion-sin-efecto>Hay una solicitud de rectificación sin decidir sobre una verificación que ya no sostiene el cierre (el ticket fue reabierto por otra vía): no puede decidirse y se conserva en el historial.</p>
+        @elseif($rectificacionPendiente)
+            <p class="mt-4 rounded-lg bg-amber-50 p-3 text-sm text-amber-900" role="status">Rectificación pendiente de revisión independiente.</p>
+            @if($puedeDecidirRectificacion)
+                <form method="POST" action="{{ route('tickets.rectificaciones.decidir', [$ticket, $rectificacionPendiente]) }}" class="mt-3 space-y-3">
+                    @csrf @method('PATCH')
+                    <input type="hidden" name="version" value="{{ $ticket->version }}">
+                    <h3 class="font-semibold">Decidir rectificación</h3>
+                    <label class="block text-sm" for="rectificacion-decision">Decisión</label>
+                    <select class="campo" id="rectificacion-decision" name="decision" required><option value="">Selecciona</option><option value="autorizada">Autorizar</option><option value="rechazada">Rechazar</option></select>
+                    <label class="block text-sm" for="rectificacion-motivo-decision">Motivo de la decisión</label>
+                    <textarea class="campo" id="rectificacion-motivo-decision" name="motivo" minlength="10" maxlength="2000" required>{{ old('motivo') }}</textarea>
+                    @error('motivo', 'decision_rectificacion')<p role="alert" class="text-sm text-red-700">{{ $message }}</p>@enderror
+                    @error('decision', 'decision_rectificacion')<p role="alert" class="text-sm text-red-700">{{ $message }}</p>@enderror
+                    @error('version', 'decision_rectificacion')<p role="alert" class="text-sm text-red-700">{{ $message }}</p>@enderror
+                    <button class="boton" type="submit">Registrar decisión</button>
+                </form>
+            @endif
+        @endif
+        @if($rectificaciones->isNotEmpty())
+            <div class="mt-4 border-t pt-4"><h3 class="font-semibold">Historial de rectificaciones</h3>
+                @foreach($rectificaciones as $rectificacion)
+                    <p class="mt-2 text-sm" data-rectificacion="{{ $rectificacion->estado->value }}">Verificación n.º {{ $rectificacion->verificacion_ticket_id }}: {{ $rectificacion->estado->etiqueta() }} · solicitó {{ $rectificacion->solicitante->name }} · {{ $rectificacion->created_at->timezone(\App\Models\Operacion::ZONA)->format('d/m/Y H:i') }}.
+                        @if($rectificacion->decisor) Decidió {{ $rectificacion->decisor->name }} · {{ $rectificacion->decidida_at->timezone(\App\Models\Operacion::ZONA)->format('d/m/Y H:i') }}.@endif
+                        <a class="enlace" href="{{ route('tickets.evidencias.show', [$ticket, $rectificacion->evidencia->seguimiento_ticket_id, $rectificacion->evidencia]) }}">Evidencia</a>
+                    </p>
+                @endforeach
+            </div>
         @endif
         <div class="mt-5 border-t pt-4">
             <h3 class="font-semibold">Historial de propuestas y decisiones</h3>
             @forelse($ticket->resoluciones->sortBy('numero') as $resolucion)
                 <article class="mt-3 rounded-lg border border-slate-200 p-3 text-sm">
-                    <p class="font-semibold">Resolución n.º {{ $resolucion->numero }} · {{ $resolucion->autor->name }} · {{ $resolucion->created_at->timezone(\App\Models\Operacion::ZONA)->format('d/m/Y H:i') }}</p>
-                    <p class="mt-2 whitespace-pre-wrap"><strong>Solución:</strong> {{ $resolucion->solucion }}</p>
-                    <p class="mt-1 whitespace-pre-wrap"><strong>Resultado:</strong> {{ $resolucion->resultado }}</p>
+                    <p class="font-semibold">{{ $resolucion->sin_intervencion ? 'Cierre sin intervención' : 'Resolución' }} n.º {{ $resolucion->numero }} · {{ $resolucion->autor->name }} · {{ $resolucion->created_at->timezone(\App\Models\Operacion::ZONA)->format('d/m/Y H:i') }}</p>
+                    <p class="mt-2 whitespace-pre-wrap"><strong>{{ $resolucion->sin_intervencion ? 'Motivo:' : 'Solución:' }}</strong> {{ $resolucion->solucion }}</p>
+                    <p class="mt-1 whitespace-pre-wrap"><strong>{{ $resolucion->sin_intervencion ? 'Comprobación:' : 'Resultado:' }}</strong> {{ $resolucion->resultado }}</p>
                     @if($resolucion->observaciones)<p class="mt-1 whitespace-pre-wrap"><strong>Observaciones:</strong> {{ $resolucion->observaciones }}</p>@endif
                     @if($resolucion->evidencias->isNotEmpty())
                         <p class="mt-1"><strong>Evidencias citadas:</strong>
@@ -238,9 +287,14 @@
                             @endforeach
                         </p>
                     @endif
-                    @if($verificacion = $resolucion->verificacion)
-                        <p class="mt-2 font-medium">{{ $verificacion->decision->etiqueta() }} · {{ $verificacion->verificador->name }} · {{ $verificacion->created_at->timezone(\App\Models\Operacion::ZONA)->format('d/m/Y H:i') }}</p>
-                        @if($verificacion->motivo)<p class="mt-1 whitespace-pre-wrap">Motivo: {{ $verificacion->motivo }}</p>@endif
+                    @if($resolucion->verificaciones->isNotEmpty())
+                        @foreach($resolucion->verificaciones->sortBy('id') as $verificacion)
+                            <p class="mt-2 font-medium">{{ $resolucion->sin_intervencion && $verificacion->decision === \App\Enums\DecisionVerificacionTicket::Devuelta ? 'Devuelta al trámite de clasificación' : $verificacion->decision->etiqueta() }} · {{ $verificacion->verificador->name }} · {{ $verificacion->created_at->timezone(\App\Models\Operacion::ZONA)->format('d/m/Y H:i') }}
+                                @if($verificacion->ciclo > 1) · Ciclo {{ $verificacion->ciclo }} @endif
+                                @if($verificacion->rectificada()) · <span data-verificacion-rectificada>Rectificada</span> @endif
+                            </p>
+                            @if($verificacion->motivo)<p class="mt-1 whitespace-pre-wrap">Motivo: {{ $verificacion->motivo }}</p>@endif
+                        @endforeach
                     @else<p class="mt-2 text-amber-800">Pendiente de verificación independiente.</p>@endif
                 </article>
             @empty<p class="mt-2 text-sm text-slate-600">Todavía no hay resolución propuesta.</p>@endforelse
@@ -256,6 +310,7 @@
             <p class="mt-2 text-xs text-slate-500">Primera propuesta: {{ $tiempos['primera_propuesta'] === null ? '—' : $tiempos['primera_propuesta'].' min' }} · Devoluciones: {{ $tiempos['devoluciones'] }} · Reaperturas: {{ $tiempos['reaperturas'] }}</p>
         </div>
     </section>
+    @include('tickets.partials.ciclo')
 
     @can('agregarSeguimiento', $ticket)
         <form class="panel mt-6 space-y-4" method="POST" action="{{ route('tickets.seguimientos.store', $ticket) }}" enctype="multipart/form-data" data-envio-unico novalidate>

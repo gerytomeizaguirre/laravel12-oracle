@@ -136,12 +136,14 @@ Route::middleware('cuenta.privada')->group(function () {
         Route::delete('/tickets/{ticket}/proyecto', [VinculoTicketProyectoController::class, 'destroy'])
             ->whereNumber('ticket')->middleware(['can:viewAny,'.Ticket::class, 'throttle:seguimiento'])->name('tickets.proyecto.destroy');
         require __DIR__.'/tickets-ordenes.php';
+        require __DIR__.'/tickets-rectificaciones.php';
         Route::middleware('can:viewAny,'.Ticket::class)->prefix('tickets')->name('tickets.')
             ->controller(ResolucionTicketController::class)->whereNumber(['ticket', 'resolucion'])->group(function () {
                 Route::post('/{ticket}/resoluciones', 'proponer')->middleware('throttle:seguimiento')->name('resoluciones.store');
                 Route::patch('/{ticket}/resoluciones/{resolucion}/verificar', 'decidir')->name('resoluciones.verificar');
                 Route::patch('/{ticket}/reabrir', 'reabrir')->name('reabrir');
             });
+        require __DIR__.'/tickets-ciclo.php';
         Route::get('/mi-perfil', [PerfilController::class, 'edit'])->middleware('can:perfil.ver')->name('perfil.edit');
         Route::patch('/mi-perfil', [PerfilController::class, 'update'])->middleware(['can:perfil.actualizar', 'throttle:contrasenas'])->name('perfil.update');
         Route::put('/mi-perfil/contrasena', [PerfilController::class, 'password'])->middleware(['can:perfil.contrasena', 'throttle:contrasenas'])->name('perfil.password');

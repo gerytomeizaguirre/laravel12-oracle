@@ -19,7 +19,7 @@ class Ticket extends Model
     protected static function booted(): void
     {
         static::updating(function (Ticket $ticket): void {
-            if ($ticket->isDirty(['codigo', 'creado_por_id', 'created_at', 'proceso_id', 'subarea_id', 'activo_id', 'descripcion', 'titulo'])) {
+            if ($ticket->isDirty(['codigo', 'creado_por_id', 'created_at', 'proceso_id', 'subarea_id', 'activo_id', 'descripcion', 'titulo', 'ticket_anterior_id'])) {
                 throw new \LogicException('El reporte original y el código del ticket son permanentes.');
             }
         });
@@ -111,6 +111,29 @@ class Ticket extends Model
     public function verificaciones(): HasMany
     {
         return $this->hasMany(VerificacionTicket::class);
+    }
+
+    /** B-28: solicitudes de rectificación de verificaciones de este ticket. */
+    public function rectificaciones(): HasMany
+    {
+        return $this->hasMany(RectificacionVerificacionTicket::class);
+    }
+
+    /** B-19/B-28: ciclos de reapertura registrados (identidad, fecha, origen, actor y cierre reabierto). */
+    public function reaperturas(): HasMany
+    {
+        return $this->hasMany(ReaperturaTicket::class);
+    }
+
+    /** B-19 (D-07 §4.2): ticket cerrado al que el solicitante vinculó este reporte nuevo. */
+    public function ticketAnterior(): BelongsTo
+    {
+        return $this->belongsTo(Ticket::class, 'ticket_anterior_id');
+    }
+
+    public function ticketsPosteriores(): HasMany
+    {
+        return $this->hasMany(Ticket::class, 'ticket_anterior_id');
     }
 
     public function scopeVisiblePara(Builder $query, User $actor): void

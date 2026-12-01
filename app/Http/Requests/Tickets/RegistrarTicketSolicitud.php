@@ -16,7 +16,7 @@ class RegistrarTicketSolicitud extends FormRequest
 
     protected function prepareForValidation(): void
     {
-        foreach (['subarea_id', 'activo_id'] as $campo) {
+        foreach (['subarea_id', 'activo_id', 'ticket_anterior_id'] as $campo) {
             if ($this->input($campo) === '') {
                 $this->merge([$campo => null]);
             }
@@ -32,6 +32,8 @@ class RegistrarTicketSolicitud extends FormRequest
             'proceso_id' => ['required', 'integer', 'min:1'],
             'subarea_id' => ['nullable', 'integer', 'min:1'],
             'activo_id' => ['nullable', 'integer', 'min:1'],
+            // B-19: pertenencia y estado del ticket anterior comprobados en RegistrarTicket (TicketPolicy::registrarVinculado).
+            'ticket_anterior_id' => ['nullable', 'integer', 'min:1'],
             'token_envio' => ['required', 'uuid'],
             'creado_por_id' => ['prohibited'], 'codigo' => ['prohibited'],
             'prioridad' => ['prohibited'], 'estado' => ['prohibited'], 'responsable_id' => ['prohibited'],

@@ -5,7 +5,9 @@ namespace App\Http\Controllers\Tickets;
 use App\Actions\Tickets\AsignarTicket;
 use App\Actions\Tickets\ClasificarTicket;
 use App\Actions\Tickets\RegistrarTicket;
+use App\Enums\DecisionVerificacionTicket;
 use App\Enums\EstadoOperacion;
+use App\Enums\EstadoRectificacionTicket;
 use App\Enums\EstadoTicket;
 use App\Enums\Prioridad;
 use App\Enums\Rol;
@@ -96,6 +98,15 @@ class TicketController extends Controller
                 $valores = array_filter(['proceso_id' => $orden->proceso_id, 'subarea_id' => $orden->subarea_id, 'activo_id' => $orden->activo_id]);
             }
         }
+        // B-19 (D-07 §4.2): reporte nuevo vinculado a un ticket cerrado del mismo solicitante; RegistrarTicket lo revalida.
+        if ($request->query('desde') === 'ticket') {
+            $anterior = Ticket::query()->find((int) $request->query('anterior'));
+            $valida = $anterior !== null && $actor->can('registrarVinculado', $anterior);
+            $origen = ['valido' => $valida, 'ticket' => $valida ? $anterior->codigo : null, 'ticket_id' => $valida ? $anterior->id : null];
+            if ($valida) {
+                $valores = array_filter(['proceso_id' => $anterior->proceso_id, 'subarea_id' => $anterior->subarea_id, 'activo_id' => $anterior->activo_id]);
+            }
+        }
 
         return view('tickets.crear', [
             'procesos' => Proceso::query()->seleccionablesPara($actor)->orderBy('nombre')->get(['id', 'codigo', 'nombre']),
@@ -125,7 +136,9 @@ class TicketController extends Controller
         $ticket->load(['proceso', 'subarea', 'activo', 'creadoPor', 'responsable', 'clasificadoPor',
             'asignaciones.responsable', 'asignaciones.anterior', 'asignaciones.asignadoPor',
             'seguimientos.autor', 'seguimientos.evidencia', 'ordenCorrectiva.operacion',
-            'resoluciones.autor', 'resoluciones.evidencias', 'resoluciones.verificacion.verificador', 'resoluciones.verificacion.recepcion']);
+            'resoluciones.autor', 'resoluciones.evidencias', 'resoluciones.verificacion.verificador', 'resoluciones.verificacion.recepcion',
+            'resoluciones.verificaciones.verificador', 'resoluciones.verificaciones.rectificaciones',
+            'rectificaciones.solicitante', 'rectificaciones.decisor', 'rectificaciones.evidencia']);
         $actor = $request->user();
         $vinculoOrdenVigente = $ticket->ordenVigente()->with(['operacion', 'vinculadoPor:id,name'])->first();
         $puedeDerivar = $ticket->ordenCorrectiva === null && ! $ticket->proyectoVigente()->exists() && $vinculoOrdenVigente === null
@@ -146,7 +159,9 @@ class TicketController extends Controller
             $id = json_decode($evento->valores ?? '{}', true)['seguimiento_id'] ?? null;
             $seguimiento = $id ? $seguimientos->get($id) : null;
             $soloSeguimiento = in_array($evento->accion, ['ticket.atencion_iniciada', 'ticket.seguimiento_registrado',
-                'ticket.resolucion_propuesta', 'ticket.verificacion_conforme', 'ticket.verificacion_devuelta', 'ticket.reabierto'], true);
+                'ticket.resolucion_propuesta', 'ticket.verificacion_conforme', 'ticket.verificacion_devuelta', 'ticket.reabierto',
+                'ticket.cierre_sin_intervencion_propuesto', 'ticket.reapertura_solicitada',
+                'ticket.rectificacion_solicitada', 'ticket.rectificacion_autorizada', 'ticket.rectificacion_rechazada'], true);
 
             return collect([
                 ...($soloSeguimiento ? [] : [(object) ['evento' => $evento, 'seguimiento' => null]]),
@@ -156,10 +171,29 @@ class TicketController extends Controller
 
         $ultimaResolucion = $ticket->resoluciones->sortByDesc('numero')->first();
         // La vista solo ofrece el formulario; DecidirVerificacionTicket repite cada comprobación con el ticket bloqueado.
-        $pendiente = $ticket->estado === EstadoTicket::PendienteVerificacion && $ultimaResolucion !== null && $ultimaResolucion->verificacion === null;
+        $ultimaVerificacion = $ultimaResolucion?->verificacion;
+        $pendiente = $ticket->estado === EstadoTicket::PendienteVerificacion && $ultimaResolucion !== null
+            && ($ultimaVerificacion === null || $ultimaVerificacion->rectificada());
         $impedimento = $pendiente && $actor->can('verificarResolucion', $ticket)
             ? $vigencia->impedimentoVerificacion($actor, $ticket, $ultimaResolucion) : null;
         $puedeVerificar = $pendiente && $actor->can('verificarResolucion', $ticket) && $impedimento === null;
+        $rectificaciones = $ticket->rectificaciones->sortByDesc('id');
+        $rectificacionPendiente = $rectificaciones->first(fn ($r) => $r->estado === EstadoRectificacionTicket::Pendiente);
+        $sinOrden = $ticket->ordenCorrectiva === null && $ticket->proyectoVigente()->doesntExist()
+            && $ticket->ordenVigente()->doesntExist();
+        $puedeSolicitarRectificacion = $sinOrden && $ticket->estado === EstadoTicket::Cerrado
+            && $ultimaVerificacion?->decision === DecisionVerificacionTicket::Conforme
+            && ! $rectificaciones->contains(fn ($r) => (int) $r->verificacion_ticket_id === (int) $ultimaVerificacion->id
+                && $r->estado !== EstadoRectificacionTicket::Rechazada)
+            && $actor->can('solicitarRectificacion', $ticket);
+        $puedeDecidirRectificacion = $sinOrden && $rectificacionPendiente !== null
+            && $ticket->estado === EstadoTicket::Cerrado && $actor->can('decidirRectificacion', $ticket)
+            // Integración B-19/B-28: una solicitud sobre una verificación que ya no sostiene el cierre no se ofrece.
+            && (int) $rectificacionPendiente->verificacion_ticket_id === (int) $ultimaVerificacion?->id
+            && (int) $actor->id !== (int) $rectificacionPendiente->solicitada_por_id
+            && (int) $actor->id !== (int) $ultimaVerificacion?->verificada_por_id
+            && ! $ticket->asignaciones->contains('responsable_id', $actor->id)
+            && $vigencia->impedimentoVerificacion($actor, $ticket, $ultimaResolucion) === null;
         $evidenciasCitables = $ticket->estado === EstadoTicket::EnAtencion && $actor->can('proponerResolucion', $ticket)
             ? $ticket->seguimientos->pluck('evidencia')->filter()->sortBy('id')->values() : collect();
 
@@ -210,6 +244,9 @@ class TicketController extends Controller
             'linea' => $linea, 'tokenSeguimiento' => (string) Str::uuid(), 'tokenResolucion' => (string) Str::uuid(),
             'puedeDerivar' => $puedeDerivar, 'supervisoresDerivacion' => $supervisoresDerivacion,
             'ultimaResolucion' => $ultimaResolucion, 'puedeVerificar' => $puedeVerificar, 'impedimentoVerificacion' => $impedimento,
+            'rectificaciones' => $rectificaciones, 'rectificacionPendiente' => $rectificacionPendiente,
+            'puedeSolicitarRectificacion' => $puedeSolicitarRectificacion, 'puedeDecidirRectificacion' => $puedeDecidirRectificacion,
+            'tokenRectificacion' => (string) Str::uuid(),
             'evidenciasCitables' => $evidenciasCitables,
             'vigenciaCierre' => $ticket->estado === EstadoTicket::Cerrado ? $vigencia->cierreVigente($ticket) : null,
             'vigenciaTecnica' => ($ticket->ordenCorrectiva || $vinculoProyecto || $vinculoOrdenVigente) ? $vigencia->requisitoTecnico($ticket) : null,

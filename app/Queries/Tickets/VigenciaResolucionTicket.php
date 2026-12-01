@@ -5,6 +5,7 @@ namespace App\Queries\Tickets;
 use App\Enums\DecisionVerificacionTicket;
 use App\Enums\EstadoOperacion;
 use App\Enums\EstadoRecepcion;
+use App\Enums\EstadoRectificacionTicket;
 use App\Enums\EstadoRequisito;
 use App\Enums\EstadoTicket;
 use App\Enums\OrigenCorrectivo;
@@ -118,6 +119,7 @@ class VigenciaResolucionTicket
         $resolucion = $ticket->resoluciones()->orderByDesc('numero')->first();
         $verificacion = $resolucion?->verificacion;
         if (! $verificacion || $verificacion->decision !== DecisionVerificacionTicket::Conforme
+            || $verificacion->rectificada()
             || (int) $verificacion->ticket_id !== (int) $ticket->id
             || (int) $verificacion->verificada_por_id === (int) $resolucion->propuesta_por_id) {
             return ['estado' => EstadoRequisito::NoVerificable, 'detalle' => 'Falta una verificación independiente e íntegra de la última resolución.'];
@@ -143,6 +145,12 @@ class VigenciaResolucionTicket
     public function impedimentoVerificacion(User $actor, Ticket $ticket, ResolucionTicket $resolucion): ?string
     {
         $id = (int) $actor->id;
+        // B-28: quien emitió una verificación de esta propuesta que quedó rectificada (en cualquier ciclo anterior)
+        // no vuelve a verificarla ni decide sobre sus ciclos posteriores.
+        if ($resolucion->verificaciones()->where('verificada_por_id', $id)
+            ->whereHas('rectificaciones', fn ($q) => $q->where('estado', EstadoRectificacionTicket::Autorizada->value))->exists()) {
+            return 'Quien emitió la verificación rectificada no puede verificarla nuevamente.';
+        }
         if ((int) $resolucion->propuesta_por_id === $id || (int) $ticket->responsable_id === $id) {
             return 'Quien atendió el ticket o propuso la resolución no puede verificarla.';
         }

@@ -10,20 +10,18 @@ use App\Models\SeguimientoTicket;
 use App\Models\Ticket;
 use App\Models\User;
 use App\Queries\Tickets\ContinuidadTicket;
+use App\Support\Tickets\ArchivoEvidenciaTicket;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Storage;
-use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Throwable;
 
 class RegistrarSeguimientoTicket
 {
-    private const EXTENSION_POR_MIME = ['image/jpeg' => 'jpg', 'image/png' => 'png', 'application/pdf' => 'pdf'];
-
-    public function __construct(private RegistrarAuditoria $auditoria) {}
+    public function __construct(private RegistrarAuditoria $auditoria, private ArchivoEvidenciaTicket $archivos) {}
 
     public function ejecutar(User $actor, Ticket $ticket, array $datos, ?UploadedFile $archivo): SeguimientoTicket
     {
@@ -36,19 +34,7 @@ class RegistrarSeguimientoTicket
         $nombre = null;
         $tamano = null;
         if ($archivo) {
-            $mime = (string) $archivo->getMimeType();
-            if (! isset(self::EXTENSION_POR_MIME[$mime])) {
-                throw ValidationException::withMessages(['archivo' => 'Solo se admiten archivos JPG, PNG o PDF.']);
-            }
-            $extension = self::EXTENSION_POR_MIME[$mime];
-            $ruta = 'evidencias/tickets/'.$ticket->id.'/'.Str::uuid().'.'.$extension;
-            $base = pathinfo(str_replace('\\', '/', $archivo->getClientOriginalName()), PATHINFO_FILENAME);
-            $base = trim(preg_replace('/[\x00-\x1F\x7F"\/:*?<>|]+/u', '', $base) ?? '');
-            $nombre = Str::limit($base === '' ? 'evidencia' : $base, 200, '').'.'.$extension;
-            $tamano = (int) $archivo->getSize();
-            if (Storage::disk(Evidencia::DISCO)->putFileAs(dirname($ruta), $archivo, basename($ruta)) === false) {
-                throw new \RuntimeException('No se pudo guardar la evidencia del ticket.');
-            }
+            ['ruta' => $ruta, 'mime' => $mime, 'nombre_original' => $nombre, 'tamano' => $tamano] = $this->archivos->guardar($ticket, $archivo);
         }
 
         try {

@@ -72,7 +72,9 @@ class RegistrarAuditoria
         'variable_medicion' => ['codigo', 'nombre', 'unidad', 'tipo', 'decimales', 'descripcion', 'activo'],
         'alerta_condicion' => ['estado', 'decision', 'seguimiento', 'ticket_id', 'operacion_id', 'lecturas_asociadas'],
         'ticket' => ['codigo', 'tipo', 'titulo', 'descripcion', 'proceso_id', 'subarea_id', 'activo_id', 'prioridad',
-            'estado', 'responsable_id', 'asignacion', 'motivo', 'seguimiento', 'evidencia', 'resolucion', 'verificacion', 'proyecto_id'],
+            'estado', 'responsable_id', 'asignacion', 'motivo', 'seguimiento', 'evidencia', 'resolucion', 'verificacion', 'rectificacion', 'proyecto_id',
+            // B-19: ciclo de reapertura y vínculo con un ticket anterior (nombres de campo; el motivo nunca se copia).
+            'reapertura', 'ticket_anterior_id'],
         // M8.1: ficha del proyecto (nombres de campo; nombre, objetivo, alcance y motivo nunca se copian).
         'proyecto' => ['codigo', 'operacion_id', 'nombre', 'objetivo', 'alcance', 'modalidad', 'coordinador_id', 'fecha_inicio', 'fecha_limite', 'motivo', 'version'],
         'proveedor' => ['codigo', 'razon_social', 'nombre_comercial', 'identificador_registral', 'contacto_comercial', 'correo', 'telefono', 'direccion', 'activo', 'version'],
@@ -172,7 +174,10 @@ class RegistrarAuditoria
         'alerta_condicion' => ['medidor_id', 'activo_id', 'lectura_id', 'condicion', 'estado', 'ticket_id', 'operacion_id', 'lecturas_asociadas'],
         'ticket' => ['codigo', 'tipo', 'proceso_id', 'subarea_id', 'activo_id', 'prioridad', 'estado',
             'responsable_id', 'asignacion_id', 'seguimiento_id', 'evidencia_id', 'orden_correctiva_id', 'operacion_id',
-            'resolucion_id', 'verificacion_id', 'decision', 'version', 'proyecto_id', 'vinculo_id'],
+            'resolucion_id', 'verificacion_id', 'rectificacion_id', 'decision', 'version', 'proyecto_id', 'vinculo_id',
+            // B-19/B-20/B-28: identificadores del ciclo, del ticket anterior, la marca de cierre sin intervención y el
+            // ciclo de verificación.
+            'reapertura_id', 'ticket_anterior_id', 'sin_intervencion', 'evidencias', 'ciclo'],
         // M8.1: orden central, modalidad, coordinador, período y número de versión; textos libres no.
         'proyecto' => ['codigo', 'operacion_id', 'modalidad', 'coordinador_id', 'fecha_inicio', 'fecha_limite', 'version'],
         'proveedor' => ['codigo', 'activo', 'version'],

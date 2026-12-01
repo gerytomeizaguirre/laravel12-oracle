@@ -3,8 +3,10 @@
 namespace App\Models;
 
 use App\Enums\DecisionVerificacionTicket;
+use App\Enums\EstadoRectificacionTicket;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use LogicException;
 
 class VerificacionTicket extends Model
@@ -17,7 +19,7 @@ class VerificacionTicket extends Model
 
     protected function casts(): array
     {
-        return ['decision' => DecisionVerificacionTicket::class];
+        return ['decision' => DecisionVerificacionTicket::class, 'ciclo' => 'integer'];
     }
 
     protected static function booted(): void
@@ -44,5 +46,18 @@ class VerificacionTicket extends Model
     public function recepcion(): BelongsTo
     {
         return $this->belongsTo(RecepcionOrden::class, 'recepcion_orden_id');
+    }
+
+    public function rectificaciones(): HasMany
+    {
+        return $this->hasMany(RectificacionVerificacionTicket::class, 'verificacion_ticket_id');
+    }
+
+    /** B-28: la verificación se conserva y queda «rectificada» cuando una solicitud sobre ella fue autorizada. */
+    public function rectificada(): bool
+    {
+        return $this->relationLoaded('rectificaciones')
+            ? $this->rectificaciones->contains(fn (RectificacionVerificacionTicket $r) => $r->estado === EstadoRectificacionTicket::Autorizada)
+            : $this->rectificaciones()->where('estado', EstadoRectificacionTicket::Autorizada->value)->exists();
     }
 }

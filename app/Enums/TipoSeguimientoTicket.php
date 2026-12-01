@@ -12,6 +12,7 @@ enum TipoSeguimientoTicket: string
     case Resolucion = 'resolucion';
     case Verificacion = 'verificacion';
     case Reapertura = 'reapertura';
+    case Rectificacion = 'rectificacion';
 
     public function etiqueta(): string
     {
@@ -24,6 +25,7 @@ enum TipoSeguimientoTicket: string
             self::Resolucion => 'Resolución propuesta',
             self::Verificacion => 'Verificación de resolución',
             self::Reapertura => 'Reapertura para corrección',
+            self::Rectificacion => 'Rectificación de verificación',
         };
     }
 }

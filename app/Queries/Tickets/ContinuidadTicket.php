@@ -21,7 +21,8 @@ use Illuminate\Support\Facades\DB;
 class ContinuidadTicket
 {
     /** Actos de continuidad admitidos; cualquier otro acto exige proceso activo. */
-    public const ACTOS = ['atencion_iniciada', 'seguimiento_registrado', 'resolucion_propuesta', 'verificacion_decidida', 'reabierto'];
+    public const ACTOS = ['atencion_iniciada', 'seguimiento_registrado', 'resolucion_propuesta', 'verificacion_decidida', 'reabierto',
+        'rectificacion_solicitada', 'rectificacion_decidida'];
 
     /** El proceso del ticket está activo, o el ticket es anterior a su inactivación vigente. */
     public function operable(Ticket $ticket): bool

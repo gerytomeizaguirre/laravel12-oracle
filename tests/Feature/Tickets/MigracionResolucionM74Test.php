@@ -80,7 +80,12 @@ class MigracionResolucionM74Test extends TestCase
             'verificada_por_id' => $actor->id, 'decision' => 'devuelta', 'motivo' => 'Falta prueba', 'created_at' => now()];
         $this->fallaInsercion(fn () => DB::table('verificaciones_ticket')->insert($decision($primera, $otro->id)), 'La decisión no se asocia a otro ticket.');
         DB::table('verificaciones_ticket')->insert($decision($primera, $ticket->id));
-        $this->fallaInsercion(fn () => DB::table('verificaciones_ticket')->insert($decision($primera, $ticket->id)), 'Una propuesta solo admite una decisión.');
+        // B-28: una decisión por ciclo. Repetir el ciclo de la propuesta falla en la base; un ciclo nuevo (tras una
+        // rectificación autorizada, que exige la Action) conserva la decisión anterior.
+        $this->fallaInsercion(fn () => DB::table('verificaciones_ticket')->insert($decision($primera, $ticket->id)), 'Una propuesta solo admite una decisión por ciclo.');
+        DB::table('verificaciones_ticket')->insert(['ciclo' => 2] + $decision($primera, $ticket->id));
+        $this->fallaInsercion(fn () => DB::table('verificaciones_ticket')->insert(['ciclo' => 2] + $decision($primera, $ticket->id)), 'El ciclo nuevo tampoco admite dos decisiones.');
+        $this->assertSame([1, 2], DB::table('verificaciones_ticket')->where('resolucion_ticket_id', $primera)->orderBy('ciclo')->pluck('ciclo')->map(fn ($c) => (int) $c)->all());
         $this->fallaInsercion(fn () => DB::table('resoluciones_ticket')->where('id', $primera)->delete(), 'La propuesta decidida no se borra.');
 
         $migracion = require base_path($ruta);
@@ -93,6 +98,7 @@ class MigracionResolucionM74Test extends TestCase
         DB::table('verificaciones_ticket')->delete();
         DB::table('evidencias_resolucion_ticket')->delete();
         DB::table('resoluciones_ticket')->delete();
+        (require base_path('database/migrations/2028_07_01_000002_rectificaciones_verificacion_ticket_b28.php'))->down();
         $this->artisan('migrate:rollback', ['--path' => $ruta])->assertSuccessful();
         $this->assertFalse(Schema::hasTable('resoluciones_ticket'));
         $this->assertFalse(Schema::hasColumn('tickets', 'cerrado_at'));

@@ -208,7 +208,9 @@ class HistorialMovimientosReservaE22Test extends TestCase
             '2028_04_01_000001_habilitar_reapertura_poscierre_cancelacion_b08.php',
             '2028_05_01_000001_independencia_revisor_incidencias_ordenes_b11_b13.php',
             '2028_05_01_000001_versionar_evidencias_actividad_b15.php',
-            '2028_06_01_000001_solicitudes_prestamo_recursos_b17.php'],
+            '2028_06_01_000001_solicitudes_prestamo_recursos_b17.php',
+            '2028_07_01_000001_reapertura_solicitante_cierre_sin_intervencion_b19_b20.php',
+            '2028_07_01_000002_rectificaciones_verificacion_ticket_b28.php'],
             array_values(array_slice($nombres, array_search(self::MIGRACION, $nombres, true) + 1)));
         $this->assertGreaterThan(0, strcmp(self::MIGRACION, '2027_10_15_000001_crear_notificaciones_m112.php'));
     }
