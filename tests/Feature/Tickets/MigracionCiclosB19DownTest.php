@@ -87,7 +87,9 @@ class MigracionCiclosB19DownTest extends TestCase
     {
         $ticket = $this->preparar();
 
-        $this->artisan('migrate:rollback', ['--step' => 2])->assertSuccessful();
+        // La migración de períodos B-25 y futuras migraciones se revierten antes de B-28/B-19.
+        $pasos = DB::table('migrations')->where('migration', '>=', '2028_07_01_000001_reapertura_solicitante_cierre_sin_intervencion_b19_b20')->count();
+        $this->artisan('migrate:rollback', ['--step' => $pasos])->assertSuccessful();
 
         $this->assertTrue(Ticket::query()->whereKey($ticket->id)->exists());
         $this->assertSame(1, $ticket->resoluciones()->count());

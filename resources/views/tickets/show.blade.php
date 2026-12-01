@@ -307,7 +307,31 @@
                 <div><dt class="text-slate-500">Hasta la resolución verificada</dt><dd>{{ $tiempos['resolucion'] === null ? 'Sin resolución verificada' : $tiempos['resolucion'].' min' }}</dd></div>
                 <div><dt class="text-slate-500">Hasta el cierre verificado</dt><dd>{{ $tiempos['cierre'] === null ? 'Abierto' : $tiempos['cierre'].' min' }}</dd></div>
             </dl>
-            <p class="mt-2 text-xs text-slate-500">Primera propuesta: {{ $tiempos['primera_propuesta'] === null ? '—' : $tiempos['primera_propuesta'].' min' }} · Devoluciones: {{ $tiempos['devoluciones'] }} · Reaperturas: {{ $tiempos['reaperturas'] }}</p>
+            <p class="mt-2 text-xs text-slate-500">Primera propuesta: {{ $tiempos['primera_propuesta'] === null ? '—' : $tiempos['primera_propuesta'].' min' }} · Primera verificación válida: {{ $tiempos['verificacion_valida'] === null ? '—' : $tiempos['verificacion_valida'].' min' }} · Devoluciones: {{ $tiempos['devoluciones'] }} · Reaperturas: {{ $tiempos['reaperturas'] }} · Rectificaciones: {{ $tiempos['rectificaciones'] }}</p>
+            <p class="mt-1 text-xs text-slate-500">La resolución se mide sobre la primera verificación conforme no rectificada; una reapertura no la borra. La marca oficial (propuesta o verificación) está pendiente de ratificar (D-11 §4).</p>
+            @if($tiempos['cierre_sin_intervencion'])
+                <p class="mt-1 text-xs text-slate-600" data-cierre-sin-intervencion>Cierre sin intervención: queda fuera del indicador de primera atención y se informa aparte.</p>
+            @endif
+            @if(count($ciclosResolucion) > 0)
+                <div class="mt-3 overflow-x-auto" data-ciclos-resolucion>
+                    <table class="min-w-full text-left text-xs text-slate-700">
+                        <caption class="mb-1 text-left text-sm font-semibold text-slate-800">Ciclos de resolución ({{ count($ciclosResolucion) }})</caption>
+                        <thead><tr class="border-b text-slate-500"><th scope="col" class="py-1 pr-3">Ciclo</th><th scope="col" class="py-1 pr-3">Origen</th><th scope="col" class="py-1 pr-3">Inicio</th><th scope="col" class="py-1 pr-3">Cierre</th><th scope="col" class="py-1 pr-3">Verificación</th><th scope="col" class="py-1">Devoluciones</th></tr></thead>
+                        <tbody>
+                            @foreach($ciclosResolucion as $ciclo)
+                                <tr class="border-b last:border-0" data-ciclo-resolucion="{{ $ciclo['numero'] }}">
+                                    <td class="py-1 pr-3">{{ $ciclo['numero'] }}</td>
+                                    <td class="py-1 pr-3">{{ $ciclo['etiqueta_origen'] }}</td>
+                                    <td class="py-1 pr-3">{{ $ciclo['inicio']?->timezone(\App\Models\Operacion::ZONA)->format('d/m/Y H:i') ?? '—' }}</td>
+                                    <td class="py-1 pr-3">{{ $ciclo['abierto'] ? 'En curso' : $ciclo['fin']->timezone(\App\Models\Operacion::ZONA)->format('d/m/Y H:i') }}</td>
+                                    <td class="py-1 pr-3">{{ $ciclo['abierto'] ? '—' : ($ciclo['rectificada'] ? 'Conforme, rectificada' : 'Conforme válida').($ciclo['sin_intervencion'] ? ' · sin intervención' : '') }}</td>
+                                    <td class="py-1">{{ $ciclo['devoluciones'] }}</td>
+                                </tr>
+                            @endforeach
+                        </tbody>
+                    </table>
+                </div>
+            @endif
         </div>
     </section>
     @include('tickets.partials.ciclo')

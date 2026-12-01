@@ -258,6 +258,8 @@ Route::middleware('cuenta.privada')->group(function () {
                 Route::patch('/{activo}/desactivar', 'desactivar')->name('desactivar');
             });
 
+        require __DIR__.'/indisponibilidad.php';
+
         // Fase 4 (D-03/D-08): medidores, lecturas y alertas de condición. La consulta sigue la visibilidad del activo;
         // registrar, revisar, corregir y decidir se autorizan en las acciones (MedidorPolicy, LecturaMedidorPolicy,
         // AlertaCondicionPolicy). Un ID ajeno responde 403/404; nada se elimina.

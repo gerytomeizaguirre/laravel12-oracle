@@ -5,9 +5,12 @@ namespace App\Policies;
 use App\Enums\Rol;
 use App\Models\Activo;
 use App\Models\User;
+use App\Queries\Medicion\FacultadesMedicion;
 
 class ActivoPolicy
 {
+    public function __construct(private FacultadesMedicion $facultades) {}
+
     public function viewAny(User $actor): bool
     {
         return $actor->tienePermiso('activos.consultar');
@@ -32,5 +35,23 @@ class ActivoPolicy
     public function verHistorial(User $actor, Activo $activo): bool
     {
         return in_array($actor->rolDefinido(), [Rol::Administrador, Rol::Auditor], true) && $this->view($actor, $activo);
+    }
+
+    public function abrirIndisponibilidad(User $actor, Activo $activo): bool
+    {
+        return $activo->activo && $activo->proceso?->activo && $this->view($actor, $activo)
+            && ($this->facultades->supervisorDelProceso($actor, $activo->proceso)
+                || $this->facultades->operadorConOrdenVigente($actor, $activo));
+    }
+
+    public function cerrarIndisponibilidad(User $actor, Activo $activo): bool
+    {
+        return $this->view($actor, $activo)
+            && $this->facultades->supervisorDelProceso($actor, $activo->proceso);
+    }
+
+    public function corregirIndisponibilidad(User $actor, Activo $activo): bool
+    {
+        return $this->cerrarIndisponibilidad($actor, $activo);
     }
 }

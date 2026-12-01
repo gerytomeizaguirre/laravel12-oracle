@@ -253,7 +253,8 @@ class IntegracionCiclosB19B20B28Test extends TestCase
             ->join('resoluciones_ticket', 'resoluciones_ticket.id', '=', 'verificaciones_ticket.resolucion_ticket_id')
             ->orderBy('verificaciones_ticket.id')->get(['verificaciones_ticket.*', 'resoluciones_ticket.numero'])
             ->map(fn ($v) => [(int) $v->numero, (int) $v->ciclo, $v->rectificada()])->all());
-        // IndicadoresTicket (sin cambios hasta B-27) sigue contando solo las reaperturas por seguimiento de reapertura.
+        // IndicadoresTicket cuenta las reaperturas por seguimiento de reapertura; desde B-27 las rectificaciones
+        // autorizadas y los ciclos de resolución se informan en campos propios (CiclosResolucionB27Test).
         $tiempos = app(IndicadoresTicket::class)->calcular($ticket->fresh()->load(['seguimientos', 'resoluciones.verificacion']));
         $this->assertSame(1, $tiempos['reaperturas']);
         $this->assertSame(EstadoTicket::Cerrado, $ticket->fresh()->estado);

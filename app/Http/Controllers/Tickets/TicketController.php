@@ -27,6 +27,7 @@ use App\Models\User;
 use App\Queries\Despacho\ContextoDespacho;
 use App\Queries\Mantenimiento\OpcionesCorrectivo;
 use App\Queries\Operaciones\IncidenciasOrdenGeneral;
+use App\Queries\Tickets\CiclosTicket;
 use App\Queries\Tickets\ContinuidadTicket;
 use App\Queries\Tickets\IndicadoresTicket;
 use App\Queries\Tickets\VigenciaResolucionTicket;
@@ -130,7 +131,7 @@ class TicketController extends Controller
     }
 
     public function show(Request $request, Ticket $ticket, OpcionesCorrectivo $opcionesCorrectivo,
-        VigenciaResolucionTicket $vigencia, IndicadoresTicket $indicadores): View
+        VigenciaResolucionTicket $vigencia, IndicadoresTicket $indicadores, CiclosTicket $ciclos): View
     {
         Gate::authorize('view', $ticket);
         $ticket->load(['proceso', 'subarea', 'activo', 'creadoPor', 'responsable', 'clasificadoPor',
@@ -138,7 +139,9 @@ class TicketController extends Controller
             'seguimientos.autor', 'seguimientos.evidencia', 'ordenCorrectiva.operacion',
             'resoluciones.autor', 'resoluciones.evidencias', 'resoluciones.verificacion.verificador', 'resoluciones.verificacion.recepcion',
             'resoluciones.verificaciones.verificador', 'resoluciones.verificaciones.rectificaciones',
-            'rectificaciones.solicitante', 'rectificaciones.decisor', 'rectificaciones.evidencia']);
+            'rectificaciones.solicitante', 'rectificaciones.decisor', 'rectificaciones.evidencia',
+            // B-27: ciclos de resolución y primera verificación válida sin consultas adicionales por ciclo.
+            'verificaciones.rectificaciones', 'reaperturas']);
         $actor = $request->user();
         $vinculoOrdenVigente = $ticket->ordenVigente()->with(['operacion', 'vinculadoPor:id,name'])->first();
         $puedeDerivar = $ticket->ordenCorrectiva === null && ! $ticket->proyectoVigente()->exists() && $vinculoOrdenVigente === null
@@ -250,7 +253,7 @@ class TicketController extends Controller
             'evidenciasCitables' => $evidenciasCitables,
             'vigenciaCierre' => $ticket->estado === EstadoTicket::Cerrado ? $vigencia->cierreVigente($ticket) : null,
             'vigenciaTecnica' => ($ticket->ordenCorrectiva || $vinculoProyecto || $vinculoOrdenVigente) ? $vigencia->requisitoTecnico($ticket) : null,
-            'tiempos' => $indicadores->calcular($ticket),
+            'tiempos' => $indicadores->calcular($ticket), 'ciclosResolucion' => $ciclos->ciclos($ticket),
             'vinculoProyecto' => $vinculoProyectoVisible, 'puedeVincularProyecto' => $puedeVincularProyecto,
             'historialProyectos' => $historialProyectos,
             'proyectosCandidatos' => $proyectosCandidatos, 'busquedaProyecto' => $busquedaProyecto,

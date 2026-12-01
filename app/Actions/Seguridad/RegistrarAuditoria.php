@@ -69,6 +69,7 @@ class RegistrarAuditoria
         // Fase 4 (D-03/D-08): medición. Nunca observaciones, motivos ni textos libres.
         'medidor' => ['activo_id', 'variable_medicion_id', 'nombre', 'instalado_at', 'umbral_minimo', 'umbral_maximo', 'activo', 'sustitucion'],
         'lectura_medidor' => ['medidor_id', 'valor', 'medido_at', 'estado', 'motivos_revision', 'revision', 'correccion', 'observaciones'],
+        'periodo_indisponibilidad' => ['activo_id', 'inicio_real_at', 'fin_real_at', 'programada', 'restablecido_por_id', 'causa', 'revision'],
         'variable_medicion' => ['codigo', 'nombre', 'unidad', 'tipo', 'decimales', 'descripcion', 'activo'],
         'alerta_condicion' => ['estado', 'decision', 'seguimiento', 'ticket_id', 'operacion_id', 'lecturas_asociadas'],
         'ticket' => ['codigo', 'tipo', 'titulo', 'descripcion', 'proceso_id', 'subarea_id', 'activo_id', 'prioridad',
@@ -117,6 +118,7 @@ class RegistrarAuditoria
         'activo' => ['codigo', 'tipo_activo_id', 'proceso_id', 'subarea_id', 'estado_tecnico', 'activo', 'fecha_puesta_servicio', 'responsable_id',
             // Fase 5 (D-09): solo identificadores internos del registro QR, nunca su token.
             'codigo_qr_id', 'codigo_qr_anterior_id'],
+        'periodo_indisponibilidad' => ['activo_id', 'programada'],
         // Plantillas: número de versión, regla de periodicidad estructurada, número de criterios y alcance
         // de cada regla de aplicabilidad. Nombres, descripciones, indicaciones y criterios nunca se copian.
         'catalogo_actividad' => ['codigo', 'activo', 'version', 'periodicidad', 'tiempo_unidad', 'tiempo_intervalo', 'uso_unidad',

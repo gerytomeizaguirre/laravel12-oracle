@@ -29,6 +29,11 @@ class Activo extends Model
         return $this->hasMany(Operacion::class, 'activo_id');
     }
 
+    public function periodosIndisponibilidad(): HasMany
+    {
+        return $this->hasMany(PeriodoIndisponibilidad::class);
+    }
+
     public function tipo(): BelongsTo
     {
         return $this->belongsTo(TipoActivo::class, 'tipo_activo_id');
