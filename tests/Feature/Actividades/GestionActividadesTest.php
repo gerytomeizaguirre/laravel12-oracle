@@ -89,8 +89,11 @@ class GestionActividadesTest extends TestCase
         $this->actingAs($this->auditor)->post(route('actividades.store'), $this->datosActividad())->assertForbidden();
         $this->assertSame(0, Actividad::count());
 
-        // Administrador: alcance global.
-        $this->actingAs($this->admin)->post(route('actividades.store'), $this->datosActividad())->assertSessionHasNoErrors();
+        // B-30: el Administrador consulta, pero no crea actividades por su rol; la supervisora del área sí.
+        $this->actingAs($this->admin)->get(route('actividades.create'))->assertForbidden();
+        $this->post(route('actividades.store'), $this->datosActividad())->assertForbidden();
+        $this->assertSame(0, Actividad::count());
+        $this->actingAs($this->laura)->post(route('actividades.store'), $this->datosActividad())->assertSessionHasNoErrors();
         $this->assertSame(1, Actividad::count());
     }
 

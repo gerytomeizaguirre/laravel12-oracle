@@ -94,7 +94,7 @@ class IntegridadAreasOperacionesTest extends TestCase
     {
         $this->diego->forceFill(['activo' => false])->save();
         $operacion = Operacion::factory()->en($this->area, $this->laura)->create();
-        $this->actingAs($this->admin)->get(route('operaciones.edit', $operacion))->assertDontSee($this->diego->name);
+        $this->actingAs($this->laura)->get(route('operaciones.edit', $operacion))->assertDontSee($this->diego->name);
         $this->put(route('operaciones.update', $operacion), [
             'nombre' => $operacion->nombre, 'objetivo' => $operacion->objetivo, 'supervisor_id' => $this->diego->id, 'prioridad' => 'media',
             'fecha_inicio' => $operacion->fecha_inicio->format('Y-m-d'), 'fecha_limite' => $operacion->fecha_limite->format('Y-m-d'),

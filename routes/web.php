@@ -318,7 +318,8 @@ Route::middleware('cuenta.privada')->group(function () {
             });
 
         // M6.1: planes de mantenimiento preventivo. Consultan los cuatro roles según sus procesos asignados;
-        // administran el Administrador y el Supervisor de los procesos de sus áreas (PlanMantenimientoPolicy).
+        // definen y editan planes el Administrador y el Supervisor de los procesos de sus áreas, pendiente de
+        // decisión expresa (CIERRE §3.3); omitir ocurrencias es solo del Supervisor (B-30, PlanMantenimientoPolicy).
         // No hay ruta de eliminación: los planes se desactivan y conservan su historial.
         Route::middleware('can:viewAny,'.PlanMantenimiento::class)->prefix('mantenimiento/planes')->name('planes.')
             ->whereNumber('plan')->controller(PlanMantenimientoController::class)->group(function () {
@@ -431,7 +432,7 @@ Route::middleware('cuenta.privada')->group(function () {
                 });
             });
 
-        // Operaciones: los cuatro roles consultan según su alcance; Administrador y Supervisor gestionan.
+        // Operaciones: los cuatro roles consultan según su alcance; gestiona el Supervisor (B-30, sin Administrador).
         // OperacionPolicy y Operacion::scopeVisiblePara aplican el alcance en cada acción y consulta.
         Route::middleware('can:viewAny,'.Operacion::class)->prefix('operaciones')->name('operaciones.')
             ->controller(OperacionController::class)->group(function () {
@@ -562,8 +563,8 @@ Route::middleware('cuenta.privada')->group(function () {
                 Route::put('/{operacion}/intervencion', 'update')->middleware('throttle:seguimiento')->name('update');
             });
 
-        // Actividades y tareas: los cuatro roles consultan según su alcance; Administrador y Supervisor
-        // gestionan; el Operador ejecuta las suyas. ActividadPolicy y Actividad::scopeVisiblePara aplican
+        // Actividades y tareas: los cuatro roles consultan según su alcance; el Supervisor gestiona
+        // (B-30, sin Administrador); el Operador ejecuta las suyas. ActividadPolicy y Actividad::scopeVisiblePara aplican
         // el alcance. Tareas y evidencias usan enlaces con alcance: un ID de otra actividad responde 404.
         Route::middleware('can:viewAny,'.Actividad::class)->prefix('actividades')->name('actividades.')
             ->whereNumber(['actividad', 'tarea', 'evidencia'])->group(function () {
@@ -591,7 +592,8 @@ Route::middleware('cuenta.privada')->group(function () {
             });
 
         // Recursos y reservas: los cuatro roles consultan según su alcance; Administrador y Supervisor
-        // registran recursos y gestionan reservas de sus áreas. RecursoPolicy, ReservaPolicy y los
+        // registran recursos y editan sus datos descriptivos; reservas, movimientos y disponibilidad son
+        // solo del Supervisor del área custodia (B-30, RecursoPolicy::gestiona). RecursoPolicy, ReservaPolicy y los
         // scopes visiblePara aplican el alcance. Una reserva de otro recurso responde 404.
         Route::middleware('can:viewAny,'.Recurso::class)->prefix('recursos')->name('recursos.')
             ->whereNumber(['recurso', 'reserva'])->group(function () {

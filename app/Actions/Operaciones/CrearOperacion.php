@@ -8,6 +8,7 @@ use App\Enums\EstadoOperacion;
 use App\Models\Operacion;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
 
 class CrearOperacion
 {
@@ -33,6 +34,9 @@ class CrearOperacion
     private function crear(User $actor, array $datos, bool $planificar, ?string $token): Operacion
     {
         return DB::transaction(function () use ($actor, $datos, $planificar, $token) {
+            // B-30: la acción revalida la facultad (cuenta activa, rol y permiso) además del área a cargo, también si se
+            // invoca directamente o desde CrearProyecto y RegistrarMantenimientoCorrectivo.
+            Gate::forUser($actor)->authorize('create', Operacion::class);
             $this->responsables->verificar($actor, $datos['area_id'], $datos['supervisor_id']);
             // M5.1: contexto opcional (las órdenes sin proceso siguen siendo válidas, como las anteriores).
             $contexto = $this->contexto->ejecutar($actor, $datos['proceso_id'] ?? null, $datos['subarea_id'] ?? null, $datos['activo_id'] ?? null);

@@ -1,8 +1,13 @@
 @php
     $actual = ['nombre' => $orden->nombre, 'objetivo' => $orden->objetivo, 'alcance' => $proyecto->alcance, 'modalidad' => $proyecto->modalidad->value,
         'coordinador_id' => $proyecto->coordinador_id, 'fecha_inicio' => $orden->getRawOriginal('fecha_inicio'), 'fecha_limite' => $orden->getRawOriginal('fecha_limite')];
-    $valor = fn (string $campo) => (string) old($campo, $actual[$campo] ?? '');
+    // B-30: nombre, objetivo y período viven en la orden central; sin facultad para actualizarla (OperacionPolicy::update)
+    // se muestran como solo lectura con su valor vigente. El servidor rechaza igualmente cualquier cambio enviado.
+    $editaOrden = auth()->user()->can('update', $orden);
+    $soloOrden = ['nombre', 'objetivo', 'fecha_inicio', 'fecha_limite'];
+    $valor = fn (string $campo) => (string) (! $editaOrden && in_array($campo, $soloOrden, true) ? ($actual[$campo] ?? '') : old($campo, $actual[$campo] ?? ''));
     $error = fn (string $campo) => $errors->has($campo) ? 'aria-invalid=true aria-describedby='.$campo.'-error' : '';
+    $atributosOrden = fn (string $campo) => $editaOrden ? $error($campo) : 'readonly aria-readonly=true aria-describedby=datos-orden-ayuda';
 @endphp
 <x-layouts.cuenta :title="'Editar '.$proyecto->codigo" seccion="Proyectos">
     <div class="mb-7">
@@ -37,15 +42,21 @@
 
         <section class="panel" aria-labelledby="seccion-proyecto">
             <h2 id="seccion-proyecto" class="mb-5 text-lg font-semibold">Proyecto, objetivo y alcance</h2>
+            @unless($editaOrden)
+                <p id="datos-orden-ayuda" class="mb-5 rounded-xl bg-slate-100 p-4 text-sm text-slate-700">
+                    Nombre, objetivo y fechas previstas pertenecen a la orden central {{ $orden->codigo }} y solo puede cambiarlos quien la gestiona.
+                    Puedes editar el alcance, la modalidad y el coordinador.
+                </p>
+            @endunless
             <div class="grid gap-5">
                 <div>
                     <label for="nombre" class="mb-2 block text-sm font-medium">Nombre del proyecto</label>
-                    <input id="nombre" name="nombre" type="text" class="campo" required minlength="3" maxlength="150" autocomplete="off" value="{{ $valor('nombre') }}" {!! $error('nombre') !!}>
+                    <input id="nombre" name="nombre" type="text" @class(['campo', 'bg-slate-100 text-slate-600' => ! $editaOrden]) required minlength="3" maxlength="150" autocomplete="off" value="{{ $valor('nombre') }}" {!! $atributosOrden('nombre') !!}>
                     @error('nombre')<p id="nombre-error" class="mt-2 text-sm text-red-700">{{ $message }}</p>@enderror
                 </div>
                 <div>
                     <label for="objetivo" class="mb-2 block text-sm font-medium">Objetivo</label>
-                    <textarea id="objetivo" name="objetivo" rows="3" minlength="10" maxlength="2000" class="campo" required {!! $error('objetivo') !!}>{{ $valor('objetivo') }}</textarea>
+                    <textarea id="objetivo" name="objetivo" rows="3" minlength="10" maxlength="2000" @class(['campo', 'bg-slate-100 text-slate-600' => ! $editaOrden]) required {!! $atributosOrden('objetivo') !!}>{{ $valor('objetivo') }}</textarea>
                     @error('objetivo')<p id="objetivo-error" class="mt-2 text-sm text-red-700">{{ $message }}</p>@enderror
                 </div>
                 <div>
@@ -88,12 +99,12 @@
                 </div>
                 <div>
                     <label for="fecha_inicio" class="mb-2 block text-sm font-medium">Inicio previsto</label>
-                    <input id="fecha_inicio" name="fecha_inicio" type="date" class="campo" required value="{{ $valor('fecha_inicio') }}" {!! $error('fecha_inicio') !!}>
+                    <input id="fecha_inicio" name="fecha_inicio" type="date" @class(['campo', 'bg-slate-100 text-slate-600' => ! $editaOrden]) required value="{{ $valor('fecha_inicio') }}" {!! $atributosOrden('fecha_inicio') !!}>
                     @error('fecha_inicio')<p id="fecha_inicio-error" class="mt-2 text-sm text-red-700">{{ $message }}</p>@enderror
                 </div>
                 <div>
                     <label for="fecha_limite" class="mb-2 block text-sm font-medium">Finalización prevista</label>
-                    <input id="fecha_limite" name="fecha_limite" type="date" class="campo" required value="{{ $valor('fecha_limite') }}" {!! $error('fecha_limite') !!}>
+                    <input id="fecha_limite" name="fecha_limite" type="date" @class(['campo', 'bg-slate-100 text-slate-600' => ! $editaOrden]) required value="{{ $valor('fecha_limite') }}" {!! $atributosOrden('fecha_limite') !!}>
                     @error('fecha_limite')<p id="fecha_limite-error" class="mt-2 text-sm text-red-700">{{ $message }}</p>@enderror
                 </div>
             </div>

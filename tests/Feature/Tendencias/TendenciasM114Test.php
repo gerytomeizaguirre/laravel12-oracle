@@ -30,10 +30,11 @@ class TendenciasM114Test extends TestCase
     {
         $this->get('/tendencias')->assertRedirect(route('login'));
         $admin = User::factory()->administrador()->create();
-        foreach (['operaciones', 'actividades', 'tickets', 'mantenimiento', 'proyectos', 'reservas', 'economico'] as $grupo) {
+        foreach (['operaciones', 'actividades', 'tickets', 'mantenimiento', 'proyectos', 'reservas'] as $grupo) {
             $this->actingAs($admin)->get(route('tendencias.index', ['grupo' => $grupo]))
                 ->assertOk()->assertSee('Tendencias e indicadores históricos');
         }
+        $this->actingAs($admin)->get(route('tendencias.index', ['grupo' => 'economico']))->assertForbidden();
         $this->assertSame(0, DB::table('notifications')->count());
     }
 
@@ -131,12 +132,12 @@ class TendenciasM114Test extends TestCase
         $admin = User::factory()->administrador()->create();
         foreach ([
             ['grupo' => 'inexistente'],
-            ['grupo' => 'economico', 'proceso' => 999999],
             ['grupo' => 'operaciones', 'granularidad' => 'dia'],
             ['grupo' => 'operaciones', 'desde' => '2026-02-30'],
         ] as $filtro) {
             $this->actingAs($admin)->get(route('tendencias.index', $filtro))->assertSessionHasErrors();
         }
+        $this->actingAs($admin)->get(route('tendencias.index', ['grupo' => 'economico', 'proceso' => 999999]))->assertForbidden();
     }
 
     public function test_periodos_bisiestos_y_trimestres_tienen_limites_civiles_correctos(): void

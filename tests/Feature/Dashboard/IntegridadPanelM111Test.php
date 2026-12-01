@@ -169,7 +169,7 @@ class IntegridadPanelM111Test extends TestCase
 
     public function test_cifras_financieras_coinciden_con_las_consultas_de_m10(): void
     {
-        $m = $this->panel($this->admin)['finanzas']['monedas'];
+        $m = $this->panel($this->auditor)['finanzas']['monedas'];
         $this->assertSame(['XTS'], array_keys($m));
         $x = $m['XTS'];
 
@@ -200,9 +200,9 @@ class IntegridadPanelM111Test extends TestCase
     public function test_aislamiento_por_rol_area_y_proceso(): void
     {
         $ruta = route('dashboard');
-        // Administrador: global, con finanzas. Auditor (B-01, D-02): con la asignación revocada no ve nada; con los
+        // Administrador: operaciones globales sin detalle económico. Auditor (B-01, D-02): con la asignación revocada no ve nada; con los
         // procesos asignados ve sus órdenes y finanzas, sin formularios de modificación.
-        $this->actingAs($this->admin)->get($ruta)->assertOk()->assertSee('12345.67')->assertSee('OP-AREA-B-001');
+        $this->actingAs($this->admin)->get($ruta)->assertOk()->assertDontSee('12345.67')->assertSee('OP-AREA-B-001');
         $this->procesoOrden->usuarios()->updateExistingPivot($this->auditor->id, ['activo' => false]);
         $this->assertSame(0, $this->panel($this->auditor)['operaciones']['total']);
         $this->actingAs($this->auditor)->get($ruta)->assertOk()->assertDontSee('12345.67')->assertDontSee('OP-AREA-B-001');
@@ -276,7 +276,7 @@ class IntegridadPanelM111Test extends TestCase
         $this->actingAs($this->admin)->get($ruta(['area' => $this->otraArea->id, 'proceso' => $this->procesoOrden->id]))->assertSessionHasErrors('filtros');
         $this->assertSame(1, $this->panel($this->admin, $this->otraArea->id)['operaciones']['total']);
         $this->assertSame(3, $this->panel($this->admin, null, $this->procesoOrden->id)['operaciones']['total']);
-        $this->assertSame([], $this->panel($this->admin, $this->otraArea->id)['finanzas']['monedas']);
+        $this->assertNull($this->panel($this->admin, $this->otraArea->id)['finanzas']);
     }
 
     public function test_cambio_de_permisos_del_supervisor_entre_dos_solicitudes(): void
@@ -343,14 +343,14 @@ class IntegridadPanelM111Test extends TestCase
         $this->ordenConciliable();
         $this->solicitarHttp()->assertSessionHasNoErrors();
         $d = $this->panel($this->admin);
-        $this->assertSame(1, $d['finanzas']['solicitudes_pendientes']);
+        $this->assertSame(1, $this->panel($this->auditor)['finanzas']['solicitudes_pendientes']);
         $this->assertSame(0, $d['operaciones']['estados']['finalizada']['total']);
         $this->assertSame(1, $d['operaciones']['estados']['en_revision']['total']);
-        $this->actingAs($this->admin)->get(route('dashboard'))->assertOk()
+        $this->actingAs($this->auditor)->get(route('dashboard'))->assertOk()
             ->assertSee('Solicitudes de cierre pendientes')->assertSee('El cierre financiero definitivo sigue pendiente de autorización institucional.')
             ->assertDontSee('Cierres confirmados');
         $this->retirarHttp(CierreFinanciero::query()->sole())->assertSessionHasNoErrors();
-        $this->assertSame(0, $this->panel($this->admin)['finanzas']['solicitudes_pendientes']);
+        $this->assertSame(0, $this->panel($this->auditor)['finanzas']['solicitudes_pendientes']);
         // Proyecto: cumplimiento por entregables conformes de M8, no avance físico ponderado.
         $avance = $d['proyectos']['avances'][$this->proyecto->id];
         $this->assertSame([0, null], [$avance['total'], $avance['porcentaje']]);

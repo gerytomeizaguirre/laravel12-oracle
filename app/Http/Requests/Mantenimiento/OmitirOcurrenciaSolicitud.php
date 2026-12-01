@@ -5,7 +5,7 @@ namespace App\Http\Requests\Mantenimiento;
 use App\Models\PlanMantenimiento;
 use Illuminate\Foundation\Http\FormRequest;
 
-/** M6.2: omitir una ocurrencia pendiente exige gestionar el plan y un motivo. */
+/** M6.2: omitir una ocurrencia pendiente exige la facultad operativa del plan (B-30: Supervisor del proceso) y un motivo. */
 class OmitirOcurrenciaSolicitud extends FormRequest
 {
     protected $errorBag = 'omitir';
@@ -14,7 +14,7 @@ class OmitirOcurrenciaSolicitud extends FormRequest
     {
         $plan = $this->route('plan');
 
-        return $plan instanceof PlanMantenimiento && $this->user()->can('update', $plan);
+        return $plan instanceof PlanMantenimiento && $this->user()->can('omitirOcurrencia', $plan);
     }
 
     public function rules(): array

@@ -376,7 +376,8 @@ class ConciliacionM105Test extends TestCase
         $this->evaluarHttp($this->laura)->assertSessionHasNoErrors();
         $this->solicitarHttp($this->laura)->assertSessionHasNoErrors();
         $cierre = CierreFinanciero::query()->sole();
-        $this->actingAs($this->admin)->get($ruta)->assertOk()->assertDontSee('Retirar solicitud')->assertDontSee('Confirmar cierre');
+        $this->actingAs($this->admin)->get($ruta)->assertForbidden();
+        $this->actingAs($this->auditor)->get($ruta)->assertOk()->assertDontSee('Retirar solicitud')->assertDontSee('Confirmar cierre');
         foreach ([$this->pedro, $this->auditor, $this->otroSupervisor] as $actor) {
             $this->retirarHttp($cierre, $actor)->assertForbidden();
         }

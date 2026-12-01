@@ -158,13 +158,23 @@
             </div>
             <div class="grid gap-5 sm:grid-cols-2">
                 <div>
-                    <label for="estado" class="mb-2 block text-sm font-medium">Estado administrativo</label>
-                    <select id="estado" name="estado" required class="campo" @if($error('estado')) aria-invalid="true" aria-describedby="estado-error" @endif>
-                        @foreach($estados as $estado)
-                            <option value="{{ $estado->value }}" @selected($estadoActual === $estado->value)>{{ $estado->etiqueta() }}</option>
-                        @endforeach
-                    </select>
-                    @if($error('estado'))<p id="estado-error" class="mt-2 text-sm text-red-700">{{ $error('estado') }}</p>@endif
+                    {{-- B-30: cambiar la disponibilidad de un recurso existente es del Supervisor del área custodia
+                         (RecursoPolicy::gestiona); quien solo administra el registro la consulta sin editarla. --}}
+                    @if($editando && auth()->user()->cannot('gestiona', $recurso))
+                        <p class="mb-2 block text-sm font-medium">Estado administrativo</p>
+                        <p class="campo bg-slate-100 text-slate-700">{{ $recurso->estado->etiqueta() }}</p>
+                        <input type="hidden" name="estado" value="{{ $recurso->estado->value }}">
+                        <p id="estado-ayuda" class="mt-2 text-xs text-slate-500">La disponibilidad la decide el Supervisor del área custodia.</p>
+                        @if($error('estado'))<p id="estado-error" class="mt-2 text-sm text-red-700">{{ $error('estado') }}</p>@endif
+                    @else
+                        <label for="estado" class="mb-2 block text-sm font-medium">Estado administrativo</label>
+                        <select id="estado" name="estado" required class="campo" @if($error('estado')) aria-invalid="true" aria-describedby="estado-error" @endif>
+                            @foreach($estados as $estado)
+                                <option value="{{ $estado->value }}" @selected($estadoActual === $estado->value)>{{ $estado->etiqueta() }}</option>
+                            @endforeach
+                        </select>
+                        @if($error('estado'))<p id="estado-error" class="mt-2 text-sm text-red-700">{{ $error('estado') }}</p>@endif
+                    @endif
                 </div>
             </div>
             <div class="mt-5">

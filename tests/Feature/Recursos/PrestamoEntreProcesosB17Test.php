@@ -62,11 +62,13 @@ class PrestamoEntreProcesosB17Test extends TestCase
     {
         $origen = $this->proceso('PR-ORIGEN');
         $this->taladro->forceFill(['proceso_id' => $origen->id])->save();
+        // B-30: actúa la supervisora custodia con el proceso origen asignado; el rechazo es el bloqueo B-17, no el alcance.
+        $this->laura->procesos()->attach($origen->id, ['activo' => true]);
         $reserva = $this->reserva($this->taladro, '2026-12-02 08:00', '2026-12-02 12:00');
         $this->travelTo(CarbonImmutable::parse('2026-12-02 09:00', Operacion::ZONA));
 
         try {
-            app(CambiarEstadoReserva::class)->activar($this->admin, $reserva, $this->datosEntrega());
+            app(CambiarEstadoReserva::class)->activar($this->laura, $reserva, $this->datosEntrega());
             $this->fail('La fila antigua no equivale a una autorización de préstamo.');
         } catch (ValidationException $error) {
             $this->assertStringContainsString('aprobación independiente', $error->errors()['estado'][0]);

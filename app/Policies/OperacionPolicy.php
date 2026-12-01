@@ -14,7 +14,8 @@ use App\Queries\Presupuestos\FacultadesEconomicas;
 use App\Support\Presupuestos\DecisionesFinancieras;
 
 /**
- * Matriz de ARQUITECTURA_SIGO.md: Administrador gestiona global; Supervisor crea, planifica y cierra
+ * Matriz de ARQUITECTURA_SIGO.md con B-30 (D-02 §2.4, A-03): el Administrador consulta todas las órdenes y su historial,
+ * pero no las crea, edita, cambia de estado ni solicita autorizaciones o recepciones por su rol; Supervisor crea, planifica y cierra
  * en sus áreas a cargo; Operador consulta las vinculadas a sus asignaciones; Auditor consulta solo procesos asignados.
  * M5.2: en órdenes con proceso, el Supervisor necesita además asignación vigente al proceso.
  */
@@ -41,15 +42,11 @@ class OperacionPolicy
         };
     }
 
-    /** Administrador, o Supervisor con al menos un área activa a cargo. */
+    /** B-30: Supervisor con al menos un área activa a cargo (operaciones.gestionar ya no incluye al Administrador). */
     public function create(User $actor): bool
     {
-        if (! $actor->tienePermiso('operaciones.gestionar')) {
-            return false;
-        }
-
-        return $actor->rolDefinido() === Rol::Administrador
-            || $actor->areasSupervisadas()->where('areas.activo', true)->exists();
+        return $actor->tienePermiso('operaciones.gestionar') && $actor->rolDefinido() === Rol::Supervisor
+            && $actor->areasSupervisadas()->where('areas.activo', true)->exists();
     }
 
     /** Edición ordinaria: solo estados no terminales y solo quien gestiona el área de la operación. */
@@ -69,10 +66,13 @@ class OperacionPolicy
         return $operacion->estado === EstadoOperacion::Cancelada && $this->gestiona($actor, $operacion);
     }
 
-    /** Bitácora de la operación: Administrador global y Auditor por proceso asignado; Supervisor en su alcance de gestión. */
+    /**
+     * Bitácora de la operación: Administrador global y Auditor por proceso asignado (consulta); Supervisor en su alcance de
+     * gestión. B-30 conserva la lectura del Administrador sin depender de la gestión que ya no tiene.
+     */
     public function verHistorial(User $actor, Operacion $operacion): bool
     {
-        return ($actor->rolDefinido() === Rol::Auditor && $this->view($actor, $operacion))
+        return (in_array($actor->rolDefinido(), [Rol::Administrador, Rol::Auditor], true) && $this->view($actor, $operacion))
             || $this->gestiona($actor, $operacion);
     }
 
@@ -185,7 +185,7 @@ class OperacionPolicy
 
     /**
      * D-04 §2.4 (D8, D9, D4): expedientes económicos individuales de la orden (gastos, pagos, comprobantes, datos
-     * bancarios, conciliación y compromisos contractuales). Administrador: lectura (B-23 pendiente); Auditor: procesos
+     * bancarios, conciliación y compromisos contractuales). Administrador: sin detalle (B-23); Auditor: procesos
      * asignados; Supervisor: designación ordinaria vigente o excepción sobre un gasto o una solicitud de pago de esa
      * orden. La lectura D9 del Supervisor responsable no llega aquí.
      */
@@ -206,7 +206,7 @@ class OperacionPolicy
                 || $facultades->tieneExcepcionEnOrden($actor, $operacion, [ActoDesignacion::ConfirmacionGasto, ActoDesignacion::SolicitudPago]);
         }
 
-        return $this->view($actor, $operacion);
+        return false;
     }
 
     /** D9 (§2.4.2): solo el Supervisor de `supervisor_id`, con la cuenta activa y asignación vigente al proceso de la orden. */
@@ -381,10 +381,10 @@ class OperacionPolicy
             && app(FacultadesEconomicas::class)->tiene($actor, $operacion, $facultad, soloNoTerminal: false);
     }
 
+    /** B-30: gestión operativa de la orden, solo del Supervisor del área con acceso al proceso; nunca del Administrador. */
     private function gestiona(User $actor, Operacion $operacion): bool
     {
         return match ($actor->tienePermiso('operaciones.gestionar') ? $actor->rolDefinido() : null) {
-            Rol::Administrador => true,
             Rol::Supervisor => $actor->supervisaArea((int) $operacion->area_id) && $operacion->procesoAlAlcance($actor),
             default => false,
         };

@@ -116,7 +116,7 @@
         @else
             <div class="mt-3 overflow-x-auto rounded-xl border border-slate-200" tabindex="0" role="region" aria-label="Ocurrencias del plan">
                 <table class="w-full text-left text-sm">
-                    <thead class="bg-blue-50 text-xs uppercase text-slate-600"><tr><th class="p-3" scope="col">Fecha programada</th><th class="p-3" scope="col">Estado</th><th class="p-3" scope="col">Orden</th><th class="p-3" scope="col">Detalle</th>@can('update', $plan)<th class="p-3" scope="col">Revisión</th>@endcan</tr></thead>
+                    <thead class="bg-blue-50 text-xs uppercase text-slate-600"><tr><th class="p-3" scope="col">Fecha programada</th><th class="p-3" scope="col">Estado</th><th class="p-3" scope="col">Orden</th><th class="p-3" scope="col">Detalle</th>@can('omitirOcurrencia', $plan)<th class="p-3" scope="col">Revisión</th>@endcan</tr></thead>
                     <tbody class="divide-y divide-slate-100">
                         @foreach($ocurrencias as $ocurrencia)
                             <tr>
@@ -141,7 +141,7 @@
                                     @if($ocurrencia->generada_at)<span class="block">Generada: {{ $ocurrencia->generada_at->format('d/m/Y H:i') }} UTC</span>@endif
                                     @if($ocurrencia->revisada_at)<span class="block">Omitida por {{ $ocurrencia->revisadaPor?->name ?? 'cuenta no disponible' }} el {{ $ocurrencia->revisada_at->format('d/m/Y H:i') }} UTC: {{ $ocurrencia->motivo_revision }}</span>@endif
                                 </td>
-                                @can('update', $plan)
+                                @can('omitirOcurrencia', $plan)
                                     <td class="p-3">
                                         @if($ocurrencia->estado->pendiente() && $ocurrencia->operacion_id === null)
                                             <form method="POST" action="{{ route('planes.ocurrencias.omitir', [$plan, $ocurrencia]) }}" class="space-y-2"

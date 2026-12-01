@@ -24,10 +24,10 @@ enum Rol: string
         'catalogo.consultar' => 'Consultar plantillas del catálogo de actividades aplicables a procesos con acceso explícito',
         'catalogo.administrar' => 'Administrar el catálogo de actividades, sus versiones, periodicidad y aplicabilidad',
         'operaciones.consultar' => 'Consultar las operaciones de su alcance',
-        'operaciones.gestionar' => 'Crear, planificar y cerrar operaciones (Supervisor: en sus áreas a cargo)',
+        'operaciones.gestionar' => 'Crear, planificar y cerrar operaciones en sus áreas a cargo (solo Supervisor; B-30)',
         'operaciones.autorizar' => 'Decidir autorizaciones técnicas de órdenes, solo con designación explícita como aprobador del área',
         'actividades.consultar' => 'Consultar las actividades y tareas de su alcance',
-        'actividades.gestionar' => 'Crear, asignar, editar y cancelar actividades y tareas (Supervisor: en sus áreas a cargo)',
+        'actividades.gestionar' => 'Crear, asignar, editar y cancelar actividades y tareas en sus áreas a cargo (solo Supervisor; B-30)',
         'actividades.ejecutar' => 'Actualizar avance, completar tareas y aportar notas y evidencias de sus actividades',
         'recursos.consultar' => 'Consultar los recursos y reservas de su alcance',
         'recursos.gestionar' => 'Registrar recursos, reservar, entregar, liberar y cancelar reservas (Supervisor: en sus áreas a cargo)',
@@ -35,9 +35,9 @@ enum Rol: string
         'mantenimiento.gestionar' => 'Crear, editar, activar y desactivar planes preventivos (Supervisor: procesos asignados de sus áreas a cargo)',
         'tickets.consultar' => 'Consultar tickets del alcance autorizado',
         'tickets.registrar' => 'Reportar fallas o solicitudes en procesos autorizados',
-        'tickets.gestionar' => 'Clasificar y asignar tickets del área y proceso autorizados',
+        'tickets.gestionar' => 'Clasificar y asignar tickets del área y proceso autorizados (solo Supervisor; B-22)',
         'tickets.atender' => 'Iniciar atención y registrar actuaciones en tickets asignados',
-        'tickets.supervisar' => 'Registrar observaciones en tickets del área y proceso autorizados',
+        'tickets.supervisar' => 'Registrar observaciones en tickets del área y proceso autorizados (solo Supervisor; B-22)',
         'proyectos.consultar' => 'Consultar proyectos del alcance autorizado (Operador: solo los que coordina)',
         'proyectos.gestionar' => 'Registrar proyectos y editar su alcance mientras la orden central está en borrador (Supervisor: en sus áreas a cargo)',
         'proveedores.consultar' => 'Consultar el catálogo institucional de proveedores',
@@ -78,16 +78,22 @@ enum Rol: string
             'tickets.registrar' => $this !== self::Auditor,
             'proveedores.consultar', 'contratos.consultar' => $this !== self::Operador,
             'proveedores.gestionar' => $this === self::Supervisor,
-            'tickets.gestionar' => $this === self::Administrador || $this === self::Supervisor,
+            // B-22 (D-07 §4.4.1, A-03): el triage y la observación de supervisión son del Supervisor del proceso; el
+            // Administrador conserva la consulta (tickets.consultar).
+            'tickets.gestionar' => $this === self::Supervisor,
             'tickets.atender' => $this === self::Operador,
-            'tickets.supervisar' => $this === self::Administrador || $this === self::Supervisor,
+            'tickets.supervisar' => $this === self::Supervisor,
             'usuarios.administrar', 'areas.administrar', 'procesos.administrar', 'activos.administrar',
             'catalogo.administrar' => $this === self::Administrador,
-            'operaciones.gestionar', 'actividades.gestionar', 'recursos.gestionar',
-            'mantenimiento.gestionar', 'proyectos.gestionar', 'contratos.gestionar' => $this === self::Administrador || $this === self::Supervisor,
-            // M10.1: el Operador no consulta importes (regla restrictiva pendiente de ratificar, D-05). Aprobar no es
-            // un permiso propio: reutiliza operaciones.autorizar con designación explícita (OperacionPolicy).
-            'presupuestos.consultar' => $this !== self::Operador,
+            // B-30 (D-02 §2.4, A-03): gestionar órdenes, actividades y tareas es operativo; el Administrador las consulta.
+            'operaciones.gestionar', 'actividades.gestionar' => $this === self::Supervisor,
+            // recursos.gestionar conserva al Administrador solo para el alta, los datos descriptivos y la custodia (D-12 §3.4
+            // pendiente); los actos operativos de M9 se limitan en RecursoPolicy::gestiona. mantenimiento.gestionar: la definición
+            // de planes sigue pendiente de decisión expresa (CIERRE §3.3); omitir ocurrencias es solo del Supervisor.
+            'recursos.gestionar', 'mantenimiento.gestionar', 'proyectos.gestionar', 'contratos.gestionar' => $this === self::Administrador || $this === self::Supervisor,
+            // M10.1/B-23: ni el Operador ni el Administrador consultan expedientes económicos por su rol.
+            // Aprobar exige la facultad expresa y la independencia comprobadas por OperacionPolicy.
+            'presupuestos.consultar' => $this === self::Supervisor || $this === self::Auditor,
             // D-04: ser Administrador no concede gestión económica; la designación se valida por orden.
             'presupuestos.gestionar' => $this === self::Supervisor,
             'presupuestos.administrar' => $this === self::Administrador,

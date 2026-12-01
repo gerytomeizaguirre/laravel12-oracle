@@ -110,9 +110,11 @@ class CatalogoRecursosM91Test extends TestCase
         return app(CrearRecurso::class)->ejecutar($this->admin, $datos);
     }
 
+    /** B-30: inactivar es una baja operativa; la registra el Supervisor del área custodia (no el Administrador). */
     private function inactivar(Recurso $recurso, string $motivo = 'Equipo dado de baja por obsolescencia'): void
     {
-        $this->actingAs($this->admin)->patch(route('recursos.inactivar', $recurso), ['version' => $recurso->fresh()->version, 'motivo' => $motivo])
+        $custodio = (int) $recurso->fresh()->area_id === $this->otraArea->id ? $this->otroSupervisor : $this->laura;
+        $this->actingAs($custodio)->patch(route('recursos.inactivar', $recurso), ['version' => $recurso->fresh()->version, 'motivo' => $motivo])
             ->assertSessionHasNoErrors();
     }
 
@@ -347,6 +349,11 @@ class CatalogoRecursosM91Test extends TestCase
         $this->actingAs($this->admin)->put(route('recursos.update', $this->taladro), $this->edicion($this->taladro))->assertForbidden();
         $this->actingAs($this->admin)->post(route('recursos.reservas.store', $this->taladro), $this->datosReserva())->assertForbidden();
         $this->actingAs($this->admin)->patch(route('recursos.inactivar', $this->taladro), ['version' => 2, 'motivo' => 'Segunda inactivación'])->assertForbidden();
+        // B-30: la supervisora custodia (que sí gestiona recursos activos) tampoco reserva ni reinactiva un recurso inactivo.
+        $this->actingAs($this->laura)->get(route('recursos.edit', $this->taladro))->assertForbidden();
+        $this->actingAs($this->laura)->post(route('recursos.reservas.store', $this->taladro), $this->datosReserva())->assertForbidden();
+        $this->actingAs($this->laura)->patch(route('recursos.inactivar', $this->taladro), ['version' => 2, 'motivo' => 'Segunda inactivación'])->assertForbidden();
+        $this->assertSame(1, $this->taladro->reservas()->count());
         $this->actingAs($this->admin)->delete(route('recursos.show', $this->taladro))->assertStatus(405);
         $this->actingAs($this->admin)->get(route('recursos.show', $this->taladro))->assertOk()
             ->assertSee('Recurso inactivo')->assertSee($historica->codigo)->assertSee('Recurso inactivado')->assertDontSee('Editar recurso');
@@ -465,7 +472,7 @@ class CatalogoRecursosM91Test extends TestCase
         $this->inactivar($this->taladro, 'Baja definitiva registrada por inventario');
         $this->actingAs($this->admin)->get(route('recursos.index'))->assertSee('EQ-00001')->assertSee('Inactivo')
             ->assertViewHas('contadores', fn (array $c) => $c['total'] === 3 && $c['disponibles'] === 2 && $c['no_disponibles'] === 1);
-        $this->actingAs($this->admin)->get(route('recursos.show', $this->taladro))->assertSee('Baja definitiva registrada por inventario')->assertSee('Carlos Mendoza');
+        $this->actingAs($this->admin)->get(route('recursos.show', $this->taladro))->assertSee('Baja definitiva registrada por inventario')->assertSee('Laura Gómez');
         $this->assertNotNull($this->taladro->fresh());
     }
 

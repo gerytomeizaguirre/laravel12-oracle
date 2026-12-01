@@ -67,11 +67,17 @@ class ReservasHeredadasM91Test extends TestCase
         ];
     }
 
-    /** Campos con error de una llamada directa a la acción (sin HTTP); [] si se acepta. */
+    /**
+     * Campos con error de una llamada directa a la acción (sin HTTP); [] si se acepta.
+     *
+     * B-30: la supervisora del área custodia edita el recurso; el traslado a otra área custodia es administración
+     * del registro (D-12: el Administrador asigna custodia), así que esos casos los ejecuta el Administrador.
+     */
     private function editar(Recurso $recurso, array $cambios): array
     {
+        $actor = array_key_exists('area_id', $cambios) && (int) $cambios['area_id'] !== (int) $recurso->fresh()->area_id ? $this->admin : $this->laura;
         try {
-            app(ActualizarRecurso::class)->ejecutar($this->admin, $recurso, $this->edicion($recurso, $cambios));
+            app(ActualizarRecurso::class)->ejecutar($actor, $recurso, $this->edicion($recurso, $cambios));
         } catch (ValidationException $e) {
             return array_keys($e->errors());
         }
@@ -82,7 +88,7 @@ class ReservasHeredadasM91Test extends TestCase
     private function inactivar(Recurso $recurso): array
     {
         try {
-            app(InactivarRecurso::class)->ejecutar($this->admin, $recurso, (int) $recurso->fresh()->version, 'Retiro del inventario operativo');
+            app(InactivarRecurso::class)->ejecutar($this->laura, $recurso, (int) $recurso->fresh()->version, 'Retiro del inventario operativo');
         } catch (ValidationException $e) {
             return array_keys($e->errors());
         }

@@ -284,12 +284,12 @@ class FotografiaFinancieraE23C2Test extends TestCase
         $this->compromisoPropuesto('100');
         $auditoria = DB::table('eventos_auditoria')->count();
 
-        $this->actingAs($this->admin)->get(route('reportes.index', ['reporte' => 'economico', 'fecha' => 'creacion',
+        $this->actingAs($this->laura)->get(route('reportes.index', ['reporte' => 'economico', 'fecha' => 'creacion',
             'desde' => Operacion::hoy(), 'hasta' => Operacion::hoy()]))->assertOk()
             ->assertSee("Solicitud {$vigente->codigo} pendiente de autorización (no confirmado)")
             ->assertSee("Solicitud {$desactualizada->codigo} desactualizada")
             ->assertSee('Solicitudes de cierre pendientes desactualizadas');
-        $this->actingAs($this->admin)->get(route('dashboard'))->assertOk()->assertSee('Solicitudes pendientes con datos económicos cambiados');
+        $this->actingAs($this->laura)->get(route('dashboard'))->assertOk()->assertSee('Solicitudes pendientes con datos económicos cambiados');
         $this->actingAs($this->laura)->get(route('operaciones.conciliacion.show', $this->operacion))->assertOk()
             ->assertSee('Los datos económicos cambiaron desde la solicitud');
 

@@ -32,7 +32,7 @@ class OmitirOcurrencia
     {
         return DB::transaction(function () use ($actor, $plan, $ocurrencia, $motivo) {
             $plan = PlanMantenimiento::query()->lockForUpdate()->findOrFail($plan->id);
-            Gate::forUser($actor)->authorize('update', $plan);
+            Gate::forUser($actor)->authorize('omitirOcurrencia', $plan);
             $ocurrencia = OcurrenciaMantenimiento::query()->where('plan_mantenimiento_id', $plan->id)->lockForUpdate()->findOrFail($ocurrencia->id);
             if (! $ocurrencia->estado->pendiente() || $ocurrencia->operacion_id !== null) {
                 throw ValidationException::withMessages(['ocurrencia' => 'Solo se puede omitir una ocurrencia pendiente y sin orden generada.']);

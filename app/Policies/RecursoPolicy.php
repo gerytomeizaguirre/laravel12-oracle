@@ -14,6 +14,11 @@ use App\Models\User;
  * M9.1: si el recurso tiene proceso, el Supervisor además necesita asignación explícita vigente a ese
  * proceso para verlo o gestionarlo. Un recurso inactivo conserva consulta e historial, pero no se edita,
  * no se reserva ni vuelve a inactivarse.
+ *
+ * B-30 en M9 (D-02 §2.4; D-12 §3.4 y §4): el Administrador no registra movimientos operativos ni declara bajas por su rol.
+ * gestiona() (reservar, entregar, devolver, liberar, cancelar, inactivar y cambiar la disponibilidad) queda para el
+ * Supervisor del área custodia con acceso al proceso. administra() conserva al Administrador para el alta, los datos
+ * descriptivos, la asignación del área custodia y la bitácora, mientras D-12 §3.4 no se ratifique.
  */
 class RecursoPolicy
 {
@@ -41,9 +46,10 @@ class RecursoPolicy
             && ($actor->rolDefinido() === Rol::Administrador || $actor->areasSupervisadas()->where('areas.activo', true)->exists());
     }
 
+    /** Datos del recurso y área custodia; el cambio de disponibilidad exige además gestiona() (ActualizarRecurso). */
     public function update(User $actor, Recurso $recurso): bool
     {
-        return ! $recurso->inactivo() && $this->gestiona($actor, $recurso);
+        return ! $recurso->inactivo() && $this->administra($actor, $recurso);
     }
 
     /** M9.1: inactivación controlada con motivo; la acción revalida compromisos con filas bloqueadas. */
@@ -58,20 +64,27 @@ class RecursoPolicy
         return ! $recurso->inactivo() && $this->gestiona($actor, $recurso);
     }
 
-    /** Bitácora del recurso: Auditor en sus procesos asignados; Administrador y Supervisor en su alcance de gestión. */
+    /** Bitácora del recurso: Auditor en sus procesos asignados; Administrador y Supervisor en su alcance de administración. */
     public function verHistorial(User $actor, Recurso $recurso): bool
     {
         return ($this->view($actor, $recurso) && $actor->rolDefinido() === Rol::Auditor)
-            || $this->gestiona($actor, $recurso);
+            || $this->administra($actor, $recurso);
     }
 
-    /** Gestión de reservas existentes (entregar, liberar, cancelar) y alcance administrativo del recurso. */
+    /**
+     * Gestión operativa (B-30): reservar, entregar, devolver, liberar, cancelar, inactivar y cambiar la disponibilidad.
+     * Solo el Supervisor del área custodia con acceso al proceso; nunca el Administrador por su rol.
+     */
     public function gestiona(User $actor, Recurso $recurso): bool
     {
-        return match ($actor->tienePermiso('recursos.gestionar') ? $actor->rolDefinido() : null) {
-            Rol::Administrador => true,
-            Rol::Supervisor => $actor->supervisaArea((int) $recurso->area_id) && $recurso->procesoAlAlcance($actor),
-            default => false,
-        };
+        return $actor->tienePermiso('recursos.gestionar') && $actor->rolDefinido() === Rol::Supervisor
+            && $actor->supervisaArea((int) $recurso->area_id) && $recurso->procesoAlAlcance($actor);
+    }
+
+    /** Administración no operativa: Administrador global (D-12 §3.4 pendiente) o quien gestiona el recurso. */
+    private function administra(User $actor, Recurso $recurso): bool
+    {
+        return ($actor->tienePermiso('recursos.gestionar') && $actor->rolDefinido() === Rol::Administrador)
+            || $this->gestiona($actor, $recurso);
     }
 }

@@ -81,7 +81,9 @@ class OrdenesTrabajoTest extends TestCase
 
     public function test_orden_con_proceso_subarea_y_activo_coherentes(): void
     {
-        foreach ([$this->admin, $this->laura] as $actor) {
+        // B-30 (D-02 §2.4): el Administrador no crea órdenes por su rol; la supervisora sí.
+        $this->crear($this->admin, ['proceso_id' => $this->proceso->id, 'subarea_id' => $this->subarea->id, 'activo_id' => $this->equipo->id])->assertForbidden();
+        foreach ([$this->laura] as $actor) {
             $this->crear($actor, ['proceso_id' => $this->proceso->id, 'subarea_id' => $this->subarea->id, 'activo_id' => $this->equipo->id])
                 ->assertSessionHasNoErrors()->assertRedirect();
             $orden = $this->ultima();
@@ -143,7 +145,7 @@ class OrdenesTrabajoTest extends TestCase
         $sinSubarea->forceFill(['activo' => false])->save();
         $this->crear($this->laura, ['proceso_id' => $this->proceso->id, 'activo_id' => $sinSubarea->id])->assertSessionHasErrors('activo_id');
         $this->proceso->forceFill(['activo' => false])->save();
-        $this->crear($this->admin, ['proceso_id' => $this->proceso->id])->assertSessionHasErrors('proceso_id');
+        $this->crear($this->laura, ['proceso_id' => $this->proceso->id])->assertSessionHasErrors('proceso_id');
         // Asignación revocada.
         $this->proceso->forceFill(['activo' => true])->save();
         $this->proceso->usuarios()->updateExistingPivot($this->laura->id, ['activo' => false]);

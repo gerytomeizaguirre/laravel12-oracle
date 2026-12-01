@@ -137,10 +137,15 @@ class TicketPolicy
         return app(ContinuidadTicket::class);
     }
 
-    /** Gestionar (clasificar, asignar, derivar, vincular) es trabajo nuevo: exige proceso activo también en B-18. */
+    /**
+     * Gestionar (clasificar, asignar, derivar, vincular) es trabajo nuevo: exige proceso activo también en B-18.
+     * B-22 (D-07 §4.4.1, A-03): solo el Supervisor del proceso (supervisa su área y tiene asignación vigente); el
+     * Administrador conserva la lectura, pero no gestiona incidencias por su rol. Las acciones lo reevalúan con el ticket
+     * bloqueado, por lo que una revocación surte efecto en la siguiente petición.
+     */
     private function gestiona(User $actor, Ticket $ticket): bool
     {
-        if (! $actor->tienePermiso('tickets.gestionar')) {
+        if (! $actor->tienePermiso('tickets.gestionar') || $actor->rolDefinido() !== Rol::Supervisor) {
             return false;
         }
 
@@ -148,8 +153,7 @@ class TicketPolicy
             return false;
         }
 
-        return $actor->rolDefinido() === Rol::Administrador
-            || ($actor->supervisaArea((int) $ticket->proceso->area_id)
-                && $ticket->proceso->tieneAccesoExplicito($actor));
+        return $actor->supervisaArea((int) $ticket->proceso->area_id)
+            && $ticket->proceso->tieneAccesoExplicito($actor);
     }
 }

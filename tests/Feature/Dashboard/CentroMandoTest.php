@@ -55,7 +55,7 @@ class CentroMandoTest extends TestCase
         DB::disableQueryLog();
 
         $respuesta->assertSee('Ningún activo habilitado de tu alcance está averiado o fuera de servicio.')
-            ->assertSee('No hay información económica en las órdenes de tu alcance.')
+            ->assertDontSee('No hay información económica en las órdenes de tu alcance.')
             ->assertDontSee('MTBF')->assertDontSee('OEE')->assertDontSee('Disponibilidad %');
         $this->assertSame(0, $this->consultar($admin)['trabajo']['pendientes']);
     }

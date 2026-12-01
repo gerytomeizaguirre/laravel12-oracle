@@ -232,7 +232,7 @@ class Operacion extends Model
             return;
         }
         match ($usuario->rolDefinido()) {
-            Rol::Administrador => null,
+            Rol::Administrador => $consulta->whereRaw('1 = 0'),
             Rol::Auditor => $consulta->whereIn($this->qualifyColumn('proceso_id'), $usuario->consultaProcesosAsignados()),
             Rol::Supervisor => $consulta->whereExists(function ($q) use ($usuario) {
                 $q->selectRaw('1')->from('designaciones_economicas as de')

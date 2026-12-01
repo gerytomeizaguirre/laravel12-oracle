@@ -119,9 +119,9 @@ class ReservasRecursosTest extends TestCase
     public function test_vinculos_validos_con_la_operacion_y_la_actividad(): void
     {
         // Operación de otra área: no hay préstamos entre áreas.
-        $this->reservar($this->taladro, ['operacion_id' => $this->otraOperacion->id], $this->admin)->assertSessionHasErrorsIn('reserva', ['operacion_id']);
+        $this->reservar($this->taladro, ['operacion_id' => $this->otraOperacion->id], $this->laura)->assertSessionHasErrorsIn('reserva', ['operacion_id']);
         $actividadAjena = Actividad::factory()->en($this->otraOperacion, $this->otroOperador)->create();
-        $this->reservar($this->taladro, ['actividad_id' => $actividadAjena->id], $this->admin)->assertSessionHasErrorsIn('reserva', ['actividad_id']);
+        $this->reservar($this->taladro, ['actividad_id' => $actividadAjena->id], $this->laura)->assertSessionHasErrorsIn('reserva', ['actividad_id']);
         $completada = $this->actividadDe(EstadoActividad::Completada);
         $this->reservar($this->taladro, ['actividad_id' => $completada->id])->assertSessionHasErrorsIn('reserva', ['actividad_id']);
 
@@ -170,12 +170,14 @@ class ReservasRecursosTest extends TestCase
 
         $this->actingAs($this->laura)->get(route('recursos.index'))->assertSee($this->operacion->codigo);
         // M9.3: una entrega registrada no se libera directamente; se documenta la devolución con el formulario.
-        $this->actingAs($this->admin)->patch(route('recursos.reservas.liberar', [$this->taladro, $reserva]))->assertSessionHasErrors('estado');
+        // B-30: el Administrador no registra movimientos; la supervisora del área custodia documenta la devolución.
+        $this->actingAs($this->admin)->patch(route('recursos.reservas.liberar', [$this->taladro, $reserva]))->assertForbidden();
+        $this->actingAs($this->laura)->patch(route('recursos.reservas.liberar', [$this->taladro, $reserva]))->assertSessionHasErrors('estado');
         $this->assertSame(EstadoReserva::EnUso, $reserva->fresh()->estado);
-        $this->actingAs($this->admin)->post(route('recursos.reservas.devolver', [$this->taladro, $reserva]),
+        $this->actingAs($this->laura)->post(route('recursos.reservas.devolver', [$this->taladro, $reserva]),
             ['cantidad' => 1, 'responsable_id' => $this->laura->id, 'token_envio' => (string) Str::uuid()])->assertSessionHasNoErrors();
-        $this->assertSame([EstadoReserva::Liberada, $this->admin->id], [$reserva->fresh()->estado, $reserva->fresh()->liberada_por_id]);
-        $this->actingAs($this->admin)->patch(route('recursos.reservas.liberar', [$this->taladro, $reserva]))->assertSessionHasErrors('estado');
+        $this->assertSame([EstadoReserva::Liberada, $this->laura->id], [$reserva->fresh()->estado, $reserva->fresh()->liberada_por_id]);
+        $this->actingAs($this->laura)->patch(route('recursos.reservas.liberar', [$this->taladro, $reserva]))->assertSessionHasErrors('estado');
 
         $this->assertSame(['recurso.reserva_activada', 'recurso.reserva_liberada'],
             DB::table('eventos_auditoria')->where('entidad_tipo', 'recurso')->orderBy('id')->pluck('accion')->all());
@@ -300,7 +302,7 @@ class ReservasRecursosTest extends TestCase
 
         $primera = $accion->ejecutar($this->laura, $this->taladro->id, $datos);
         try {
-            $accion->ejecutar($this->admin, $this->taladro->id, $datos);
+            $accion->ejecutar($this->laura, $this->taladro->id, $datos);
             $this->fail('La segunda reserva debía rechazarse.');
         } catch (ValidationException $error) {
             $this->assertArrayHasKey('cantidad', $error->errors());

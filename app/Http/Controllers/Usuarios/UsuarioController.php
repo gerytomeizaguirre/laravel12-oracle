@@ -76,7 +76,7 @@ class UsuarioController extends Controller
         return redirect()->route('usuarios.show', $usuario)->with('status', $mensaje);
     }
 
-    public function show(User $usuario, HistorialAuditoriaUsuario $historial): View
+    public function show(Request $request, User $usuario, HistorialAuditoriaUsuario $historial): View
     {
         Gate::authorize('view', $usuario);
         $usuario->loadMissing(['creadoPor:id,name', 'area:id,codigo,nombre,activo', 'areasSupervisadas:id,codigo,nombre,activo']);
@@ -84,7 +84,7 @@ class UsuarioController extends Controller
         return view('usuarios.show', [
             'usuario' => $usuario,
             'rol' => $usuario->rolDefinido(),
-            'historial' => $historial->recientes($usuario),
+            'historial' => $historial->recientes($usuario, lector: $request->user()),
         ]);
     }
 

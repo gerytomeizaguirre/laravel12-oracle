@@ -95,7 +95,7 @@ class IntegracionOperacionesTest extends TestCase
         $this->assertStringContainsString('(M10)', $motivos[2]);
 
         $this->operacion->forceFill(['estado' => EstadoOperacion::EnRevision])->save();
-        $this->actingAs($this->admin)->patch(route('operaciones.estado', $this->operacion), ['estado' => 'finalizada'])->assertSessionHasErrors('estado');
+        $this->actingAs($this->laura)->patch(route('operaciones.estado', $this->operacion), ['estado' => 'finalizada'])->assertSessionHasErrors('estado');
         $this->assertSame(EstadoOperacion::EnRevision, $this->operacion->fresh()->estado);
         $this->assertNull($this->operacion->fresh()->fecha_cierre);
     }

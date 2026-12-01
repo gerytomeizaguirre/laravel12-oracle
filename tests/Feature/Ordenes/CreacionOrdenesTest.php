@@ -276,7 +276,7 @@ class CreacionOrdenesTest extends TestCase
     {
         $sinProceso = User::factory()->rol('supervisor')->create();
         $this->area->supervisores()->attach($sinProceso->id);
-        $this->actingAs($this->admin)->post(route('operaciones.store'), $this->datosOrden(['proceso_id' => $this->proceso->id, 'supervisor_id' => $sinProceso->id]))
+        $this->actingAs($this->laura)->post(route('operaciones.store'), $this->datosOrden(['proceso_id' => $this->proceso->id, 'supervisor_id' => $sinProceso->id]))
             ->assertSessionHasErrors(['supervisor_id' => 'El supervisor a cargo debe tener acceso asignado al proceso de la orden.']);
         // Asignar un proceso a una orden existente también exige que su supervisor lo tenga.
         $legada = Operacion::factory()->en($this->area, $sinProceso)->create(['fecha_inicio' => '2026-12-01', 'fecha_limite' => '2026-12-31']);
@@ -320,7 +320,11 @@ class CreacionOrdenesTest extends TestCase
         $this->assertSame(1, Operacion::query()->where('token_envio', $token)->count());
         $this->assertSame(1, DB::table('eventos_auditoria')->where('accion', 'operacion.creada')->where('entidad_id', $orden->id)->count());
         // El identificador de otra cuenta no reutiliza ni revela la orden.
-        $this->actingAs($this->admin)->post(route('operaciones.store'), $datos)->assertSessionHasErrors('acceso');
+        // B-30: la otra cuenta es otra supervisora del área (el Administrador ya no crea órdenes y recibiría 403).
+        $marta = User::factory()->rol('supervisor')->create();
+        $this->area->supervisores()->attach($marta->id);
+        $this->proceso->usuarios()->attach($marta->id, ['activo' => true]);
+        $this->actingAs($marta)->post(route('operaciones.store'), $datos)->assertSessionHasErrors('acceso');
 
         $tokenActividad = (string) Str::uuid();
         $datosActividad = $this->datosActividad(['operacion_id' => $orden->id, 'token_envio' => $tokenActividad]);

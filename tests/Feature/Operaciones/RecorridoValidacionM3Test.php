@@ -69,7 +69,10 @@ class RecorridoValidacionM3Test extends TestCase
     public function test_1_crear_operacion_en_borrador_con_codigo(): void
     {
         $anio = now(Operacion::ZONA)->year;
-        foreach (['Administrador' => $this->admin, 'Supervisor' => $this->supervisor] as $rol => $actor) {
+        // B-30: el Administrador consulta, pero no crea órdenes por su rol.
+        $this->actingAs($this->admin)->post(route('operaciones.store'), ['nombre' => 'Operación del administrador',
+            'area_id' => $this->area->id, 'supervisor_id' => $this->supervisor->id, 'accion' => 'borrador'])->assertForbidden();
+        foreach (['Supervisor' => $this->supervisor] as $rol => $actor) {
             $operacion = $this->crear($actor, "Operación creada por $rol");
             $this->assertMatchesRegularExpression("/^OP-$anio-\\d{5}$/", $operacion->codigo);
             $this->assertSame(EstadoOperacion::Borrador, $operacion->estado);

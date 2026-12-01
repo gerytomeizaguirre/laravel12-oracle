@@ -326,8 +326,7 @@ class DesignacionesEconomicasD04Test extends TestCase
         $ajena = Operacion::factory()->en($this->otraArea, $this->otroSupervisor)->create();
 
         $ids = fn (User $usuario) => Operacion::query()->finanzasVisiblesPara($usuario)->pluck('id')->all();
-        $this->assertContains($this->operacion->id, $ids($this->admin));
-        $this->assertContains($ajena->id, $ids($this->admin));
+        $this->assertSame([], $ids($this->admin));
         $this->assertSame([$this->operacion->id], $ids($this->laura));
         $this->assertSame([$this->operacion->id], $ids($this->auditor));
         $this->assertSame([], $ids($this->pedro));

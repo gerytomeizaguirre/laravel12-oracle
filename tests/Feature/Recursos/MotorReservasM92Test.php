@@ -159,7 +159,7 @@ class MotorReservasM92Test extends TestCase
             $this->enviar()->assertSessionHasErrorsIn('reserva', ['recurso']);
         }
         $this->taladro->forceFill(['estado' => EstadoRecurso::Disponible])->save();
-        app(InactivarRecurso::class)->ejecutar($this->admin, $this->taladro, (int) $this->taladro->fresh()->version, 'Retiro del inventario');
+        app(InactivarRecurso::class)->ejecutar($this->laura, $this->taladro, (int) $this->taladro->fresh()->version, 'Retiro del inventario');
         try {
             $this->crear($this->taladro, '2026-12-03 08:00', '2026-12-03 10:00');
             $this->fail('Un recurso inactivo no se reserva.');
@@ -338,7 +338,10 @@ class MotorReservasM92Test extends TestCase
         $this->enviar(['operacion_id' => $otraOrden->id] + $datos)->assertSessionHasErrorsIn('reserva', ['token_envio']);
         $this->enviar($datos, recurso: $this->andamios)->assertSessionHasErrorsIn('reserva', ['token_envio']);
         // Otro actor con el mismo token y los mismos datos: rechazo sin revelar la reserva.
-        $this->enviar($datos, $this->admin)->assertSessionHasErrorsIn('reserva', ['token_envio']);
+        // B-30: el otro actor es otra supervisora del área (el Administrador ya no reserva y recibiría 403).
+        $marta = User::factory()->rol('supervisor')->create();
+        $this->area->supervisores()->attach($marta->id);
+        $this->enviar($datos, $marta)->assertSessionHasErrorsIn('reserva', ['token_envio']);
         $this->assertStringNotContainsString($reserva->codigo, collect(session('errors')->getBag('reserva')->all())->implode(' '));
         $this->assertSame(1, Reserva::query()->count());
 
@@ -414,12 +417,12 @@ class MotorReservasM92Test extends TestCase
     public function test_capacidad_o_estado_cambiados_despues_de_abrir_el_formulario(): void
     {
         $version = $this->andamios->fresh()->version;
-        app(ActualizarRecurso::class)->ejecutar($this->admin, $this->andamios, $this->edicion($this->andamios, ['cantidad_total' => 5]));
+        app(ActualizarRecurso::class)->ejecutar($this->laura, $this->andamios, $this->edicion($this->andamios, ['cantidad_total' => 5]));
         $this->enviar(['version_recurso' => $version, 'cantidad' => 6], recurso: $this->andamios)->assertSessionHasErrorsIn('reserva', ['version_recurso']);
         $this->assertSame(['cantidad'], $this->crear($this->andamios, '2026-12-03 08:00', '2026-12-03 10:00', 6));
 
         $version = $this->andamios->fresh()->version;
-        app(ActualizarRecurso::class)->ejecutar($this->admin, $this->andamios, $this->edicion($this->andamios, ['estado' => 'mantenimiento']));
+        app(ActualizarRecurso::class)->ejecutar($this->laura, $this->andamios, $this->edicion($this->andamios, ['estado' => 'mantenimiento']));
         // El motivo concreto (estado) prevalece sobre el genérico de formulario obsoleto.
         $this->enviar(['version_recurso' => $version], recurso: $this->andamios)
             ->assertSessionHasErrorsIn('reserva', ['recurso' => 'El recurso está «En mantenimiento» y no admite reservas.']);
@@ -452,9 +455,17 @@ class MotorReservasM92Test extends TestCase
         }
         $this->actingAs($this->auditor)->get(route('recursos.show', $this->taladro))->assertForbidden();
 
-        // Administrador: alcance global, pero sin saltarse las reglas (orden de otra área rechazada).
-        $this->assertSame(['operacion_id'], $this->crear($this->taladro, '2026-12-03 08:00', '2026-12-03 10:00', 1, ['operacion_id' => $this->otraOperacion->id], $this->admin));
-        $this->assertSame([], $this->crear($this->taladro, '2026-12-03 08:00', '2026-12-03 10:00', actor: $this->admin));
+        // B-30 (D-02 §2.4): el Administrador no reserva por su rol, ni por ruta ni por la acción.
+        $this->enviar(actor: $this->admin)->assertForbidden();
+        try {
+            $this->crear($this->taladro, '2026-12-03 08:00', '2026-12-03 10:00', actor: $this->admin);
+            $this->fail('El Administrador no debía reservar.');
+        } catch (AuthorizationException) {
+            $this->addToAssertionCount(1);
+        }
+        // La supervisora del área tampoco se salta las reglas (orden de otra área rechazada).
+        $this->assertSame(['operacion_id'], $this->crear($this->taladro, '2026-12-03 08:00', '2026-12-03 10:00', 1, ['operacion_id' => $this->otraOperacion->id]));
+        $this->assertSame([], $this->crear($this->taladro, '2026-12-03 08:00', '2026-12-03 10:00'));
 
         // Supervisión revocada y cuenta desactivada.
         $this->area->supervisores()->detach($this->laura->id);

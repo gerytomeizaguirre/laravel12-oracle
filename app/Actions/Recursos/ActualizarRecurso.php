@@ -67,6 +67,11 @@ class ActualizarRecurso
                 }
                 throw ValidationException::withMessages(['version' => 'Otra persona modificó el recurso después de que abriste el formulario. Revisa los datos actuales y vuelve a intentarlo.']);
             }
+            // B-30 (D-02 §2.4; D-12 §3.4): cambiar la disponibilidad (mantenimiento, fuera de servicio) es una decisión
+            // operativa del Supervisor del área custodia. Quien solo administra el recurso conserva los demás datos.
+            if ($recurso->isDirty('estado') && Gate::forUser($actor)->denies('gestiona', $recurso)) {
+                throw ValidationException::withMessages(['estado' => 'El cambio de disponibilidad del recurso lo decide el Supervisor del área custodia; no forma parte de la administración del registro.']);
+            }
             if (array_intersect(self::CONTEXTO, array_keys($recurso->getDirty())) !== []) {
                 $recurso->forceFill($this->contexto->ejecutar($actor, (int) $recurso->area_id,
                     $recurso->proceso_id === null ? null : (int) $recurso->proceso_id,

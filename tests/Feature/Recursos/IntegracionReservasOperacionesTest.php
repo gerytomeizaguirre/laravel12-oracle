@@ -78,7 +78,7 @@ class IntegracionReservasOperacionesTest extends TestCase
 
         $this->operacion->forceFill(['estado' => EstadoOperacion::EnRevision])->save();
         $this->actingAs($this->laura)->get(route('operaciones.show', $this->operacion))->assertSee('Requiere que no queden reservas pendientes ni recursos en uso');
-        $this->actingAs($this->admin)->patch(route('operaciones.estado', $this->operacion), ['estado' => 'finalizada'])->assertSessionHasErrors('estado');
+        $this->actingAs($this->laura)->patch(route('operaciones.estado', $this->operacion), ['estado' => 'finalizada'])->assertSessionHasErrors('estado');
 
         $pendiente->forceFill(['estado' => EstadoReserva::Cancelada])->save();
         $enUso->forceFill(['estado' => EstadoReserva::Liberada])->save();

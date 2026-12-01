@@ -138,8 +138,11 @@ class EntregaDevolucionM93Test extends TestCase
         // Responsable sin actividad abierta: no es receptor.
         $this->entregar($this->taladro, $reserva, ['receptor_id' => $this->pedro->id])->assertSessionHasErrors('receptor_id');
 
+        // Receptor desactivado; quien entrega es otra supervisora del área (B-30: no el Administrador).
+        $marta = User::factory()->rol('supervisor')->create();
+        $this->area->supervisores()->attach($marta->id);
         $this->laura->forceFill(['activo' => false])->save();
-        $this->entregar($this->taladro, $reserva, ['receptor_id' => $this->laura->id], $this->admin)->assertSessionHasErrors('receptor_id');
+        $this->entregar($this->taladro, $reserva, ['receptor_id' => $this->laura->id], $marta)->assertSessionHasErrors('receptor_id');
         $this->assertSame(0, MovimientoReserva::query()->count());
         $this->assertSame(EstadoReserva::Reservada, $reserva->fresh()->estado);
     }
@@ -335,7 +338,7 @@ class EntregaDevolucionM93Test extends TestCase
         $this->assertSame($antes, $estadoInicial());
         // Acción directa.
         try {
-            app(CambiarEstadoReserva::class)->liberar($this->admin, $reserva);
+            app(CambiarEstadoReserva::class)->liberar($this->laura, $reserva);
             $this->fail('La liberación directa debía rechazarse.');
         } catch (ValidationException) {
         }
@@ -578,13 +581,17 @@ class EntregaDevolucionM93Test extends TestCase
         foreach ([$this->pedro, $this->auditor, $this->otroSupervisor] as $sinPermiso) {
             $this->entregar($this->andamios, $reserva, [], $sinPermiso)->assertForbidden();
         }
-        $this->entregar($this->andamios, $reserva, [], $this->admin)->assertSessionHasNoErrors();
-        $this->assertSame($this->admin->id, MovimientoReserva::query()->sole()->actor_id);
+        // B-30 (D-02 §2.4): el Administrador no registra entregas ni devoluciones.
+        $this->entregar($this->andamios, $reserva, [], $this->admin)->assertForbidden();
+        $this->assertSame(0, MovimientoReserva::query()->count());
+        $this->entregar($this->andamios, $reserva)->assertSessionHasNoErrors();
+        $this->assertSame($this->laura->id, MovimientoReserva::query()->sole()->actor_id);
 
         foreach ([$this->pedro, $this->auditor, $this->otroSupervisor] as $sinPermiso) {
             $this->devolver($this->andamios, $reserva, 1, [], $sinPermiso)->assertForbidden();
         }
-        $this->devolver($this->andamios, $reserva, 1, [], $this->admin)->assertSessionHasNoErrors();
+        $this->devolver($this->andamios, $reserva, 1, [], $this->admin)->assertForbidden();
+        $this->devolver($this->andamios, $reserva, 1)->assertSessionHasNoErrors();
         $this->devolver($this->andamios, $reserva, 1)->assertSessionHasNoErrors();
 
         $this->laura->forceFill(['activo' => false])->save();

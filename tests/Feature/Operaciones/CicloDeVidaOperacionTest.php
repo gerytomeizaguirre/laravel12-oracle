@@ -70,7 +70,10 @@ class CicloDeVidaOperacionTest extends TestCase
     {
         $this->operacion->forceFill(['estado' => EstadoOperacion::EnRevision])->save();
 
-        foreach ([$this->laura, User::factory()->administrador()->create()] as $actor) {
+        // B-30: el Administrador no cambia el estado de la orden por su rol (ni llega a la validación del cierre).
+        $this->actingAs(User::factory()->administrador()->create())->patch(route('operaciones.estado', $this->operacion), ['estado' => 'finalizada'])
+            ->assertForbidden();
+        foreach ([$this->laura] as $actor) {
             $this->actingAs($actor)->from(route('operaciones.show', $this->operacion))
                 ->patch(route('operaciones.estado', $this->operacion), ['estado' => 'finalizada'])
                 ->assertRedirect(route('operaciones.show', $this->operacion))->assertSessionHasErrors('estado');
@@ -95,7 +98,7 @@ class CicloDeVidaOperacionTest extends TestCase
     {
         $this->operacion->forceFill(['estado' => EstadoOperacion::EnRevision])->save();
         try {
-            app(CambiarEstadoOperacion::class)->ejecutar(User::factory()->administrador()->create(), $this->operacion, EstadoOperacion::Finalizada);
+            app(CambiarEstadoOperacion::class)->ejecutar($this->laura, $this->operacion, EstadoOperacion::Finalizada);
             $this->fail('Se esperaba el bloqueo de cierre.');
         } catch (ValidationException $e) {
             $this->assertArrayHasKey('estado', $e->errors());

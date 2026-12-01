@@ -65,24 +65,24 @@ class ReporteCorreccionesPagoB06Test extends TestCase
     public function test_informe_panel_y_conciliacion_coinciden_y_separan_anulado_y_reintegrado(): void
     {
         $reporte = app(CatalogoReportes::class)->obtener('economico');
-        $filtros = app(ResolverFiltrosReporte::class)->resolver($reporte, $this->admin, $this->filtros());
-        $fila = collect($reporte->filas($this->admin, $filtros, 0, 100))->firstWhere('orden', $this->operacion->codigo);
+        $filtros = app(ResolverFiltrosReporte::class)->resolver($reporte, $this->laura, $this->filtros());
+        $fila = collect($reporte->filas($this->laura, $filtros, 0, 100))->firstWhere('orden', $this->operacion->codigo);
         $this->assertSame(['1234.56', '200.15', '600.10', '100.05', '1034.41'],
             [$fila['gastado'], $fila['pagado'], $fila['pagado_anulado'], $fila['reintegrado'], $fila['pendiente']]);
         $c = app(ConciliacionEconomica::class)->evaluar($this->operacion->fresh());
         $this->assertSame([$fila['pagado'], $fila['pendiente']], [$c['importes']['pagado'], $c['importes']['pendiente_pago']]);
-        $totales = collect($reporte->totales($this->admin, $filtros))->keyBy('etiqueta');
-        $m111 = app(IndicadoresEconomicos::class)->consultar(Operacion::query()->visiblePara($this->admin))['XTS'];
+        $totales = collect($reporte->totales($this->laura, $filtros))->keyBy('etiqueta');
+        $m111 = app(IndicadoresEconomicos::class)->consultar(Operacion::query()->finanzasVisiblesPara($this->laura))['XTS'];
         $this->assertSame(['200.15', '200.15'], [$m111['pagado'], $totales['Pagado neto · XTS']['valor']]);
 
-        $pdf = $this->textoPdf($this->actingAs($this->admin)->get(route('reportes.exportar', ['reporte' => 'economico', 'formato' => 'pdf'] + $this->filtros()))->assertOk()->getContent());
+        $pdf = $this->textoPdf($this->actingAs($this->laura)->get(route('reportes.exportar', ['reporte' => 'economico', 'formato' => 'pdf'] + $this->filtros()))->assertOk()->getContent());
         foreach (['Pagado neto', 'Pagos anulados', 'Reintegrado', '200.15', '600.10', '100.05', '1,034.41'] as $esperado) {
             $this->assertStringContainsString($esperado, $pdf);
         }
         $this->assertStringNotContainsString('-600.10', $pdf);
         $this->assertStringNotContainsString('-100.05', $pdf);
 
-        $hojas = $this->leerXlsx($this->actingAs($this->admin)->get(route('reportes.exportar', ['reporte' => 'economico', 'formato' => 'xlsx'] + $this->filtros()))->assertOk()->getContent());
+        $hojas = $this->leerXlsx($this->actingAs($this->laura)->get(route('reportes.exportar', ['reporte' => 'economico', 'formato' => 'xlsx'] + $this->filtros()))->assertOk()->getContent());
         $encabezados = $this->encabezadosXlsx($hojas);
         $datos = array_map(fn ($f) => array_combine(array_slice($encabezados, 0, count($f)), $f), $this->datosXlsx($hojas));
         $this->assertCount(1, $datos);

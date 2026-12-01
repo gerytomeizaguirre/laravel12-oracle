@@ -160,7 +160,7 @@ class IntegridadReportesTest extends TestCase
 
     public function test_economico_coincide_con_m105_y_m111_sin_doble_conteo_en_los_tres_formatos(): void
     {
-        $d = $this->datos('economico', $this->admin, $this->hoy());
+        $d = $this->datos('economico', $this->laura, $this->hoy());
         $this->assertSame(1, $d['unidades'], 'Solo la orden con economía; ninguna fila de cero.');
         $fila = collect($d['filas'])->firstWhere('orden', $this->ordenProyecto->codigo);
         $this->assertSame(['XTS', '20000.00', '12345.67', '5000.35', '4000.10', '1000.25', '7654.33', '-14999.65', '-75.00'],
@@ -171,20 +171,20 @@ class IntegridadReportesTest extends TestCase
             'disponible' => 'disponible', 'desviacion' => 'desviacion', 'desviacion_pct' => 'desviacion_pct', 'estimado' => 'estimado'] as $columna => $m105) {
             $this->assertSame($c['importes'][$m105], $fila[$columna], "Coincide con M10.5: {$columna}");
         }
-        $m111 = app(IndicadoresEconomicos::class)->consultar(Operacion::query()->visiblePara($this->admin))['XTS'];
+        $m111 = app(IndicadoresEconomicos::class)->consultar(Operacion::query()->finanzasVisiblesPara($this->laura))['XTS'];
         $this->assertSame($m111['gastado'], $d['totales']['Gastado confirmado · XTS']['valor']);
         $this->assertSame($m111['pagado'], $d['totales']['Pagado neto · XTS']['valor']);
         $this->assertSame($m111['desviacion'], $d['totales']['Desviación agregada (gastado - autorizado) · XTS']['valor']);
 
         // Vista previa, PDF y XLSX: mismos importes; ni los dos pagos ni los dos comprobantes multiplican el gasto.
-        $this->actingAs($this->admin)->get(route('reportes.index', ['reporte' => 'economico'] + $this->hoy()))->assertOk()
+        $this->actingAs($this->laura)->get(route('reportes.index', ['reporte' => 'economico'] + $this->hoy()))->assertOk()
             ->assertSee('5,000.35')->assertSee('-14,999.65')->assertSee('1,000.25')->assertDontSee('10,000.70')->assertDontSee('15,000.70');
-        $texto = $this->textoPdf($this->descargar($this->admin, 'economico', 'pdf', $this->hoy()));
+        $texto = $this->textoPdf($this->descargar($this->laura, 'economico', 'pdf', $this->hoy()));
         foreach (['5,000.35', '4,000.10', '1,000.25', '7,654.33', '-14,999.65', 'pendiente de autorización'] as $esperado) {
             $this->assertStringContainsString($esperado, $texto);
         }
         $this->assertStringNotContainsString('10,000.70', $texto);
-        $hojas = $this->leerXlsx($this->descargar($this->admin, 'economico', 'xlsx', $this->hoy()));
+        $hojas = $this->leerXlsx($this->descargar($this->laura, 'economico', 'xlsx', $this->hoy()));
         $encabezados = $this->encabezadosXlsx($hojas);
         $datos = array_map(fn ($f) => array_combine(array_slice($encabezados, 0, count($f)), $f), $this->datosXlsx($hojas));
         $this->assertCount(1, $datos);
@@ -203,9 +203,9 @@ class IntegridadReportesTest extends TestCase
     {
         $periodo = 'selecciona órdenes; importes acumulados a la fecha de generación, sin limitar movimientos al período';
         $nota = 'no limita compromisos, gastos ni pagos a ese período';
-        $html = $this->actingAs($this->admin)->get(route('reportes.index', ['reporte' => 'economico'] + $this->hoy()))->assertOk()->getContent();
-        $pdf = $this->textoPdf($this->descargar($this->admin, 'economico', 'pdf', $this->hoy()));
-        $hojas = $this->leerXlsx($this->descargar($this->admin, 'economico', 'xlsx', $this->hoy()));
+        $html = $this->actingAs($this->laura)->get(route('reportes.index', ['reporte' => 'economico'] + $this->hoy()))->assertOk()->getContent();
+        $pdf = $this->textoPdf($this->descargar($this->laura, 'economico', 'pdf', $this->hoy()));
+        $hojas = $this->leerXlsx($this->descargar($this->laura, 'economico', 'xlsx', $this->hoy()));
         $xlsx = implode("\n", array_map(fn ($f) => implode(' ', array_map(fn ($v) => self::valorTexto($v), $f)), [...$hojas['Datos']['filas'], ...$hojas['Totales']['filas']]));
         foreach (['vista previa' => $html, 'PDF' => preg_replace('/\s+/u', ' ', $pdf), 'XLSX' => $xlsx] as $formato => $contenido) {
             $this->assertStringContainsString($periodo, $contenido, "{$formato}: el período selecciona órdenes");
@@ -228,7 +228,7 @@ class IntegridadReportesTest extends TestCase
                 'created_at' => now(), 'updated_at' => now()])->all());
         DB::table('gastos')->where('moneda_id', $otra->id)->update(['estado' => 'confirmado']);
 
-        $d = $this->datos('economico', $this->admin, $this->hoy());
+        $d = $this->datos('economico', $this->laura, $this->hoy());
         $this->assertSame(1, $d['unidades']);
         $porMoneda = collect($d['filas'])->keyBy('moneda');
         $this->assertSame(['XTS', 'XXX'], $porMoneda->keys()->sort()->values()->all());
@@ -238,7 +238,7 @@ class IntegridadReportesTest extends TestCase
         $this->assertSame(app(ConciliacionEconomica::class)->evaluar($this->ordenProyecto->fresh())['otras_monedas']['XXX']['gastado'], $porMoneda['XXX']['gastado']);
         $this->assertSame(['5000.35', '250.00'], [$d['totales']['Gastado confirmado · XTS']['valor'], $d['totales']['Gastado confirmado · XXX']['valor']]);
         $this->assertNotContains('5250.35', array_column($d['totales'], 'valor'), 'Nunca se suman monedas distintas.');
-        $texto = $this->textoPdf($this->descargar($this->admin, 'economico', 'pdf', $this->hoy()));
+        $texto = $this->textoPdf($this->descargar($this->laura, 'economico', 'pdf', $this->hoy()));
         $this->assertStringNotContainsString('5,250.35', $texto);
         $this->assertStringContainsString('250.00', $texto);
     }
@@ -255,15 +255,15 @@ class IntegridadReportesTest extends TestCase
         $ops = collect($this->datos('operaciones', $this->admin, $this->hoy())['filas'])->keyBy('codigo');
         $this->assertSame('En revisión', $ops[$codigo]['estado']);
         $this->assertNull($ops[$codigo]['finalizada']);
-        $eco = $this->datos('economico', $this->admin, $this->hoy());
+        $eco = $this->datos('economico', $this->laura, $this->hoy());
         $fila = collect($eco['filas'])->firstWhere('orden', $codigo);
         $this->assertStringContainsString('pendiente de autorización (no confirmado)', $fila['cierre']);
         $this->assertSame(1, $eco['totales']['Solicitudes de cierre pendientes de autorización (no son cierres confirmados)']['valor']);
-        $html = $this->actingAs($this->admin)->get(route('reportes.index', ['reporte' => 'economico'] + $this->hoy()))->assertOk()->getContent();
+        $html = $this->actingAs($this->laura)->get(route('reportes.index', ['reporte' => 'economico'] + $this->hoy()))->assertOk()->getContent();
         $this->assertStringNotContainsString('financieramente cerrada', $html);
         $this->assertStringContainsString('El cierre financiero definitivo sigue pendiente de autorización institucional', $html);
         $this->retirarHttp(CierreFinanciero::query()->sole())->assertSessionHasNoErrors();
-        $this->assertSame(0, $this->datos('economico', $this->admin, $this->hoy())['totales']['Solicitudes de cierre pendientes de autorización (no son cierres confirmados)']['valor']);
+        $this->assertSame(0, $this->datos('economico', $this->laura, $this->hoy())['totales']['Solicitudes de cierre pendientes de autorización (no son cierres confirmados)']['valor']);
     }
 
     public function test_operaciones_actividades_y_tickets_sin_duplicados_y_con_estado_real(): void
@@ -468,13 +468,14 @@ class IntegridadReportesTest extends TestCase
     public function test_vista_previa_pdf_y_xlsx_contienen_los_mismos_registros_y_totales(): void
     {
         foreach (['operaciones' => 'codigo', 'economico' => 'orden'] as $clave => $columna) {
-            $d = $this->datos($clave, $this->admin, $this->hoy());
+            $actor = $clave === 'economico' ? $this->laura : $this->admin;
+            $d = $this->datos($clave, $actor, $this->hoy());
             $codigos = array_column($d['filas'], $columna);
-            $html = $this->actingAs($this->admin)->get(route('reportes.index', ['reporte' => $clave] + $this->hoy()))->assertOk()->getContent();
+            $html = $this->actingAs($actor)->get(route('reportes.index', ['reporte' => $clave] + $this->hoy()))->assertOk()->getContent();
             preg_match('/data-total-registros="(\d+)"/', $html, $m);
             $this->assertSame((string) $d['unidades'], $m[1]);
-            $pdf = $this->textoPdf($this->descargar($this->admin, $clave, 'pdf', $this->hoy()));
-            $hojas = $this->leerXlsx($this->descargar($this->admin, $clave, 'xlsx', $this->hoy()));
+            $pdf = $this->textoPdf($this->descargar($actor, $clave, 'pdf', $this->hoy()));
+            $hojas = $this->leerXlsx($this->descargar($actor, $clave, 'xlsx', $this->hoy()));
             $this->assertSame($codigos, array_column($this->datosXlsx($hojas), 0), "{$clave}: mismas filas y orden en XLSX");
             foreach ($codigos as $codigo) {
                 $this->assertStringContainsString($codigo, $html);
@@ -499,17 +500,17 @@ class IntegridadReportesTest extends TestCase
         $eventos = DB::table('eventos_auditoria')->count();
         $temporales = is_dir(DirectorioTemporal::base()) ? scandir(DirectorioTemporal::base()) : null;
 
-        $this->actingAs($this->admin)->get(route('reportes.index', ['reporte' => 'economico'] + $this->hoy()))->assertOk();
+        $this->actingAs($this->laura)->get(route('reportes.index', ['reporte' => 'economico'] + $this->hoy()))->assertOk();
         $this->assertSame($eventos, DB::table('eventos_auditoria')->count(), 'La vista previa no se audita.');
-        $this->descargar($this->admin, 'economico', 'pdf', $this->hoy());
+        $this->descargar($this->laura, 'economico', 'pdf', $this->hoy());
         $this->descargar($this->admin, 'operaciones', 'xlsx', $this->hoy());
 
         $this->assertSame($antes, $conteos(), 'Ninguna tabla de negocio cambia al generar reportes.');
         $registros = DB::table('eventos_auditoria')->where('accion', 'reporte.exportado')->orderBy('id')->get();
         $this->assertCount(2, $registros);
         $valores = json_decode($registros[0]->valores, true);
-        $this->assertSame(['reporte' => 'economico', 'formato' => 'pdf', 'filas' => 1, 'resultado' => 'generada', 'alcance' => 'administrador'], $valores);
-        $this->assertSame([$this->admin->id, null, null, '[]'], [(int) $registros[0]->actor_id, $registros[0]->entidad_tipo, $registros[0]->entidad_id, $registros[0]->campos]);
+        $this->assertSame(['reporte' => 'economico', 'formato' => 'pdf', 'filas' => 1, 'resultado' => 'generada', 'alcance' => 'supervisor'], $valores);
+        $this->assertSame([$this->laura->id, null, null, '[]'], [(int) $registros[0]->actor_id, $registros[0]->entidad_tipo, $registros[0]->entidad_id, $registros[0]->campos]);
         $this->assertStringNotContainsString('5000.35', (string) $registros[0]->valores);
         if ($temporales !== null) {
             $this->assertSame($temporales, scandir(DirectorioTemporal::base()), 'Sin archivos temporales residuales.');

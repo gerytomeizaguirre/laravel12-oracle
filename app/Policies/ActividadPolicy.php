@@ -13,7 +13,8 @@ use App\Queries\Operaciones\AutorizacionOrden;
 use Illuminate\Support\Facades\Gate;
 
 /**
- * Matriz de ARQUITECTURA_SIGO.md: Administrador gestiona global; Supervisor crea, asigna y supervisa
+ * Matriz de ARQUITECTURA_SIGO.md con B-30 (D-02 §2.4): el Administrador consulta actividades e historial, pero no las crea,
+ * edita, inicia, completa ni aporta seguimiento por su rol; Supervisor crea, asigna y supervisa
  * actividades y tareas en sus áreas a cargo; Operador actualiza avance, tareas y evidencias de sus
  * actividades sin reasignarlas; Auditor consulta actividades de operaciones autorizadas. Las reglas de negocio que dependen del estado
  * de la operación o del avance se comprueban en las acciones con mensajes explicativos.
@@ -49,8 +50,8 @@ class ActividadPolicy
             return false;
         }
         if ($operacion === null) {
-            return $actor->rolDefinido() === Rol::Administrador
-                || $actor->areasSupervisadas()->where('areas.activo', true)->exists();
+            return $actor->rolDefinido() === Rol::Supervisor
+                && $actor->areasSupervisadas()->where('areas.activo', true)->exists();
         }
 
         return self::admiteActividades($operacion) && $this->gestiona($actor, $operacion);
@@ -62,7 +63,7 @@ class ActividadPolicy
         return ! $operacion->estado->terminal() && $operacion->estado !== EstadoOperacion::EnRevision;
     }
 
-    /** Edición, reasignación, gestión de tareas y cancelación: Supervisor/Administrador, nunca el operador. */
+    /** Edición, reasignación, gestión de tareas y cancelación: Supervisor del área (B-30: no el Administrador), nunca el operador. */
     public function update(User $actor, Actividad $actividad): bool
     {
         return $this->editable($actividad) && $this->gestiona($actor, $actividad->operacion);
@@ -140,10 +141,10 @@ class ActividadPolicy
             && trim((string) $transicion->motivo) !== '';
     }
 
-    /** Bitácora de la actividad: Auditor en su alcance; Administrador y Supervisor en su alcance de gestión. */
+    /** Bitácora de la actividad: Administrador y Auditor en su alcance de consulta; Supervisor en su alcance de gestión. */
     public function verHistorial(User $actor, Actividad $actividad): bool
     {
-        return ($actor->rolDefinido() === Rol::Auditor
+        return (in_array($actor->rolDefinido(), [Rol::Administrador, Rol::Auditor], true)
                 && $this->view($actor, $actividad))
             || $this->gestiona($actor, $actividad->operacion);
     }
@@ -158,10 +159,10 @@ class ActividadPolicy
         return $actor->tienePermiso('actividades.ejecutar') && $actividad->esResponsable($actor);
     }
 
+    /** B-30: gestión operativa solo del Supervisor del área con acceso al proceso. */
     private function gestiona(User $actor, Operacion $operacion): bool
     {
         return match ($actor->tienePermiso('actividades.gestionar') ? $actor->rolDefinido() : null) {
-            Rol::Administrador => true,
             Rol::Supervisor => $actor->supervisaArea((int) $operacion->area_id) && $operacion->procesoAlAlcance($actor),
             default => false,
         };

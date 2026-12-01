@@ -193,13 +193,16 @@ class DerivacionM73Test extends TestCase
         $this->actingAs($this->auditor)->get(route('tickets.show', $ticket))->assertOk();
     }
 
-    public function test_administrador_con_permiso_expreso_puede_derivar_sin_aprobar_la_orden(): void
+    /** B-22 (D-07 §4.4.1, A-03): derivar es una decisión del triage; el Administrador ya no la toma por su rol. */
+    public function test_administrador_no_deriva_y_el_supervisor_deriva_sin_aprobar_la_orden(): void
     {
         $admin = User::factory()->administrador()->create();
         $ticket = $this->ticket();
-        $this->actingAs($admin)->post(route('tickets.derivar-correctivo', $ticket), $this->datos($ticket))
+        $this->actingAs($admin)->post(route('tickets.derivar-correctivo', $ticket), $this->datos($ticket))->assertForbidden();
+        $this->assertSame(0, OrdenCorrectiva::query()->count());
+        $this->actingAs($this->supervisor)->post(route('tickets.derivar-correctivo', $ticket), $this->datos($ticket))
             ->assertSessionHasNoErrors();
-        $this->assertSame($admin->id, DB::table('eventos_auditoria')->where('accion', 'ticket.derivado_correctivo')->sole()->actor_id);
+        $this->assertSame($this->supervisor->id, DB::table('eventos_auditoria')->where('accion', 'ticket.derivado_correctivo')->sole()->actor_id);
         $this->assertSame(0, OrdenCorrectiva::query()->sole()->operacion->solicitudesAutorizacion()->count());
     }
 

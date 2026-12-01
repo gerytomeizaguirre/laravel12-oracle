@@ -58,7 +58,7 @@ class DisponibilidadCompromisoCumplidoD05Test extends TestCase
         $this->activarCompromiso($nuevo)->assertSessionHasErrorsIn('compromiso', 'importe');
         $this->assertSame('70000.00', app(DisponibilidadPresupuestaria::class)->comprometido($presupuesto->id));
         $reporte = app(CatalogoReportes::class)->obtener('economico');
-        $filas = $reporte->filas($this->admin, new FiltrosReporte('creacion', Operacion::hoy(), Operacion::hoy()), 0, 10);
+        $filas = $reporte->filas($this->laura, new FiltrosReporte('creacion', Operacion::hoy(), Operacion::hoy()), 0, 10);
         $this->assertSame(['70000.00', '30000.00', '70000.00'], [
             $filas[0]['comprometido'], $filas[0]['disponible'], $filas[0]['gastado'],
         ]);

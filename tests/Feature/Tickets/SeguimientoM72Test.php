@@ -198,15 +198,19 @@ class SeguimientoM72Test extends TestCase
         $this->assertSame(1, $ticket->seguimientos()->where('tipo', 'actuacion')->count());
     }
 
-    public function test_linea_cronologica_y_administrador_solo_registra_observacion(): void
+    /** B-22: el Administrador conserva la lectura, pero no registra observaciones de supervisión; el Supervisor sí. */
+    public function test_linea_cronologica_y_solo_el_supervisor_registra_observacion(): void
     {
         $admin = User::factory()->administrador()->create();
         $ticket = $this->iniciar($this->ticket());
         $this->actingAs($this->responsable)->post(route('tickets.seguimientos.store', $ticket),
             $this->datos($ticket))->assertSessionHasNoErrors();
-        $this->actingAs($admin)->post(route('tickets.seguimientos.store', $ticket),
-            $this->datos($ticket->fresh(), ['tipo' => 'actuacion']))->assertSessionHasErrors('tipo', null, 'seguimiento');
-        $this->actingAs($admin)->post(route('tickets.seguimientos.store', $ticket),
+        foreach (['actuacion', 'observacion'] as $tipo) {
+            $this->actingAs($admin)->post(route('tickets.seguimientos.store', $ticket),
+                $this->datos($ticket->fresh(), ['tipo' => $tipo, 'nota' => 'Revisar el avance documentado por el operador.']))->assertForbidden();
+        }
+        $this->actingAs($admin)->get(route('tickets.show', $ticket))->assertOk();
+        $this->actingAs($this->supervisor)->post(route('tickets.seguimientos.store', $ticket),
             $this->datos($ticket->fresh(), ['tipo' => 'observacion', 'nota' => 'Revisar el avance documentado por el operador.']))
             ->assertSessionHasNoErrors();
         $this->actingAs($this->supervisor)->get(route('tickets.show', $ticket))->assertOk()

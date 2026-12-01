@@ -7,8 +7,10 @@ use App\Enums\EstadoActividad;
 use App\Enums\EstadoOperacion;
 use App\Enums\EstadoReserva;
 use App\Models\Operacion;
+use App\Models\Proceso;
 use App\Models\Recurso;
 use App\Models\Reserva;
+use App\Models\User;
 use App\Queries\Operaciones\RequisitosOrden;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -33,6 +35,9 @@ class PrivacidadReservasOrdenM94Test extends TestCase
 
     private Recurso $oculto;
 
+    /** B-30: custodio del recurso reservado (Supervisor del área con el proceso asignado); sustituye al Administrador. */
+    private User $custodio;
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -41,6 +46,9 @@ class PrivacidadReservasOrdenM94Test extends TestCase
         $this->oculto = Recurso::factory()->en($this->area)->create(['codigo' => 'GEN-OCULTO-9', 'nombre' => 'Generador confidencial']);
         DB::table('recursos')->where('id', $this->oculto->id)->update(['proceso_id' => $proceso]);
         $this->oculto->refresh();
+        $this->custodio = User::factory()->rol('supervisor')->create(['name' => 'Rosa Custodia']);
+        $this->area->supervisores()->attach($this->custodio->id);
+        Proceso::query()->findOrFail($proceso)->usuarios()->attach($this->custodio->id, ['activo' => true]);
     }
 
     private function cancelarOrden($actor = null): TestResponse
@@ -55,12 +63,12 @@ class PrivacidadReservasOrdenM94Test extends TestCase
         $this->travelTo(CarbonImmutable::parse('2026-12-02 09:00', Operacion::ZONA));
         $procesoReservado = $this->oculto->proceso_id;
         DB::table('recursos')->where('id', $this->oculto->id)->update(['proceso_id' => null]);
-        $this->actingAs($this->admin)->patch(route('recursos.reservas.activar', [$this->oculto, $reserva]), $this->datosEntrega())->assertSessionHasNoErrors();
+        $this->actingAs($this->custodio)->patch(route('recursos.reservas.activar', [$this->oculto, $reserva]), $this->datosEntrega())->assertSessionHasNoErrors();
         // El expediente de privacidad debe seguir protegiendo una entrega histórica aunque
         // el recurso se adscribiera después a un proceso que Laura no tiene asignado.
         DB::table('recursos')->where('id', $this->oculto->id)->update(['proceso_id' => $procesoReservado]);
         $this->oculto->refresh();
-        // El aviso de éxito pertenece a la sesión del Administrador: no debe arrastrarse a las peticiones de Laura.
+        // El aviso de éxito pertenece a la sesión del custodio: no debe arrastrarse a las peticiones de Laura.
         $this->flushSession();
 
         return $reserva->fresh();
@@ -201,7 +209,7 @@ class PrivacidadReservasOrdenM94Test extends TestCase
     {
         $oculta = $this->ocultoEntregado();
 
-        $this->cancelarOrden($this->admin)->assertSessionHasErrors('estado');
+        $this->cancelarOrden($this->custodio)->assertSessionHasErrors('estado');
         $this->assertStringContainsString("({$oculta->codigo}: pendiente 1)", session('errors')->first('estado'));
         $this->assertStringNotContainsString('no tienes autorización', session('errors')->first('estado'));
     }
@@ -238,7 +246,7 @@ class PrivacidadReservasOrdenM94Test extends TestCase
         $oculta = $this->ocultoEntregado();
         $this->cancelarOrden()->assertSessionHasErrors('estado');
 
-        $this->actingAs($this->admin)->post(route('recursos.reservas.devolver', [$this->oculto, $oculta]),
+        $this->actingAs($this->custodio)->post(route('recursos.reservas.devolver', [$this->oculto, $oculta]),
             ['cantidad' => 1, 'responsable_id' => $this->laura->id, 'token_envio' => (string) Str::uuid()])->assertSessionHasNoErrors();
         $this->cancelarOrden()->assertSessionHasNoErrors();
         $this->assertSame([EstadoOperacion::Cancelada, EstadoReserva::Liberada], [$this->operacion->fresh()->estado, $oculta->fresh()->estado]);
@@ -275,6 +283,6 @@ class PrivacidadReservasOrdenM94Test extends TestCase
         $html = $this->actingAs($this->laura)->get(route('operaciones.show', $this->operacion))->assertOk()
             ->assertSee('1 recurso sigue entregado con unidades pendientes de devolución')->getContent();
         $this->sinRastro($html, $oculta);
-        $this->actingAs($this->admin)->patch(route('operaciones.estado', $this->operacion), ['estado' => 'finalizada'])->assertSessionHasErrors('estado');
+        $this->actingAs($this->laura)->patch(route('operaciones.estado', $this->operacion), ['estado' => 'finalizada'])->assertSessionHasErrors('estado');
     }
 }

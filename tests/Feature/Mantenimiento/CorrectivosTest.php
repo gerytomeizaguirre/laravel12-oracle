@@ -246,9 +246,12 @@ class CorrectivosTest extends TestCase
         // El menú y el despacho aplican la misma autorización.
         $this->actingAs($this->pedro)->get(route('operaciones.index'))->assertDontSee('Registrar correctivo')->assertDontSee('Registrar falla (correctivo)');
         $this->actingAs($this->diego)->get(route('operaciones.index'))->assertSee(['Registrar correctivo', 'Registrar falla (correctivo)']);
-        // El Administrador registra (con un supervisor válido del área; Laura quedó desactivada).
-        $this->registrar($this->administrador, ['supervisor_id' => $this->diego->id])->assertSessionHasNoErrors();
-        $this->assertSame($this->administrador->id, (int) OrdenCorrectiva::query()->sole()->reportado_por_id);
+        // B-30: el Administrador ya no registra correctivos (crea una orden M5); el supervisor válido del área sí.
+        $this->actingAs($this->administrador)->get(route('correctivos.create'))->assertForbidden();
+        $this->registrar($this->administrador, ['supervisor_id' => $this->diego->id])->assertForbidden();
+        $this->assertSame(0, Operacion::query()->count());
+        $this->registrar($this->diego, ['supervisor_id' => $this->diego->id])->assertSessionHasNoErrors();
+        $this->assertSame($this->diego->id, (int) OrdenCorrectiva::query()->sole()->reportado_por_id);
     }
 
     public function test_supervisor_y_operador_sin_asignacion_valida_revierten_todo(): void

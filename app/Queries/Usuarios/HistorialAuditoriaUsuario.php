@@ -3,6 +3,7 @@
 namespace App\Queries\Usuarios;
 
 use App\Models\User;
+use App\Support\Seguridad\ProyeccionAuditoriaEconomica;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -35,7 +36,7 @@ class HistorialAuditoriaUsuario
     ];
 
     /** @return Collection<int, object{accion: string, etiqueta: string, detalle: ?string, actor: ?string, fecha: Carbon}> */
-    public function recientes(User $usuario, int $limite = 10): Collection
+    public function recientes(User $usuario, int $limite = 10, ?User $lector = null): Collection
     {
         return DB::table('eventos_auditoria as e')
             ->leftJoin('users as a', 'a.id', '=', 'e.actor_id')
@@ -43,9 +44,10 @@ class HistorialAuditoriaUsuario
             ->orderByDesc('e.created_at')->orderByDesc('e.id')
             ->limit($limite)
             ->get(['e.accion', 'e.campos', 'e.valores', 'e.actor_id', 'e.user_id', 'e.created_at', 'a.name as actor'])
+            ->map(fn (object $e) => $lector ? app(ProyeccionAuditoriaEconomica::class)->para($lector, $e) : $e)
             ->map(fn (object $e) => (object) [
                 'accion' => $e->accion,
-                'etiqueta' => self::ETIQUETAS[$e->accion] ?? $e->accion,
+                'etiqueta' => $e->accion === 'economia.actividad' ? 'Actuación económica' : (self::ETIQUETAS[$e->accion] ?? $e->accion),
                 'detalle' => $this->detalle($e),
                 'actor' => $e->actor_id !== null && $e->actor_id !== $e->user_id ? $e->actor : null,
                 'fecha' => Carbon::parse($e->created_at),

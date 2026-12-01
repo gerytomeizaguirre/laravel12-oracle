@@ -19,7 +19,8 @@ class VerificarResponsablesOperacion
     {
         $this->areaActiva($areaId);
 
-        if ($actor->rolDefinido() !== Rol::Administrador && ! $this->supervisa($actor->id, $areaId)) {
+        // B-30: sin excepción por rol. Solo un Supervisor activo que siga a cargo del área (filas bloqueadas) gestiona sus órdenes.
+        if (! $actor->activo || $actor->rolDefinido() !== Rol::Supervisor || ! $this->supervisa($actor->id, $areaId)) {
             throw ValidationException::withMessages(['area_id' => 'Solo puedes gestionar operaciones de tus áreas a cargo.']);
         }
 

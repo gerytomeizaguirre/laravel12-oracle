@@ -7,7 +7,7 @@ use App\Models\Reserva;
 use App\Models\User;
 
 /**
- * Entregar, liberar y cancelar: quien gestiona el recurso (Administrador o Supervisor de su área).
+ * Entregar, liberar y cancelar: quien gestiona el recurso (Supervisor de su área; B-30: no el Administrador).
  * El Operador y el Auditor solo consultan. El recurso y la operación comparten área (sin préstamos).
  */
 class ReservaPolicy

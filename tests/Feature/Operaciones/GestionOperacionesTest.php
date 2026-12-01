@@ -55,9 +55,14 @@ class GestionOperacionesTest extends TestCase
 
     // ---- Alta ----
 
-    public function test_administrador_crea_borrador_con_codigo_generado_y_auditoria(): void
+    /** B-30: crear órdenes es operativo; el Administrador queda rechazado y la Supervisora del área crea. */
+    public function test_supervisor_crea_borrador_con_codigo_generado_y_auditoria_y_el_administrador_no(): void
     {
-        $this->actingAs($this->admin)->get(route('operaciones.create'))->assertOk()
+        $this->actingAs($this->admin)->get(route('operaciones.create'))->assertForbidden();
+        $this->post(route('operaciones.store'), $this->datos())->assertForbidden();
+        $this->assertSame(0, Operacion::count());
+
+        $this->actingAs($this->laura)->get(route('operaciones.create'))->assertOk()
             ->assertSee('Crear nueva operación')->assertSee('AREA-MNT · Mantenimiento')->assertSee('Laura Gómez')
             ->assertDontSee('presupuesto', false);
 
@@ -67,13 +72,13 @@ class GestionOperacionesTest extends TestCase
 
         $this->assertMatchesRegularExpression('/^OP-\d{4}-\d{5}$/', $operacion->codigo);
         $this->assertSame(sprintf('OP-%d-%05d', now(Operacion::ZONA)->year, $operacion->id), $operacion->codigo);
-        $this->assertSame([EstadoOperacion::Borrador, Prioridad::Alta, $this->area->id, $this->laura->id, $this->admin->id],
+        $this->assertSame([EstadoOperacion::Borrador, Prioridad::Alta, $this->area->id, $this->laura->id, $this->laura->id],
             [$operacion->estado, $operacion->prioridad, $operacion->area_id, $operacion->supervisor_id, $operacion->creado_por_id]);
         $this->assertSame(['2026-12-01', '2026-12-20'], [$operacion->getRawOriginal('fecha_inicio'), $operacion->getRawOriginal('fecha_limite')]);
         $this->assertSame(1, $operacion->transiciones()->count());
 
         $evento = $this->eventos('operacion.creada')->sole();
-        $this->assertSame(['operacion', $operacion->id, $this->admin->id, null], [$evento->entidad_tipo, $evento->entidad_id, $evento->actor_id, $evento->user_id]);
+        $this->assertSame(['operacion', $operacion->id, $this->laura->id, null], [$evento->entidad_tipo, $evento->entidad_id, $evento->actor_id, $evento->user_id]);
         $valores = json_decode($evento->valores, true);
         $this->assertSame(['codigo', 'area_id', 'supervisor_id', 'prioridad', 'fecha_inicio', 'fecha_limite', 'estado'], array_keys($valores));
         $this->assertSame('borrador', $valores['estado']['despues']);
@@ -117,7 +122,7 @@ class GestionOperacionesTest extends TestCase
         $inactivo = User::factory()->rol('supervisor')->inactivo()->create();
         $this->area->supervisores()->attach($inactivo->id);
         $operador = User::factory()->create();
-        $this->actingAs($this->admin);
+        $this->actingAs($this->laura);
 
         $this->post(route('operaciones.store'), $this->datos(['supervisor_id' => $ajeno->id]))->assertSessionHasErrors('supervisor_id');
         $this->post(route('operaciones.store'), $this->datos(['supervisor_id' => $inactivo->id]))->assertSessionHasErrors('supervisor_id');
@@ -130,7 +135,7 @@ class GestionOperacionesTest extends TestCase
     {
         $inactiva = Area::factory()->inactiva()->create(['codigo' => 'AREA-OLD']);
         $inactiva->supervisores()->attach($this->laura->id);
-        $this->actingAs($this->admin)->get(route('operaciones.create'))->assertDontSee('AREA-OLD');
+        $this->actingAs($this->laura)->get(route('operaciones.create'))->assertDontSee('AREA-OLD');
         $this->post(route('operaciones.store'), $this->datos(['area_id' => $inactiva->id]))->assertSessionHasErrors('area_id');
         $this->post(route('operaciones.store'), $this->datos(['area_id' => 999999]))->assertSessionHasErrors('area_id');
         $this->assertSame(0, Operacion::count());
@@ -138,7 +143,7 @@ class GestionOperacionesTest extends TestCase
 
     public function test_validaciones_de_campos_fechas_y_campos_protegidos(): void
     {
-        $this->actingAs($this->admin);
+        $this->actingAs($this->laura);
         $this->post(route('operaciones.store'), $this->datos(['nombre' => '', 'objetivo' => 'corto', 'descripcion' => str_repeat('x', 5001)]))
             ->assertSessionHasErrors(['nombre', 'objetivo', 'descripcion']);
         $this->post(route('operaciones.store'), $this->datos(['prioridad' => 'p0']))->assertSessionHasErrors('prioridad');
@@ -157,10 +162,13 @@ class GestionOperacionesTest extends TestCase
 
     public function test_la_accion_revalida_relaciones_dentro_de_la_transaccion(): void
     {
-        // Carrera: el supervisor deja de estar asignado al área entre la validación y el guardado.
+        // Carrera: el supervisor a cargo deja de estar asignado al área entre la validación y el guardado. Quien crea es otra
+        // supervisora del área (B-30: el Administrador ya no crea órdenes).
+        $marta = User::factory()->rol('supervisor')->create();
+        $this->area->supervisores()->attach($marta->id);
         $this->area->supervisores()->detach($this->laura->id);
         try {
-            app(CrearOperacion::class)->ejecutar($this->admin, array_diff_key($this->datos(), ['accion' => 1]));
+            app(CrearOperacion::class)->ejecutar($marta, array_diff_key($this->datos(), ['accion' => 1]));
             $this->fail('Se esperaba la revalidación del supervisor.');
         } catch (ValidationException $e) {
             $this->assertArrayHasKey('supervisor_id', $e->errors());
@@ -172,7 +180,7 @@ class GestionOperacionesTest extends TestCase
 
     public function test_los_codigos_son_unicos_y_consecutivos_por_identificador(): void
     {
-        $this->actingAs($this->admin);
+        $this->actingAs($this->laura);
         $this->post(route('operaciones.store'), $this->datos());
         $this->post(route('operaciones.store'), $this->datos(['nombre' => 'Segunda operación']));
         $codigos = Operacion::orderBy('id')->pluck('codigo')->all();
@@ -236,7 +244,7 @@ class GestionOperacionesTest extends TestCase
     {
         $ajeno = User::factory()->rol('supervisor')->create();
         $operacion = Operacion::factory()->en($this->area, $this->laura)->create();
-        $this->actingAs($this->admin)->put(route('operaciones.update', $operacion), [
+        $this->actingAs($this->laura)->put(route('operaciones.update', $operacion), [
             'nombre' => $operacion->nombre, 'objetivo' => $operacion->objetivo, 'supervisor_id' => $ajeno->id, 'prioridad' => 'media',
             'fecha_inicio' => $operacion->fecha_inicio->format('Y-m-d'), 'fecha_limite' => $operacion->fecha_limite->format('Y-m-d'),
         ])->assertSessionHasErrors('supervisor_id');
@@ -247,7 +255,7 @@ class GestionOperacionesTest extends TestCase
     {
         foreach ([EstadoOperacion::Finalizada, EstadoOperacion::Cancelada] as $estado) {
             $operacion = Operacion::factory()->en($this->area, $this->laura)->estado($estado)->create();
-            $this->actingAs($this->admin)->get(route('operaciones.edit', $operacion))->assertForbidden();
+            $this->actingAs($this->laura)->get(route('operaciones.edit', $operacion))->assertForbidden();
             $this->put(route('operaciones.update', $operacion), ['nombre' => 'X'])->assertForbidden();
             $this->get(route('operaciones.show', $operacion))->assertOk()->assertDontSee('Editar operación')->assertSee('no admite edición ordinaria');
         }
@@ -256,7 +264,7 @@ class GestionOperacionesTest extends TestCase
     public function test_el_estado_y_el_codigo_no_se_modifican_desde_la_edicion(): void
     {
         $operacion = Operacion::factory()->en($this->area, $this->laura)->create();
-        $this->actingAs($this->admin)->put(route('operaciones.update', $operacion), [
+        $this->actingAs($this->laura)->put(route('operaciones.update', $operacion), [
             'nombre' => 'X nombre', 'objetivo' => $operacion->objetivo, 'supervisor_id' => $this->laura->id, 'prioridad' => 'media',
             'fecha_inicio' => $operacion->fecha_inicio->format('Y-m-d'), 'fecha_limite' => $operacion->fecha_limite->format('Y-m-d'),
             'estado' => 'finalizada', 'codigo' => 'OP-HACK',
@@ -267,7 +275,7 @@ class GestionOperacionesTest extends TestCase
     public function test_guardar_sin_cambios_no_genera_auditoria(): void
     {
         $operacion = Operacion::factory()->en($this->area, $this->laura)->create(['descripcion' => null]);
-        $this->actingAs($this->admin)->put(route('operaciones.update', $operacion), [
+        $this->actingAs($this->laura)->put(route('operaciones.update', $operacion), [
             'nombre' => $operacion->nombre, 'objetivo' => $operacion->objetivo, 'supervisor_id' => $this->laura->id, 'prioridad' => 'media',
             'fecha_inicio' => $operacion->fecha_inicio->format('Y-m-d'), 'fecha_limite' => $operacion->fecha_limite->format('Y-m-d'),
         ])->assertSessionHasNoErrors();
@@ -338,7 +346,9 @@ class GestionOperacionesTest extends TestCase
 
     public function test_estado_vacio_para_quien_puede_crear(): void
     {
-        $this->actingAs($this->admin)->get(route('operaciones.index'))->assertOk()
+        $this->actingAs($this->laura)->get(route('operaciones.index'))->assertOk()
             ->assertSee('No hay operaciones en tu alcance')->assertSee('Registra la primera operación');
+        // B-30: el Administrador consulta, pero no se le ofrece registrar órdenes.
+        $this->actingAs($this->admin)->get(route('operaciones.index'))->assertOk()->assertDontSee('Registra la primera operación');
     }
 }

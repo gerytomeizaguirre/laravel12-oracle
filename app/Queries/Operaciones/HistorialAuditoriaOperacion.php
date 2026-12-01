@@ -17,6 +17,7 @@ use App\Models\Operacion;
 use App\Models\Proceso;
 use App\Models\Subarea;
 use App\Models\User;
+use App\Support\Seguridad\ProyeccionAuditoriaEconomica;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -61,7 +62,8 @@ class HistorialAuditoriaOperacion
             ->where('e.entidad_tipo', 'operacion')->where('e.entidad_id', $operacion->id)
             ->orderByDesc('e.created_at')->orderByDesc('e.id')
             ->limit($limite)
-            ->get(['e.accion', 'e.campos', 'e.valores', 'e.created_at', 'a.name as actor']);
+            ->get(['e.accion', 'e.campos', 'e.valores', 'e.created_at', 'a.name as actor'])
+            ->map(fn (object $e) => $lector ? app(ProyeccionAuditoriaEconomica::class)->para($lector, $e) : $e);
 
         // Nombres resueltos al mostrar; la bitácora solo guarda identificadores.
         $valores = $eventos->map(fn (object $e) => json_decode((string) $e->valores, true) ?: []);
@@ -72,7 +74,7 @@ class HistorialAuditoriaOperacion
         $contexto = $lector ? $this->contexto($valores, $lector) : null;
 
         return $eventos->map(fn (object $e) => (object) [
-            'etiqueta' => self::ETIQUETAS[$e->accion] ?? $e->accion,
+            'etiqueta' => $e->accion === 'economia.actividad' ? 'Actuación económica' : (self::ETIQUETAS[$e->accion] ?? $e->accion),
             'detalle' => $this->detalle($e, $personas, $areas, $contexto),
             'actor' => $e->actor,
             'fecha' => Carbon::parse($e->created_at),

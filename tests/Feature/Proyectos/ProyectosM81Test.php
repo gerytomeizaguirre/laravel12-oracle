@@ -24,6 +24,7 @@ use App\Models\VersionProyecto;
 use App\Queries\Despacho\ContextoDespacho;
 use App\Queries\Operaciones\RequisitosOrden;
 use Carbon\CarbonImmutable;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\QueryException;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -671,6 +672,72 @@ class ProyectosM81Test extends TestCase
         return DB::table('eventos_auditoria')->where('accion', $accion)->count();
     }
 
+    /**
+     * B-30, efecto colateral en M8 (documentado, sin decisión institucional): la retirada de operaciones.gestionar al
+     * Administrador le impide registrar proyectos (crean su orden central M5) y cambiar los datos que viven en la orden
+     * (nombre, objetivo, período). La matriz provisional M8.1 de ProyectoPolicy no se modificó: conserva consulta,
+     * historial, alcance/modalidad/coordinador y planificación mientras la orden esté en borrador.
+     */
+    public function test_b30_el_administrador_no_registra_proyectos_ni_edita_la_orden_central_y_conserva_lo_demas(): void
+    {
+        // Registrar: rechazado por ruta y por acción, sin orden ni proyecto huérfanos.
+        $this->actingAs($this->administrador)->get(route('proyectos.create'))->assertForbidden();
+        $this->registrar($this->administrador)->assertForbidden();
+        try {
+            app(CrearProyecto::class)->ejecutar($this->administrador, array_diff_key($this->datos(), ['token_envio' => 1]), (string) Str::uuid());
+            $this->fail('El Administrador no debía registrar el proyecto.');
+        } catch (AuthorizationException) {
+        }
+        $this->assertSame([0, 0], [Proyecto::query()->count(), Operacion::query()->count()]);
+
+        // La supervisora registra; el Administrador consulta y ve el historial.
+        $proyecto = $this->proyecto();
+        $this->actingAs($this->administrador)->get(route('proyectos.show', $proyecto))->assertOk();
+        $this->assertTrue($this->administrador->can('verHistorial', $proyecto));
+
+        // Datos de la orden central: rechazados (la acción reautoriza update de la orden), sin cambios ni versión nueva.
+        $version = $proyecto->fresh()->version;
+        $this->actingAs($this->administrador)->put(route('proyectos.update', $proyecto), $this->edicion($proyecto, ['nombre' => 'Cambio del administrador']))
+            ->assertForbidden();
+        $this->assertSame(['Modernización del tablero', $version], [$proyecto->operacion->fresh()->nombre, $proyecto->fresh()->version]);
+
+        // Datos propios de la ficha (matriz provisional M8.1, sin cambios en esta ronda).
+        $this->actingAs($this->administrador)->put(route('proyectos.update', $proyecto), $this->edicion($proyecto, ['alcance' => 'Incluye ingeniería y pruebas; excluye obra civil y mobiliario.',
+            'motivo' => 'Se excluye el mobiliario del alcance.']))
+            ->assertSessionHasNoErrors();
+        $this->assertSame($version + 1, $proyecto->fresh()->version);
+        $this->assertTrue($this->administrador->can('planificar', $proyecto->fresh()));
+    }
+
+    /**
+     * B-30 (interfaz): el formulario no presenta como editables al Administrador los datos de la orden central que
+     * el servidor le rechaza; conserva alcance, modalidad y coordinador. La supervisora edita todos los campos.
+     */
+    public function test_b30_el_formulario_muestra_al_administrador_los_datos_de_la_orden_como_solo_lectura(): void
+    {
+        $proyecto = $this->proyecto();
+
+        $html = $this->actingAs($this->administrador)->get(route('proyectos.edit', $proyecto))->assertOk()
+            ->assertSee('id="datos-orden-ayuda"', false)->assertSee('Modernización del tablero')->getContent();
+        foreach (['nombre', 'objetivo', 'fecha_inicio', 'fecha_limite'] as $campo) {
+            $this->assertMatchesRegularExpression('/id="'.$campo.'"[^>]*readonly aria-readonly=true/', $html, $campo);
+        }
+        foreach (['alcance', 'coordinador_id'] as $campo) {
+            $this->assertDoesNotMatchRegularExpression('/id="'.$campo.'"[^>]*readonly/', $html, $campo);
+        }
+        $this->assertDoesNotMatchRegularExpression('/name="modalidad"[^>]*readonly/', $html);
+
+        $supervisora = $this->actingAs($this->laura)->get(route('proyectos.edit', $proyecto))->assertOk()
+            ->assertDontSee('datos-orden-ayuda', false)->getContent();
+        $this->assertStringNotContainsString('readonly', $supervisora);
+
+        // La interfaz no sustituye al servidor: un envío manipulado sigue rechazado y sin versión nueva.
+        $version = $proyecto->fresh()->version;
+        $this->actingAs($this->administrador)->put(route('proyectos.update', $proyecto), $this->edicion($proyecto, ['objetivo' => 'Objetivo cambiado por el administrador.']))
+            ->assertForbidden();
+        $this->assertSame($version, $proyecto->fresh()->version);
+    }
+
     public function test_m5_no_cambia_proceso_ni_contexto_de_una_orden_de_proyecto_en_borrador(): void
     {
         $orden = $this->proyecto()->operacion;
@@ -723,7 +790,11 @@ class ProyectosM81Test extends TestCase
         $proyecto = $this->proyecto();
         $orden = $proyecto->operacion;
         $orden->forceFill(['estado' => EstadoOperacion::Planificada])->save();
-        foreach ([$this->laura, $this->administrador] as $gestor) {
+        // B-30: el Administrador ya no edita la orden central (M5) por su rol; ni la orden ni la ficha cambian.
+        $this->actingAs($this->administrador)->put(route('operaciones.update', $orden), $this->edicionOrden($orden, ['nombre' => 'Cambio tras planificar']))
+            ->assertForbidden();
+        $this->actingAs($this->administrador)->put(route('proyectos.update', $proyecto), $this->edicion($proyecto, ['nombre' => 'Cambio tras planificar']))->assertForbidden();
+        foreach ([$this->laura] as $gestor) {
             foreach (['nombre' => 'Cambio tras planificar', 'fecha_limite' => '2027-07-01'] as $campo => $valor) {
                 $this->actingAs($gestor)->put(route('operaciones.update', $orden), $this->edicionOrden($orden, [$campo => $valor, 'motivo_reprogramacion' => 'Ajuste de calendario']))
                     ->assertSessionHasErrors($campo);

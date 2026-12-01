@@ -54,18 +54,20 @@ class SeguridadReportesTest extends TestCase
     {
         $titulos = ['Órdenes de trabajo', 'Actividades y cumplimiento operativo', 'Mantenimiento preventivo y correctivo', 'Tickets e incidencias',
             'Proyectos y entregables', 'Recursos y reservas', 'Situación económica y presupuestaria'];
-        foreach ([$this->admin, $this->auditor, $this->laura] as $usuario) {
+        foreach ([$this->auditor, $this->laura] as $usuario) {
             $respuesta = $this->actingAs($usuario)->get(route('reportes.index'))->assertOk();
             foreach ($titulos as $titulo) {
                 $respuesta->assertSee($titulo);
             }
         }
+        $this->actingAs($this->admin)->get(route('reportes.index'))->assertOk()
+            ->assertSee('Órdenes de trabajo')->assertDontSee('Situación económica y presupuestaria');
         $operador = $this->actingAs($this->pedro)->get(route('reportes.index'))->assertOk()->assertDontSee('Situación económica y presupuestaria');
         $operador->assertSee('Órdenes de trabajo')->assertSee('href="'.route('reportes.index').'"', false);
         $this->assertSame(array_keys(app(CatalogoReportes::class)->disponiblesPara($this->pedro)),
             ['operaciones', 'actividades', 'mantenimiento', 'tickets', 'proyectos', 'reservas']);
         $this->actingAs($this->pedro)->get(route('dashboard'))->assertOk()->assertSee('Reportes institucionales')->assertDontSee('Situación económica');
-        $this->actingAs($this->admin)->get(route('dashboard'))->assertOk()->assertSee(route('reportes.index', ['reporte' => 'economico']), false);
+        $this->actingAs($this->admin)->get(route('dashboard'))->assertOk()->assertDontSee(route('reportes.index', ['reporte' => 'economico']), false);
     }
 
     public function test_reporte_o_formato_inexistente_o_manipulado(): void

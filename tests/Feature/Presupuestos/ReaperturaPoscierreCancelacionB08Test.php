@@ -453,16 +453,16 @@ class ReaperturaPoscierreCancelacionB08Test extends TestCase
         // Informe: certificado, ajustes posteriores y situación neta actual por separado (vista previa, PDF y XLSX).
         $filtros = ['fecha' => 'creacion', 'desde' => Operacion::hoy(), 'hasta' => Operacion::hoy()];
         $reporte = app(CatalogoReportes::class)->obtener('economico');
-        $fila = collect($reporte->filas($this->admin, app(ResolverFiltrosReporte::class)->resolver($reporte, $this->admin, $filtros), 0, 100))
+        $fila = collect($reporte->filas($this->laura, app(ResolverFiltrosReporte::class)->resolver($reporte, $this->laura, $filtros), 0, 100))
             ->firstWhere('orden', $this->operacion->codigo);
         $this->assertSame(['8000.00', '8000.00', '0.00', '1 aplicado(s) de 1 solicitado(s)'],
             [$fila['gastado_certificado'], $fila['pagado_certificado'], (string) $fila['pagado'], $fila['ajustes_poscierre']]);
-        $pdf = $this->textoPdf($this->actingAs($this->admin)->get(route('reportes.exportar', ['reporte' => 'economico', 'formato' => 'pdf'] + $filtros))->assertOk()->getContent());
+        $pdf = $this->textoPdf($this->actingAs($this->laura)->get(route('reportes.exportar', ['reporte' => 'economico', 'formato' => 'pdf'] + $filtros))->assertOk()->getContent());
         foreach (['Gastado certificado al cierre', 'Pagado neto certificado al cierre', 'aplicado(s)', 'solicitado(s)'] as $esperado) {
             $this->assertStringContainsString($esperado, $pdf);
         }
         $this->assertStringNotContainsString('-8,000.00', $pdf);
-        $hojas = $this->leerXlsx($this->actingAs($this->admin)->get(route('reportes.exportar', ['reporte' => 'economico', 'formato' => 'xlsx'] + $filtros))->assertOk()->getContent());
+        $hojas = $this->leerXlsx($this->actingAs($this->laura)->get(route('reportes.exportar', ['reporte' => 'economico', 'formato' => 'xlsx'] + $filtros))->assertOk()->getContent());
         $encabezados = $this->encabezadosXlsx($hojas);
         $primera = $this->datosXlsx($hojas)[0];
         $datos = array_combine(array_slice($encabezados, 0, count($primera)), $primera);

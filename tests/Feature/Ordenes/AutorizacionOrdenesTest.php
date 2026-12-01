@@ -274,7 +274,8 @@ class AutorizacionOrdenesTest extends TestCase
         $this->solicitar($this->laura)->assertSessionHasNoErrors();
         $this->pasarA('en_ejecucion')->assertSessionHasErrors('estado');
         $this->assertErrorContiene('estado', 'pendiente de decisión');
-        $this->pasarA('en_ejecucion', $this->admin)->assertSessionHasErrors('estado');
+        // B-30 (D-02 §2.4): el Administrador no cambia el estado de la orden por su rol; ni siquiera llega a la regla.
+        $this->pasarA('en_ejecucion', $this->admin)->assertForbidden();
         $this->assertSame(EstadoOperacion::Planificada, $this->operacion->fresh()->estado);
         $this->assertSame(0, DB::table('eventos_auditoria')->where('accion', 'operacion.estado_cambiado')->count());
     }

@@ -58,10 +58,10 @@ class VigenciaCierreFinancieroE23CTest extends TestCase
         return app(VigenciaCierreFinanciero::class)->vigencias(collect([$cierre->fresh()]))[$cierre->id];
     }
 
-    /** @return array{0: int, 1: int} pendientes vigentes y desactualizadas según el panel del Administrador */
+    /** @return array{0: int, 1: int} pendientes vigentes y desactualizadas según el panel económico autorizado */
     private function panel(?User $actor = null): array
     {
-        $f = app(PanelOperativo::class)->consultar($actor ?? $this->admin, null, null)['finanzas'];
+        $f = app(PanelOperativo::class)->consultar($actor ?? $this->laura, null, null)['finanzas'];
 
         return [$f['solicitudes_pendientes'], $f['solicitudes_desactualizadas']];
     }
@@ -69,7 +69,7 @@ class VigenciaCierreFinancieroE23CTest extends TestCase
     /** @return array{fila: array<string, mixed>, totales: array<string, mixed>} */
     private function reporte(?User $actor = null): array
     {
-        $actor ??= $this->admin;
+        $actor ??= $this->laura;
         $reporte = app(CatalogoReportes::class)->obtener('economico');
         $filtros = app(ResolverFiltrosReporte::class)->resolver($reporte, $actor, ['fecha' => 'creacion', 'desde' => Operacion::hoy(), 'hasta' => Operacion::hoy()]);
 
@@ -90,7 +90,7 @@ class VigenciaCierreFinancieroE23CTest extends TestCase
         $this->assertStringContainsString("Solicitud {$cierre->codigo} desactualizada", $r['fila']['cierre']);
         $this->assertStringNotContainsString('pendiente de autorización (no confirmado)', $r['fila']['cierre']);
         $this->assertSame([0, 1], [$r['totales'][self::TOTAL_VIGENTES]['valor'], $r['totales'][self::TOTAL_DESACTUALIZADAS]['valor']]);
-        $this->actingAs($this->admin)->get(route('dashboard'))->assertOk()
+        $this->actingAs($this->laura)->get(route('dashboard'))->assertOk()
             ->assertSee('Solicitudes pendientes con datos económicos cambiados');
         $this->actingAs($this->laura)->get(route('operaciones.conciliacion.show', $this->operacion))->assertOk()
             ->assertSee('Los datos económicos cambiaron desde la solicitud');
@@ -110,7 +110,7 @@ class VigenciaCierreFinancieroE23CTest extends TestCase
         $this->assertStringNotContainsString('desactualizada', $r['fila']['conciliacion']);
         $this->assertSame(1, $r['totales'][self::TOTAL_VIGENTES]['valor']);
         $this->assertArrayNotHasKey(self::TOTAL_DESACTUALIZADAS, $r['totales']);
-        $this->actingAs($this->admin)->get(route('dashboard'))->assertOk()->assertDontSee('Solicitudes pendientes con datos económicos cambiados');
+        $this->actingAs($this->laura)->get(route('dashboard'))->assertOk()->assertDontSee('Solicitudes pendientes con datos económicos cambiados');
     }
 
     public function test_2_y_6_un_compromiso_posterior_la_vuelve_desactualizada(): void

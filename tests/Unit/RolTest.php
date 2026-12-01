@@ -29,8 +29,12 @@ class RolTest extends TestCase
         $this->assertEqualsCanonicalizing(array_keys(Rol::PERMISOS), $concedidos);
         // M5.3: operaciones.autorizar es exclusivo del Supervisor (ser Administrador no concede aprobar).
         // Fase 5: el Administrador gestiona las plantillas, pero no registra inspecciones (inspecciones.registrar).
-        // B-03 (D-04): el Administrador no ejerce gestión económica (presupuestos.gestionar).
-        $this->assertSame(array_values(array_diff(array_keys(Rol::PERMISOS), ['actividades.ejecutar', 'operaciones.autorizar', 'tickets.atender', 'inspecciones.registrar', 'presupuestos.gestionar', 'proveedores.gestionar'])), array_keys(Rol::Administrador->permisos()));
+        // B-03/B-23: el Administrador no gestiona ni consulta detalle económico.
+        // B-22/B-30 (D-02 §2.4, D-07 §4.4.1): no gestiona órdenes ni actividades ni hace triage de tickets por su rol.
+        $this->assertSame(array_values(array_diff(array_keys(Rol::PERMISOS), ['operaciones.gestionar', 'actividades.gestionar', 'actividades.ejecutar', 'operaciones.autorizar', 'tickets.gestionar', 'tickets.supervisar', 'tickets.atender', 'inspecciones.registrar', 'presupuestos.gestionar', 'presupuestos.consultar', 'proveedores.gestionar'])), array_keys(Rol::Administrador->permisos()));
+        foreach (['operaciones.gestionar', 'actividades.gestionar', 'tickets.gestionar', 'tickets.supervisar'] as $operativo) {
+            $this->assertSame([Rol::Supervisor], array_values(array_filter(Rol::cases(), fn (Rol $r) => $r->permite($operativo))), $operativo);
+        }
         $this->assertTrue(Rol::Operador->permite('tickets.atender'));
         $this->assertFalse(Rol::Auditor->permite('tickets.supervisar'));
         $this->assertArrayNotHasKey('usuarios.administrar', Rol::Auditor->permisos());
@@ -48,19 +52,21 @@ class RolTest extends TestCase
         }
     }
 
-    public function test_todos_consultan_operaciones_y_gestionan_administrador_y_supervisor(): void
+    /** B-30: gestionar órdenes es operativo; solo el Supervisor (el Administrador conserva la consulta). */
+    public function test_todos_consultan_operaciones_y_solo_el_supervisor_las_gestiona(): void
     {
         foreach (Rol::cases() as $rol) {
             $this->assertTrue($rol->permite('operaciones.consultar'));
-            $this->assertSame(in_array($rol, [Rol::Administrador, Rol::Supervisor], true), $rol->permite('operaciones.gestionar'));
+            $this->assertSame($rol === Rol::Supervisor, $rol->permite('operaciones.gestionar'));
         }
     }
 
-    public function test_actividades_todos_consultan_gestionan_administrador_y_supervisor_y_ejecuta_el_operador(): void
+    /** B-30: gestionar actividades es operativo; solo el Supervisor. */
+    public function test_actividades_todos_consultan_gestiona_el_supervisor_y_ejecuta_el_operador(): void
     {
         foreach (Rol::cases() as $rol) {
             $this->assertTrue($rol->permite('actividades.consultar'));
-            $this->assertSame(in_array($rol, [Rol::Administrador, Rol::Supervisor], true), $rol->permite('actividades.gestionar'));
+            $this->assertSame($rol === Rol::Supervisor, $rol->permite('actividades.gestionar'));
             $this->assertSame($rol === Rol::Operador, $rol->permite('actividades.ejecutar'));
         }
     }

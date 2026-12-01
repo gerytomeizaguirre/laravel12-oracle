@@ -429,11 +429,12 @@ class CorreccionesPagoB06Test extends TestCase
         $pago = $this->escenario();
         $evidencia = $this->anulacionAbierta($pago)->evidencia;
         $ruta = route('operaciones.presupuesto.evidencias-correccion.download', [$this->operacion, $evidencia->id]);
-        foreach ([$this->laura, $this->marta, $this->auditor, $this->admin] as $actor) {
+        foreach ([$this->laura, $this->marta, $this->auditor] as $actor) {
             $respuesta = $this->actingAs($actor)->get($ruta)->assertOk();
             $this->assertStringContainsString('private', (string) $respuesta->headers->get('Cache-Control'));
             $this->assertSame('nosniff', $respuesta->headers->get('X-Content-Type-Options'));
         }
+        $this->actingAs($this->admin)->get($ruta)->assertForbidden();
         $this->actingAs($this->pedro)->get($ruta)->assertForbidden();
         $this->actingAs($this->otroSupervisor)->get($ruta)->assertForbidden();
         $this->actingAs($this->laura)->get(route('operaciones.presupuesto.evidencias-correccion.download', [$this->operacion, $evidencia->id + 99]))->assertNotFound();

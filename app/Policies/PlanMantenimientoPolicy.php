@@ -48,6 +48,17 @@ class PlanMantenimientoPolicy
         return $this->update($actor, $plan);
     }
 
+    /**
+     * B-30 (D-02 §2.4: el Administrador no decide actuaciones de mantenimiento): omitir una ocurrencia decide que no se
+     * ejecute un mantenimiento programado. Solo el Supervisor con asignación vigente al proceso y a cargo de su área. La
+     * definición, activación y suspensión del plan (update/cambiarEstado) siguen sin cambios hasta la decisión expresa
+     * que exige la matriz (CIERRE §3.3). OmitirOcurrencia lo reevalúa con el plan bloqueado.
+     */
+    public function omitirOcurrencia(User $actor, PlanMantenimiento $plan): bool
+    {
+        return $actor->rolDefinido() === Rol::Supervisor && $this->gestionaProceso($actor, $plan->proceso);
+    }
+
     /** Bitácora del plan: Auditor con acceso al plan, o quien lo administra. */
     public function verHistorial(User $actor, PlanMantenimiento $plan): bool
     {

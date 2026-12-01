@@ -262,12 +262,15 @@ class CancelacionReservasM94Test extends TestCase
         $this->assertSame(1, $this->operacion->transiciones()->where('estado_nuevo', 'cancelada')->count());
     }
 
+    /** B-30: el Administrador no cancela órdenes por su rol; la supervisora tampoco con recursos entregados. */
     public function test_el_administrador_tampoco_cancela_una_orden_con_recursos_entregados(): void
     {
         $this->andamiosEntregados(6);
         $antes = $this->instantanea();
 
-        $this->cancelarOrden($this->admin)->assertSessionHasErrors('estado');
+        $this->cancelarOrden($this->admin)->assertForbidden();
+        $this->assertSame($antes, $this->instantanea());
+        $this->cancelarOrden($this->laura)->assertSessionHasErrors('estado');
         $this->assertStringStartsWith('No se puede cancelar la orden porque existen recursos entregados pendientes de devolución', session('errors')->first('estado'));
         $this->assertSame($antes, $this->instantanea());
     }
@@ -303,10 +306,16 @@ class CancelacionReservasM94Test extends TestCase
             } catch (AuthorizationException) {
             }
         }
-        $this->admin->forceFill(['activo' => false])->save();
+        // B-30: el Administrador activo tampoco cancela por su rol; la supervisora desactivada, tampoco.
+        try {
+            $accion->ejecutar($this->admin, $this->operacion, EstadoOperacion::Cancelada, self::MOTIVO);
+            $this->fail('Se esperaba AuthorizationException');
+        } catch (AuthorizationException) {
+        }
+        $this->laura->forceFill(['activo' => false])->save();
         $this->expectException(AuthorizationException::class);
         try {
-            $accion->ejecutar($this->admin->fresh(), $this->operacion, EstadoOperacion::Cancelada, self::MOTIVO);
+            $accion->ejecutar($this->laura->fresh(), $this->operacion, EstadoOperacion::Cancelada, self::MOTIVO);
         } finally {
             $this->assertSame($antes, $this->instantanea());
         }
@@ -318,7 +327,7 @@ class CancelacionReservasM94Test extends TestCase
         $antes = $this->instantanea();
 
         try {
-            app(CambiarEstadoOperacion::class)->ejecutar($this->admin, $this->operacion, EstadoOperacion::Cancelada, self::MOTIVO);
+            app(CambiarEstadoOperacion::class)->ejecutar($this->laura, $this->operacion, EstadoOperacion::Cancelada, self::MOTIVO);
             $this->fail('Se esperaba ValidationException');
         } catch (ValidationException $error) {
             $this->assertStringStartsWith(CancelarReservasPendientes::BLOQUEO_ORDEN, $error->errors()['estado'][0]);
@@ -586,7 +595,7 @@ class CancelacionReservasM94Test extends TestCase
         $this->assertFalse($requisitos->financiero($this->operacion->fresh())->cumplido());
 
         $this->operacion->forceFill(['estado' => EstadoOperacion::EnRevision])->save();
-        $this->actingAs($this->admin)->patch(route('operaciones.estado', $this->operacion), ['estado' => 'finalizada'])->assertSessionHasErrors('estado');
+        $this->actingAs($this->laura)->patch(route('operaciones.estado', $this->operacion), ['estado' => 'finalizada'])->assertSessionHasErrors('estado');
         $this->assertSame(EstadoOperacion::EnRevision, $this->operacion->fresh()->estado);
     }
 
@@ -630,7 +639,7 @@ class CancelacionReservasM94Test extends TestCase
         $reserva = $this->reserva($this->taladro, '2026-12-02 08:00', '2026-12-02 12:00');
 
         DB::enableQueryLog();
-        $this->cancelarOrden($this->admin)->assertSessionHasNoErrors();
+        $this->cancelarOrden($this->laura)->assertSessionHasNoErrors();
         $consultas = collect(DB::getQueryLog())->pluck('query')->values();
         DB::disableQueryLog();
 
