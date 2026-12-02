@@ -22,7 +22,20 @@ class IntervencionMantenimiento extends Model
 
     /** Campos de contenido que se versionan y comparan al corregir. */
     public const CONTENIDO = ['activo_id', 'tipo', 'resultado', 'inicio_real', 'fin_real', 'ejecutor_id', 'indisponibilidad_minutos',
-        'falla_detectada', 'diagnostico', 'trabajo_realizado', 'observaciones', 'recomendaciones'];
+        'falla_detectada', 'diagnostico', 'trabajo_realizado', 'observaciones', 'recomendaciones', 'periodo_indisponibilidad_id'];
+
+    /**
+     * B-26 (D-03 §2.5): una intervención usa una sola fuente de indisponibilidad. Los minutos declarados con las reglas
+     * anteriores son dato legado y no conviven con un período vinculado (no se suman ni se convierten).
+     */
+    protected static function booted(): void
+    {
+        static::saving(function (self $intervencion): void {
+            if ($intervencion->periodo_indisponibilidad_id !== null && $intervencion->indisponibilidad_minutos !== null) {
+                throw new \LogicException('Una intervención con minutos legados no se vincula a un período de indisponibilidad.');
+            }
+        });
+    }
 
     protected function casts(): array
     {
@@ -46,6 +59,12 @@ class IntervencionMantenimiento extends Model
     public function activo(): BelongsTo
     {
         return $this->belongsTo(Activo::class, 'activo_id');
+    }
+
+    /** B-26: período de indisponibilidad B-25 del mismo activo. @return BelongsTo<PeriodoIndisponibilidad, $this> */
+    public function periodoIndisponibilidad(): BelongsTo
+    {
+        return $this->belongsTo(PeriodoIndisponibilidad::class, 'periodo_indisponibilidad_id');
     }
 
     /** @return BelongsTo<OcurrenciaMantenimiento, $this> */

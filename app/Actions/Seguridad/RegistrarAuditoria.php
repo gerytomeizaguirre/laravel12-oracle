@@ -47,6 +47,8 @@ class RegistrarAuditoria
             // M6.3: intervención técnica (nombres de campo; los textos nunca se copian).
             'intervencion', 'tipo', 'resultado', 'inicio_real', 'fin_real', 'ejecutor_id', 'indisponibilidad_minutos',
             'diagnostico', 'trabajo_realizado', 'observaciones', 'recomendaciones',
+            // B-26: período de indisponibilidad vinculado a la intervención.
+            'periodo_indisponibilidad_id',
             // M6.4: correctivo (nombres de campo; la falla reportada y la detectada nunca se copian).
             'correctivo', 'falla_reportada', 'falla_detectada'],
         'actividad' => ['codigo', 'operacion_id', 'nombre', 'descripcion', 'responsable_id', 'prioridad', 'fecha_inicio', 'fecha_limite',
@@ -78,7 +80,8 @@ class RegistrarAuditoria
             'reapertura', 'ticket_anterior_id'],
         // M8.1: ficha del proyecto (nombres de campo; nombre, objetivo, alcance y motivo nunca se copian).
         'proyecto' => ['codigo', 'operacion_id', 'nombre', 'objetivo', 'alcance', 'modalidad', 'coordinador_id', 'fecha_inicio', 'fecha_limite', 'motivo', 'version'],
-        'proveedor' => ['codigo', 'razon_social', 'nombre_comercial', 'identificador_registral', 'contacto_comercial', 'correo', 'telefono', 'direccion', 'activo', 'version'],
+        // B-31: el tipo (persona individual o empresa) es una clasificación, no un dato personal.
+        'proveedor' => ['codigo', 'razon_social', 'nombre_comercial', 'identificador_registral', 'contacto_comercial', 'correo', 'telefono', 'direccion', 'activo', 'version', 'tipo'],
         'contrato' => ['codigo', 'proyecto_id', 'referencia', 'objeto', 'alcance', 'valor', 'moneda', 'fecha_inicio', 'fecha_vencimiento', 'fecha_formalizacion', 'estado', 'proveedores', 'documento', 'version'],
         // M10.1: presupuesto (nombres de campo; justificación, concepto y observaciones nunca se copian).
         'presupuesto' => ['moneda_id', 'justificacion', 'version', 'estado', 'total_estimado', 'partida', 'categoria_presupuestaria_id', 'concepto',
@@ -141,6 +144,8 @@ class RegistrarAuditoria
             // trabajo, observaciones, recomendaciones y motivo de corrección quedan en la propia revisión.
             'intervencion_id', 'intervencion_revision', 'tipo_intervencion', 'resultado_intervencion', 'inicio_real', 'fin_real',
             'ejecutor_id', 'indisponibilidad_minutos', 'activo_intervenido_id',
+            // B-26: identificador del período de indisponibilidad vinculado.
+            'periodo_indisponibilidad_id',
             // M6.4: orden correctiva (id, origen, instante del reporte, autor y actividad creada); el texto de la falla no.
             'orden_correctiva_id', 'origen_correctivo', 'fecha_reporte', 'reportado_por_id', 'actividad_id', 'ticket_id'],
         // Tareas, notas y evidencias se identifican por su id; títulos, contenidos y archivos nunca se copian.
@@ -182,7 +187,7 @@ class RegistrarAuditoria
             'reapertura_id', 'ticket_anterior_id', 'sin_intervencion', 'evidencias', 'ciclo'],
         // M8.1: orden central, modalidad, coordinador, período y número de versión; textos libres no.
         'proyecto' => ['codigo', 'operacion_id', 'modalidad', 'coordinador_id', 'fecha_inicio', 'fecha_limite', 'version'],
-        'proveedor' => ['codigo', 'activo', 'version'],
+        'proveedor' => ['codigo', 'activo', 'version', 'tipo'],
         'contrato' => ['codigo', 'proyecto_id', 'estado', 'version', 'documento_id'],
         // M10.1: identificadores, números de versión, estados e importes exactos (texto); nunca textos libres.
         'presupuesto' => ['operacion_id', 'moneda_id', 'version_id', 'version_numero', 'version_base_id', 'version_estado', 'total_estimado',

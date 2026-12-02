@@ -52,4 +52,16 @@ class PeriodoIndisponibilidad extends Model
     {
         return $this->hasMany(CorreccionPeriodoIndisponibilidad::class);
     }
+
+    /** B-26: intervenciones M6.3 vinculadas a este período (mismo activo, intervalos coincidentes). */
+    public function intervenciones(): HasMany
+    {
+        return $this->hasMany(IntervencionMantenimiento::class, 'periodo_indisponibilidad_id');
+    }
+
+    /** Minutos del período cerrado según sus instantes reales; null mientras sigue abierto. Nunca suma minutos legados. */
+    public function duracionMinutos(): ?int
+    {
+        return $this->fin_real_at === null ? null : (int) $this->inicio_real_at->diffInMinutes($this->fin_real_at);
+    }
 }

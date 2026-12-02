@@ -101,12 +101,27 @@
                 @error('fin_real')<p id="fin_real-error" class="mt-2 text-sm text-red-700">{{ $message }}</p>@enderror
             </div>
             <p class="-mt-3 text-xs text-slate-500 sm:col-span-2">Hora de Honduras (America/Tegucigalpa). No se registran trabajos futuros.</p>
-            <div>
-                <label for="indisponibilidad_minutos" class="mb-2 block text-sm font-medium">Tiempo de indisponibilidad en minutos (opcional)</label>
-                <input id="indisponibilidad_minutos" name="indisponibilidad_minutos" type="number" min="0" max="525600" step="1" inputmode="numeric" class="campo"
-                    value="{{ $valor('indisponibilidad_minutos') }}" aria-describedby="indisponibilidad-ayuda{{ $errors->has('indisponibilidad_minutos') ? ' indisponibilidad_minutos-error' : '' }}" @error('indisponibilidad_minutos') aria-invalid="true" @enderror>
-                <p id="indisponibilidad-ayuda" class="mt-2 text-xs text-slate-500">Déjalo vacío si no se conoce. No se calcula ni se estima.</p>
-                @error('indisponibilidad_minutos')<p id="indisponibilidad_minutos-error" class="mt-2 text-sm text-red-700">{{ $message }}</p>@enderror
+            <div class="sm:col-span-2" data-periodo-indisponibilidad>
+                @if($legado !== null)
+                    {{-- B-26: dato legado de reglas anteriores; se conserva sin cambios y no se vincula a un período. --}}
+                    <p class="mb-2 text-sm font-medium">Indisponibilidad (dato legado)</p>
+                    <p class="campo bg-slate-100">{{ $legado }} min declarados con las reglas anteriores</p>
+                    <p class="mt-2 text-xs text-slate-500">Se conserva tal como se registró. No se suma a los períodos de indisponibilidad ni se convierte en uno mientras no exista una regla aprobada.</p>
+                @else
+                    <label for="periodo_indisponibilidad_id" class="mb-2 block text-sm font-medium">Período de indisponibilidad del activo (opcional)</label>
+                    <select id="periodo_indisponibilidad_id" name="periodo_indisponibilidad_id" class="campo" aria-describedby="periodo-ayuda{{ $errors->has('periodo_indisponibilidad_id') ? ' periodo_indisponibilidad_id-error' : '' }}" @error('periodo_indisponibilidad_id') aria-invalid="true" @enderror @disabled($periodos->isEmpty())>
+                        <option value="">Sin período vinculado</option>
+                        @foreach($periodos as $periodo)
+                            <option value="{{ $periodo->id }}" @selected((string) $valor('periodo_indisponibilidad_id') === (string) $periodo->id)>{{ $periodo->activo->codigo }} · {{ $periodo->inicio_real_at->timezone($zona)->format('d/m/Y H:i') }} – {{ $periodo->fin_real_at ? $periodo->fin_real_at->timezone($zona)->format('d/m/Y H:i') : 'abierto' }} · {{ $periodo->programada ? 'programada' : 'no programada' }} · {{ \Illuminate\Support\Str::limit($periodo->causa, 60) }}</option>
+                        @endforeach
+                    </select>
+                    <p id="periodo-ayuda" class="mt-2 text-xs text-slate-500">
+                        @if($periodos->isEmpty()) No hay períodos registrados para el activo. Ábrelos desde la ficha del activo («Indisponibilidad»); el tiempo no se declara en minutos.
+                        @else La indisponibilidad se acredita con el período registrado en el activo, que debe coincidir en el tiempo con la intervención. No se declara otro tiempo manual. @endif
+                    </p>
+                    @error('periodo_indisponibilidad_id')<p id="periodo_indisponibilidad_id-error" class="mt-2 text-sm text-red-700">{{ $message }}</p>@enderror
+                @endif
+                @error('indisponibilidad_minutos')<p class="mt-2 text-sm text-red-700">{{ $message }}</p>@enderror
             </div>
             @if($medidorUso)
                 <div class="rounded-xl border border-blue-200 bg-blue-50 p-4 sm:col-span-2" data-lectura-uso>

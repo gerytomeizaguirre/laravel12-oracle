@@ -288,6 +288,8 @@ historial. El solicitante conserva la reapertura de §4.2.
 
 #### 4.4.4 SLA
 
+> **Nota (2026-12-01):** los acuerdos funcionales 13 a 25 de `ACUERDOS_FUNCIONALES_SIGO_1_1.md`, pendientes de ratificación formal, sustituyen esta tabla en cuatro puntos: reloj por calendario de proceso, configuración propuesta y aprobada por Supervisores, versión asignada en la clasificación válida y pausas aprobadas en el SLA de resolución. El acuerdo 24 sustituye también la frase de §4.4.7 sobre el SLA de resolución en los cierres sin intervención. El texto se conserva como antecedente.
+
 | Elemento | Regla |
 |---|---|
 | Reloj | Horas continuas, 24/7. |

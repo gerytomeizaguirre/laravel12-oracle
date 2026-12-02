@@ -68,7 +68,7 @@
                             @if($intervencion->falla_detectada)<p class="mt-2 break-words"><span class="font-medium">Falla detectada:</span> {{ \Illuminate\Support\Str::limit($intervencion->falla_detectada, 300) }}</p>@endif
                             <p class="mt-2 break-words"><span class="font-medium">Diagnóstico:</span> {{ \Illuminate\Support\Str::limit($intervencion->diagnostico, 300) }}</p>
                             <p class="mt-1 break-words"><span class="font-medium">Trabajo realizado:</span> {{ \Illuminate\Support\Str::limit($intervencion->trabajo_realizado, 300) }}</p>
-                            @if($intervencion->indisponibilidad_minutos !== null)<p class="mt-1 text-xs text-slate-600">Indisponibilidad registrada: {{ $intervencion->indisponibilidad_minutos }} min</p>@endif
+                            @if($periodo = $intervencion->periodoIndisponibilidad)<p class="mt-1 text-xs text-slate-600">Indisponibilidad: período del {{ $periodo->inicio_real_at->timezone($zona)->format('d/m/Y H:i') }} al {{ $periodo->fin_real_at ? $periodo->fin_real_at->timezone($zona)->format('d/m/Y H:i') : '(abierto)' }}</p>@elseif($intervencion->indisponibilidad_minutos !== null)<p class="mt-1 text-xs text-slate-600">Indisponibilidad registrada: {{ $intervencion->indisponibilidad_minutos }} min (dato legado, no se suma a los períodos)</p>@endif
                             @if($intervencion->revision > 1)<p class="mt-1 text-xs text-slate-500">Revisión {{ $intervencion->revision }} (con correcciones registradas)</p>@endif
                         @else
                             <p class="mt-2 text-xs text-slate-500">Sin intervención técnica registrada.</p>

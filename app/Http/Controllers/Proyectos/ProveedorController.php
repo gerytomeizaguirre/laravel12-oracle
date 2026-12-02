@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Proyectos;
 use App\Actions\Proyectos\GestionDocumentosProveedor;
 use App\Actions\Proyectos\GestionProveedores;
 use App\Enums\Rol;
+use App\Enums\TipoProveedor;
 use App\Http\Controllers\Controller;
 use App\Models\Area;
 use App\Models\Contrato;
@@ -56,7 +57,7 @@ class ProveedorController extends Controller
     public function store(Request $request, GestionProveedores $gestion): RedirectResponse
     {
         Gate::authorize('create', Proveedor::class);
-        $datos = $request->validate($this->reglas() + ['token_envio' => ['required', 'uuid']]);
+        $datos = $request->validate($this->reglas() + ['token_envio' => ['required', 'uuid']], $this->mensajes());
         $proveedor = $gestion->crear($request->user(), $datos);
 
         return redirect()->route('proveedores.show', $proveedor)->with('status', 'Proveedor registrado.');
@@ -99,7 +100,7 @@ class ProveedorController extends Controller
     public function update(Request $request, Proveedor $proveedor, GestionProveedores $gestion): RedirectResponse
     {
         Gate::authorize('update', $proveedor);
-        $datos = $request->validate($this->reglas() + ['version' => ['required', 'integer', 'min:1'], 'motivo' => ['required', 'string', 'min:5', 'max:1000']]);
+        $datos = $request->validate($this->reglas() + ['version' => ['required', 'integer', 'min:1'], 'motivo' => ['required', 'string', 'min:5', 'max:1000']], $this->mensajes());
         $gestion->actualizar($request->user(), $proveedor, $datos);
 
         return redirect()->route('proveedores.show', $proveedor)->with('status', 'Proveedor actualizado.');
@@ -135,6 +136,14 @@ class ProveedorController extends Controller
         return ArchivosPrivados::descargar($documento->ruta, $documento->nombre_original, $documento->mime);
     }
 
+    private function mensajes(): array
+    {
+        return [
+            'tipo.required' => 'Indica si el proveedor es una persona individual o una empresa.',
+            'tipo.enum' => 'El tipo de proveedor debe ser persona individual o empresa.',
+        ];
+    }
+
     private function reglas(): array
     {
         return [
@@ -144,7 +153,8 @@ class ProveedorController extends Controller
             'contacto_comercial' => ['required', 'string', 'max:150'],
             'correo' => ['required', 'email', 'max:180'], 'telefono' => ['required', 'string', 'max:40'],
             'direccion' => ['nullable', 'string', 'max:500'],
-            'tipo' => ['required', Rule::in(['persona', 'empresa'])],
+            // B-31 (D-06 §2.3): tipo explícito y cerrado; nunca se deduce de la razón social.
+            'tipo' => ['required', 'string', Rule::enum(TipoProveedor::class)],
             'area_id' => [request()->route('proveedor') ? 'prohibited' : 'required', 'integer', 'min:1'],
             'proceso_id' => [request()->route('proveedor') ? 'prohibited' : 'required', 'integer', 'min:1'],
         ];

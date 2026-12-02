@@ -97,6 +97,8 @@ La duración de indisponibilidad tampoco equivale a las horas acumuladas de func
 | Solapamientos | Prohibidos para un mismo activo, sea cual sea la clasificación. Control de concurrencia: dos usuarios no pueden abrir a la vez períodos superpuestos del mismo activo. |
 | Correcciones | Auditadas, conservando los valores anteriores y el motivo. |
 
+> **Nota (2026-12-01):** el acuerdo funcional 28 de `ACUERDOS_FUNCIONALES_SIGO_1_1.md`, pendiente de ratificación formal, exige además evidencia y aprobación independiente para corregir un período (trabajo de B-25). El acuerdo 27 confirma el tratamiento de los datos históricos descrito abajo y la vinculación de B-26 a períodos abiertos.
+
 **Quién abre y cierra:**
 
 | Rol | Facultad |

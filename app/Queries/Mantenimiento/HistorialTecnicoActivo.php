@@ -31,7 +31,7 @@ class HistorialTecnicoActivo
     public function consultar(Activo $activo, User $actor, int $porPagina = 10): array
     {
         $relaciones = [
-            'intervencion' => fn ($q) => $q->with('ejecutor:id,name'),
+            'intervencion' => fn ($q) => $q->with(['ejecutor:id,name', 'periodoIndisponibilidad:id,inicio_real_at,fin_real_at']),
             'ocurrenciaPreventiva:id,operacion_id,plan_mantenimiento_id,fecha_programada',
             'ocurrenciaPreventiva.plan:id,codigo',
             // M6.4: reporte correctivo (origen, instante y falla reportada).

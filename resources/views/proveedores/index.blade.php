@@ -7,8 +7,8 @@
         <label class="text-sm">Estado <select class="campo mt-1 block" name="activo"><option value="">Todos</option><option value="1" @selected(($filtros['activo'] ?? '') === '1')>Activos</option><option value="0" @selected(($filtros['activo'] ?? '') === '0')>Inactivos</option></select></label>
         <button class="boton" type="submit">Filtrar</button>
     </form>
-    <div class="panel overflow-x-auto"><table class="w-full text-left text-sm"><thead><tr class="border-b"><th class="p-2">Código</th><th class="p-2">Razón social</th><th class="p-2">Contacto</th><th class="p-2">Estado</th><th class="p-2">Registro</th></tr></thead><tbody>
-        @forelse($proveedores as $proveedor)<tr class="border-b"><td class="p-2"><a class="enlace" href="{{ route('proveedores.show', $proveedor) }}">{{ $proveedor->codigo }}</a></td><td class="p-2">{{ $proveedor->razon_social }}</td><td class="p-2">{{ $proveedor->contacto_comercial }}</td><td class="p-2">{{ $proveedor->activo ? 'Activo' : 'Inactivo' }}</td><td class="p-2">{{ $proveedor->created_at->format('d/m/Y') }}</td></tr>
-        @empty<tr><td colspan="5" class="p-4 text-slate-500">No hay proveedores para estos filtros.</td></tr>@endforelse
+    <div class="panel overflow-x-auto"><table class="w-full text-left text-sm"><thead><tr class="border-b"><th class="p-2">Código</th><th class="p-2">Razón social o nombre</th><th class="p-2">Tipo</th><th class="p-2">Contacto</th><th class="p-2">Estado</th><th class="p-2">Registro</th></tr></thead><tbody>
+        @forelse($proveedores as $proveedor)<tr class="border-b"><td class="p-2"><a class="enlace" href="{{ route('proveedores.show', $proveedor) }}">{{ $proveedor->codigo }}</a></td><td class="p-2">{{ $proveedor->razon_social }}</td><td class="p-2">{{ $proveedor->tipo?->etiqueta() ?? 'Sin tipo registrado' }}</td><td class="p-2">{{ $proveedor->contacto_comercial }}</td><td class="p-2">{{ $proveedor->activo ? 'Activo' : 'Inactivo' }}</td><td class="p-2">{{ $proveedor->created_at->format('d/m/Y') }}</td></tr>
+        @empty<tr><td colspan="6" class="p-4 text-slate-500">No hay proveedores para estos filtros.</td></tr>@endforelse
     </tbody></table></div><div class="mt-4">{{ $proveedores->links() }}</div>
 </x-layouts.cuenta>

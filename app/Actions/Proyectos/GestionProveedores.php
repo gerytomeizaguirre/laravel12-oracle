@@ -45,7 +45,8 @@ class GestionProveedores
                 $proveedor->codigo = sprintf('PRV-%06d', $proveedor->id);
                 $proveedor->save();
                 $this->version($proveedor, $actor, null);
-                app(RegistrarAuditoria::class)->registrarProveedor('proveedor.creado', $proveedor, $actor, ['codigo', 'activo'], ['codigo' => $proveedor->codigo, 'activo' => true]);
+                app(RegistrarAuditoria::class)->registrarProveedor('proveedor.creado', $proveedor, $actor, ['codigo', 'activo', 'tipo'],
+                    ['codigo' => $proveedor->codigo, 'activo' => true, 'tipo' => $proveedor->tipo?->value]);
 
                 return $proveedor;
             });
@@ -66,11 +67,15 @@ class GestionProveedores
             if (Proveedor::query()->where('razon_clave', $nuevos['razon_clave'])->whereKeyNot($actual->id)->exists()) {
                 throw ValidationException::withMessages(['razon_social' => 'La razón social ya está registrada.']);
             }
-            $campos = array_keys(array_filter($nuevos, fn ($valor, $campo) => (string) $actual->{$campo} !== (string) $valor, ARRAY_FILTER_USE_BOTH));
+            // El tipo (B-31) se compara por su valor estable, no por el objeto enum.
+            $escalar = fn ($valor) => $valor instanceof \BackedEnum ? $valor->value : $valor;
+            $campos = array_keys(array_filter($nuevos, fn ($valor, $campo) => (string) $escalar($actual->{$campo}) !== (string) $valor, ARRAY_FILTER_USE_BOTH));
             if ($campos !== []) {
+                $tipoAnterior = $actual->tipo?->value;
                 $actual->forceFill($nuevos + ['version' => $actual->version + 1])->save();
                 $this->version($actual, $actor, $datos['motivo']);
-                app(RegistrarAuditoria::class)->registrarProveedor('proveedor.actualizado', $actual, $actor, $campos);
+                app(RegistrarAuditoria::class)->registrarProveedor('proveedor.actualizado', $actual, $actor, $campos,
+                    in_array('tipo', $campos, true) ? ['tipo' => ['antes' => $tipoAnterior, 'despues' => $actual->tipo?->value]] : []);
             }
 
             return $actual;

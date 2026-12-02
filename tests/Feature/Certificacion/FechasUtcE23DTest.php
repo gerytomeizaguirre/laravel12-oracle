@@ -113,7 +113,7 @@ class FechasUtcE23DTest extends TestCase
         $this->autorizarAlcanceVigente($orden);
         $orden->forceFill(['estado' => EstadoOperacion::EnEjecucion])->save();
         $datos = ['tipo' => 'inspeccion', 'resultado' => 'resuelta', 'ejecutor_id' => $this->pedro->id, 'activo_id' => $this->ups->id,
-            'inicio_real' => '1969-12-31T18:00', 'fin_real' => '2027-03-01T08:30', 'indisponibilidad_minutos' => '0',
+            'inicio_real' => '1969-12-31T18:00', 'fin_real' => '2027-03-01T08:30',
             'diagnostico' => 'Inspección general del equipo sin hallazgos.', 'trabajo_realizado' => 'Revisión visual y prueba de conmutación.'];
 
         $this->actingAs($this->pedro)->post(route('operaciones.intervencion.store', $orden), $datos)

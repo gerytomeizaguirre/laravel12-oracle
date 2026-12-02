@@ -130,7 +130,7 @@ class IntervencionesTest extends TestCase
     {
         return $cambios + [
             'tipo' => 'preventiva', 'resultado' => 'resuelta', 'ejecutor_id' => $this->pedro->id,
-            'inicio_real' => '2027-03-04T08:00', 'fin_real' => '2027-03-04T10:30', 'indisponibilidad_minutos' => '45',
+            'inicio_real' => '2027-03-04T08:00', 'fin_real' => '2027-03-04T10:30',
             'diagnostico' => 'Conexiones flojas en la barra principal.', 'trabajo_realizado' => 'Reapriete de bornes y termografía posterior.',
             'observaciones' => '', 'recomendaciones' => 'Revisar el par de apriete en el próximo ciclo.',
         ];
@@ -159,7 +159,7 @@ class IntervencionesTest extends TestCase
 
         $i = IntervencionMantenimiento::query()->sole();
         $ocurrencia = $this->plan->ocurrencias()->sole();
-        $this->assertSame([$orden->id, $this->tablero->id, $ocurrencia->id, $this->plan->id, $this->pedro->id, $this->pedro->id, 1, 45],
+        $this->assertSame([$orden->id, $this->tablero->id, $ocurrencia->id, $this->plan->id, $this->pedro->id, $this->pedro->id, 1, null],
             [(int) $i->operacion_id, (int) $i->activo_id, (int) $i->ocurrencia_mantenimiento_id, (int) $i->plan_mantenimiento_id,
                 (int) $i->ejecutor_id, (int) $i->registrada_por_id, $i->revision, $i->indisponibilidad_minutos]);
         $this->assertSame(TipoIntervencion::Preventiva, $i->tipo);
@@ -179,7 +179,7 @@ class IntervencionesTest extends TestCase
         $this->assertSame('preventiva', json_decode($evento->valores, true)['tipo_intervencion']['despues']);
 
         $this->actingAs($this->laura)->get(route('operaciones.show', $orden))->assertOk()
-            ->assertSee(['Intervención técnica', 'Conexiones flojas en la barra principal.', 'Resuelta', '45 min'])
+            ->assertSee(['Intervención técnica', 'Conexiones flojas en la barra principal.', 'Resuelta', 'Sin período vinculado'])
             ->assertSee('Intervención técnica registrada')->assertDontSee('Corregir intervención');
         $this->actingAs($this->pedro)->get(route('operaciones.show', $orden))->assertSee('Corregir intervención');
     }

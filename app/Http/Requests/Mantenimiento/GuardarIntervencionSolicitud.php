@@ -16,7 +16,7 @@ class GuardarIntervencionSolicitud extends FormRequest
 {
     protected function prepareForValidation(): void
     {
-        foreach (['activo_id', 'indisponibilidad_minutos', 'falla_detectada', 'observaciones', 'recomendaciones', 'lectura_valor', 'lectura_medido_at'] as $campo) {
+        foreach (['activo_id', 'indisponibilidad_minutos', 'periodo_indisponibilidad_id', 'falla_detectada', 'observaciones', 'recomendaciones', 'lectura_valor', 'lectura_medido_at'] as $campo) {
             if ($this->input($campo) === '') {
                 $this->merge([$campo => null]);
             }
@@ -42,7 +42,10 @@ class GuardarIntervencionSolicitud extends FormRequest
             'ejecutor_id' => ['required', 'integer', 'min:1'],
             'inicio_real' => ['required', 'date_format:Y-m-d\TH:i'],
             'fin_real' => ['required', 'date_format:Y-m-d\TH:i'],
-            'indisponibilidad_minutos' => ['nullable', 'integer', 'min:0', 'max:525600'],
+            // B-26 (D-03 §2.5): la indisponibilidad nueva se acredita con el período B-25 vinculado, no con minutos manuales.
+            // Los minutos de intervenciones anteriores se conservan en el servidor como dato legado.
+            'indisponibilidad_minutos' => ['prohibited'],
+            'periodo_indisponibilidad_id' => ['nullable', 'integer', 'min:1'],
             // M6.4: obligatoria en órdenes correctivas (lo exige GuardarIntervencion, que conoce el origen).
             'falla_detectada' => ['nullable', 'string', 'min:10', 'max:5000'],
             'diagnostico' => ['required', 'string', 'min:10', 'max:5000'],
@@ -68,9 +71,8 @@ class GuardarIntervencionSolicitud extends FormRequest
             'inicio_real.date_format' => 'El inicio real debe tener fecha y hora válidas.',
             'fin_real.required' => 'Indica la finalización real.',
             'fin_real.date_format' => 'La finalización real debe tener fecha y hora válidas.',
-            'indisponibilidad_minutos.integer' => 'La indisponibilidad se indica en minutos enteros.',
-            'indisponibilidad_minutos.min' => 'La indisponibilidad no puede ser negativa.',
-            'indisponibilidad_minutos.max' => 'La indisponibilidad no puede superar un año (525 600 minutos).',
+            'indisponibilidad_minutos.prohibited' => 'La indisponibilidad ya no se declara en minutos: vincula el período de indisponibilidad registrado para el activo.',
+            'periodo_indisponibilidad_id.integer' => 'Elige un período de indisponibilidad de la lista.',
             'falla_detectada.min' => 'Describe la falla detectada con al menos 10 caracteres.',
             'diagnostico.required' => 'Describe el diagnóstico técnico.',
             'diagnostico.min' => 'Describe el diagnóstico con al menos 10 caracteres.',

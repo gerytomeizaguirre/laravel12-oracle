@@ -214,10 +214,12 @@ class InteraccionesB27B25Test extends TestCase
         $this->travelTo(CarbonImmutable::create(2027, 3, 2, 12, 0, 0, Operacion::ZONA));
         $this->actingAs($this->pedro)->post(route('operaciones.intervencion.store', $orden), [
             'tipo' => 'correctiva', 'resultado' => 'resuelta', 'ejecutor_id' => $this->pedro->id,
-            'inicio_real' => '2027-03-01T10:00', 'fin_real' => '2027-03-01T11:30', 'indisponibilidad_minutos' => '90',
+            'inicio_real' => '2027-03-01T10:00', 'fin_real' => '2027-03-01T11:30',
             'falla_detectada' => 'Sello mecánico desgastado.', 'diagnostico' => 'Fuga en el sello que impide cebar la bomba.',
             'trabajo_realizado' => 'Cambio del sello mecánico y purga de la línea.', 'observaciones' => '', 'recomendaciones' => '',
         ])->assertSessionHasNoErrors();
+        // Desde B-26 no se declaran minutos nuevos: el dato legado de 90 minutos se simula como registro anterior.
+        DB::table('intervenciones_mantenimiento')->where('operacion_id', $orden->id)->update(['indisponibilidad_minutos' => 90]);
         $orden->actividades()->update(['estado' => EstadoActividad::Completada->value, 'fecha_completada' => now()]);
         $this->actingAs($this->elena)->post(route('operaciones.recepciones.store', $orden), [])->assertSessionHasNoErrors();
         $recepcion = RecepcionOrden::query()->where('operacion_id', $orden->id)->orderByDesc('numero')->firstOrFail();
@@ -232,8 +234,8 @@ class InteraccionesB27B25Test extends TestCase
         $this->assertCount(1, $periodos);
         $this->assertSame(3, (int) $periodos[0]->inicio_real_at->diffInMinutes($periodos[0]->fin_real_at));
         $this->assertSame(3, (int) $periodos->sum(fn (PeriodoIndisponibilidad $p) => $p->inicio_real_at->diffInMinutes($p->fin_real_at)));
-        // La intervención no crea períodos ni se vincula a ellos (B-26 no está implementada).
-        $this->assertFalse(\Schema::hasColumn('intervenciones_mantenimiento', 'periodo_indisponibilidad_id'));
+        // La intervención no crea períodos ni se vincula automáticamente a ellos (B-26 solo vincula de forma explícita).
+        $this->assertNull($intervencion->periodo_indisponibilidad_id);
         // Los tiempos del ticket se miden con sus propias marcas, sin minutos de indisponibilidad.
         $tiempos = $this->lectura($ticket)[0];
         $this->assertSame([1, false], [$tiempos['ciclos'], $tiempos['abierto']]);
@@ -306,7 +308,8 @@ class InteraccionesB27B25Test extends TestCase
     public function test_migracion_b25_ordenada_tras_b19_b28_y_reversible_solo_sin_periodos(): void
     {
         $this->assertSame(['2028_07_01_000001_reapertura_solicitante_cierre_sin_intervencion_b19_b20',
-            '2028_07_01_000002_rectificaciones_verificacion_ticket_b28', '2028_08_01_000001_crear_periodos_indisponibilidad_b25'],
+            '2028_07_01_000002_rectificaciones_verificacion_ticket_b28', '2028_08_01_000001_crear_periodos_indisponibilidad_b25',
+            '2028_09_01_000001_vincular_intervenciones_periodo_b26'],
             DB::table('migrations')->where('migration', '>=', '2028_07_01')->orderBy('id')->pluck('migration')->all());
         // Historial existente de tickets (con ciclos B-19/B-28) y activos, sin períodos: B-25 se revierte y se reaplica
         // sin tocarlo.
@@ -314,11 +317,15 @@ class InteraccionesB27B25Test extends TestCase
         $this->proponer($ticket)->assertSessionHasNoErrors();
         $this->verificar($this->diego, $ticket)->assertSessionHasNoErrors();
         $antes = [$this->lectura($ticket), DB::table('activos')->orderBy('id')->get()->toJson()];
+        // B-26 depende de los períodos: se revierte antes y se reaplica después.
+        $vinculos = require database_path('migrations/2028_09_01_000001_vincular_intervenciones_periodo_b26.php');
         $migracion = require database_path('migrations/2028_08_01_000001_crear_periodos_indisponibilidad_b25.php');
+        $vinculos->down();
         $migracion->down();
         $this->assertFalse(\Schema::hasTable('periodos_indisponibilidad'));
         $this->assertFalse(\Schema::hasTable('correcciones_periodo_indisponibilidad'));
         $migracion->up();
+        $vinculos->up();
         $this->assertSame($antes, [$this->lectura($ticket), DB::table('activos')->orderBy('id')->get()->toJson()]);
         $this->assertSame(1, collect(\Schema::getIndexes('periodos_indisponibilidad'))
             ->filter(fn (array $i) => $i['unique'] && $i['columns'] === ['abierto_activo_id'])->count());

@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\TipoProveedor;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -26,7 +27,8 @@ class Proveedor extends Model
 
     protected function casts(): array
     {
-        return ['activo' => 'boolean', 'version' => 'integer'];
+        // B-31 (D-06 §2.3): tipo explícito; null en los proveedores anteriores a D-06, sin deducirlo.
+        return ['activo' => 'boolean', 'version' => 'integer', 'tipo' => TipoProveedor::class];
     }
 
     public function solicitudesHomologacion(): HasMany

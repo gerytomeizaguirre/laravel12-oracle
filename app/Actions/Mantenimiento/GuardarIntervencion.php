@@ -17,6 +17,7 @@ use App\Models\Medidor;
 use App\Models\OcurrenciaMantenimiento;
 use App\Models\Operacion;
 use App\Models\OrdenCorrectiva;
+use App\Models\PeriodoIndisponibilidad;
 use App\Models\PlanMantenimiento;
 use App\Models\User;
 use App\Queries\Operaciones\AutorizacionOrden;
@@ -39,6 +40,8 @@ use Illuminate\Validation\ValidationException;
  *   se tenía a la vista (escritura condicional) y deja una revisión inmutable; la anterior se conserva.
  * - Avances, tareas y evidencias no se copian: siguen en las actividades. La revisión vigente entra en la huella de
  *   ejecución, por lo que corregir tras una conformidad exige una nueva recepción.
+ * - B-26 (D-03 §2.5): la indisponibilidad se acredita vinculando un período B-25 del mismo activo; no se declaran
+ *   minutos nuevos. Los minutos de intervenciones anteriores se conservan intactos como dato legado.
  */
 class GuardarIntervencion
 {
@@ -234,6 +237,11 @@ class GuardarIntervencion
             throw ValidationException::withMessages($errores);
         }
 
+        // B-26 (D-03 §2.5): los minutos declarados con las reglas anteriores se conservan como dato legado; no se
+        // aceptan minutos nuevos. El período vinculado se valida con su fila bloqueada.
+        $legado = $actual?->indisponibilidad_minutos;
+        $periodoId = $this->periodo($datos, $activoId, $inicio, $fin, $legado);
+
         $texto = fn (?string $valor) => $valor === null || trim($valor) === '' ? null : trim($valor);
 
         return [
@@ -243,13 +251,43 @@ class GuardarIntervencion
             'inicio_real' => $inicio,
             'fin_real' => $fin,
             'ejecutor_id' => $ejecutorId,
-            'indisponibilidad_minutos' => isset($datos['indisponibilidad_minutos']) ? (int) $datos['indisponibilidad_minutos'] : null,
+            'indisponibilidad_minutos' => $legado,
             'falla_detectada' => $fallaDetectada,
             'diagnostico' => trim((string) $datos['diagnostico']),
             'trabajo_realizado' => trim((string) $datos['trabajo_realizado']),
             'observaciones' => $texto($datos['observaciones'] ?? null),
             'recomendaciones' => $texto($datos['recomendaciones'] ?? null),
+            'periodo_indisponibilidad_id' => $periodoId,
         ];
+    }
+
+    /**
+     * B-26: período B-25 del mismo activo cuyo intervalo coincide con el de la intervención (puede seguir abierto si
+     * comenzó antes de que terminara el trabajo). Un período de otro activo, inexistente o fuera del intervalo se
+     * rechaza sin revelar su contenido. Una intervención con minutos legados no se vincula: convertirlos requiere
+     * una regla institucional.
+     */
+    private function periodo(array $datos, ?int $activoId, CarbonImmutable $inicio, CarbonImmutable $fin, ?int $legado): ?int
+    {
+        $periodoId = isset($datos['periodo_indisponibilidad_id']) ? (int) $datos['periodo_indisponibilidad_id'] : null;
+        if ($periodoId === null) {
+            return null;
+        }
+        if ($legado !== null) {
+            throw ValidationException::withMessages(['periodo_indisponibilidad_id' => "La intervención conserva {$legado} minutos de indisponibilidad declarados con las reglas anteriores (dato legado). No se vincula a un período mientras no exista una regla aprobada para convertirlos."]);
+        }
+        if ($activoId === null) {
+            throw ValidationException::withMessages(['periodo_indisponibilidad_id' => 'Indica el activo intervenido para vincular uno de sus períodos de indisponibilidad.']);
+        }
+        $periodo = PeriodoIndisponibilidad::query()->lockForUpdate()->find($periodoId, ['id', 'activo_id', 'inicio_real_at', 'fin_real_at']);
+        if ($periodo === null || (int) $periodo->activo_id !== $activoId) {
+            throw ValidationException::withMessages(['periodo_indisponibilidad_id' => 'El período indicado no pertenece al activo intervenido.']);
+        }
+        if ($periodo->inicio_real_at->greaterThan($fin) || ($periodo->fin_real_at !== null && $periodo->fin_real_at->lessThan($inicio))) {
+            throw ValidationException::withMessages(['periodo_indisponibilidad_id' => 'El período no coincide en el tiempo con la intervención: debe haber comenzado antes de que terminara el trabajo y no haber terminado antes de que empezara.']);
+        }
+
+        return (int) $periodo->id;
     }
 
     /** Representación escalar estable para comparar el contenido. @return array<string, string|null> */
@@ -277,8 +315,9 @@ class GuardarIntervencion
     {
         $despues = $this->comparable($intervencion->only(IntervencionMantenimiento::CONTENIDO));
         $claves = ['tipo' => 'tipo_intervencion', 'resultado' => 'resultado_intervencion', 'inicio_real' => 'inicio_real', 'fin_real' => 'fin_real',
-            'ejecutor_id' => 'ejecutor_id', 'indisponibilidad_minutos' => 'indisponibilidad_minutos', 'activo_id' => 'activo_intervenido_id'];
-        $enteros = ['ejecutor_id', 'indisponibilidad_minutos', 'activo_id'];
+            'ejecutor_id' => 'ejecutor_id', 'indisponibilidad_minutos' => 'indisponibilidad_minutos', 'activo_id' => 'activo_intervenido_id',
+            'periodo_indisponibilidad_id' => 'periodo_indisponibilidad_id'];
+        $enteros = ['ejecutor_id', 'indisponibilidad_minutos', 'activo_id', 'periodo_indisponibilidad_id'];
         $valor = fn (string $campo, ?string $v) => $v !== null && in_array($campo, $enteros, true) ? (int) $v : $v;
 
         $valores = [

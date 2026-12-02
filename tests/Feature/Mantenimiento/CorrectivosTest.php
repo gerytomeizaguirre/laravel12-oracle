@@ -132,7 +132,7 @@ class CorrectivosTest extends TestCase
     {
         return $cambios + [
             'tipo' => 'correctiva', 'resultado' => 'resuelta', 'ejecutor_id' => $this->pedro->id,
-            'inicio_real' => '2027-03-01T10:00', 'fin_real' => '2027-03-01T11:30', 'indisponibilidad_minutos' => '90',
+            'inicio_real' => '2027-03-01T10:00', 'fin_real' => '2027-03-01T11:30',
             'falla_detectada' => 'Relé de transferencia quemado.', 'diagnostico' => 'El relé no cierra el circuito de baterías.',
             'trabajo_realizado' => 'Sustitución del relé y prueba de conmutación.', 'observaciones' => '', 'recomendaciones' => '',
         ];
@@ -334,7 +334,7 @@ class CorrectivosTest extends TestCase
         $this->actingAs($this->pedro)->post(route('operaciones.intervencion.store', $orden), $this->intervencion(['activo_id' => $this->tablero->id]))->assertSessionHasErrors('activo_id');
         $this->actingAs($this->pedro)->post(route('operaciones.intervencion.store', $orden), $this->intervencion())->assertSessionHasNoErrors();
         $i = IntervencionMantenimiento::query()->sole();
-        $this->assertSame(['correctiva', $this->ups->id, null, null, 'Relé de transferencia quemado.', 90],
+        $this->assertSame(['correctiva', $this->ups->id, null, null, 'Relé de transferencia quemado.', null],
             [$i->tipo->value, (int) $i->activo_id, $i->plan_mantenimiento_id, $i->ocurrencia_mantenimiento_id, $i->falla_detectada, $i->indisponibilidad_minutos]);
         // Doble envío del registro: una intervención por orden.
         $this->actingAs($this->pedro)->post(route('operaciones.intervencion.store', $orden), $this->intervencion())->assertSessionHasErrors('intervencion');
@@ -485,13 +485,15 @@ class CorrectivosTest extends TestCase
 
         $correctiva = $this->correctivoEnEjecucion();
         $this->actingAs($this->pedro)->post(route('operaciones.intervencion.store', $correctiva), $this->intervencion())->assertSessionHasNoErrors();
+        // B-26: los minutos manuales ya no se aceptan; se simulan 90 minutos legados de un registro anterior.
+        DB::table('intervenciones_mantenimiento')->where('operacion_id', $correctiva->id)->update(['indisponibilidad_minutos' => 90]);
         $this->completar($correctiva);
         $this->actingAs($this->laura)->post(route('operaciones.recepciones.store', $correctiva), [])->assertSessionHasNoErrors();
 
         $this->actingAs($this->laura)->get(route('activos.show', $this->ups))->assertOk()
             ->assertSee([$preventiva->codigo, 'Preventivo programado', 'PM-UPS-01', $correctiva->codigo, 'Correctivo · reporte manual',
                 'Falla reportada:', 'La UPS no conmuta a baterías', 'Falla detectada:', 'Relé de transferencia quemado.', 'Correctiva · Resuelta',
-                'Recepción n.º 1: Pendiente', 'Laura Gómez', 'Pedro Ruiz', 'Indisponibilidad registrada: 90 min']);
+                'Recepción n.º 1: Pendiente', 'Laura Gómez', 'Pedro Ruiz', 'Indisponibilidad registrada: 90 min (dato legado, no se suma a los períodos)']);
         // El tablero no hereda el correctivo de la UPS.
         $this->actingAs($this->laura)->get(route('activos.show', $this->tablero))->assertOk()->assertDontSee($correctiva->codigo);
         // Un operador ajeno no ve las órdenes en el historial aunque consulte el activo.

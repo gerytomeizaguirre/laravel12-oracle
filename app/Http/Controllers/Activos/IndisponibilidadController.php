@@ -9,6 +9,7 @@ use App\Http\Requests\Activos\CerrarIndisponibilidadSolicitud;
 use App\Http\Requests\Activos\CorregirIndisponibilidadSolicitud;
 use App\Models\Activo;
 use App\Models\PeriodoIndisponibilidad;
+use App\Queries\Activos\ResumenIndisponibilidad;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -16,15 +17,18 @@ use Illuminate\View\View;
 
 class IndisponibilidadController extends Controller
 {
-    public function index(Request $request, Activo $activo): View
+    public function index(Request $request, Activo $activo, ResumenIndisponibilidad $resumen): View
     {
         Gate::authorize('view', $activo);
 
         return view('activos.indisponibilidad', [
             'activo' => $activo,
-            'periodos' => $activo->periodosIndisponibilidad()->with(['registradoPor:id,name', 'restablecidoPor:id,name', 'correcciones'])
+            'periodos' => $activo->periodosIndisponibilidad()->with(['registradoPor:id,name', 'restablecidoPor:id,name', 'correcciones',
+                // B-26: intervenciones vinculadas con el código de su orden (el enlace respeta la Policy de la orden).
+                'intervenciones' => fn ($q) => $q->with('operacion')->orderBy('id')])
                 ->orderByDesc('inicio_real_at')->paginate(15),
             'abierto' => $activo->periodosIndisponibilidad()->whereNull('fin_real_at')->first(),
+            'resumen' => $resumen->calcular($activo),
         ]);
     }
 

@@ -43,6 +43,7 @@ class HistorialAuditoriaOperacion
         'activo_id' => 'activo', 'tipo' => 'tipo', 'resultado' => 'resultado', 'inicio_real' => 'inicio real', 'fin_real' => 'finalización real',
         'ejecutor_id' => 'responsable de ejecución', 'indisponibilidad_minutos' => 'indisponibilidad', 'falla_detectada' => 'falla detectada', 'diagnostico' => 'diagnóstico',
         'trabajo_realizado' => 'trabajo realizado', 'observaciones' => 'observaciones', 'recomendaciones' => 'recomendaciones',
+        'periodo_indisponibilidad_id' => 'período de indisponibilidad',
     ];
 
     private const CAMPOS = [

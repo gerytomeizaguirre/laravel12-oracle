@@ -10,7 +10,8 @@
     };
     $etiquetasCampos = ['activo_id' => 'activo', 'tipo' => 'tipo', 'resultado' => 'resultado', 'inicio_real' => 'inicio real', 'fin_real' => 'finalización real',
         'ejecutor_id' => 'responsable de ejecución', 'indisponibilidad_minutos' => 'indisponibilidad', 'falla_detectada' => 'falla detectada', 'diagnostico' => 'diagnóstico',
-        'trabajo_realizado' => 'trabajo realizado', 'observaciones' => 'observaciones', 'recomendaciones' => 'recomendaciones'];
+        'trabajo_realizado' => 'trabajo realizado', 'observaciones' => 'observaciones', 'recomendaciones' => 'recomendaciones',
+        'periodo_indisponibilidad_id' => 'período de indisponibilidad'];
 @endphp
 {{-- M6.3: registro técnico de la intervención. Reutiliza actividades, tareas y evidencias; no las duplica. --}}
 <section id="intervencion" class="panel scroll-mt-6" aria-labelledby="intervencion-titulo">
@@ -55,7 +56,19 @@
             <div><dt class="text-xs font-semibold uppercase tracking-widest text-slate-500">Inicio real</dt><dd class="mt-1">{{ $intervencion->inicio_real->timezone($zona)->format('d/m/Y H:i') }}</dd></div>
             <div><dt class="text-xs font-semibold uppercase tracking-widest text-slate-500">Finalización real</dt><dd class="mt-1">{{ $intervencion->fin_real->timezone($zona)->format('d/m/Y H:i') }}</dd>
                 <dd class="text-xs text-slate-500">Duración: {{ $duracion($intervencion->duracionMinutos()) }}</dd></div>
-            <div><dt class="text-xs font-semibold uppercase tracking-widest text-slate-500">Indisponibilidad</dt><dd class="mt-1">{{ $duracion($intervencion->indisponibilidad_minutos) }}</dd></div>
+            <div data-indisponibilidad-intervencion>
+                <dt class="text-xs font-semibold uppercase tracking-widest text-slate-500">Indisponibilidad</dt>
+                @if($periodo = $intervencion->periodoIndisponibilidad)
+                    {{-- B-26: el período B-25 vinculado es la fuente; sus instantes no se copian a la intervención. --}}
+                    <dd class="mt-1">Período del {{ $periodo->inicio_real_at->timezone($zona)->format('d/m/Y H:i') }} al {{ $periodo->fin_real_at ? $periodo->fin_real_at->timezone($zona)->format('d/m/Y H:i') : '(abierto)' }}</dd>
+                    <dd class="text-xs text-slate-500">{{ $periodo->duracionMinutos() === null ? 'Sin restablecer todavía' : 'Duración: '.$duracion($periodo->duracionMinutos()) }} · {{ $periodo->programada ? 'programada' : 'no programada' }}</dd>
+                @elseif($intervencion->indisponibilidad_minutos !== null)
+                    <dd class="mt-1">{{ $duracion($intervencion->indisponibilidad_minutos) }}</dd>
+                    <dd class="text-xs text-slate-500">Dato legado declarado con las reglas anteriores; no se suma a los períodos.</dd>
+                @else
+                    <dd class="mt-1">Sin período vinculado</dd>
+                @endif
+            </div>
             <div class="sm:col-span-3"><dt class="text-xs font-semibold uppercase tracking-widest text-slate-500">Responsable de ejecución</dt><dd class="mt-1">{{ $intervencion->ejecutor?->name ?? 'Cuenta no disponible' }}</dd></div>
         </dl>
         @foreach(['falla_detectada' => 'Falla detectada', 'diagnostico' => 'Diagnóstico técnico', 'trabajo_realizado' => 'Trabajo realizado', 'observaciones' => 'Observaciones', 'recomendaciones' => 'Recomendaciones'] as $campo => $texto)

@@ -357,7 +357,7 @@ class CiclosResolucionB27Test extends TestCase
         $this->travelTo(CarbonImmutable::create(2027, 3, 2, 12, 0, 0, Operacion::ZONA));
         $this->actingAs($this->pedro)->post(route('operaciones.intervencion.store', $orden), [
             'tipo' => 'correctiva', 'resultado' => 'resuelta', 'ejecutor_id' => $this->pedro->id,
-            'inicio_real' => '2027-03-01T10:00', 'fin_real' => '2027-03-01T11:30', 'indisponibilidad_minutos' => '90',
+            'inicio_real' => '2027-03-01T10:00', 'fin_real' => '2027-03-01T11:30',
             'falla_detectada' => 'Sello mecánico desgastado.', 'diagnostico' => 'Fuga en el sello que impide cebar la bomba.',
             'trabajo_realizado' => 'Cambio del sello mecánico y purga de la línea.', 'observaciones' => '', 'recomendaciones' => '',
         ])->assertSessionHasNoErrors();
