@@ -1,10 +1,7 @@
 <?php
 
-/*
- * Datos demostrativos (solo entornos locales o de pruebas; los seeders se niegan a ejecutarse en producción).
- * La contraseña de las cuentas demo nunca se versiona: se toma de la variable de proceso SIGO_DEMO_CONTRASENA o, si no
- * existe, el seeder genera una aleatoria y la escribe solo en storage/app/private/demo-credenciales.txt (ignorado).
- */
+/* La autorización del seeder se pasa solo a su proceso de pruebas; nunca se conserva en config:cache. */
 return [
     'contrasena' => env('SIGO_DEMO_CONTRASENA'),
+    'seed_autorizado' => env('SIGO_DEMO_SEED_AUTORIZADO') === 'si',
 ];

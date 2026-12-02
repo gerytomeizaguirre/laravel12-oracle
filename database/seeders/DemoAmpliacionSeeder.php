@@ -63,8 +63,8 @@ class DemoAmpliacionSeeder extends Seeder
 
     public function run(): void
     {
-        if (app()->environment('production')) {
-            throw new RuntimeException('Los datos demostrativos no se cargan en producción.');
+        if (app()->environment('production') || ! config('demo.seed_autorizado')) {
+            throw new RuntimeException('La carga demostrativa requiere un entorno no productivo y autorización explícita.');
         }
         $this->hoy = CarbonImmutable::now(Operacion::ZONA)->startOfDay();
         $this->admin = User::query()->where('email', 'admin@demo.sigo')->firstOrFail();
@@ -105,9 +105,6 @@ class DemoAmpliacionSeeder extends Seeder
         }
 
         // Finanzas: monedas y categorías presupuestarias.
-        foreach ([['USD', 'Dólar estadounidense'], ['EUR', 'Euro'], ['GTQ', 'Quetzal guatemalteco'], ['MXN', 'Peso mexicano'], ['CRC', 'Colón costarricense']] as [$c, $n]) {
-            Moneda::query()->where('codigo', $c)->exists() || (new Moneda)->forceFill(['codigo' => $c, 'nombre' => $n, 'activo' => true, 'creado_por_id' => $this->admin->id])->save();
-        }
         foreach ([['MAT', 'Materiales e insumos'], ['SER', 'Servicios contratados'], ['MOB', 'Mano de obra'], ['EQP', 'Equipos y repuestos'], ['OBR', 'Obras civiles']] as [$c, $n]) {
             CategoriaPresupuestaria::query()->where('codigo', 'DEMO-'.$c)->exists() || (new CategoriaPresupuestaria)->forceFill(['codigo' => 'DEMO-'.$c,
                 'nombre' => $n, 'descripcion' => 'Categoría demostrativa', 'activo' => true, 'creado_por_id' => $this->admin->id])->save();
@@ -175,7 +172,7 @@ class DemoAmpliacionSeeder extends Seeder
         $mFrio = Mantenimiento::query()->where('nombre', 'Preventivo de cuartos fríos')->first();
         foreach ([[$mUps, 'compromiso', 'Orden de compra: banco de baterías (demo)', 9, '42000'], [$mTermo, 'gasto', 'Servicio de termografía (demo)', 6, '8500'],
             [$mAire, 'gasto', 'Filtros y gas refrigerante (demo)', 12, '15750'], [$mFrio, 'compromiso', 'Contrato de mantenimiento de cuartos fríos (demo)', 3, '36000'],
-            [$mAire, 'ingreso', 'Reintegro por garantía de compresor (demo)', 2, '5000']] as [$origen, $tipo, $descripcion, $dias, $monto]) {
+        ] as [$origen, $tipo, $descripcion, $dias, $monto]) {
             if ($origen && ! MovimientoPresupuesto::query()->where('descripcion', $descripcion)->exists()) {
                 $presupuestos->registrarMovimiento($this->laura, $origen, ['tipo' => $tipo, 'descripcion' => $descripcion,
                     'fecha' => $h->subDays($dias)->toDateString(), 'monto' => $monto]);

@@ -19,7 +19,10 @@ use App\Models\Subarea;
 use App\Models\TareaTrabajo;
 use App\Models\Ticket;
 use App\Models\User;
+use App\Support\Mantenimientos\PrediccionFallas;
 use Carbon\CarbonImmutable;
+use Database\Seeders\DemoAmpliacionSeeder;
+use Database\Seeders\DemoCoberturaSeeder;
 use Database\Seeders\DemoInfraestructuraSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Notifications\DatabaseNotification;
@@ -29,9 +32,26 @@ class DemoSeederTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_seeders_demostrativos_requieren_autorizacion_explicita(): void
+    {
+        config(['demo.seed_autorizado' => false]);
+        foreach ([DemoInfraestructuraSeeder::class,
+            DemoAmpliacionSeeder::class,
+            DemoCoberturaSeeder::class] as $seeder) {
+            try {
+                $this->seed($seeder);
+                $this->fail('El seeder ejecutó sin autorización: '.$seeder);
+            } catch (\RuntimeException $e) {
+                $this->assertStringContainsString('autorización explícita', $e->getMessage());
+            }
+        }
+        $this->assertSame(0, Activo::query()->count());
+    }
+
     public function test_datos_demostrativos_idempotentes_y_coherentes(): void
     {
         $this->withoutVite();
+        config(['demo.seed_autorizado' => true]);
         $this->travelTo(CarbonImmutable::create(2026, 12, 2, 9, 0, 0, Operacion::ZONA));
         $this->seed(DemoInfraestructuraSeeder::class);
         $conteos = fn () => [InfraestructuraCritica::count(), Activo::count(), Mantenimiento::count(), TareaTrabajo::count(),
@@ -41,11 +61,25 @@ class DemoSeederTest extends TestCase
         $this->assertSame($primero, $conteos());
 
         // Al menos cinco registros por pantalla.
-        $this->assertGreaterThanOrEqual(5, InfraestructuraCritica::count());
-        $this->assertGreaterThanOrEqual(10, Activo::count());
-        foreach ([Area::class, Proceso::class, Subarea::class, Moneda::class, Ticket::class,
+        $this->assertGreaterThanOrEqual(7, InfraestructuraCritica::count());
+        $this->assertGreaterThanOrEqual(12, Activo::count());
+        foreach ([Area::class, Proceso::class, Subarea::class, Ticket::class,
             Proyecto::class, Contrato::class, Proveedor::class, PresupuestoAnual::class, ReportePublico::class, User::class] as $modelo) {
             $this->assertGreaterThanOrEqual(5, $modelo::count(), $modelo);
+        }
+        $this->assertSame(1, Moneda::count());
+        $this->assertGreaterThanOrEqual(7, Proyecto::count());
+        $this->assertGreaterThanOrEqual(7, Contrato::count());
+        $this->assertGreaterThanOrEqual(7, Ticket::count());
+        $this->assertGreaterThanOrEqual(7, ReportePublico::count());
+        foreach (Activo::query()->where('codigo', 'like', 'DEMO-%')->get() as $activo) {
+            $this->assertGreaterThanOrEqual(7, Mantenimiento::query()->where('activo_id', $activo->id)
+                ->where('tipo', 'correctivo')->where('estado', 'finalizado')->whereNotNull('finalizado_at')->count(), $activo->codigo);
+            $this->assertNotNull($activo->token_publico);
+        }
+        foreach (['DEMO-UPS-01', 'DEMO-BMB-01'] as $codigo) {
+            $resultado = app(PrediccionFallas::class)->predecir(Activo::query()->where('codigo', $codigo)->firstOrFail());
+            $this->assertSame('suficiente', $resultado['estado'], $codigo.': '.($resultado['detalle'] ?? ''));
         }
         $p = PresupuestoAnual::query()->with(['asignaciones', 'movimientos'])->where('anio', 2026)->firstOrFail();
         $this->assertTrue($p->demostrativo);
@@ -53,11 +87,14 @@ class DemoSeederTest extends TestCase
         $areaA = Area::query()->where('codigo', 'DEMO-A')->firstOrFail();
         $areaC = Area::query()->where('codigo', 'DEMO-C')->firstOrFail();
         // A: 400,000 − 18,500 (gasto que liquida su compromiso: no se cuenta dos veces) − 42,000 − 8,500 − 65,000.
-        $this->assertSame(26600000, $p->balanceArea($areaA->id)['disponible']);
-        // B: 350,000 − 15,750 − 36,000 + 5,000 de ingreso.
-        $this->assertSame(30325000, $p->balanceArea(Area::query()->where('codigo', 'DEMO-B')->value('id'))['disponible']);
-        // C: 250,000 − 120,000 comprometido − 40,000 gastado (anticipo sin liquidar compromiso).
-        $this->assertSame(9000000, $p->balanceArea($areaC->id)['disponible']);
+        $this->assertSame(26170000, $p->balanceArea($areaA->id)['disponible']);
+        $this->assertSame(29035000, $p->balanceArea(Area::query()->where('codigo', 'DEMO-B')->value('id'))['disponible']);
+        $this->assertSame(7890000, $p->balanceArea($areaC->id)['disponible']);
+        foreach (['DEMO-A', 'DEMO-B', 'DEMO-C'] as $codigo) {
+            $area = Area::query()->where('codigo', $codigo)->firstOrFail();
+            $this->assertGreaterThanOrEqual(7, MovimientoPresupuesto::query()->where('presupuesto_anual_id', $p->id)
+                ->where('area_id', $area->id)->count(), $codigo);
+        }
         $this->assertSame(1, Mantenimiento::query()->where('tipo', 'correctivo')->whereNotNull('reporte_publico_id')->count());
 
         $operador = User::query()->where('email', 'operador@demo.sigo')->firstOrFail();

@@ -69,8 +69,8 @@ class DemoInfraestructuraSeeder extends Seeder
 
     public function run(): void
     {
-        if (app()->environment('production')) {
-            throw new RuntimeException('Los datos demostrativos no se cargan en producción.');
+        if (app()->environment('production') || ! config('demo.seed_autorizado')) {
+            throw new RuntimeException('La carga demostrativa requiere un entorno no productivo y autorización explícita.');
         }
         $hoy = CarbonImmutable::now(Operacion::ZONA)->startOfDay();
         $anio = $hoy->year;
@@ -203,6 +203,7 @@ class DemoInfraestructuraSeeder extends Seeder
 
         // Ampliación: al menos cinco registros en cada pantalla del menú.
         $this->call(DemoAmpliacionSeeder::class);
+        $this->call(DemoCoberturaSeeder::class);
     }
 
     private function usuario(string $email, string $nombre, string $rol): User

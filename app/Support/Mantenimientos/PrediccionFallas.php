@@ -5,6 +5,8 @@ namespace App\Support\Mantenimientos;
 use App\Enums\TipoMantenimiento;
 use App\Models\Activo;
 use App\Models\Mantenimiento;
+use App\Models\Operacion;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Process;
 
 /**
@@ -19,7 +21,9 @@ class PrediccionFallas
     public function predecir(Activo $activo): array
     {
         $fechas = Mantenimiento::query()->where('activo_id', $activo->id)->where('tipo', TipoMantenimiento::Correctivo->value)
-            ->orderBy('fecha_programada')->pluck('fecha_programada')->map(fn ($f) => $f->toDateString())->values()->all();
+            ->where('estado', 'finalizado')->whereNotNull('finalizado_at')->orderBy('finalizado_at')
+            ->pluck('finalizado_at')->map(fn ($f) => CarbonImmutable::parse($f, 'UTC')->setTimezone(Operacion::ZONA)->toDateString())
+            ->values()->all();
 
         try {
             $resultado = Process::timeout((int) config('prediccion.timeout', 5))

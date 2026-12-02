@@ -21,6 +21,7 @@ use App\Models\TipoActivo;
 use App\Models\User;
 use App\Support\Mantenimientos\AvisosTareas;
 use App\Support\Mantenimientos\MatrizMantenimiento;
+use App\Support\Mantenimientos\PrediccionFallas;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
@@ -398,7 +399,8 @@ class FlujoInfraestructuraMantenimientoTest extends TestCase
         $correctivo = function (string $fecha) use ($activo): void {
             $m = new Mantenimiento;
             $m->forceFill(['activo_id' => $activo->id, 'tipo' => 'correctivo', 'nombre' => 'Falla', 'periodicidad' => 'unica', 'fecha_programada' => $fecha,
-                'supervisor_id' => $this->supervisor->id, 'estado' => 'finalizado', 'creado_por_id' => $this->supervisor->id])->save();
+                'supervisor_id' => $this->supervisor->id, 'estado' => 'finalizado', 'finalizado_at' => $fecha.' 16:00:00',
+                'creado_por_id' => $this->supervisor->id])->save();
         };
         $correctivo('2025-01-10');
         $correctivo('2025-03-11');
@@ -409,6 +411,11 @@ class FlujoInfraestructuraMantenimientoTest extends TestCase
         $html = $this->actingAs($this->operador)->get(route('prediccion.activo', $activo))->assertOk()->getContent();
         $this->assertStringContainsString('data-prediccion="suficiente"', $html);
         $this->assertStringContainsString('07/09/2025', $html);
+        (new Mantenimiento)->forceFill(['activo_id' => $activo->id, 'tipo' => 'correctivo', 'nombre' => 'Pendiente',
+            'periodicidad' => 'unica', 'fecha_programada' => '2026-01-01', 'supervisor_id' => $this->supervisor->id,
+            'estado' => 'programado', 'creado_por_id' => $this->supervisor->id])->save();
+        $this->assertStringContainsString('07/09/2025', $this->actingAs($this->operador)
+            ->get(route('prediccion.activo', $activo))->assertOk()->getContent());
         // Intervalos irregulares: modelo no aplicable.
         $correctivo('2025-07-12');
         $correctivo('2025-12-30');
@@ -416,5 +423,19 @@ class FlujoInfraestructuraMantenimientoTest extends TestCase
 
         config(['prediccion.python' => 'C:\\no\\existe\\python.exe']);
         $this->actingAs($this->operador)->get(route('prediccion.activo', $activo))->assertOk()->assertSee('data-prediccion="servicio_no_disponible"', false);
+    }
+
+    public function test_prediccion_agrupa_la_finalizacion_utc_en_su_dia_local(): void
+    {
+        $activo = $this->activoEn($this->infraestructura());
+        foreach (['2025-01-11', '2025-03-12', '2025-05-11', '2025-07-10'] as $fechaUtc) {
+            (new Mantenimiento)->forceFill(['activo_id' => $activo->id, 'tipo' => 'correctivo', 'nombre' => 'Falla histórica',
+                'periodicidad' => 'unica', 'fecha_programada' => $fechaUtc, 'supervisor_id' => $this->supervisor->id,
+                'estado' => 'finalizado', 'finalizado_at' => $fechaUtc.' 01:00:00', 'creado_por_id' => $this->supervisor->id])->save();
+        }
+
+        $resultado = app(PrediccionFallas::class)->predecir($activo);
+        $this->assertSame('suficiente', $resultado['estado']);
+        $this->assertSame(['2025-01-10', '2025-03-11', '2025-05-10', '2025-07-09'], $resultado['historial']);
     }
 }
