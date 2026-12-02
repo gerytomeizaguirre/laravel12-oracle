@@ -27,8 +27,11 @@ class ProveedorController extends Controller
     {
         Gate::authorize('viewAny', Proveedor::class);
         $f = $request->validate(['q' => ['nullable', 'string', 'max:120'], 'activo' => ['nullable', Rule::in(['0', '1'])]]);
-        $consulta = Proveedor::query()->when($request->user()->rolDefinido() === Rol::Auditor,
-            fn ($q) => $q->whereHas('contratos.proyecto', fn ($p) => $p->visiblePara($request->user())))
+        $soloAlcance = $request->user()->rolDefinido() === Rol::Administrador;
+        // B-23/B-31: el Administrador solo lista los históricos sin alcance completo, con datos mínimos para regularizarlos.
+        $consulta = Proveedor::query()->when($soloAlcance, fn ($q) => $q->pendientesDeAlcance())
+            ->when($request->user()->rolDefinido() === Rol::Auditor,
+                fn ($q) => $q->whereHas('contratos.proyecto', fn ($p) => $p->visiblePara($request->user())))
             ->when($request->user()->rolDefinido() === Rol::Supervisor,
                 fn ($q) => $q->where(fn ($b) => $b->whereIn('proceso_id', $request->user()->consultaProcesosAsignados())
                     ->whereIn('area_id', $request->user()->idsAreasSupervisadas())
@@ -41,7 +44,8 @@ class ProveedorController extends Controller
             $consulta->where('activo', (bool) $f['activo']);
         }
 
-        return view('proveedores.index', ['proveedores' => $consulta->orderBy('razon_social')->paginate(15)->withQueryString(), 'filtros' => $f]);
+        return view('proveedores.index', ['proveedores' => $consulta->orderBy('razon_social')->paginate(15)->withQueryString(), 'filtros' => $f,
+            'soloAlcance' => $soloAlcance]);
     }
 
     public function create(): View
@@ -68,15 +72,10 @@ class ProveedorController extends Controller
         Gate::authorize('view', $proveedor);
         $actor = request()->user();
         $procesosVisibles = $actor->consultaProcesosAsignados();
-        $esAdministrador = $actor->rolDefinido() === Rol::Administrador;
+        // B-23: la ficha ya no es visible para el Administrador; las homologaciones se limitan a los procesos del actor.
         $proveedor->load(['versiones' => fn ($q) => $q->orderByDesc('version'),
-            'solicitudesHomologacion' => function ($q) use ($esAdministrador, $procesosVisibles) {
-                if (! $esAdministrador) {
-                    $q->whereHas('alcances', fn ($a) => $a->whereIn('proceso_id', $procesosVisibles));
-                }
-                $q->with(['alcances' => fn ($a) => $esAdministrador ? $a : $a->whereIn('proceso_id', $procesosVisibles)])
-                    ->orderByDesc('id');
-            },
+            'solicitudesHomologacion' => fn ($q) => $q->whereHas('alcances', fn ($a) => $a->whereIn('proceso_id', $procesosVisibles))
+                ->with(['alcances' => fn ($a) => $a->whereIn('proceso_id', $procesosVisibles)])->orderByDesc('id'),
             'documentos' => fn ($q) => $actor->can('descargarDocumento', $proveedor)
                 ? $q->orderByDesc('id') : $q->whereRaw('1 = 0')]);
         $contratos = request()->user()->can('viewAny', Contrato::class)
@@ -130,8 +129,8 @@ class ProveedorController extends Controller
 
     public function descargar(Proveedor $proveedor, DocumentoProveedor $documento): StreamedResponse
     {
-        abort_unless((int) $documento->proveedor_id === (int) $proveedor->id, 404);
         Gate::authorize('descargarDocumento', $proveedor);
+        abort_unless((int) $documento->proveedor_id === (int) $proveedor->id, 404);
 
         return ArchivosPrivados::descargar($documento->ruta, $documento->nombre_original, $documento->mime);
     }

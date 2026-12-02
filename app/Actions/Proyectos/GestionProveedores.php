@@ -111,7 +111,8 @@ class GestionProveedores
         ];
     }
 
-    private function version(Proveedor $proveedor, User $actor, ?string $motivo): void
+    /** Instantánea inmutable de la versión vigente (también la usa RegularizarAlcanceProveedor, B-31). */
+    public function version(Proveedor $proveedor, User $actor, ?string $motivo): void
     {
         $proveedor->versiones()->forceCreate([
             'version' => $proveedor->version, 'datos' => $proveedor->only([

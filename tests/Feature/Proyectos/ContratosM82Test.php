@@ -314,8 +314,11 @@ class ContratosM82Test extends TestCase
     {
         $proveedor = $this->proveedor();
         $contrato = $this->contrato($proveedor);
-        $this->actingAs($this->admin)->get(route('proveedores.index'))->assertOk()->assertSee($proveedor->codigo);
+        // B-23/B-31: el Administrador ya no recibe el catálogo completo; solo los históricos pendientes de alcance.
+        $this->actingAs($this->admin)->get(route('proveedores.index'))->assertOk()->assertDontSee($proveedor->codigo)
+            ->assertSee('No hay proveedores históricos pendientes de alcance.');
         $this->get(route('proveedores.create'))->assertForbidden();
+        $this->actingAs($this->gestor)->get(route('proveedores.index'))->assertOk()->assertSee($proveedor->codigo);
         $this->actingAs($this->gestor)->get(route('proveedores.create'))->assertOk()->assertSee('Razón social');
         $this->get(route('proveedores.edit', $proveedor))->assertOk();
         $this->get(route('contratos.index'))->assertOk()->assertSee($contrato->codigo);

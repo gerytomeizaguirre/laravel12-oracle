@@ -14,6 +14,7 @@ use App\Models\Proceso;
 use App\Models\Recurso;
 use App\Models\Reserva;
 use App\Models\Subarea;
+use App\Models\User;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -45,6 +46,8 @@ class CatalogoRecursosM91Test extends TestCase
 
     private Activo $tablero;
 
+    private User $custodio;
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -61,6 +64,14 @@ class CatalogoRecursosM91Test extends TestCase
         $this->bomba = $this->activo($this->hidro, $tipo, ['codigo' => 'ACT-BOMBA', 'nombre' => 'Bomba principal', 'subarea_id' => $this->bombeo->id,
             'especificaciones' => 'Grundfos 15 HP']);
         $this->tablero = $this->activo($this->electrico, $tipo, ['codigo' => 'ACT-TAB', 'nombre' => 'Tablero general']);
+        // B-30/D-12 §3.4: el alta y la edición de recursos físicos son del Supervisor del área custodia, no del Administrador.
+        // Un custodio con ambas áreas y los tres procesos permite probar las validaciones del catálogo con el actor vigente.
+        $this->custodio = User::factory()->rol('supervisor')->create(['name' => 'Custodio de recursos', 'area_id' => $this->area->id]);
+        $this->area->supervisores()->attach($this->custodio->id);
+        $this->otraArea->supervisores()->attach($this->custodio->id);
+        foreach ([$this->hidro, $this->electrico, $this->logistica] as $proceso) {
+            $proceso->usuarios()->attach($this->custodio->id, ['activo' => true]);
+        }
     }
 
     private function datos(array $cambios = []): array
@@ -107,7 +118,7 @@ class CatalogoRecursosM91Test extends TestCase
 
     private function crearDirecto(array $datos): Recurso
     {
-        return app(CrearRecurso::class)->ejecutar($this->admin, $datos);
+        return app(CrearRecurso::class)->ejecutar($this->custodio, $datos);
     }
 
     /** B-30: inactivar es una baja operativa; la registra el Supervisor del área custodia (no el Administrador). */
@@ -122,11 +133,11 @@ class CatalogoRecursosM91Test extends TestCase
 
     public function test_crea_un_recurso_individual_con_capacidad_uno_auditoria_y_sin_reservas(): void
     {
-        $this->actingAs($this->admin)->post(route('recursos.store'), $this->datos(['codigo' => ' bom-rec-01 ', 'cantidad_total' => 7, 'unidad' => 'kg']))
+        $this->actingAs($this->custodio)->post(route('recursos.store'), $this->datos(['codigo' => ' bom-rec-01 ', 'cantidad_total' => 7, 'unidad' => 'kg']))
             ->assertRedirect()->assertSessionHasNoErrors();
         $recurso = Recurso::query()->where('codigo', 'BOM-REC-01')->firstOrFail();
         $this->assertSame([TipoRecurso::Individual, 1, null, 1, EstadoRecurso::Disponible], [$recurso->tipo, $recurso->cantidad_total, $recurso->unidad, $recurso->version, $recurso->estado]);
-        $this->assertSame($this->admin->id, $recurso->creado_por_id);
+        $this->assertSame($this->custodio->id, $recurso->creado_por_id);
         $this->assertSame(0, $recurso->reservas()->count());
         $evento = DB::table('eventos_auditoria')->where('accion', 'recurso.creado')->where('entidad_id', $recurso->id)->first();
         $this->assertStringContainsString('BOM-REC-01', (string) $evento->valores);
@@ -134,7 +145,7 @@ class CatalogoRecursosM91Test extends TestCase
 
     public function test_crea_un_recurso_por_cantidad_con_capacidad_entera_y_unidad(): void
     {
-        $this->actingAs($this->admin)->post(route('recursos.store'), $this->cantidad())->assertSessionHasNoErrors();
+        $this->actingAs($this->custodio)->post(route('recursos.store'), $this->cantidad())->assertSessionHasNoErrors();
         $recurso = Recurso::query()->where('codigo', 'AND-REC-01')->firstOrFail();
         $this->assertSame([TipoRecurso::Cantidad, 25, 'cuerpos'], [$recurso->tipo, $recurso->cantidad_total, $recurso->unidad]);
     }
@@ -153,7 +164,7 @@ class CatalogoRecursosM91Test extends TestCase
 
     public function test_el_nombre_es_obligatorio_tambien_en_la_accion(): void
     {
-        $this->actingAs($this->admin)->post(route('recursos.store'), $this->datos(['nombre' => '  ']))->assertSessionHasErrors('nombre');
+        $this->actingAs($this->custodio)->post(route('recursos.store'), $this->datos(['nombre' => '  ']))->assertSessionHasErrors('nombre');
         $this->assertSame(['nombre'], $this->erroresDe(fn () => $this->crearDirecto($this->datos(['nombre' => null, 'cantidad_total' => 1]))));
         $this->assertSame(3, Recurso::query()->count());
     }
@@ -168,33 +179,33 @@ class CatalogoRecursosM91Test extends TestCase
 
     public function test_la_capacidad_por_cantidad_debe_ser_un_entero_positivo(): void
     {
-        $this->actingAs($this->admin)->post(route('recursos.store'), $this->cantidad(['cantidad_total' => 1]))->assertSessionHasNoErrors();
-        $this->actingAs($this->admin)->post(route('recursos.store'), $this->cantidad(['codigo' => 'AND-2', 'cantidad_total' => '2.5']))->assertSessionHasErrors('cantidad_total');
+        $this->actingAs($this->custodio)->post(route('recursos.store'), $this->cantidad(['cantidad_total' => 1]))->assertSessionHasNoErrors();
+        $this->actingAs($this->custodio)->post(route('recursos.store'), $this->cantidad(['codigo' => 'AND-2', 'cantidad_total' => '2.5']))->assertSessionHasErrors('cantidad_total');
         $this->assertSame(['cantidad_total'], $this->erroresDe(fn () => $this->crearDirecto($this->cantidad(['codigo' => 'AND-3', 'cantidad_total' => '2.5']))));
-        $this->actingAs($this->admin)->post(route('recursos.store'), $this->cantidad(['codigo' => 'AND-4', 'cantidad_total' => 1000001]))->assertSessionHasErrors('cantidad_total');
+        $this->actingAs($this->custodio)->post(route('recursos.store'), $this->cantidad(['codigo' => 'AND-4', 'cantidad_total' => 1000001]))->assertSessionHasErrors('cantidad_total');
     }
 
     public function test_la_capacidad_cero_se_rechaza(): void
     {
-        $this->actingAs($this->admin)->post(route('recursos.store'), $this->cantidad(['cantidad_total' => 0]))->assertSessionHasErrors('cantidad_total');
+        $this->actingAs($this->custodio)->post(route('recursos.store'), $this->cantidad(['cantidad_total' => 0]))->assertSessionHasErrors('cantidad_total');
         $this->assertSame(['cantidad_total'], $this->erroresDe(fn () => $this->crearDirecto($this->cantidad(['cantidad_total' => 0]))));
         $this->assertSame(3, Recurso::query()->count());
     }
 
     public function test_la_capacidad_negativa_se_rechaza(): void
     {
-        $this->actingAs($this->admin)->post(route('recursos.store'), $this->cantidad(['cantidad_total' => -4]))->assertSessionHasErrors('cantidad_total');
+        $this->actingAs($this->custodio)->post(route('recursos.store'), $this->cantidad(['cantidad_total' => -4]))->assertSessionHasErrors('cantidad_total');
         $this->assertSame(['cantidad_total'], $this->erroresDe(fn () => $this->crearDirecto($this->cantidad(['cantidad_total' => -4]))));
         $this->assertSame(3, Recurso::query()->count());
     }
 
     public function test_una_modalidad_inexistente_se_rechaza(): void
     {
-        $this->actingAs($this->admin)->post(route('recursos.store'), $this->datos(['tipo' => 'lote']))->assertSessionHasErrors('tipo');
+        $this->actingAs($this->custodio)->post(route('recursos.store'), $this->datos(['tipo' => 'lote']))->assertSessionHasErrors('tipo');
         $this->assertSame(['tipo'], $this->erroresDe(fn () => $this->crearDirecto($this->datos(['tipo' => 'lote', 'cantidad_total' => 1]))));
         // Estado «inactivo» u ocupación manual («reservado») tampoco se eligen al registrar.
-        $this->actingAs($this->admin)->post(route('recursos.store'), $this->datos(['estado' => 'inactivo']))->assertSessionHasErrors('estado');
-        $this->actingAs($this->admin)->post(route('recursos.store'), $this->datos(['estado' => 'reservado']))->assertSessionHasErrors('estado');
+        $this->actingAs($this->custodio)->post(route('recursos.store'), $this->datos(['estado' => 'inactivo']))->assertSessionHasErrors('estado');
+        $this->actingAs($this->custodio)->post(route('recursos.store'), $this->datos(['estado' => 'reservado']))->assertSessionHasErrors('estado');
         $this->assertSame(['estado'], $this->erroresDe(fn () => $this->crearDirecto($this->datos(['estado' => 'inactivo', 'cantidad_total' => 1]))));
     }
 
@@ -202,9 +213,9 @@ class CatalogoRecursosM91Test extends TestCase
     {
         $this->assertSame(['unidad'], $this->erroresDe(fn () => $this->crearDirecto($this->datos(['cantidad_total' => 1, 'unidad' => 'kg']))));
         foreach (['USD', 'Lempiras', 'L. 500', '12', '$'] as $unidad) {
-            $this->actingAs($this->admin)->post(route('recursos.store'), $this->cantidad(['unidad' => $unidad]))->assertSessionHasErrors('unidad');
+            $this->actingAs($this->custodio)->post(route('recursos.store'), $this->cantidad(['unidad' => $unidad]))->assertSessionHasErrors('unidad');
         }
-        $this->actingAs($this->admin)->post(route('recursos.store'), $this->cantidad(['unidad' => '']))->assertSessionHasErrors('unidad');
+        $this->actingAs($this->custodio)->post(route('recursos.store'), $this->cantidad(['unidad' => '']))->assertSessionHasErrors('unidad');
         $this->assertSame(3, Recurso::query()->count());
     }
 
@@ -212,39 +223,39 @@ class CatalogoRecursosM91Test extends TestCase
 
     public function test_el_area_es_obligatoria_y_activa(): void
     {
-        $this->actingAs($this->admin)->post(route('recursos.store'), $this->datos(['area_id' => null]))->assertSessionHasErrors('area_id');
+        $this->actingAs($this->custodio)->post(route('recursos.store'), $this->datos(['area_id' => null]))->assertSessionHasErrors('area_id');
         $this->assertSame(['area_id'], $this->erroresDe(fn () => $this->crearDirecto($this->datos(['area_id' => null, 'cantidad_total' => 1]))));
     }
 
     public function test_subarea_o_activo_sin_proceso_se_rechazan(): void
     {
-        $this->actingAs($this->admin)->post(route('recursos.store'), $this->datos(['subarea_id' => $this->bombeo->id]))->assertSessionHasErrors('proceso_id');
-        $this->actingAs($this->admin)->post(route('recursos.store'), $this->datos(['activo_id' => $this->bomba->id]))->assertSessionHasErrors('proceso_id');
+        $this->actingAs($this->custodio)->post(route('recursos.store'), $this->datos(['subarea_id' => $this->bombeo->id]))->assertSessionHasErrors('proceso_id');
+        $this->actingAs($this->custodio)->post(route('recursos.store'), $this->datos(['activo_id' => $this->bomba->id]))->assertSessionHasErrors('proceso_id');
         // Un proceso de otra área custodio tampoco se acepta.
-        $this->actingAs($this->admin)->post(route('recursos.store'), $this->datos(['proceso_id' => $this->logistica->id]))->assertSessionHasErrors('proceso_id');
+        $this->actingAs($this->custodio)->post(route('recursos.store'), $this->datos(['proceso_id' => $this->logistica->id]))->assertSessionHasErrors('proceso_id');
         $this->assertSame(3, Recurso::query()->count());
     }
 
     public function test_una_subarea_de_otro_proceso_se_rechaza(): void
     {
-        $this->actingAs($this->admin)->post(route('recursos.store'), $this->datos(['proceso_id' => $this->hidro->id, 'subarea_id' => $this->tableros->id]))
+        $this->actingAs($this->custodio)->post(route('recursos.store'), $this->datos(['proceso_id' => $this->hidro->id, 'subarea_id' => $this->tableros->id]))
             ->assertSessionHasErrors('subarea_id');
         $inactiva = $this->subarea($this->hidro, ['activo' => false]);
-        $this->actingAs($this->admin)->post(route('recursos.store'), $this->datos(['proceso_id' => $this->hidro->id, 'subarea_id' => $inactiva->id]))
+        $this->actingAs($this->custodio)->post(route('recursos.store'), $this->datos(['proceso_id' => $this->hidro->id, 'subarea_id' => $inactiva->id]))
             ->assertSessionHasErrors('subarea_id');
         $this->assertSame(3, Recurso::query()->count());
     }
 
     public function test_un_activo_de_otro_proceso_se_rechaza_con_el_mismo_mensaje_que_uno_inexistente(): void
     {
-        $this->actingAs($this->admin)->post(route('recursos.store'), $this->datos(['proceso_id' => $this->hidro->id, 'activo_id' => $this->tablero->id]))
+        $this->actingAs($this->custodio)->post(route('recursos.store'), $this->datos(['proceso_id' => $this->hidro->id, 'activo_id' => $this->tablero->id]))
             ->assertSessionHasErrors('activo_id');
         $ajeno = session('errors')->first('activo_id');
-        $this->actingAs($this->admin)->post(route('recursos.store'), $this->datos(['proceso_id' => $this->hidro->id, 'activo_id' => 999999]))
+        $this->actingAs($this->custodio)->post(route('recursos.store'), $this->datos(['proceso_id' => $this->hidro->id, 'activo_id' => 999999]))
             ->assertSessionHasErrors('activo_id');
         $this->assertSame($ajeno, session('errors')->first('activo_id'));
         // Un recurso por cantidad no representa un activo.
-        $this->actingAs($this->admin)->post(route('recursos.store'), $this->cantidad(['proceso_id' => $this->hidro->id, 'activo_id' => $this->bomba->id]))
+        $this->actingAs($this->custodio)->post(route('recursos.store'), $this->cantidad(['proceso_id' => $this->hidro->id, 'activo_id' => $this->bomba->id]))
             ->assertSessionHasErrors('activo_id');
         $this->assertSame(3, Recurso::query()->count());
     }
@@ -261,12 +272,12 @@ class CatalogoRecursosM91Test extends TestCase
         $this->actingAs($this->laura)->get(route('recursos.show', $recurso))->assertOk()
             ->assertSee('ACT-BOMBA')->assertSee('Ver ficha del activo')->assertDontSee('Grundfos 15 HP');
         // Marca y serie se leen del activo; un segundo recurso no puede representar el mismo activo.
-        $this->actingAs($this->admin)->post(route('recursos.store'), $this->datos(['codigo' => 'OTRO', 'proceso_id' => $this->hidro->id, 'activo_id' => $this->bomba->id]))
+        $this->actingAs($this->custodio)->post(route('recursos.store'), $this->datos(['codigo' => 'OTRO', 'proceso_id' => $this->hidro->id, 'activo_id' => $this->bomba->id]))
             ->assertSessionHasErrors('activo_id');
-        $this->actingAs($this->admin)->post(route('recursos.store'), $this->datos(['codigo' => 'OTRO', 'proceso_id' => $this->electrico->id,
+        $this->actingAs($this->custodio)->post(route('recursos.store'), $this->datos(['codigo' => 'OTRO', 'proceso_id' => $this->electrico->id,
             'activo_id' => $this->tablero->id, 'numero_serie' => 'SN-1']))->assertSessionHasErrors('numero_serie');
         // Subárea distinta de la del activo.
-        $this->actingAs($this->admin)->post(route('recursos.store'), $this->datos(['codigo' => 'OTRO', 'proceso_id' => $this->electrico->id,
+        $this->actingAs($this->custodio)->post(route('recursos.store'), $this->datos(['codigo' => 'OTRO', 'proceso_id' => $this->electrico->id,
             'subarea_id' => $this->tableros->id, 'activo_id' => $this->tablero->id]))->assertSessionHasErrors('activo_id');
     }
 
@@ -290,16 +301,16 @@ class CatalogoRecursosM91Test extends TestCase
     public function test_un_formulario_obsoleto_no_sobrescribe_cambios_ajenos(): void
     {
         $leido = $this->edicion($this->andamios);
-        $this->actingAs($this->admin)->put(route('recursos.update', $this->andamios), ['nombre' => 'Cambio del administrador'] + $leido)->assertSessionHasNoErrors();
+        $this->actingAs($this->custodio)->put(route('recursos.update', $this->andamios), ['nombre' => 'Cambio del custodio'] + $leido)->assertSessionHasNoErrors();
         $this->actingAs($this->laura)->put(route('recursos.update', $this->andamios), ['nombre' => 'Cambio de Laura'] + $leido)->assertSessionHasErrors('version');
-        $this->assertSame(['Cambio del administrador', 2], [$this->andamios->fresh()->nombre, $this->andamios->fresh()->version]);
+        $this->assertSame(['Cambio del custodio', 2], [$this->andamios->fresh()->nombre, $this->andamios->fresh()->version]);
         $this->assertSame(['version'], $this->erroresDe(fn () => app(ActualizarRecurso::class)->ejecutar($this->laura, $this->andamios, ['nombre' => 'Otro'] + $leido)));
     }
 
     public function test_el_doble_envio_no_duplica_altas_ni_versiones(): void
     {
         $datos = $this->datos();
-        $this->actingAs($this->admin)->post(route('recursos.store'), $datos)->assertSessionHasNoErrors();
+        $this->actingAs($this->custodio)->post(route('recursos.store'), $datos)->assertSessionHasNoErrors();
         $primero = Recurso::query()->where('codigo', 'BOM-REC-01')->firstOrFail();
         // El mismo formulario reenviado devuelve el recurso ya registrado (aunque el código ya exista).
         $this->assertTrue($primero->is($this->crearDirecto($datos + ['cantidad_total' => 1])));
@@ -308,8 +319,8 @@ class CatalogoRecursosM91Test extends TestCase
         $this->assertSame(['token_envio'], $this->erroresDe(fn () => app(CrearRecurso::class)->ejecutar($this->laura, ['codigo' => 'X-2', 'cantidad_total' => 1] + $datos)));
 
         $edicion = $this->edicion($this->andamios, ['nombre' => 'Andamio editado']);
-        $this->actingAs($this->admin)->put(route('recursos.update', $this->andamios), $edicion)->assertSessionHasNoErrors();
-        $this->actingAs($this->admin)->put(route('recursos.update', $this->andamios), $edicion)->assertSessionHasNoErrors();
+        $this->actingAs($this->custodio)->put(route('recursos.update', $this->andamios), $edicion)->assertSessionHasNoErrors();
+        $this->actingAs($this->custodio)->put(route('recursos.update', $this->andamios), $edicion)->assertSessionHasNoErrors();
         $this->assertSame(2, $this->andamios->fresh()->version);
         $this->assertSame(1, DB::table('eventos_auditoria')->where('accion', 'recurso.actualizado')->where('entidad_id', $this->andamios->id)->count());
     }
@@ -371,12 +382,22 @@ class CatalogoRecursosM91Test extends TestCase
 
     // Permisos por rol
 
-    public function test_el_administrador_gestiona_recursos_de_cualquier_area_y_proceso(): void
+    /**
+     * B-30/D-12 §3.4 (antes «el Administrador gestiona recursos de cualquier área»): el Administrador consulta todos y
+     * asigna o cambia el área custodia como acto administrativo, pero no registra recursos ni edita sus datos físicos.
+     */
+    public function test_el_administrador_consulta_y_asigna_custodia_sin_registrar_ni_editar_datos(): void
     {
+        $this->actingAs($this->admin)->get(route('recursos.create'))->assertForbidden();
         $this->actingAs($this->admin)->post(route('recursos.store'), $this->datos(['area_id' => $this->otraArea->id, 'proceso_id' => $this->logistica->id]))
+            ->assertForbidden();
+        $this->assertFalse(Recurso::query()->where('codigo', 'BOM-REC-01')->exists());
+        $this->actingAs($this->admin)->put(route('recursos.update', $this->ajeno), $this->edicion($this->ajeno, ['nombre' => 'Renombrado por administración']))
+            ->assertSessionHasErrors('nombre');
+        $this->actingAs($this->admin)->put(route('recursos.update', $this->ajeno), $this->edicion($this->ajeno, ['proceso_id' => $this->logistica->id]))
             ->assertSessionHasNoErrors();
-        $this->actingAs($this->admin)->put(route('recursos.update', $this->ajeno), $this->edicion($this->ajeno, ['proceso_id' => $this->logistica->id]))->assertSessionHasNoErrors();
-        $this->actingAs($this->admin)->get(route('recursos.index'))->assertOk()->assertSee('BOM-REC-01')->assertSee('VE-00003')->assertSee('LOGI');
+        $this->assertSame([(int) $this->logistica->id, 'Camión grúa'], [(int) $this->ajeno->fresh()->proceso_id, $this->ajeno->fresh()->nombre]);
+        $this->actingAs($this->admin)->get(route('recursos.index'))->assertOk()->assertSee('VE-00003')->assertSee('LOGI');
     }
 
     public function test_el_supervisor_gestiona_en_su_area_y_proceso_asignado(): void
@@ -479,7 +500,7 @@ class CatalogoRecursosM91Test extends TestCase
     public function test_crear_un_recurso_no_genera_reservas_ni_ordenes_ficticias(): void
     {
         $ordenes = Operacion::query()->count();
-        $this->actingAs($this->admin)->post(route('recursos.store'), $this->cantidad())->assertSessionHasNoErrors();
+        $this->actingAs($this->custodio)->post(route('recursos.store'), $this->cantidad())->assertSessionHasNoErrors();
         $recurso = Recurso::query()->where('codigo', 'AND-REC-01')->firstOrFail();
         $this->assertSame([0, 0, $ordenes], [Reserva::query()->count(), $recurso->reservas()->count(), Operacion::query()->count()]);
         $this->actingAs($this->admin)->get(route('recursos.show', $recurso))->assertOk()

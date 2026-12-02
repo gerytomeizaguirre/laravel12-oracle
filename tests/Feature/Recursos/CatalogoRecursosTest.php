@@ -46,14 +46,17 @@ class CatalogoRecursosTest extends TestCase
         return array_diff_key($this->datos($cambios + ['version' => 1]), ['codigo' => true, 'token_envio' => true]);
     }
 
-    public function test_el_administrador_y_el_supervisor_registran_con_codigo_indicado_y_auditoria(): void
+    /** B-30/D-12 §3.4: registra el Supervisor del área custodia; el Administrador ya no registra recursos físicos. */
+    public function test_el_supervisor_registra_con_codigo_indicado_y_auditoria_y_el_administrador_no(): void
     {
-        $this->actingAs($this->admin)->post(route('recursos.store'), $this->datos(['cantidad_total' => 50, 'unidad' => 'kg']))->assertRedirect();
+        $this->actingAs($this->admin)->post(route('recursos.store'), $this->datos(['cantidad_total' => 50, 'unidad' => 'kg']))->assertForbidden();
+        $this->assertFalse(Recurso::query()->where('nombre', 'Generador eléctrico 5 kVA')->exists());
+        $this->actingAs($this->laura)->post(route('recursos.store'), $this->datos(['cantidad_total' => 50, 'unidad' => 'kg']))->assertRedirect();
         $recurso = Recurso::query()->where('nombre', 'Generador eléctrico 5 kVA')->firstOrFail();
         $this->assertSame('GEN-5KVA', $recurso->codigo);
         // Individual: cantidad 1 y sin unidad aunque el formulario envíe otra cosa.
         $this->assertSame([1, null], [$recurso->cantidad_total, $recurso->unidad]);
-        $this->assertSame($this->admin->id, $recurso->creado_por_id);
+        $this->assertSame($this->laura->id, $recurso->creado_por_id);
 
         $evento = DB::table('eventos_auditoria')->where('accion', 'recurso.creado')->where('entidad_id', $recurso->id)->first();
         $this->assertNotNull($evento);
@@ -69,15 +72,15 @@ class CatalogoRecursosTest extends TestCase
 
     public function test_validaciones_del_formulario_y_campos_de_control_prohibidos(): void
     {
-        $this->actingAs($this->admin)->post(route('recursos.store'), $this->datos(['nombre' => 'ab', 'categoria' => 'consumibles', 'tipo' => 'cantidad', 'estado' => 'roto']))
+        $this->actingAs($this->laura)->post(route('recursos.store'), $this->datos(['nombre' => 'ab', 'categoria' => 'consumibles', 'tipo' => 'cantidad', 'estado' => 'roto']))
             ->assertSessionHasErrors(['nombre', 'categoria', 'cantidad_total', 'unidad', 'estado']);
-        $this->actingAs($this->admin)->post(route('recursos.store'), $this->datos(['codigo' => '']))->assertSessionHasErrors('codigo');
-        $this->actingAs($this->admin)->post(route('recursos.store'), $this->datos(['codigo' => 'EQ-00001']))->assertSessionHasErrors('codigo');
-        $this->actingAs($this->admin)->post(route('recursos.store'), $this->datos(['creado_por_id' => $this->laura->id]))->assertSessionHasErrors('creado_por_id');
-        $this->actingAs($this->admin)->post(route('recursos.store'), $this->datos(['tipo' => 'cantidad', 'cantidad_total' => 0, 'unidad' => 'u']))->assertSessionHasErrors('cantidad_total');
+        $this->actingAs($this->laura)->post(route('recursos.store'), $this->datos(['codigo' => '']))->assertSessionHasErrors('codigo');
+        $this->actingAs($this->laura)->post(route('recursos.store'), $this->datos(['codigo' => 'EQ-00001']))->assertSessionHasErrors('codigo');
+        $this->actingAs($this->laura)->post(route('recursos.store'), $this->datos(['creado_por_id' => $this->laura->id]))->assertSessionHasErrors('creado_por_id');
+        $this->actingAs($this->laura)->post(route('recursos.store'), $this->datos(['tipo' => 'cantidad', 'cantidad_total' => 0, 'unidad' => 'u']))->assertSessionHasErrors('cantidad_total');
 
         $inactiva = Area::factory()->create(['activo' => false]);
-        $this->actingAs($this->admin)->post(route('recursos.store'), $this->datos(['area_id' => $inactiva->id]))->assertSessionHasErrors('area_id');
+        $this->actingAs($this->laura)->post(route('recursos.store'), $this->datos(['area_id' => $inactiva->id]))->assertSessionHasErrors('area_id');
         $this->assertSame(3, Recurso::query()->count());
     }
 
@@ -145,10 +148,10 @@ class CatalogoRecursosTest extends TestCase
         $datos = fn (array $c) => $c + ['nombre' => 'Andamio modular', 'categoria' => 'herramientas', 'tipo' => 'cantidad', 'cantidad_total' => 10,
             'unidad' => 'cuerpos', 'estado' => 'disponible', 'area_id' => $this->area->id, 'version' => 1];
 
-        $this->actingAs($this->admin)->put(route('recursos.update', $this->andamios), $datos(['cantidad_total' => 5]))->assertSessionHasErrors('cantidad_total');
-        $this->actingAs($this->admin)->put(route('recursos.update', $this->andamios), $datos(['tipo' => 'individual']))->assertSessionHasErrors('tipo');
-        $this->actingAs($this->admin)->put(route('recursos.update', $this->andamios), $datos(['area_id' => $this->otraArea->id]))->assertSessionHasErrors('area_id');
-        $this->actingAs($this->admin)->put(route('recursos.update', $this->andamios), $datos(['cantidad_total' => 6, 'ubicacion' => 'Patio']))->assertSessionHasNoErrors();
+        $this->actingAs($this->laura)->put(route('recursos.update', $this->andamios), $datos(['cantidad_total' => 5]))->assertSessionHasErrors('cantidad_total');
+        $this->actingAs($this->laura)->put(route('recursos.update', $this->andamios), $datos(['tipo' => 'individual']))->assertSessionHasErrors('tipo');
+        $this->actingAs($this->laura)->put(route('recursos.update', $this->andamios), $datos(['area_id' => $this->otraArea->id]))->assertSessionHasErrors('area_id');
+        $this->actingAs($this->laura)->put(route('recursos.update', $this->andamios), $datos(['cantidad_total' => 6, 'ubicacion' => 'Patio']))->assertSessionHasNoErrors();
         $this->assertSame(6, $this->andamios->fresh()->cantidad_total);
 
         $evento = DB::table('eventos_auditoria')->where('accion', 'recurso.actualizado')->where('entidad_id', $this->andamios->id)->latest('id')->first();
@@ -166,9 +169,9 @@ class CatalogoRecursosTest extends TestCase
         $datos = fn (int $total) => ['nombre' => 'Andamio modular', 'categoria' => 'herramientas', 'tipo' => 'cantidad', 'cantidad_total' => $total,
             'unidad' => 'cuerpos', 'estado' => 'disponible', 'area_id' => $this->area->id, 'version' => 1];
 
-        $this->actingAs($this->admin)->put(route('recursos.update', $this->andamios), $datos(6))->assertSessionHasErrors('cantidad_total');
+        $this->actingAs($this->laura)->put(route('recursos.update', $this->andamios), $datos(6))->assertSessionHasErrors('cantidad_total');
         $this->assertStringContainsString('(7)', session('errors')->first('cantidad_total'));
-        $this->actingAs($this->admin)->put(route('recursos.update', $this->andamios), $datos(7))->assertSessionHasNoErrors();
+        $this->actingAs($this->laura)->put(route('recursos.update', $this->andamios), $datos(7))->assertSessionHasNoErrors();
         $this->assertSame(7, $this->andamios->fresh()->cantidad_total);
     }
 

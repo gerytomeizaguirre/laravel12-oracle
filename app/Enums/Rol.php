@@ -30,18 +30,20 @@ enum Rol: string
         'actividades.gestionar' => 'Crear, asignar, editar y cancelar actividades y tareas en sus áreas a cargo (solo Supervisor; B-30)',
         'actividades.ejecutar' => 'Actualizar avance, completar tareas y aportar notas y evidencias de sus actividades',
         'recursos.consultar' => 'Consultar los recursos y reservas de su alcance',
-        'recursos.gestionar' => 'Registrar recursos, reservar, entregar, liberar y cancelar reservas (Supervisor: en sus áreas a cargo)',
+        'recursos.gestionar' => 'Registrar y mantener recursos, reservar, entregar, liberar y cancelar reservas (solo Supervisor: en sus áreas a cargo; B-30)',
+        'recursos.custodia' => 'Asignar o cambiar el área custodia de un recurso, como acto administrativo (solo Administrador; D-12 §3.4)',
         'mantenimiento.consultar' => 'Consultar planes de mantenimiento preventivo de procesos con acceso explícito',
-        'mantenimiento.gestionar' => 'Crear, editar, activar y desactivar planes preventivos (Supervisor: procesos asignados de sus áreas a cargo)',
+        'mantenimiento.gestionar' => 'Crear, editar, activar y desactivar planes preventivos (solo Supervisor: procesos asignados de sus áreas a cargo; B-30)',
         'tickets.consultar' => 'Consultar tickets del alcance autorizado',
         'tickets.registrar' => 'Reportar fallas o solicitudes en procesos autorizados',
         'tickets.gestionar' => 'Clasificar y asignar tickets del área y proceso autorizados (solo Supervisor; B-22)',
         'tickets.atender' => 'Iniciar atención y registrar actuaciones en tickets asignados',
         'tickets.supervisar' => 'Registrar observaciones en tickets del área y proceso autorizados (solo Supervisor; B-22)',
         'proyectos.consultar' => 'Consultar proyectos del alcance autorizado (Operador: solo los que coordina)',
-        'proyectos.gestionar' => 'Registrar proyectos y editar su alcance mientras la orden central está en borrador (Supervisor: en sus áreas a cargo)',
+        'proyectos.gestionar' => 'Registrar proyectos, editar su alcance y planificarlos mientras la orden central está en borrador (solo Supervisor: en sus áreas a cargo; B-30)',
         'proveedores.consultar' => 'Consultar el catálogo institucional de proveedores',
         'proveedores.gestionar' => 'Registrar y mantener proveedores institucionales',
+        'proveedores.regularizar' => 'Asignar área y proceso a proveedores históricos sin alcance, como acto administrativo (solo Administrador; B-31)',
         'contratos.consultar' => 'Consultar contratos de proyectos dentro del alcance',
         'contratos.gestionar' => 'Registrar y mantener contratos de proyectos autorizados',
         'presupuestos.consultar' => 'Consultar presupuestos de las órdenes de su alcance',
@@ -78,6 +80,8 @@ enum Rol: string
             'tickets.registrar' => $this !== self::Auditor,
             'proveedores.consultar', 'contratos.consultar' => $this !== self::Operador,
             'proveedores.gestionar' => $this === self::Supervisor,
+            // B-31 (opción B): acto administrativo de alcance; no concede tipo, homologación ni consulta de la ficha.
+            'proveedores.regularizar' => $this === self::Administrador,
             // B-22 (D-07 §4.4.1, A-03): el triage y la observación de supervisión son del Supervisor del proceso; el
             // Administrador conserva la consulta (tickets.consultar).
             'tickets.gestionar' => $this === self::Supervisor,
@@ -87,10 +91,11 @@ enum Rol: string
             'catalogo.administrar' => $this === self::Administrador,
             // B-30 (D-02 §2.4, A-03): gestionar órdenes, actividades y tareas es operativo; el Administrador las consulta.
             'operaciones.gestionar', 'actividades.gestionar' => $this === self::Supervisor,
-            // recursos.gestionar conserva al Administrador solo para el alta, los datos descriptivos y la custodia (D-12 §3.4
-            // pendiente); los actos operativos de M9 se limitan en RecursoPolicy::gestiona. mantenimiento.gestionar: la definición
-            // de planes sigue pendiente de decisión expresa (CIERRE §3.3); omitir ocurrencias es solo del Supervisor.
-            'recursos.gestionar', 'mantenimiento.gestionar', 'proyectos.gestionar', 'contratos.gestionar' => $this === self::Administrador || $this === self::Supervisor,
+            // B-30 / D-12 §3.4 (decisión 5): registrar recursos físicos, definir planes preventivos, planificar proyectos y
+            // mantener contratos son actos operativos o contractuales del Supervisor de su alcance. El Administrador conserva
+            // solo la asignación del área custodia de M9 (recursos.custodia), como acto administrativo.
+            'recursos.gestionar', 'mantenimiento.gestionar', 'proyectos.gestionar', 'contratos.gestionar' => $this === self::Supervisor,
+            'recursos.custodia' => $this === self::Administrador,
             // M10.1/B-23: ni el Operador ni el Administrador consultan expedientes económicos por su rol.
             // Aprobar exige la facultad expresa y la independencia comprobadas por OperacionPolicy.
             'presupuestos.consultar' => $this === self::Supervisor || $this === self::Auditor,

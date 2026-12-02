@@ -31,7 +31,7 @@
                 @if($recurso->descripcion)<p class="mt-4 whitespace-pre-line break-words text-sm leading-6 text-slate-700">{{ $recurso->descripcion }}</p>@endif
             </div>
             @can('update', $recurso)
-                <a href="{{ route('recursos.edit', $recurso) }}" class="boton">Editar recurso</a>
+                <a href="{{ route('recursos.edit', $recurso) }}" class="boton">{{ auth()->user()->can('gestiona', $recurso) ? 'Editar recurso' : 'Asignar área custodia' }}</a>
             @endcan
         </div>
         @if($recurso->inactivo())

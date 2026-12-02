@@ -187,7 +187,9 @@ class PlanesMantenimientoTest extends TestCase
         $this->crear(['codigo' => 'PM-31', 'fecha_inicio' => $dia31, 'tiempo_unidad' => 'dias', 'tiempo_intervalo' => '30'])->assertSessionHasNoErrors();
 
         // Inicio en el pasado: la recuperación de omitidos es D-08.
-        $pasado = CarbonImmutable::now(Operacion::ZONA)->subDays(3)->toDateString();
+        // Fecha pasada controlada en un día 1–28: los días 29–31 activan antes otra regla (D-08) y el caso dependía del día.
+        $pasado = CarbonImmutable::now(Operacion::ZONA)->subDays(3);
+        $pasado = ($pasado->day > 28 ? $pasado->day(28) : $pasado)->toDateString();
         $this->crear(['codigo' => 'PM-PASADO', 'fecha_inicio' => $pasado])->assertSessionHasErrors('fecha_inicio');
         // Inactivo sí se guarda, pero ni se activa ni presenta fechas retroactivas como previstas.
         $this->crear(['codigo' => 'PM-PASADO', 'fecha_inicio' => $pasado, 'activo' => '0'])->assertSessionHasNoErrors();
@@ -327,10 +329,18 @@ class PlanesMantenimientoTest extends TestCase
         $this->elec->usuarios()->updateExistingPivot($this->laura->id, ['activo' => false]);
         $this->actingAs($this->laura)->get(route('planes.show', $plan))->assertForbidden();
 
-        // El Administrador administra todos los planes.
-        $this->editar($plan, ['nombre' => 'Editado por administración'], $this->administrador)->assertSessionHasNoErrors();
-        $this->actingAs($this->administrador)->get(route('planes.index'))->assertSee('Planes preventivos');
-        $this->assertSame('Editado por administración', $plan->fresh()->nombre);
+        // B-30 (decisión 5): el Administrador consulta todos los planes, pero no los define, edita, activa ni suspende.
+        $nombre = $plan->fresh()->nombre;
+        $this->editar($plan, ['nombre' => 'Editado por administración'], $this->administrador)->assertForbidden();
+        $this->actingAs($this->administrador)->get(route('planes.edit', $plan))->assertForbidden();
+        $this->actingAs($this->administrador)->get(route('planes.create'))->assertForbidden();
+        $this->crear(['codigo' => 'PM-ADM'], $this->administrador)->assertForbidden();
+        $this->actingAs($this->administrador)->patch(route('planes.desactivar', $plan))->assertForbidden();
+        $this->actingAs($this->administrador)->patch(route('planes.activar', $plan))->assertForbidden();
+        $this->actingAs($this->administrador)->get(route('planes.index'))->assertSee('Planes preventivos')->assertSee('PM-TAB-01')->assertDontSee('+ Nuevo plan');
+        $this->actingAs($this->administrador)->get(route('planes.show', $plan))->assertOk()->assertDontSee('Editar plan');
+        $this->assertSame($nombre, $plan->fresh()->nombre);
+        $this->assertFalse(PlanMantenimiento::query()->where('codigo', 'PM-ADM')->exists());
         // No existe eliminación de planes.
         $this->actingAs($this->administrador)->delete(route('planes.show', $plan))->assertStatus(405);
         $this->assertTrue(PlanMantenimiento::query()->whereKey($plan->id)->exists());

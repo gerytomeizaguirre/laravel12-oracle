@@ -17,7 +17,8 @@ class ObligacionContractualController extends Controller
 {
     public function show(Contrato $contrato, ObligacionesContractuales $consulta): View
     {
-        Gate::authorize('view', $contrato);
+        // B-23: obligaciones, importes declarados y documentos privados exigen el detalle contractual del alcance.
+        Gate::authorize('verObligaciones', $contrato);
         $orden = $contrato->proyecto->operacion;
         $resultado = collect($consulta->evaluar($orden)['contratos'])->firstWhere('contrato_id', $contrato->id);
         $actuaciones = ActuacionContractual::query()->where('contrato_id', $contrato->id)->where('operacion_id', $orden->id)

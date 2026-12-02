@@ -6,7 +6,6 @@ use App\Actions\Proyectos\GestionContratos;
 use App\Actions\Seguridad\RegistrarAuditoria;
 use App\Enums\EstadoCompromiso;
 use App\Enums\EstadoContrato;
-use App\Enums\Rol;
 use App\Http\Controllers\Controller;
 use App\Models\Contrato;
 use App\Models\DocumentoContrato;
@@ -58,9 +57,10 @@ class ContratoController extends Controller
             $consulta->whereDate('fecha_inicio', '<=', $f['hasta']);
         }
 
+        // B-23: el filtro de partes solo ofrece proveedores con contratos visibles; el valor exige verValores.
         return view('contratos.index', ['contratos' => $consulta->orderByDesc('id')->paginate(15)->withQueryString(), 'filtros' => $f,
-            'proveedores' => Proveedor::query()->when($request->user()->rolDefinido() === Rol::Auditor,
-                fn ($q) => $q->whereHas('contratos.proyecto', fn ($p) => $p->visiblePara($request->user())))
+            'verValores' => $request->user()->can('verValores', Contrato::class),
+            'proveedores' => Proveedor::query()->whereHas('contratos.proyecto', fn ($p) => $p->visiblePara($request->user()))
                 ->orderBy('razon_social')->get(['id', 'razon_social'])]);
     }
 
@@ -84,8 +84,14 @@ class ContratoController extends Controller
     public function show(Contrato $contrato): View
     {
         Gate::authorize('view', $contrato);
-        $contrato->load(['proyecto.operacion', 'proveedores', 'documentos', 'garantias' => fn ($q) => $q->withCount('documentos')->orderByDesc('id'),
-            'versiones' => fn ($q) => $q->orderByDesc('version')]);
+        // B-23: valor, alcance, documentos, garantías, motivos de versión y obligaciones solo con verDetalle; sin él, ni
+        // siquiera se cargan los nombres de los documentos.
+        $verDetalle = request()->user()->can('verDetalle', $contrato);
+        $contrato->load(['proyecto.operacion', 'proveedores', 'versiones' => fn ($q) => $q->orderByDesc('version')]);
+        $contrato->load($verDetalle
+            ? ['documentos', 'garantias' => fn ($q) => $q->withCount('documentos')->orderByDesc('id')]
+            : ['documentos' => fn ($q) => $q->whereRaw('1 = 0'), 'garantias' => fn ($q) => $q->whereRaw('1 = 0')]);
+        $garantiasRegistradas = $verDetalle ? $contrato->garantias->count() : $contrato->garantias()->count();
         // M10.2: compromisos económicos del contrato, solo para quien ve el detalle económico de la orden (no la lectura D9).
         $operacion = $contrato->proyecto->operacion;
         $verCompromisos = $operacion !== null && request()->user()->can('verDetalleEconomico', $operacion);
@@ -97,7 +103,8 @@ class ContratoController extends Controller
             'comprometido' => Dinero::sumar($compromisos->whereIn('estado', [EstadoCompromiso::Activo, EstadoCompromiso::Cumplido])->pluck('importe_vigente')),
         ] : null;
 
-        return view('contratos.show', compact('contrato', 'verCompromisos', 'compromisos', 'tienePresupuesto', 'economia'));
+        return view('contratos.show', compact('contrato', 'verCompromisos', 'compromisos', 'tienePresupuesto', 'economia',
+            'verDetalle', 'garantiasRegistradas'));
     }
 
     public function edit(Contrato $contrato): View
@@ -184,8 +191,9 @@ class ContratoController extends Controller
 
     public function descargar(Contrato $contrato, DocumentoContrato $documento)
     {
-        abort_unless($documento->contrato_id === $contrato->id, 404);
+        // B-23: primero la autorización (detalle contractual), para que un actor sin facultad no distinga documentos.
         Gate::authorize('descargar', $contrato);
+        abort_unless($documento->contrato_id === $contrato->id, 404);
         abort_unless(Storage::disk(DocumentoContrato::DISCO)->exists($documento->ruta), 404);
 
         return Storage::disk(DocumentoContrato::DISCO)->download($documento->ruta, $documento->nombre_original);

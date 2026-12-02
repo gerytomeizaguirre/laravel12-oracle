@@ -168,9 +168,10 @@ class TipoProveedorB31Test extends TestCase
     {
         $historico = $this->historico();
         $this->assertNull($historico->fresh()->tipo);
-        $this->actingAs($this->admin)->get(route('proveedores.show', $historico))->assertOk()
-            ->assertSee('data-tipo-proveedor="sin-tipo"', false)->assertSee('Sin tipo registrado');
-        $this->actingAs($this->admin)->get(route('proveedores.index'))->assertOk()->assertSee('Sin tipo registrado');
+        // B-23 (Ronda 1): el Administrador ya no consulta la ficha; solo lo ve en la lista de pendientes de alcance (B-31).
+        $this->actingAs($this->admin)->get(route('proveedores.show', $historico))->assertForbidden();
+        $this->actingAs($this->admin)->get(route('proveedores.index'))->assertOk()->assertSee('PRV-HIST-1')
+            ->assertSee(route('proveedores.alcance.edit', $historico), false)->assertDontSee('historico@ejemplo.test');
         // Sin alcance D-06, nadie lo edita para asignarle un tipo (pendiente de decisión institucional).
         foreach ([$this->gestor, $this->responsable, $this->admin] as $actor) {
             $this->actingAs($actor)->put(route('proveedores.update', $historico), ['version' => 1, 'tipo' => 'empresa', 'motivo' => 'Asignación de tipo.',

@@ -24,11 +24,25 @@ class ProveedorPolicy
             return $proveedor->contratos()->whereHas('proyecto', fn ($q) => $q->visiblePara($actor))->exists();
         }
 
-        return $actor->rolDefinido() === Rol::Administrador
-            || ($proveedor->area_id !== null && $proveedor->proceso_id !== null
+        // B-23: sin acceso del Administrador a la ficha (contacto, contratos, homologaciones y evidencias), ni global ni
+        // a través de proyectos visibles. Su única actuación es asignar el alcance de un histórico (B-31, regularizarAlcance).
+        if ($actor->rolDefinido() !== Rol::Supervisor) {
+            return false;
+        }
+
+        return ($proveedor->area_id !== null && $proveedor->proceso_id !== null
                 && $actor->supervisaArea((int) $proveedor->area_id)
                 && $actor->tieneProcesoAsignado((int) $proveedor->proceso_id))
             || $proveedor->contratos()->whereHas('proyecto', fn ($q) => $q->visiblePara($actor))->exists();
+    }
+
+    /**
+     * B-31 (opción B): el Administrador asigna únicamente el área y el proceso de un histórico sin alcance completo. No
+     * ve la ficha, no fija el tipo ni homologa; un proveedor ya regularizado no admite este acto.
+     */
+    public function regularizarAlcance(User $actor, Proveedor $proveedor): bool
+    {
+        return $actor->tienePermiso('proveedores.regularizar') && $proveedor->pendienteDeAlcance();
     }
 
     public function create(User $actor): bool
@@ -57,9 +71,6 @@ class ProveedorPolicy
     {
         if (! $this->view($actor, $proveedor)) {
             return false;
-        }
-        if ($actor->rolDefinido() === Rol::Administrador) {
-            return true;
         }
 
         return $proveedor->area_id !== null && $proveedor->proceso_id !== null

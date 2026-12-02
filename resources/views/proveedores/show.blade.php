@@ -12,7 +12,7 @@
             <input type="hidden" name="token_envio" value="{{ (string) Illuminate\Support\Str::uuid() }}"><input type="hidden" name="version" value="{{ $proveedor->version }}">
             <label class="block">Tipo de evidencia documentada<input class="campo mt-1 block w-full" name="tipo" required></label>
             <label class="block">Archivo privado PDF, JPG o PNG<input type="file" name="archivo" accept=".pdf,.jpg,.jpeg,.png" required></label>
-            <p class="text-xs text-slate-600">La institución debe ratificar los documentos mínimos exigibles para cada tipo de proveedor.</p>
+            <p class="text-xs text-slate-600" data-reglas-homologacion>Aplican las reglas generales de homologación: expediente con evidencia privada y decisión independiente del Responsable contractual. No hay listas documentales distintas para persona individual y empresa.</p>
             <button class="boton" type="submit">Adjuntar evidencia</button>
         </form>@endcan
     </section>

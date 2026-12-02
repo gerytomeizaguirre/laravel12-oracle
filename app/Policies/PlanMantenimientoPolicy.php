@@ -8,10 +8,12 @@ use App\Models\Proceso;
 use App\Models\User;
 
 /**
- * M6.1: planes preventivos. Regla provisional (ARQUITECTURA §19):
+ * M6.1: planes preventivos.
  * - consultan los cuatro roles los planes de procesos con asignación explícita vigente (Administrador, todos);
- * - administra el Administrador, o el Supervisor con asignación vigente al proceso del plan y a cargo del área de
- *   ese proceso (un proceso sin área solo lo administra el Administrador);
+ * - B-30 (decisión 5, D-02 §2.4): definir, editar, activar y suspender un plan es una decisión técnica del Supervisor
+ *   con asignación vigente al proceso del plan y a cargo del área de ese proceso. El Administrador no gestiona planes
+ *   por su rol. Un proceso sin área no tiene gestor hasta que el Administrador le asigne el área (acto administrativo
+ *   de M2, ya existente); los planes históricos de esos procesos se conservan sin cambios y siguen consultables;
  * - Operador y Auditor nunca modifican planes.
  */
 class PlanMantenimientoPolicy
@@ -26,16 +28,15 @@ class PlanMantenimientoPolicy
         return PlanMantenimiento::query()->visiblePara($actor)->whereKey($plan->id)->exists();
     }
 
-    /** Menú y botón: Administrador, o Supervisor con al menos un proceso que puede administrar. */
+    /** Menú y botón: Supervisor con al menos un proceso que puede administrar. */
     public function create(User $actor): bool
     {
-        if (! $actor->tienePermiso('mantenimiento.gestionar')) {
+        if (! $actor->tienePermiso('mantenimiento.gestionar') || $actor->rolDefinido() !== Rol::Supervisor) {
             return false;
         }
 
-        return $actor->rolDefinido() === Rol::Administrador
-            || Proceso::query()->where('procesos.activo', true)->whereNotNull('area_id')
-                ->whereIn('area_id', $actor->idsAreasSupervisadas() ?: [0])->visiblePara($actor)->exists();
+        return Proceso::query()->where('procesos.activo', true)->whereNotNull('area_id')
+            ->whereIn('area_id', $actor->idsAreasSupervisadas() ?: [0])->visiblePara($actor)->exists();
     }
 
     public function update(User $actor, PlanMantenimiento $plan): bool
@@ -50,9 +51,8 @@ class PlanMantenimientoPolicy
 
     /**
      * B-30 (D-02 §2.4: el Administrador no decide actuaciones de mantenimiento): omitir una ocurrencia decide que no se
-     * ejecute un mantenimiento programado. Solo el Supervisor con asignación vigente al proceso y a cargo de su área. La
-     * definición, activación y suspensión del plan (update/cambiarEstado) siguen sin cambios hasta la decisión expresa
-     * que exige la matriz (CIERRE §3.3). OmitirOcurrencia lo reevalúa con el plan bloqueado.
+     * ejecute un mantenimiento programado. Solo el Supervisor con asignación vigente al proceso y a cargo de su área,
+     * igual que la definición, activación y suspensión del plan. OmitirOcurrencia lo reevalúa con el plan bloqueado.
      */
     public function omitirOcurrencia(User $actor, PlanMantenimiento $plan): bool
     {
@@ -72,11 +72,8 @@ class PlanMantenimientoPolicy
             return false;
         }
 
-        return match ($actor->rolDefinido()) {
-            Rol::Administrador => true,
-            Rol::Supervisor => $proceso->area_id !== null && $actor->tieneProcesoAsignado((int) $proceso->id)
-                && $actor->supervisaArea((int) $proceso->area_id),
-            default => false,
-        };
+        // B-30: sin rama del Administrador; un proceso sin área no se gestiona hasta asignarle el área en M2.
+        return $actor->rolDefinido() === Rol::Supervisor && $proceso->area_id !== null
+            && $actor->tieneProcesoAsignado((int) $proceso->id) && $actor->supervisaArea((int) $proceso->area_id);
     }
 }

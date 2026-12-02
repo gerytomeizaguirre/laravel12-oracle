@@ -69,10 +69,10 @@ class OmitirOcurrenciaSinAdministradorB30Test extends TestCase
 
     private int $plantillaId;
 
-    /** El Administrador conserva la definición del plan (configuración pendiente de decisión expresa). */
-    private function planDelAdministrador(): PlanMantenimiento
+    /** Ronda 1 (B-30, decisión 5): la definición del plan es del Supervisor del proceso; el Administrador ya no la registra. */
+    private function planDelSupervisor(): PlanMantenimiento
     {
-        $this->actingAs($this->administrador)->post(route('planes.store'), [
+        $this->actingAs($this->laura)->post(route('planes.store'), [
             'codigo' => 'PM-TAB-01', 'nombre' => 'Inspección del tablero', 'activo' => '1', 'proceso_id' => $this->elec->id,
             'catalogo_actividad_id' => $this->plantillaId, 'responsable_id' => $this->laura->id, 'periodicidad' => 'tiempo',
             'tiempo_intervalo' => '1', 'tiempo_unidad' => 'meses', 'fecha_inicio' => $this->hoy->addDays(3)->toDateString(),
@@ -90,11 +90,12 @@ class OmitirOcurrenciaSinAdministradorB30Test extends TestCase
         return OcurrenciaMantenimiento::query()->where('plan_mantenimiento_id', $plan->id)->sole();
     }
 
-    public function test_administrador_no_omite_ocurrencias_por_ruta_ni_por_accion_y_conserva_la_definicion_del_plan(): void
+    public function test_administrador_no_omite_ocurrencias_ni_gestiona_la_definicion_del_plan(): void
     {
-        $plan = $this->planDelAdministrador();
-        $this->assertTrue(Gate::forUser($this->administrador)->allows('update', $plan));
-        $this->assertTrue(Gate::forUser($this->administrador)->allows('cambiarEstado', $plan));
+        $plan = $this->planDelSupervisor();
+        $this->assertFalse(Gate::forUser($this->administrador)->allows('update', $plan));
+        $this->assertFalse(Gate::forUser($this->administrador)->allows('cambiarEstado', $plan));
+        $this->assertTrue(Gate::forUser($this->administrador)->allows('view', $plan));
         $ocurrencia = $this->vencida($plan);
         $this->assertSame(EstadoOcurrencia::Vencida, $ocurrencia->estado);
         $fecha = $plan->fresh()->proxima_fecha->toDateString();
@@ -119,7 +120,7 @@ class OmitirOcurrenciaSinAdministradorB30Test extends TestCase
 
     public function test_supervisor_con_acceso_revocado_no_omite_aunque_tenga_la_ocurrencia_abierta(): void
     {
-        $plan = $this->planDelAdministrador();
+        $plan = $this->planDelSupervisor();
         $ocurrencia = $this->vencida($plan);
         $this->elec->usuarios()->updateExistingPivot($this->laura->id, ['activo' => false]);
         $this->actingAs($this->laura)->patch(route('planes.ocurrencias.omitir', [$plan, $ocurrencia]), self::MOTIVO)->assertForbidden();

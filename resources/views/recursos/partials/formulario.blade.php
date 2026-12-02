@@ -9,7 +9,22 @@
     $activoActual = (string) old('activo_id', $recurso->activo_id);
     $error = fn (string $campo) => $errors->first($campo);
     $esCantidad = $tipoActual === App\Enums\TipoRecurso::Cantidad->value;
+    // B-30/D-12 §3.4: sin gestiona(), la edición es solo el acto de custodia (área, proceso, subárea y activo). Los datos del
+    // recurso físico se muestran como consulta y se reenvían con su valor vigente; ActualizarRecurso rechaza cualquier cambio.
+    $soloCustodia = $editando && auth()->user()->cannot('gestiona', $recurso);
 @endphp
+@if($soloCustodia)
+    <div class="mb-6 rounded-xl border border-blue-200 bg-blue-50 p-4 text-sm text-blue-900" role="note" data-solo-custodia>
+        Como acto administrativo solo puedes asignar o cambiar el área custodia (con el proceso, la subárea y el activo que la
+        acompañan). Los datos del recurso físico y su disponibilidad los mantiene el Supervisor del área custodia.
+    </div>
+    @foreach(['nombre' => $recurso->nombre, 'categoria' => $recurso->categoria?->value, 'tipo' => $recurso->tipo?->value,
+        'cantidad_total' => $recurso->cantidad_total, 'unidad' => $recurso->unidad, 'marca_modelo' => $recurso->marca_modelo,
+        'numero_serie' => $recurso->numero_serie, 'descripcion' => $recurso->descripcion, 'ubicacion' => $recurso->ubicacion,
+        'observaciones' => $recurso->observaciones] as $campo => $valor)
+        <input type="hidden" name="{{ $campo }}" value="{{ $valor }}">
+    @endforeach
+@endif
 @if($error('version') || $error('token_envio'))
     <div class="mb-6 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800" role="alert">
         {{ $error('version') ?: $error('token_envio') }}
@@ -20,6 +35,18 @@
 @endif
 <div class="grid items-start gap-6 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
     <div class="min-w-0 space-y-6">
+        @if($soloCustodia)
+        <section class="panel" aria-labelledby="seccion-identificacion">
+            <h2 id="seccion-identificacion" class="text-lg font-semibold">Recurso (solo consulta)</h2>
+            <dl class="mt-4 grid gap-4 text-sm sm:grid-cols-2">
+                <div><dt class="text-slate-500">Código</dt><dd class="font-mono font-medium">{{ $recurso->codigo }}</dd></div>
+                <div><dt class="text-slate-500">Nombre</dt><dd class="font-medium">{{ $recurso->nombre }}</dd></div>
+                <div><dt class="text-slate-500">Categoría</dt><dd class="font-medium">{{ $recurso->categoria?->etiqueta() }}</dd></div>
+                <div><dt class="text-slate-500">Modalidad</dt><dd class="font-medium">{{ $recurso->tipo?->etiqueta() }}{{ $esCantidad ? ' · '.$recurso->cantidad_total.' '.$recurso->unidad : '' }}</dd></div>
+                <div><dt class="text-slate-500">Ubicación física habitual</dt><dd class="font-medium">{{ $recurso->ubicacion ?: 'Sin registrar' }}</dd></div>
+            </dl>
+        </section>
+        @else
         <section class="panel" aria-labelledby="seccion-identificacion">
             <div class="mb-6 flex items-start gap-3">
                 <span class="rounded-md bg-blue-100 px-2 py-1 text-xs font-bold text-blue-800" aria-hidden="true">01</span>
@@ -93,6 +120,7 @@
                 @if($error('descripcion'))<p id="descripcion-error" class="mt-2 text-sm text-red-700">{{ $error('descripcion') }}</p>@endif
             </div>
         </section>
+        @endif
 
         <section class="panel" aria-labelledby="seccion-contexto">
             <div class="mb-6 flex items-start gap-3">
@@ -144,8 +172,15 @@
                     @if($error('activo_id'))<p id="activo_id-error" class="mt-2 text-sm text-red-700">{{ $error('activo_id') }}</p>
                     @else<p id="activo_id-ayuda" class="mt-2 text-xs text-slate-500">Solo recursos individuales. Un activo se representa con un único recurso.</p>@endif
                 </div>
-                <x-campo name="ubicacion" label="Ubicación física habitual (opcional)" :value="$recurso->ubicacion" maxlength="150" />
+                @unless($soloCustodia)
+                    <x-campo name="ubicacion" label="Ubicación física habitual (opcional)" :value="$recurso->ubicacion" maxlength="150" />
+                @endunless
             </div>
+            @if($soloCustodia)
+                @foreach(['nombre', 'categoria', 'tipo', 'cantidad_total', 'unidad', 'marca_modelo', 'numero_serie', 'descripcion', 'ubicacion', 'observaciones'] as $campo)
+                    @if($error($campo))<p class="mt-3 text-sm text-red-700" role="alert">{{ $error($campo) }}</p>@break @endif
+                @endforeach
+            @endif
         </section>
 
         <section class="panel" aria-labelledby="seccion-estado">
@@ -177,17 +212,19 @@
                     @endif
                 </div>
             </div>
+            @unless($soloCustodia)
             <div class="mt-5">
                 <label for="observaciones" class="mb-2 block text-sm font-medium">Observaciones (opcional)</label>
                 <textarea id="observaciones" name="observaciones" rows="3" maxlength="2000" class="campo"
                     @if($error('observaciones')) aria-invalid="true" aria-describedby="observaciones-error" @endif>{{ old('observaciones', $recurso->observaciones) }}</textarea>
                 @if($error('observaciones'))<p id="observaciones-error" class="mt-2 text-sm text-red-700">{{ $error('observaciones') }}</p>@endif
             </div>
+            @endunless
         </section>
 
         <div class="flex flex-wrap items-center justify-end gap-4">
             <a href="{{ $editando ? route('recursos.show', $recurso) : route('recursos.index') }}" class="enlace text-sm">Cancelar</a>
-            <button type="submit" class="boton">{{ $editando ? 'Guardar modificaciones' : 'Registrar recurso' }}</button>
+            <button type="submit" class="boton">{{ $soloCustodia ? 'Guardar área custodia' : ($editando ? 'Guardar modificaciones' : 'Registrar recurso') }}</button>
         </div>
     </div>
 

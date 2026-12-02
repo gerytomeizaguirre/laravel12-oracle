@@ -50,6 +50,7 @@ use App\Http\Controllers\Proyectos\HomologacionController;
 use App\Http\Controllers\Proyectos\ProveedorController;
 use App\Http\Controllers\Proyectos\ProyectoController;
 use App\Http\Controllers\Proyectos\RecepcionEntregableController;
+use App\Http\Controllers\Proyectos\RegularizacionAlcanceProveedorController;
 use App\Http\Controllers\Proyectos\VinculoTicketProyectoController;
 use App\Http\Controllers\Recursos\RecursoController;
 use App\Http\Controllers\Recursos\ReservaController;
@@ -322,8 +323,8 @@ Route::middleware('cuenta.privada')->group(function () {
             });
 
         // M6.1: planes de mantenimiento preventivo. Consultan los cuatro roles según sus procesos asignados;
-        // definen y editan planes el Administrador y el Supervisor de los procesos de sus áreas, pendiente de
-        // decisión expresa (CIERRE §3.3); omitir ocurrencias es solo del Supervisor (B-30, PlanMantenimientoPolicy).
+        // definen, editan, activan, suspenden y omiten ocurrencias solo los Supervisores de los procesos asignados de sus
+        // áreas (B-30, decisión 5; PlanMantenimientoPolicy). El Administrador consulta.
         // No hay ruta de eliminación: los planes se desactivan y conservan su historial.
         Route::middleware('can:viewAny,'.PlanMantenimiento::class)->prefix('mantenimiento/planes')->name('planes.')
             ->whereNumber('plan')->controller(PlanMantenimientoController::class)->group(function () {
@@ -358,6 +359,11 @@ Route::middleware('cuenta.privada')->group(function () {
                 Route::post('/', 'store')->middleware('throttle:seguimiento')->name('store');
                 Route::get('/{proveedor}', 'show')->whereNumber('proveedor')->name('show');
                 Route::get('/{proveedor}/editar', 'edit')->whereNumber('proveedor')->name('edit');
+                // B-31 (opción B): acto administrativo de alcance sobre históricos; no da acceso a la ficha (B-23).
+                Route::get('/{proveedor}/alcance', [RegularizacionAlcanceProveedorController::class, 'edit'])
+                    ->whereNumber('proveedor')->name('alcance.edit');
+                Route::patch('/{proveedor}/alcance', [RegularizacionAlcanceProveedorController::class, 'update'])
+                    ->whereNumber('proveedor')->middleware('throttle:seguimiento')->name('alcance.update');
                 Route::put('/{proveedor}', 'update')->whereNumber('proveedor')->name('update');
                 Route::patch('/{proveedor}/desactivar', 'desactivar')->whereNumber('proveedor')->name('desactivar');
                 Route::post('/{proveedor}/documentos', 'documento')->whereNumber('proveedor')->middleware('throttle:seguimiento')->name('documentos.store');

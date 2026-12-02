@@ -9,8 +9,9 @@ use App\Models\Proyecto;
 use App\Models\User;
 
 /**
- * M8.1, matriz provisional (pendiente de ratificación institucional):
- * - Administrador: registra y edita proyectos; consulta todos. No aprueba nada por serlo (las autorizaciones son de M5).
+ * M8.1:
+ * - Administrador: consulta todos (ficha administrativa). B-30 (decisión 5): no registra, edita, planifica ni consulta el
+ *   historial de gestión de proyectos por su rol; no aprueba nada (las autorizaciones son de M5).
  * - Supervisor: registra en procesos asignados de sus áreas a cargo; consulta los de sus áreas, los que supervisa
  *   y los que coordina (con asignación vigente al proceso); edita los de sus áreas a cargo.
  * - Operador: solo consulta los proyectos que coordina o en los que tiene una asignación interna activa (M8.3), con
@@ -58,17 +59,20 @@ class ProyectoPolicy
 
     /**
      * M8.3: planificar hitos, entregables y asignaciones. Mismas condiciones que editar la ficha: orden central en
-     * borrador y gestión del proyecto. Después de planificar no hay cambios silenciosos, tampoco para el Administrador.
+     * borrador y gestión del proyecto. Después de planificar no hay cambios silenciosos.
      */
     public function planificar(User $actor, Proyecto $proyecto): bool
     {
         return $this->update($actor, $proyecto);
     }
 
-    /** Historial de versiones y de auditoría del proyecto. */
+    /**
+     * Historial de versiones y de auditoría del proyecto. Consultarlo no es gestionar: el Administrador lo conserva como
+     * en la bitácora de órdenes (OperacionPolicy::verHistorial), con la proyección sin importes de B-24.
+     */
     public function verHistorial(User $actor, Proyecto $proyecto): bool
     {
-        return ($actor->rolDefinido() === Rol::Auditor
+        return (in_array($actor->rolDefinido(), [Rol::Administrador, Rol::Auditor], true)
                 && $this->view($actor, $proyecto))
             || $this->gestiona($actor, $proyecto);
     }
@@ -77,10 +81,8 @@ class ProyectoPolicy
     {
         $orden = $proyecto->operacion;
 
-        return match ($actor->tienePermiso('proyectos.gestionar') ? $actor->rolDefinido() : null) {
-            Rol::Administrador => true,
-            Rol::Supervisor => $actor->supervisaArea((int) $orden->area_id) && $orden->procesoAlAlcance($actor),
-            default => false,
-        };
+        // B-30: solo el Supervisor del área con el proceso asignado gestiona el proyecto.
+        return $actor->tienePermiso('proyectos.gestionar') && $actor->rolDefinido() === Rol::Supervisor
+            && $actor->supervisaArea((int) $orden->area_id) && $orden->procesoAlAlcance($actor);
     }
 }

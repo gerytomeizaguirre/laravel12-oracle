@@ -31,7 +31,15 @@ class RolTest extends TestCase
         // Fase 5: el Administrador gestiona las plantillas, pero no registra inspecciones (inspecciones.registrar).
         // B-03/B-23: el Administrador no gestiona ni consulta detalle económico.
         // B-22/B-30 (D-02 §2.4, D-07 §4.4.1): no gestiona órdenes ni actividades ni hace triage de tickets por su rol.
-        $this->assertSame(array_values(array_diff(array_keys(Rol::PERMISOS), ['operaciones.gestionar', 'actividades.gestionar', 'actividades.ejecutar', 'operaciones.autorizar', 'tickets.gestionar', 'tickets.supervisar', 'tickets.atender', 'inspecciones.registrar', 'presupuestos.gestionar', 'presupuestos.consultar', 'proveedores.gestionar'])), array_keys(Rol::Administrador->permisos()));
+        // Ronda 1 (decisión 5; B-30/B-17): tampoco recursos físicos, planes preventivos, proyectos ni contratos; conserva
+        // la custodia de M9 (recursos.custodia) y la regularización de alcance de proveedores históricos (B-31).
+        $this->assertSame(array_values(array_diff(array_keys(Rol::PERMISOS), ['operaciones.gestionar', 'actividades.gestionar', 'actividades.ejecutar', 'operaciones.autorizar', 'recursos.gestionar', 'mantenimiento.gestionar', 'tickets.gestionar', 'tickets.supervisar', 'tickets.atender', 'proyectos.gestionar', 'contratos.gestionar', 'inspecciones.registrar', 'presupuestos.gestionar', 'presupuestos.consultar', 'proveedores.gestionar'])), array_keys(Rol::Administrador->permisos()));
+        foreach (['operaciones.gestionar', 'actividades.gestionar', 'tickets.gestionar', 'tickets.supervisar', 'recursos.gestionar', 'mantenimiento.gestionar', 'proyectos.gestionar', 'contratos.gestionar'] as $operativo) {
+            $this->assertSame([Rol::Supervisor], array_values(array_filter(Rol::cases(), fn (Rol $r) => $r->permite($operativo))), $operativo);
+        }
+        foreach (['recursos.custodia', 'proveedores.regularizar'] as $administrativo) {
+            $this->assertSame([Rol::Administrador], array_values(array_filter(Rol::cases(), fn (Rol $r) => $r->permite($administrativo))), $administrativo);
+        }
         foreach (['operaciones.gestionar', 'actividades.gestionar', 'tickets.gestionar', 'tickets.supervisar'] as $operativo) {
             $this->assertSame([Rol::Supervisor], array_values(array_filter(Rol::cases(), fn (Rol $r) => $r->permite($operativo))), $operativo);
         }
@@ -71,11 +79,13 @@ class RolTest extends TestCase
         }
     }
 
-    public function test_recursos_todos_consultan_y_gestionan_administrador_y_supervisor(): void
+    /** B-30/D-12 §3.4: todos consultan; gestiona el Supervisor y el Administrador solo asigna la custodia. */
+    public function test_recursos_todos_consultan_gestiona_el_supervisor_y_custodia_el_administrador(): void
     {
         foreach (Rol::cases() as $rol) {
             $this->assertTrue($rol->permite('recursos.consultar'));
-            $this->assertSame(in_array($rol, [Rol::Administrador, Rol::Supervisor], true), $rol->permite('recursos.gestionar'));
+            $this->assertSame($rol === Rol::Supervisor, $rol->permite('recursos.gestionar'));
+            $this->assertSame($rol === Rol::Administrador, $rol->permite('recursos.custodia'));
         }
     }
 

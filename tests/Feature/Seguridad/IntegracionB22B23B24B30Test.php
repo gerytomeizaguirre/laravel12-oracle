@@ -103,21 +103,24 @@ class IntegracionB22B23B24B30Test extends TestCase
         $this->assertSame($antes, $this->instantanea());
     }
 
-    // 4. Administración legítima conservada: catálogos, designaciones, alta y datos de recursos, definición de planes.
+    // 4. Administración legítima conservada: catálogos, designaciones y custodia de recursos. Ronda 1 (decisión 5; B-30/B-17):
+    // el alta y los datos de recursos y la definición de planes preventivos dejan de ser del Administrador.
     public function test_administrador_conserva_la_administracion_legitima(): void
     {
         $this->catalogo('categoria', 'EQ', 'Equipos');
         $this->actingAs($this->admin)->get(route('catalogos-presupuestarios.index'))->assertOk()->assertSee('Equipos');
-        $this->actingAs($this->admin)->get(route('recursos.create'))->assertOk();
+        $this->actingAs($this->admin)->get(route('recursos.create'))->assertForbidden();
         $recurso = Recurso::factory()->en($this->area)->create(['codigo' => 'EQ-INT-1']);
-        $this->assertTrue($this->admin->can('update', $recurso));
+        $this->assertTrue($this->admin->can('asignarCustodia', $recurso));
+        $this->assertFalse($this->admin->can('gestiona', $recurso));
         $this->assertTrue($this->admin->can('verHistorial', $recurso));
         // La designación económica la administra el Administrador (D-04) sin adquirir la facultad.
         $this->assertSame(4, DesignacionEconomica::query()->whereNull('revocada_at')->count());
         $this->assertFalse($this->admin->can('verDetalleEconomico', $this->operacion));
-        // M6: la definición del plan sigue pendiente de decisión y no se retiró.
+        // M6: la definición del plan es del Supervisor del proceso (B-30), no del Administrador.
         $plan = (new PlanMantenimiento)->setRelation('proceso', $this->procesoOrden);
-        $this->assertTrue($this->admin->can('update', $plan));
+        $this->assertFalse($this->admin->can('update', $plan));
+        $this->assertFalse($this->admin->can('create', PlanMantenimiento::class));
     }
 
     // 5. D9: el Supervisor responsable ve el presupuesto autorizado, no gastos ni pagos, y sigue gestionando la orden.

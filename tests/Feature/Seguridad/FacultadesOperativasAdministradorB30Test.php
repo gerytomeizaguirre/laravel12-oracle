@@ -4,6 +4,7 @@ namespace Tests\Feature\Seguridad;
 
 use App\Actions\Actividades\CrearActividad;
 use App\Actions\Operaciones\CrearOperacion;
+use App\Actions\Recursos\ActualizarRecurso;
 use App\Actions\Recursos\CambiarEstadoReserva;
 use App\Actions\Recursos\CrearReserva;
 use App\Actions\Recursos\InactivarRecurso;
@@ -31,8 +32,8 @@ use Tests\TestCase;
 
 /**
  * B-30 (D-02 §2.4, D-04, A-03): el Administrador no ejecuta decisiones operativas por su rol en M5 ni en M9, ni por la
- * pantalla, ni por la ruta directa, ni mediante las acciones. Conserva consulta, historial y la administración que no
- * es operativa (alta y datos descriptivos del recurso y asignación del área custodia, pendientes de D-12 §3.4).
+ * pantalla, ni por la ruta directa, ni mediante las acciones. Conserva consulta, historial y, en M9, solo la asignación
+ * del área custodia (D-12 §3.4; Ronda 1, decisión 5: el alta y los datos del recurso físico pasan al Supervisor).
  */
 class FacultadesOperativasAdministradorB30Test extends TestCase
 {
@@ -197,7 +198,7 @@ class FacultadesOperativasAdministradorB30Test extends TestCase
         $this->actingAs($this->laura)->get(route('recursos.show', $this->taladro))->assertOk()->assertSee($movimiento->codigo);
     }
 
-    public function test_m9_administrador_no_declara_bajas_ni_cambia_disponibilidad_pero_conserva_alta_datos_y_custodia(): void
+    public function test_m9_administrador_no_declara_bajas_ni_cambia_disponibilidad_ni_datos_y_conserva_solo_la_custodia(): void
     {
         $this->actingAs($this->admin)->patch(route('recursos.inactivar', $this->taladro), ['version' => $this->taladro->version,
             'motivo' => 'Baja administrativa del recurso.'])->assertForbidden();
@@ -210,16 +211,27 @@ class FacultadesOperativasAdministradorB30Test extends TestCase
             ->assertSessionHasErrors('estado');
         $this->assertSame('disponible', $this->taladro->fresh()->estado->value);
 
-        // Datos descriptivos y área custodia: administración conservada (D-12 §3.4 pendiente de ratificar).
+        // B-30/B-17 (decisión 5; D-12 §3.4): los datos del recurso físico ya no son del Administrador; solo la custodia.
+        $version = (int) $this->taladro->fresh()->version;
         $this->actingAs($this->admin)->put(route('recursos.update', $this->taladro), $this->datosRecurso($this->taladro, ['nombre' => 'Taladro percutor industrial']))
-            ->assertSessionHasNoErrors();
-        $this->assertSame('Taladro percutor industrial', $this->taladro->fresh()->nombre);
+            ->assertSessionHasErrors('nombre');
+        $this->assertSame(['Taladro percutor', $version], [$this->taladro->fresh()->nombre, (int) $this->taladro->fresh()->version]);
+        $this->assertThrows(fn () => app(ActualizarRecurso::class)->ejecutar($this->admin, $this->taladro->fresh(),
+            $this->datosRecurso($this->taladro->fresh(), ['ubicacion' => 'Bodega norte'])), ValidationException::class);
         $taladro = $this->taladro->fresh();
         $this->actingAs($this->admin)->put(route('recursos.update', $taladro), $this->datosRecurso($taladro, ['area_id' => $this->otraArea->id]))
             ->assertSessionHasNoErrors();
         $this->assertSame($this->otraArea->id, (int) $this->taladro->fresh()->area_id);
-        $this->assertTrue(Gate::forUser($this->admin)->allows('create', Recurso::class));
+        $this->assertSame('Taladro percutor', $this->taladro->fresh()->nombre);
+        $this->assertFalse(Gate::forUser($this->admin)->allows('create', Recurso::class));
+        $this->actingAs($this->admin)->get(route('recursos.create'))->assertForbidden();
+        $this->assertTrue(Gate::forUser($this->admin)->allows('asignarCustodia', $this->taladro->fresh()));
         $this->assertTrue(Gate::forUser($this->admin)->allows('verHistorial', $this->taladro->fresh()));
+        // Operador y Auditor no asignan custodia.
+        foreach ([$this->pedro, $this->auditor] as $actor) {
+            $this->assertFalse(Gate::forUser($actor)->allows('asignarCustodia', $this->taladro->fresh()));
+            $this->assertFalse(Gate::forUser($actor)->allows('update', $this->taladro->fresh()));
+        }
 
         // El Supervisor del área custodia sí cambia la disponibilidad.
         $this->actingAs($this->laura)->put(route('recursos.update', $this->andamios), $this->datosRecurso($this->andamios, ['estado' => 'mantenimiento']))
@@ -229,27 +241,34 @@ class FacultadesOperativasAdministradorB30Test extends TestCase
 
     public function test_m9_formulario_muestra_al_administrador_la_disponibilidad_sin_ofrecerla_como_editable(): void
     {
-        // El Administrador edita los datos descriptivos y consulta el estado vigente, sin selector.
-        $this->actingAs($this->admin)->get(route('recursos.edit', $this->taladro))->assertOk()
+        // B-30/D-12 §3.4: para el Administrador la edición es solo el acto de custodia; estado y datos físicos, consulta.
+        $html = $this->actingAs($this->admin)->get(route('recursos.edit', $this->taladro))->assertOk()
+            ->assertSee('data-solo-custodia', false)->assertSee('Asignar área custodia')
             ->assertDontSee('<select id="estado"', false)
             ->assertSee('<input type="hidden" name="estado" value="disponible">', false)
             ->assertSee($this->taladro->estado->etiqueta())
-            ->assertSee('La disponibilidad la decide el Supervisor del área custodia.');
+            ->assertSee('La disponibilidad la decide el Supervisor del área custodia.')
+            ->assertSee('<select id="area_id"', false)->getContent();
+        foreach (['nombre', 'descripcion', 'observaciones', 'ubicacion'] as $campo) {
+            $this->assertStringNotContainsString('id="'.$campo.'"', $html, $campo);
+        }
+        $this->assertStringNotContainsString('data-tipo-recurso', $html);
 
-        // En el alta, el estado inicial forma parte del registro (D-12 §3.4 pendiente) y se conserva el selector.
-        $this->actingAs($this->admin)->get(route('recursos.create'))->assertOk()->assertSee('<select id="estado"', false);
+        // El alta ya no es del Administrador.
+        $this->actingAs($this->admin)->get(route('recursos.create'))->assertForbidden();
 
-        // El Supervisor del área custodia conserva el selector.
+        // El Supervisor del área custodia conserva el formulario completo.
         $this->actingAs($this->laura)->get(route('recursos.edit', $this->andamios))->assertOk()
-            ->assertSee('<select id="estado"', false)->assertDontSee('La disponibilidad la decide', false);
+            ->assertSee('<select id="estado"', false)->assertDontSee('La disponibilidad la decide', false)->assertDontSee('data-solo-custodia', false);
 
-        // Enviar el formulario tal como se muestra (estado sin cambios) se acepta; manipularlo sigue rechazado.
-        $this->actingAs($this->admin)->put(route('recursos.update', $this->taladro), $this->datosRecurso($this->taladro, ['nombre' => 'Taladro de banco']))
-            ->assertSessionHasNoErrors();
+        // Enviar el formulario tal como se muestra (sin cambios) se acepta sin versión nueva; manipularlo sigue rechazado.
+        $version = (int) $this->taladro->fresh()->version;
+        $this->actingAs($this->admin)->put(route('recursos.update', $this->taladro), $this->datosRecurso($this->taladro))->assertSessionHasNoErrors();
+        $this->assertSame($version, (int) $this->taladro->fresh()->version);
         $taladro = $this->taladro->fresh();
         $this->actingAs($this->admin)->put(route('recursos.update', $taladro), $this->datosRecurso($taladro, ['estado' => 'mantenimiento']))
             ->assertSessionHasErrors('estado');
-        $this->assertSame(['Taladro de banco', 'disponible'], [$taladro->fresh()->nombre, $taladro->fresh()->estado->value]);
+        $this->assertSame(['Taladro percutor', 'disponible'], [$taladro->fresh()->nombre, $taladro->fresh()->estado->value]);
     }
 
     public function test_m9_supervisor_en_alcance_reserva_y_fuera_de_alcance_o_con_designaciones_economicas_no(): void

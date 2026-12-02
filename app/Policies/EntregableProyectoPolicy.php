@@ -17,8 +17,8 @@ use App\Models\User;
  * - Consultar: quien ve el proyecto. El Operador, además, solo los entregables en los que participa (asignación, aunque
  *   esté retirada; actividad M5 vinculada; presentaciones registradas o ejecutadas) o todos si coordina el proyecto.
  * - Presentar (orden en ejecución, entregable e hito vigentes): interno, el propio ejecutor apto con asignación activa o
- *   responsable de la actividad M5 vigente; externo, un registrador institucional (Administrador o Supervisor que
- *   gestiona la orden, o el coordinador apto del proyecto). El proveedor no tiene cuenta y nunca se simula su sesión.
+ *   responsable de la actividad M5 vigente; externo, un registrador institucional (Supervisor que gestiona la orden, o
+ *   el coordinador apto del proyecto; B-30: no el Administrador por su rol). El proveedor no tiene cuenta y nunca se simula su sesión.
  * - Verificar: el revisor designado de M5 (OperacionPolicy::revisarRecepcion: aprobador activo del área, Supervisor con
  *   proceso asignado, distinto del supervisor de la orden y de los responsables de sus actividades) que además no
  *   coordina el proyecto ni participó en ese entregable (asignado, responsable de su actividad, registrador o ejecutor
@@ -88,10 +88,8 @@ class EntregableProyectoPolicy
             return true;
         }
 
-        return match ($actor->tienePermiso('proyectos.gestionar') ? $actor->rolDefinido() : null) {
-            Rol::Administrador => true,
-            Rol::Supervisor => $actor->supervisaArea((int) $orden->area_id) && $orden->procesoAlAlcance($actor),
-            default => false,
-        };
+        // B-30: registrar la presentación externa es un acto de ejecución; no corresponde al Administrador por su rol.
+        return $actor->tienePermiso('proyectos.gestionar') && $actor->rolDefinido() === Rol::Supervisor
+            && $actor->supervisaArea((int) $orden->area_id) && $orden->procesoAlAlcance($actor);
     }
 }

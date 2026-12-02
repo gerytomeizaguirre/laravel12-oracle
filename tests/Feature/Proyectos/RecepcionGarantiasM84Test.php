@@ -303,6 +303,9 @@ class RecepcionGarantiasM84Test extends TestCase
         [$proyecto, $entregable, $asignacion, , $contrato, $proveedor] = $this->externo();
         // El proveedor no tiene cuenta: un Operador no puede registrar la entrega externa ni la presenta como propia.
         $this->presentarExterno($this->pedro, $proyecto, $entregable, $asignacion)->assertForbidden();
+        // B-30 (Ronda 1, decisión 5): registrar la presentación externa es ejecución; el Administrador tampoco la registra.
+        $this->presentarExterno($this->admin, $proyecto, $entregable, $asignacion)->assertForbidden();
+        $this->assertSame(0, PresentacionEntregable::query()->count());
         $this->presentar($this->laura, $proyecto, $entregable, ['asignacion_id' => $asignacion->id])->assertSessionHasErrors('personal_declarado');
         $this->presentarExterno($this->laura, $proyecto, $entregable, $asignacion)->assertSessionHasNoErrors();
 

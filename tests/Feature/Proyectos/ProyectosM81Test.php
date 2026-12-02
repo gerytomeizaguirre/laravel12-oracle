@@ -673,12 +673,10 @@ class ProyectosM81Test extends TestCase
     }
 
     /**
-     * B-30, efecto colateral en M8 (documentado, sin decisión institucional): la retirada de operaciones.gestionar al
-     * Administrador le impide registrar proyectos (crean su orden central M5) y cambiar los datos que viven en la orden
-     * (nombre, objetivo, período). La matriz provisional M8.1 de ProyectoPolicy no se modificó: conserva consulta,
-     * historial, alcance/modalidad/coordinador y planificación mientras la orden esté en borrador.
+     * B-30 en M8 (Ronda 1, decisión 5): el Administrador no registra proyectos, no edita la orden central ni los datos
+     * propios de la ficha (alcance, modalidad, coordinador) y no planifica. Conserva la consulta y el historial.
      */
-    public function test_b30_el_administrador_no_registra_proyectos_ni_edita_la_orden_central_y_conserva_lo_demas(): void
+    public function test_b30_el_administrador_no_registra_edita_ni_planifica_proyectos_y_conserva_la_consulta(): void
     {
         // Registrar: rechazado por ruta y por acción, sin orden ni proyecto huérfanos.
         $this->actingAs($this->administrador)->get(route('proyectos.create'))->assertForbidden();
@@ -701,31 +699,29 @@ class ProyectosM81Test extends TestCase
             ->assertForbidden();
         $this->assertSame(['Modernización del tablero', $version], [$proyecto->operacion->fresh()->nombre, $proyecto->fresh()->version]);
 
-        // Datos propios de la ficha (matriz provisional M8.1, sin cambios en esta ronda).
+        // Datos propios de la ficha: también rechazados (B-30, decisión 5), sin versión nueva; tampoco planifica.
+        $alcance = $proyecto->fresh()->alcance;
         $this->actingAs($this->administrador)->put(route('proyectos.update', $proyecto), $this->edicion($proyecto, ['alcance' => 'Incluye ingeniería y pruebas; excluye obra civil y mobiliario.',
             'motivo' => 'Se excluye el mobiliario del alcance.']))
-            ->assertSessionHasNoErrors();
-        $this->assertSame($version + 1, $proyecto->fresh()->version);
-        $this->assertTrue($this->administrador->can('planificar', $proyecto->fresh()));
+            ->assertForbidden();
+        $this->assertSame([$alcance, $version], [$proyecto->fresh()->alcance, $proyecto->fresh()->version]);
+        $this->assertFalse($this->administrador->can('update', $proyecto->fresh()));
+        $this->assertFalse($this->administrador->can('planificar', $proyecto->fresh()));
+        $this->actingAs($this->administrador)->get(route('proyectos.show', $proyecto))->assertOk()->assertDontSee(route('proyectos.edit', $proyecto), false);
+        // La supervisora del área conserva la edición y la planificación.
+        $this->assertTrue($this->laura->can('update', $proyecto->fresh()));
+        $this->assertTrue($this->laura->can('planificar', $proyecto->fresh()));
     }
 
     /**
-     * B-30 (interfaz): el formulario no presenta como editables al Administrador los datos de la orden central que
-     * el servidor le rechaza; conserva alcance, modalidad y coordinador. La supervisora edita todos los campos.
+     * B-30 (interfaz, Ronda 1): el Administrador ya no abre el formulario de edición del proyecto (decisión 5). La
+     * supervisora edita todos los campos.
      */
-    public function test_b30_el_formulario_muestra_al_administrador_los_datos_de_la_orden_como_solo_lectura(): void
+    public function test_b30_el_formulario_de_edicion_no_esta_disponible_para_el_administrador(): void
     {
         $proyecto = $this->proyecto();
 
-        $html = $this->actingAs($this->administrador)->get(route('proyectos.edit', $proyecto))->assertOk()
-            ->assertSee('id="datos-orden-ayuda"', false)->assertSee('Modernización del tablero')->getContent();
-        foreach (['nombre', 'objetivo', 'fecha_inicio', 'fecha_limite'] as $campo) {
-            $this->assertMatchesRegularExpression('/id="'.$campo.'"[^>]*readonly aria-readonly=true/', $html, $campo);
-        }
-        foreach (['alcance', 'coordinador_id'] as $campo) {
-            $this->assertDoesNotMatchRegularExpression('/id="'.$campo.'"[^>]*readonly/', $html, $campo);
-        }
-        $this->assertDoesNotMatchRegularExpression('/name="modalidad"[^>]*readonly/', $html);
+        $this->actingAs($this->administrador)->get(route('proyectos.edit', $proyecto))->assertForbidden();
 
         $supervisora = $this->actingAs($this->laura)->get(route('proyectos.edit', $proyecto))->assertOk()
             ->assertDontSee('datos-orden-ayuda', false)->getContent();

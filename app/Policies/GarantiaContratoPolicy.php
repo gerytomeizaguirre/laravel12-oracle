@@ -11,9 +11,10 @@ use App\Queries\Proyectos\FacultadesContractuales;
 
 class GarantiaContratoPolicy
 {
+    /** B-23: la garantía y sus documentos (contractual_economica) siguen el detalle contractual, no la ficha administrativa. */
     public function view(User $actor, GarantiaContrato $garantia): bool
     {
-        return $actor->can('view', $garantia->contrato);
+        return $actor->can('verDetalle', $garantia->contrato);
     }
 
     public function create(User $actor, Contrato $contrato): bool

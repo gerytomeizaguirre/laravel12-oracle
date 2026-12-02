@@ -15,10 +15,11 @@ use App\Models\User;
  * proceso para verlo o gestionarlo. Un recurso inactivo conserva consulta e historial, pero no se edita,
  * no se reserva ni vuelve a inactivarse.
  *
- * B-30 en M9 (D-02 §2.4; D-12 §3.4 y §4): el Administrador no registra movimientos operativos ni declara bajas por su rol.
- * gestiona() (reservar, entregar, devolver, liberar, cancelar, inactivar y cambiar la disponibilidad) queda para el
- * Supervisor del área custodia con acceso al proceso. administra() conserva al Administrador para el alta, los datos
- * descriptivos, la asignación del área custodia y la bitácora, mientras D-12 §3.4 no se ratifique.
+ * B-30/B-17 en M9 (decisión 5; D-02 §2.4; D-12 §3.4 y §4): el Administrador no registra ni actualiza recursos físicos,
+ * no reserva, no aprueba préstamos, no registra entregas ni devoluciones y no declara bajas, daños ni cambios de
+ * disponibilidad. gestiona() queda para el Supervisor del área custodia con acceso al proceso. El Administrador
+ * conserva la consulta, la bitácora y asignarCustodia(): asignar o cambiar el área custodia (con el proceso, subárea y
+ * activo que deban acompañarla) como acto administrativo; ActualizarRecurso rechaza cualquier otro dato en ese acto.
  */
 class RecursoPolicy
 {
@@ -39,17 +40,26 @@ class RecursoPolicy
         };
     }
 
-    /** Registrar: Administrador, o Supervisor con al menos un área activa a cargo. */
+    /** Registrar: Supervisor con al menos un área activa a cargo (B-30: nunca el Administrador por su rol). */
     public function create(User $actor): bool
     {
-        return $actor->tienePermiso('recursos.gestionar')
-            && ($actor->rolDefinido() === Rol::Administrador || $actor->areasSupervisadas()->where('areas.activo', true)->exists());
+        return $actor->tienePermiso('recursos.gestionar') && $actor->rolDefinido() === Rol::Supervisor
+            && $actor->areasSupervisadas()->where('areas.activo', true)->exists();
     }
 
-    /** Datos del recurso y área custodia; el cambio de disponibilidad exige además gestiona() (ActualizarRecurso). */
+    /**
+     * Abrir la edición: el Supervisor que gestiona el recurso, o el Administrador para el acto de custodia. Qué datos
+     * puede cambiar cada uno lo decide ActualizarRecurso (gestiona() o solo el contexto de custodia).
+     */
     public function update(User $actor, Recurso $recurso): bool
     {
-        return ! $recurso->inactivo() && $this->administra($actor, $recurso);
+        return ! $recurso->inactivo() && ($this->gestiona($actor, $recurso) || $this->asignarCustodia($actor, $recurso));
+    }
+
+    /** D-12 §3.4: asignar o cambiar el área custodia es un acto administrativo del Administrador. */
+    public function asignarCustodia(User $actor, Recurso $recurso): bool
+    {
+        return ! $recurso->inactivo() && $actor->tienePermiso('recursos.custodia');
     }
 
     /** M9.1: inactivación controlada con motivo; la acción revalida compromisos con filas bloqueadas. */
@@ -64,11 +74,11 @@ class RecursoPolicy
         return ! $recurso->inactivo() && $this->gestiona($actor, $recurso);
     }
 
-    /** Bitácora del recurso: Auditor en sus procesos asignados; Administrador y Supervisor en su alcance de administración. */
+    /** Bitácora del recurso: Auditor en sus procesos asignados, Administrador (consulta) y el Supervisor que lo gestiona. */
     public function verHistorial(User $actor, Recurso $recurso): bool
     {
-        return ($this->view($actor, $recurso) && $actor->rolDefinido() === Rol::Auditor)
-            || $this->administra($actor, $recurso);
+        return ($this->view($actor, $recurso) && in_array($actor->rolDefinido(), [Rol::Administrador, Rol::Auditor], true))
+            || $this->gestiona($actor, $recurso);
     }
 
     /**
@@ -79,12 +89,5 @@ class RecursoPolicy
     {
         return $actor->tienePermiso('recursos.gestionar') && $actor->rolDefinido() === Rol::Supervisor
             && $actor->supervisaArea((int) $recurso->area_id) && $recurso->procesoAlAlcance($actor);
-    }
-
-    /** Administración no operativa: Administrador global (D-12 §3.4 pendiente) o quien gestiona el recurso. */
-    private function administra(User $actor, Recurso $recurso): bool
-    {
-        return ($actor->tienePermiso('recursos.gestionar') && $actor->rolDefinido() === Rol::Administrador)
-            || $this->gestiona($actor, $recurso);
     }
 }
