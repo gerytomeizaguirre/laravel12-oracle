@@ -58,6 +58,7 @@ class ValidarActivo
             'tipo_activo_id' => ['required', 'integer', 'min:1'],
             'proceso_id' => ['required', 'integer', 'min:1'],
             'subarea_id' => ['nullable', 'integer', 'min:1'],
+            'infraestructura_id' => ['nullable', 'integer', 'min:1'],
             'ubicacion' => ['nullable', 'string', 'max:200'],
             'marca' => ['nullable', 'string', 'max:100'],
             'modelo' => ['nullable', 'string', 'max:100'],

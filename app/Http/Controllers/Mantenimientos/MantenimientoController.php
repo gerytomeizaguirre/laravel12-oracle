@@ -1,0 +1,168 @@
+<?php
+
+namespace App\Http\Controllers\Mantenimientos;
+
+use App\Actions\Mantenimientos\GestionMantenimientos;
+use App\Actions\Mantenimientos\GestionTareasTrabajo;
+use App\Actions\Presupuestos\GestionPresupuestoAnual;
+use App\Enums\EstadoMantenimiento;
+use App\Enums\EstadoTareaTrabajo;
+use App\Enums\Rol;
+use App\Enums\TipoMantenimiento;
+use App\Enums\TipoMovimientoPresupuesto;
+use App\Http\Controllers\Controller;
+use App\Http\Requests\Mantenimientos\GuardarMantenimientoSolicitud;
+use App\Models\Activo;
+use App\Models\CatalogoActividad;
+use App\Models\Mantenimiento;
+use App\Models\PresupuestoAnual;
+use App\Models\User;
+use Carbon\CarbonImmutable;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Gate;
+use Illuminate\Validation\Rule;
+use Illuminate\View\View;
+
+class MantenimientoController extends Controller
+{
+    public function __construct(private GestionMantenimientos $gestion) {}
+
+    public function index(Request $request): View
+    {
+        Gate::authorize('viewAny', Mantenimiento::class);
+        $actor = $request->user();
+        $filtros = $request->validate([
+            'tipo' => ['nullable', Rule::enum(TipoMantenimiento::class)],
+            'estado' => ['nullable', Rule::enum(EstadoMantenimiento::class)],
+            'buscar' => ['nullable', 'string', 'max:100'],
+            'eliminados' => ['nullable', 'boolean'],
+        ]);
+        $consulta = Mantenimiento::query()->visiblePara($actor)
+            ->when($filtros['eliminados'] ?? false, fn ($q) => $q->onlyTrashed())
+            ->when($filtros['tipo'] ?? null, fn ($q, $v) => $q->where('tipo', $v))
+            ->when($filtros['estado'] ?? null, fn ($q, $v) => $q->where('estado', $v))
+            ->when($filtros['buscar'] ?? null, fn ($q, $v) => $q->where(fn ($w) => $w->where('nombre', 'like', '%'.$v.'%')->orWhere('codigo', 'like', '%'.$v.'%')
+                ->orWhereHas('activo', fn ($a) => $a->where('nombre', 'like', '%'.$v.'%')->orWhere('codigo', 'like', '%'.$v.'%'))));
+
+        return view('mantenimientos.index', [
+            'mantenimientos' => $consulta->with(['activo:id,codigo,nombre,infraestructura_id', 'activo.infraestructura:id,codigo,nombre', 'responsable:id,name'])
+                ->withCount(['tareas', 'tareas as tareas_completadas_count' => fn ($q) => $q->where('estado', EstadoTareaTrabajo::Completada->value)])
+                ->orderByRaw("case estado when 'en_ejecucion' then 0 when 'programado' then 1 else 2 end")->orderBy('fecha_programada')
+                ->paginate(20)->withQueryString(),
+            'filtros' => $filtros,
+        ]);
+    }
+
+    public function create(Request $request): View
+    {
+        Gate::authorize('create', Mantenimiento::class);
+        $actor = $request->user();
+        $activos = Activo::query()->where('activo', true)->visiblePara($actor)->with(['proceso:id,area_id,codigo', 'infraestructura:id,nombre'])
+            ->orderBy('codigo')->get()->filter(fn ($a) => $actor->can('gestionaActivo', [Mantenimiento::class, $a]))->values();
+
+        return view('mantenimientos.formulario', [
+            'activos' => $activos,
+            'preseleccion' => (int) $request->query('activo'),
+            'planes' => CatalogoActividad::query()->where('activo', true)->with('versionActual:id,catalogo_actividad_id,nombre,periodicidad')
+                ->orderBy('codigo')->get(['id', 'codigo']),
+            'responsables' => $this->responsables($activos->pluck('proceso_id')->unique()->all()),
+        ]);
+    }
+
+    public function store(GuardarMantenimientoSolicitud $request): RedirectResponse
+    {
+        $mantenimiento = $this->gestion->crear($request->user(), $request->validated());
+
+        return redirect()->route('mantenimientos.show', $mantenimiento)->with('status', 'Mantenimiento '.$mantenimiento->codigo.' programado.');
+    }
+
+    public function show(Request $request, Mantenimiento $mantenimiento): View
+    {
+        Gate::authorize('view', $mantenimiento);
+        $actor = $request->user();
+        $mantenimiento->load(['activo.infraestructura:id,codigo,nombre', 'activo.proceso:id,codigo,nombre,area_id', 'activo.proceso.area:id,nombre',
+            'planEjecucion.versionActual', 'supervisor:id,name', 'responsable:id,name', 'eliminadoPor:id,name', 'eventos.usuario:id,name',
+            'reportePublico:id,codigo,estado']);
+        $tareas = $mantenimiento->tareas()->withTrashed()->with(['responsable:id,name'])->orderBy('fecha_prevista')->orderBy('id')->get();
+        $anio = (int) $mantenimiento->fecha_programada->format('Y');
+        $presupuesto = PresupuestoAnual::query()->with(['asignaciones', 'movimientos', 'moneda'])->where('anio', $anio)->first();
+        $areaId = $mantenimiento->areaId();
+        $hasta = $mantenimiento->fecha_fin_programacion
+            ? CarbonImmutable::parse($mantenimiento->fecha_fin_programacion) : CarbonImmutable::parse($mantenimiento->fecha_programada)->endOfYear();
+
+        return view('mantenimientos.show', [
+            'mantenimiento' => $mantenimiento,
+            'tareas' => $tareas,
+            'responsables' => $this->responsables([$mantenimiento->activo->proceso_id]),
+            'movimientos' => $mantenimiento->movimientos()->with('moneda')->orderBy('fecha')->orderBy('id')->get(),
+            'presupuesto' => $presupuesto,
+            'balance' => $presupuesto && $areaId ? $presupuesto->balanceArea($areaId) : null,
+            'proximas' => $mantenimiento->periodicidad->fechas(CarbonImmutable::parse($mantenimiento->fecha_programada), $hasta, 12),
+            'tiposMovimiento' => TipoMovimientoPresupuesto::operativos(),
+        ]);
+    }
+
+    public function asignar(Request $request, Mantenimiento $mantenimiento): RedirectResponse
+    {
+        $v = $request->validateWithBag('responsable', ['responsable_id' => ['required', 'integer', 'min:1']]);
+        $this->gestion->asignarResponsable($request->user(), $mantenimiento, (int) $v['responsable_id']);
+
+        return back()->with('status', 'Responsable asignado.');
+    }
+
+    public function estado(Request $request, Mantenimiento $mantenimiento): RedirectResponse
+    {
+        $v = $request->validateWithBag('estado', ['estado' => ['required', Rule::enum(EstadoMantenimiento::class)], 'comentario' => ['nullable', 'string', 'max:1000']]);
+        $this->gestion->cambiarEstado($request->user(), $mantenimiento, $v['estado'], $v['comentario'] ?? null);
+
+        return back()->with('status', 'Estado actualizado.');
+    }
+
+    public function destroy(Request $request, Mantenimiento $mantenimiento): RedirectResponse
+    {
+        $v = $request->validateWithBag('eliminar', ['motivo' => ['required', 'string', 'min:5', 'max:500'], 'confirmacion' => ['accepted']]);
+        $this->gestion->eliminar($request->user(), $mantenimiento, $v['motivo']);
+
+        return redirect()->route('mantenimientos.index')->with('status', 'Mantenimiento '.$mantenimiento->codigo.' eliminado (se conserva en el historial y puede restaurarse).');
+    }
+
+    public function restore(Request $request, Mantenimiento $mantenimiento): RedirectResponse
+    {
+        $this->gestion->restaurar($request->user(), $mantenimiento);
+
+        return redirect()->route('mantenimientos.show', $mantenimiento)->with('status', 'Mantenimiento restaurado.');
+    }
+
+    public function tarea(Request $request, Mantenimiento $mantenimiento, GestionTareasTrabajo $tareas): RedirectResponse
+    {
+        $v = $request->validateWithBag('tarea', [
+            'descripcion' => ['required', 'string', 'max:255'], 'responsable_id' => ['required', 'integer', 'min:1'],
+            'fecha_prevista' => ['required', 'date_format:Y-m-d'],
+        ]);
+        $tareas->crearEnMantenimiento($request->user(), $mantenimiento, $v);
+
+        return back()->with('status', 'Tarea creada.');
+    }
+
+    public function movimiento(Request $request, Mantenimiento $mantenimiento, GestionPresupuestoAnual $presupuesto): RedirectResponse
+    {
+        $v = $request->validateWithBag('movimiento', [
+            'tipo' => ['required', Rule::in(array_map(fn ($t) => $t->value, TipoMovimientoPresupuesto::operativos()))],
+            'descripcion' => ['required', 'string', 'max:255'], 'fecha' => ['required', 'date_format:Y-m-d'],
+            'monto' => ['required', 'numeric', 'min:0.01', 'max:9999999999999'], 'compromiso_origen_id' => ['nullable', 'integer', 'min:1'],
+        ]);
+        $presupuesto->registrarMovimiento($request->user(), $mantenimiento, $v);
+
+        return back()->with('status', 'Movimiento presupuestario registrado en el estado de cuenta del área.');
+    }
+
+    /** Operadores y Supervisores activos con alguno de los procesos indicados. */
+    private function responsables(array $procesos)
+    {
+        return User::query()->where('activo', true)->whereIn('rol', [Rol::Operador->value, Rol::Supervisor->value])
+            ->whereHas('procesos', fn ($q) => $q->whereIn('procesos.id', $procesos ?: [0])->where('proceso_usuario.activo', true))
+            ->with(['procesos' => fn ($q) => $q->where('proceso_usuario.activo', true)->select('procesos.id')])
+            ->orderBy('name')->get(['id', 'name', 'rol']);
+    }
+}

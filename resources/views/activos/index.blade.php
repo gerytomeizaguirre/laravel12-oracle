@@ -6,6 +6,7 @@
         </div>
         @can('create', App\Models\Activo::class)<a class="boton" href="{{ route('activos.create') }}">+ Registrar activo</a>@endcan
     </div>
+    @include('activos.partials.pestanas')
     <x-avisos />
     <dl class="mb-6 grid gap-4 sm:grid-cols-3 xl:grid-cols-6">
         @foreach(['total' => 'Activos en tu alcance'] + collect(\App\Enums\EstadoTecnico::cases())->mapWithKeys(fn ($e) => [$e->value => $e->etiqueta()])->all() + ['inactivos' => 'Inactivos en catálogo'] as $clave => $etiqueta)

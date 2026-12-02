@@ -62,9 +62,10 @@ class GestionOperacionesTest extends TestCase
         $this->post(route('operaciones.store'), $this->datos())->assertForbidden();
         $this->assertSame(0, Operacion::count());
 
-        $this->actingAs($this->laura)->get(route('operaciones.create'))->assertOk()
-            ->assertSee('Crear nueva operación')->assertSee('AREA-MNT · Mantenimiento')->assertSee('Laura Gómez')
-            ->assertDontSee('presupuesto', false);
+        $formulario = $this->actingAs($this->laura)->get(route('operaciones.create'))->assertOk()
+            ->assertSee('Crear nueva operación')->assertSee('AREA-MNT · Mantenimiento')->assertSee('Laura Gómez');
+        // El formulario no pide presupuesto (el menú lateral sí enlaza Finanzas → Presupuestos).
+        $this->assertStringNotContainsStringIgnoringCase('presupuesto', $this->contenidoPrincipal($formulario));
 
         $respuesta = $this->post(route('operaciones.store'), $this->datos());
         $operacion = Operacion::sole();

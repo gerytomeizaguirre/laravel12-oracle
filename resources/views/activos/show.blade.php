@@ -46,6 +46,8 @@
                 <div><dt class="text-xs font-semibold uppercase text-slate-500">Proceso</dt><dd class="mt-1">
                     @can('view', $activo->proceso)<a class="enlace" href="{{ route('procesos.show', $activo->proceso) }}">{{ $activo->proceso->codigo }} · {{ $activo->proceso->nombre }}</a>@else{{ $activo->proceso->codigo }} · {{ $activo->proceso->nombre }}@endcan
                     {{ $activo->proceso->activo ? '' : '(inactivo)' }}</dd></div>
+                <div><dt class="text-xs font-semibold uppercase text-slate-500">Infraestructura crítica</dt><dd class="mt-1">
+                    @if($activo->infraestructura)<a class="enlace" href="{{ route('infraestructuras.show', $activo->infraestructura) }}">{{ $activo->infraestructura->codigo }} · {{ $activo->infraestructura->nombre }}</a>@else Sin infraestructura asignada @endif</dd></div>
                 <div><dt class="text-xs font-semibold uppercase text-slate-500">Subárea</dt><dd class="mt-1">{{ $activo->subarea ? $activo->subarea->codigo.' · '.$activo->subarea->nombre.($activo->subarea->activo ? '' : ' (inactiva)') : 'Sin subárea' }}</dd></div>
                 <div><dt class="text-xs font-semibold uppercase text-slate-500">Ubicación física</dt><dd class="mt-1 break-words">{{ $activo->ubicacion ?? 'Sin registrar' }}</dd></div>
                 <div><dt class="text-xs font-semibold uppercase text-slate-500">Responsable</dt><dd class="mt-1">{{ $activo->responsable?->name ?? 'Sin responsable' }}{{ $activo->responsable && ! $activo->responsable->activo ? ' (cuenta inactiva)' : '' }}</dd></div>
@@ -68,6 +70,37 @@
         <p class="mt-3 whitespace-pre-line break-words text-sm leading-6">{{ $activo->descripcion ?? 'Sin descripción registrada.' }}</p>
         <h3 class="mt-5 text-sm font-semibold text-slate-700">Especificaciones técnicas</h3>
         <p class="mt-2 whitespace-pre-line break-words text-sm leading-6">{{ $activo->especificaciones ?? 'Sin especificaciones registradas.' }}</p>
+    </section>
+    <section class="panel mt-6 overflow-x-auto" aria-labelledby="mantenimientos-activo" data-mantenimientos-activo>
+        <div class="flex flex-wrap items-center justify-between gap-3">
+            <h2 id="mantenimientos-activo" class="text-lg font-semibold">Historial de mantenimiento</h2>
+            <div class="flex flex-wrap items-center gap-3 text-sm">
+                @can('viewAny', App\Models\Mantenimiento::class)<a class="enlace" href="{{ route('prediccion.activo', $activo) }}">Mantenimiento predictivo</a>@endcan
+                @can('gestionaActivo', [App\Models\Mantenimiento::class, $activo])<a class="boton" href="{{ route('mantenimientos.create', ['activo' => $activo->id]) }}">+ Programar mantenimiento</a>@endcan
+            </div>
+        </div>
+        @include('mantenimientos.partials.tabla', ['mantenimientos' => $mantenimientos])
+    </section>
+    <section class="panel mt-6" aria-labelledby="qr-publico-titulo" data-qr-publico>
+        <h2 id="qr-publico-titulo" class="text-lg font-semibold">QR público para reportar fallas</h2>
+        <p class="mt-1 text-sm text-slate-600">Cualquier persona puede escanearlo y reportar una falla sin iniciar sesión. Solo muestra el código y nombre del equipo.</p>
+        @if($activo->tokenPublicoVigente())
+            @php($urlPublica = route('reporte-publico.formulario', $activo->token_publico))
+            <div class="mt-4 flex flex-wrap items-center gap-6">
+                <div class="w-44 rounded-lg border border-slate-200 bg-white p-2">{!! \App\Support\Qr\CodificadorQr::codificar($urlPublica)->svg(4, 'QR público de '.$activo->codigo) !!}</div>
+                <div class="space-y-3 text-sm">
+                    <p class="break-all font-mono text-xs">{{ $urlPublica }}</p>
+                    @can('update', $activo)
+                        <form method="POST" action="{{ route('activos.qr-publico.revocar', $activo) }}" data-confirmar="¿Revocar el QR público? El enlace dejará de funcionar.">@csrf @method('DELETE')<button class="enlace text-red-700" type="submit">Revocar QR público</button></form>
+                    @endcan
+                </div>
+            </div>
+        @else
+            <p class="mt-3 text-sm text-slate-500">Este activo no tiene un QR público vigente.</p>
+            @can('update', $activo)
+                <form method="POST" action="{{ route('activos.qr-publico.generar', $activo) }}" class="mt-3">@csrf<button class="boton" type="submit">Generar QR público</button></form>
+            @endcan
+        @endif
     </section>
     @include('activos.partials.historial-tecnico')
     @include('activos.partials.historial')

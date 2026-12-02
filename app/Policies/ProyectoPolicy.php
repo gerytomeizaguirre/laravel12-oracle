@@ -67,6 +67,15 @@ class ProyectoPolicy
     }
 
     /**
+     * Obra del proyecto (tareas de trabajo, ubicación prevista, movimientos del presupuesto anual del área e
+     * infraestructura resultante): el Supervisor que gestiona el proyecto, en cualquier estado salvo cancelado.
+     */
+    public function gestionarObra(User $actor, Proyecto $proyecto): bool
+    {
+        return $proyecto->operacion !== null && $proyecto->operacion->estado !== EstadoOperacion::Cancelada && $this->gestiona($actor, $proyecto);
+    }
+
+    /**
      * Historial de versiones y de auditoría del proyecto. Consultarlo no es gestionar: el Administrador lo conserva como
      * en la bitácora de órdenes (OperacionPolicy::verHistorial), con la proyección sin importes de B-24.
      */

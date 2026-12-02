@@ -6,7 +6,10 @@ use App\Http\Controllers\Controller;
 use App\Models\Actividad;
 use App\Models\AlertaCondicion;
 use App\Models\LecturaMedidor;
+use App\Models\Mantenimiento;
 use App\Models\Operacion;
+use App\Models\PresupuestoAnual;
+use App\Models\Proyecto;
 use App\Models\Ticket;
 use App\Notifications\AvisoInterno;
 use Illuminate\Http\RedirectResponse;
@@ -31,6 +34,10 @@ class NotificacionController extends Controller
         // Fase 4: lecturas pendientes de revisión y alertas de condición.
         'lectura_medidor' => [LecturaMedidor::class, 'lecturas.show'],
         'alerta_condicion' => [AlertaCondicion::class, 'alertas-condicion.show'],
+        // Avisos de tareas: se abre su mantenimiento o la obra del proyecto.
+        'mantenimiento' => [Mantenimiento::class, 'mantenimientos.show'],
+        'proyecto' => [Proyecto::class, 'obra-proyecto.show'],
+        'presupuesto_anual' => [PresupuestoAnual::class, 'presupuestos-anuales.show'],
     ];
 
     public function index(Request $request): View

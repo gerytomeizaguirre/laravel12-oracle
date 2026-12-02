@@ -1,0 +1,58 @@
+<?php
+
+namespace App\Models;
+
+use App\Enums\EstadoTareaTrabajo;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\SoftDeletes;
+
+/** Tarea de un mantenimiento o de un proyecto (exactamente uno de los dos; nunca independiente). */
+class TareaTrabajo extends Model
+{
+    use SoftDeletes;
+
+    protected $table = 'tareas_trabajo';
+
+    protected $fillable = [];
+
+    protected function casts(): array
+    {
+        return ['estado' => EstadoTareaTrabajo::class, 'fecha_prevista' => 'date', 'completada_at' => 'datetime'];
+    }
+
+    public function mantenimiento(): BelongsTo
+    {
+        return $this->belongsTo(Mantenimiento::class);
+    }
+
+    public function proyecto(): BelongsTo
+    {
+        return $this->belongsTo(Proyecto::class);
+    }
+
+    public function responsable(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'responsable_id');
+    }
+
+    public function atrasada(): bool
+    {
+        return $this->estado !== EstadoTareaTrabajo::Completada && $this->fecha_prevista->lt(now(Operacion::ZONA)->startOfDay());
+    }
+
+    /** Tareas de mantenimientos o proyectos que el actor puede consultar. */
+    public function scopeVisiblePara(Builder $consulta, User $actor): Builder
+    {
+        return $consulta->where(fn ($q) => $q
+            ->whereHas('mantenimiento', fn ($m) => $m->visiblePara($actor))
+            ->orWhereHas('proyecto', fn ($p) => $p->visiblePara($actor))
+            ->orWhere('responsable_id', $actor->id));
+    }
+
+    public function contexto(): string
+    {
+        return $this->mantenimiento ? 'Mantenimiento '.$this->mantenimiento->codigo : 'Proyecto '.($this->proyecto?->codigo ?? '');
+    }
+}

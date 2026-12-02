@@ -18,6 +18,7 @@ use App\Http\Controllers\Despacho\DespachoController;
 use App\Http\Controllers\Mantenimiento\CorrectivoController;
 use App\Http\Controllers\Mantenimiento\IntervencionController;
 use App\Http\Controllers\Mantenimiento\PlanMantenimientoController;
+use App\Http\Controllers\Mantenimientos\ReportePublicoController;
 use App\Http\Controllers\Medicion\AlertaCondicionController;
 use App\Http\Controllers\Medicion\LecturaController;
 use App\Http\Controllers\Medicion\MedicionController;
@@ -632,7 +633,21 @@ Route::middleware('cuenta.privada')->group(function () {
         // Fase 5: mejoras complementarias (Gantt, QR, centro de mando e inspecciones), en archivo propio para
         // limitar conflictos con los desarrollos paralelos. Hereda auth, cuenta activa y sesión de este grupo.
         require __DIR__.'/complementarias.php';
+
+        // Orientación de infraestructura crítica y mantenimiento (infraestructuras, mantenimientos, tareas, presupuesto
+        // anual, reportes por QR, matriz Excel, trabajo de hoy). Hereda auth, cuenta activa y sesión de este grupo.
+        require __DIR__.'/infraestructura-mantenimiento.php';
     });
+});
+
+// Reporte público de fallas desde el QR del activo: sin sesión, token no enumerable y revocable, con límite de envíos.
+Route::prefix('reportar')->name('reporte-publico.')->whereAlphaNumeric('token')->group(function () {
+    Route::get('/{token}', [ReportePublicoController::class, 'formulario'])
+        ->middleware('throttle:reporte-publico-consulta')->name('formulario');
+    Route::post('/{token}', [ReportePublicoController::class, 'enviar'])
+        ->middleware('throttle:reporte-publico-envio')->name('enviar');
+    Route::get('/{token}/enviado', [ReportePublicoController::class, 'enviado'])
+        ->middleware('throttle:reporte-publico-consulta')->name('enviado');
 });
 
 Route::get('/verificacion-github', function () {

@@ -9,6 +9,8 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Activos\GuardarActivoSolicitud;
 use App\Http\Requests\Activos\ListarActivosSolicitud;
 use App\Models\Activo;
+use App\Models\InfraestructuraCritica;
+use App\Models\Mantenimiento;
 use App\Queries\Activos\ListadoActivos;
 use App\Queries\Activos\OpcionesActivo;
 use App\Queries\Mantenimiento\HistorialTecnicoActivo;
@@ -19,6 +21,12 @@ use Illuminate\View\View;
 
 class ActivoController extends Controller
 {
+    private function infraestructuras(Request $request)
+    {
+        return InfraestructuraCritica::query()->visiblePara($request->user())->with('area:id,nombre')
+            ->orderBy('codigo')->get(['id', 'codigo', 'nombre', 'area_id', 'subarea_id', 'ubicacion']);
+    }
+
     public function index(ListarActivosSolicitud $request, ListadoActivos $listado): View
     {
         $filtros = $request->validated();
@@ -35,9 +43,14 @@ class ActivoController extends Controller
     {
         Gate::authorize('create', Activo::class);
 
+        $infraestructuras = $this->infraestructuras($request);
+        $preseleccion = $infraestructuras->firstWhere('id', (int) $request->query('infraestructura'));
+
         return view('activos.formulario', [
-            'activo' => (new Activo)->forceFill(['activo' => true, 'estado_tecnico' => EstadoTecnico::Operativo]),
+            'activo' => (new Activo)->forceFill(['activo' => true, 'estado_tecnico' => EstadoTecnico::Operativo,
+                'infraestructura_id' => $preseleccion?->id, 'ubicacion' => $preseleccion?->ubicacion]),
             ...$opciones->consultar($request->user()),
+            'infraestructuras' => $infraestructuras,
         ]);
     }
 
@@ -52,10 +65,12 @@ class ActivoController extends Controller
     {
         Gate::authorize('view', $activo);
         $activo->load(['tipo:id,codigo,nombre,activo', 'proceso:id,codigo,nombre,activo', 'subarea:id,proceso_id,codigo,nombre,activo',
-            'responsable:id,name,activo']);
+            'responsable:id,name,activo', 'infraestructura.area']);
 
         return view('activos.show', [
             'activo' => $activo,
+            'mantenimientos' => Mantenimiento::query()->where('activo_id', $activo->id)->visiblePara($request->user())
+                ->with('responsable:id,name')->withCount('tareas')->orderByDesc('fecha_programada')->get(),
             // M6.3: historial técnico con las órdenes, evidencias y planes que la cuenta puede consultar.
             'tecnico' => $tecnico->consultar($activo, $request->user()),
             'historial' => $request->user()->can('verHistorial', $activo) ? $listado->historial($activo) : null,
@@ -66,7 +81,8 @@ class ActivoController extends Controller
     {
         Gate::authorize('update', $activo);
 
-        return view('activos.formulario', ['activo' => $activo, ...$opciones->consultar($request->user(), $activo)]);
+        return view('activos.formulario', ['activo' => $activo, ...$opciones->consultar($request->user(), $activo),
+            'infraestructuras' => $this->infraestructuras($request)]);
     }
 
     public function update(GuardarActivoSolicitud $request, Activo $activo, GuardarActivo $guardar): RedirectResponse

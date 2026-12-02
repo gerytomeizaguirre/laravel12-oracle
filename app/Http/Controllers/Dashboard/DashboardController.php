@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Area;
 use App\Models\Proceso;
 use App\Queries\Dashboard\PanelOperativo;
+use App\Queries\Mantenimientos\ResumenInfraestructura;
 use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
@@ -28,6 +29,7 @@ class DashboardController extends Controller
 
         return view('dashboard.index', [
             'indicadores' => $panel->consultar($actor, $area?->id, $proceso?->id),
+            'resumen' => app(ResumenInfraestructura::class)->consultar($actor),
             'areas' => Area::query()->visiblePara($actor)->orderBy('nombre')->get(['id', 'nombre']),
             'procesos' => Proceso::query()->visiblePara($actor)->when($area, fn ($q) => $q->where('area_id', $area->id))
                 ->orderBy('nombre')->get(['id', 'area_id', 'nombre']),

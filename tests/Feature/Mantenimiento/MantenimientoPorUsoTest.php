@@ -522,7 +522,9 @@ class MantenimientoPorUsoTest extends TestCase
         $this->actingAs($this->administrador)->get(route('variables-medicion.create'))->assertOk();
         $this->actingAs($this->administrador)->get(route('variables-medicion.edit', $this->variable('horas_funcionamiento')))->assertOk()->assertSee('está en uso');
         $this->actingAs($this->laura)->get(route('activos.show', $this->tablero))->assertOk()->assertSee('Medidores y lecturas');
-        $this->actingAs($this->diego)->get(route('dashboard'))->assertOk()->assertSee('Lecturas por revisar')->assertSee('Alertas de condición');
+        // El menú lateral exacto de la demostración no incluye estas pantallas: siguen disponibles con sus permisos.
+        $this->actingAs($this->diego)->get(route('lecturas.revision'))->assertOk()->assertSee('Lecturas por revisar');
+        $this->actingAs($this->diego)->get(route('alertas-condicion.index'))->assertOk();
 
         $this->llegarAlPrimerHito($medidor);
         $orden = Operacion::query()->sole();

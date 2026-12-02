@@ -125,8 +125,11 @@ class AlcanceActividadesTest extends TestCase
 
     public function test_el_menu_muestra_actividades_a_los_cuatro_roles(): void
     {
+        // Menú de la orientación de infraestructura y mantenimiento: «Tareas» sustituye a «Actividades y tareas»; el módulo
+        // anterior conserva su ruta y su autorización para los cuatro roles.
         foreach ([$this->admin, $this->laura, $this->pedro, $this->auditor] as $actor) {
-            $this->actingAs($actor)->get(route('perfil.edit'))->assertSee('Actividades y tareas');
+            $this->actingAs($actor)->get(route('perfil.edit'))->assertSee(route('tareas-trabajo.index'))->assertDontSee('Actividades y tareas');
+            $this->actingAs($actor)->get(route('actividades.index'))->assertOk();
         }
     }
 }

@@ -4,6 +4,7 @@ namespace App\Actions\Activos;
 
 use App\Actions\Seguridad\RegistrarAuditoria;
 use App\Models\Activo;
+use App\Models\InfraestructuraCritica;
 use App\Models\Proceso;
 use App\Models\Subarea;
 use App\Models\TipoActivo;
@@ -121,10 +122,28 @@ class GuardarActivo
             User::query()->whereKey($v['responsable_id'])->lockForUpdate()->first();
         }
 
+        // Infraestructura crítica (opcional): debe pertenecer al área del proceso y, si tiene subárea, coincidir con ella.
+        $infraestructuraId = isset($v['infraestructura_id']) ? (int) $v['infraestructura_id'] : null;
+        if ($infraestructuraId !== null) {
+            $infraestructura = InfraestructuraCritica::query()->lockForUpdate()->find($infraestructuraId);
+            if (! $infraestructura || $proceso->area_id === null || (int) $infraestructura->area_id !== (int) $proceso->area_id) {
+                throw ValidationException::withMessages(['infraestructura_id' => 'La infraestructura seleccionada no pertenece al área del proceso elegido.']);
+            }
+            if ($infraestructura->subarea_id !== null) {
+                $subInfra = Subarea::query()->find($infraestructura->subarea_id);
+                if (($subareaId !== null && $subareaId !== (int) $infraestructura->subarea_id)
+                    || ! $subInfra || (int) $subInfra->proceso_id !== (int) $proceso->id) {
+                    throw ValidationException::withMessages(['infraestructura_id' => 'La infraestructura pertenece a otra subárea o a otro proceso.']);
+                }
+                $subareaId = (int) $infraestructura->subarea_id;
+            }
+        }
+
         $activo = $actual ?? new Activo;
         $antes = $activo->getAttributes();
         $activo->forceFill([
             'nombre' => $v['nombre'], 'tipo_activo_id' => $tipo->id, 'proceso_id' => $proceso->id, 'subarea_id' => $subareaId,
+            'infraestructura_id' => $infraestructuraId,
             'ubicacion' => $v['ubicacion'] ?? null, 'marca' => $v['marca'] ?? null, 'modelo' => $v['modelo'] ?? null,
             'numero_serie' => $v['numero_serie'] ?? null, 'descripcion' => $v['descripcion'] ?? null,
             'especificaciones' => $v['especificaciones'] ?? null, 'estado_tecnico' => $v['estado_tecnico'],

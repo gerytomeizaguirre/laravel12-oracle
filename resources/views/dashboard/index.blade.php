@@ -7,6 +7,35 @@
             <p class="text-xs text-slate-500">Consultado el {{ $corte->format('d/m/Y H:i') }} ({{ config('app.timezone') }})</p>
         </header>
 
+        <section aria-labelledby="resumen-infra" data-resumen-infraestructura>
+            <h2 id="resumen-infra" class="sr-only">Infraestructura y mantenimiento</h2>
+            <dl class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                @foreach([
+                    ['infraestructuras', 'Infraestructuras críticas', 'infraestructuras.index'],
+                    ['activos', 'Activos habilitados', 'activos.index'],
+                    ['mant_pendientes', 'Mantenimientos pendientes', 'mantenimientos.index'],
+                    ['mant_finalizados', 'Mantenimientos finalizados', 'mantenimientos.index'],
+                    ['tickets_pendientes', 'Reportes QR por atender', 'reportes-qr.index'],
+                    ['tareas_atrasadas', 'Tareas atrasadas', 'tareas-trabajo.index'],
+                ] as [$clave, $etiqueta, $ruta])
+                    @continue($resumen[$clave] === null)
+                    <a href="{{ route($ruta) }}" class="panel block p-5 hover:border-blue-300 sm:p-5" data-contador="{{ $clave }}">
+                        <dt class="text-xs font-semibold uppercase tracking-wide text-slate-500">{{ $etiqueta }}</dt>
+                        <dd @class(['mt-2 text-3xl font-bold', 'text-red-700' => $clave === 'tareas_atrasadas' && $resumen[$clave] > 0, 'text-blue-900' => ! ($clave === 'tareas_atrasadas' && $resumen[$clave] > 0)])>{{ $resumen[$clave] }}</dd>
+                    </a>
+                @endforeach
+                @if($resumen['presupuesto'])
+                    @php($pr = $resumen['presupuesto'])
+                    <a href="{{ route('presupuestos-anuales.show', $pr['id']) }}" class="panel block p-5 hover:border-blue-300 sm:col-span-2 sm:p-5" data-contador="presupuesto">
+                        <dt class="text-xs font-semibold uppercase tracking-wide text-slate-500">Consumo del presupuesto {{ $pr['anio'] }}</dt>
+                        <dd class="mt-2 text-3xl font-bold text-blue-900">{{ number_format($pr['porcentaje'], 1) }} %</dd>
+                        <p class="mt-1 text-xs text-slate-500">{{ App\Models\PresupuestoAnual::formato($pr['consumido'], $pr['moneda']) }} comprometido o ejecutado de {{ App\Models\PresupuestoAnual::formato($pr['asignado'], $pr['moneda']) }} asignado</p>
+                        <div class="mt-2 h-2 rounded bg-slate-100"><div class="h-2 rounded bg-blue-600" style="width: {{ min(100, $pr['porcentaje']) }}%"></div></div>
+                    </a>
+                @endif
+            </dl>
+        </section>
+
         @php($avisosSinLeer = auth()->user()->unreadNotifications()->count())
         <nav aria-label="Accesos rápidos" class="flex flex-wrap gap-3">
             <a href="{{ route('calendario') }}" class="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-blue-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700">Calendario institucional</a>

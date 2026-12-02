@@ -116,14 +116,14 @@ class AlcanceAreasTest extends TestCase
     {
         $this->actingAs(User::factory()->rol('auditor')->create());
 
-        $this->get(route('areas.index'))
-            ->assertOk()
-            ->assertDontSee($this->mantenimiento->nombre)
-            ->assertDontSee($this->logistica->nombre)
-            ->assertDontSee($this->tecnologia->nombre)
-            ->assertViewHas('contadores', fn (array $c) => $c['total'] === 0
-                && ! array_key_exists('integrantes', $c)
-            );
+        $respuesta = $this->get(route('areas.index'))->assertOk();
+        // Se examina el contenido principal: el menú lateral incluye «Mantenimientos», que contiene el nombre del área.
+        foreach ([$this->mantenimiento, $this->logistica, $this->tecnologia] as $area) {
+            $this->assertStringNotContainsString(e($area->nombre), $this->contenidoPrincipal($respuesta));
+        }
+        $respuesta->assertViewHas('contadores', fn (array $c) => $c['total'] === 0
+            && ! array_key_exists('integrantes', $c)
+        );
 
         $this->get(route('areas.show', $this->mantenimiento))
             ->assertForbidden();

@@ -3,6 +3,12 @@
         <div><h1 class="text-3xl font-bold">Bandeja de tickets</h1><p class="mt-2 text-sm text-slate-600">Reportes de falla y solicitudes de tu alcance.</p></div>
         @can('create', \App\Models\Ticket::class)<a class="boton" href="{{ route('tickets.create') }}">Registrar ticket</a>@endcan
     </div>
+    @can('viewAny', App\Models\ReportePublico::class)
+    <nav aria-label="Secciones de Tickets" class="mb-6 flex gap-2 border-b border-slate-200">
+        <a href="{{ route('tickets.index') }}" aria-current="page" class="-mb-px border-b-2 border-blue-700 px-4 py-2 text-sm font-medium text-blue-800">Tickets internos</a>
+        <a href="{{ route('reportes-qr.index') }}" class="-mb-px border-b-2 border-transparent px-4 py-2 text-sm font-medium text-slate-600 hover:text-slate-900">Reportes por QR</a>
+    </nav>
+    @endcan
     <x-avisos />
     <form action="{{ route('tickets.index') }}" method="GET" class="panel mb-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <div><label class="mb-1 block text-sm" for="q">Buscar código o título</label><input class="campo" id="q" name="q" value="{{ $filtros['q'] ?? '' }}"></div>

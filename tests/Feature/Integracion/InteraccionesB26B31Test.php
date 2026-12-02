@@ -86,7 +86,9 @@ class InteraccionesB26B31Test extends TestCase
         // B-26 añade una migración después de B-25; B-31 reutiliza la columna D-06 y no añade ninguna.
         $this->assertSame(['2028_07_01_000001_reapertura_solicitante_cierre_sin_intervencion_b19_b20',
             '2028_07_01_000002_rectificaciones_verificacion_ticket_b28', '2028_08_01_000001_crear_periodos_indisponibilidad_b25',
-            '2028_09_01_000001_vincular_intervenciones_periodo_b26'],
+            '2028_09_01_000001_vincular_intervenciones_periodo_b26',
+            // Orientación de infraestructura y mantenimiento (demostración): migración aditiva posterior.
+            '2028_10_01_000001_crear_infraestructura_mantenimientos_presupuesto_anual'],
             DB::table('migrations')->where('migration', '>=', '2028_07_01')->orderBy('id')->pluck('migration')->all());
         $this->assertTrue(DB::table('migrations')->where('migration', '2028_03_02_000001_contratacion_independiente_d06')->exists());
         $this->assertTrue(\Schema::hasColumn('proveedores', 'tipo'));

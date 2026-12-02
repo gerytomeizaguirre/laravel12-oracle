@@ -9,6 +9,7 @@ use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Bootstrap\LoadConfiguration;
 use Illuminate\Foundation\Bootstrap\LoadEnvironmentVariables;
 use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
+use Illuminate\Testing\TestResponse;
 use Monolog\Handler\NullHandler;
 
 abstract class TestCase extends BaseTestCase
@@ -58,6 +59,18 @@ abstract class TestCase extends BaseTestCase
         }
 
         return $app;
+    }
+
+    /**
+     * HTML del contenido principal (<main>) sin el menú lateral: para afirmar ausencias que el menú (por ejemplo,
+     * «Mantenimientos» o «Presupuestos») contendría siempre.
+     */
+    protected function contenidoPrincipal(TestResponse $respuesta): string
+    {
+        $html = (string) $respuesta->getContent();
+        $inicio = strpos($html, '<main');
+
+        return $inicio === false ? $html : substr($html, $inicio, (strrpos($html, '</main>') ?: strlen($html)) - $inicio);
     }
 
     /**

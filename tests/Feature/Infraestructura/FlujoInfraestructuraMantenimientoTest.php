@@ -1,0 +1,420 @@
+<?php
+
+namespace Tests\Feature\Infraestructura;
+
+use App\Enums\EstadoOperacion;
+use App\Enums\EstadoTareaTrabajo;
+use App\Models\Activo;
+use App\Models\Area;
+use App\Models\EventoMantenimiento;
+use App\Models\InfraestructuraCritica;
+use App\Models\Mantenimiento;
+use App\Models\Moneda;
+use App\Models\MovimientoPresupuesto;
+use App\Models\Operacion;
+use App\Models\PresupuestoAnual;
+use App\Models\Proceso;
+use App\Models\Proyecto;
+use App\Models\ReportePublico;
+use App\Models\TareaTrabajo;
+use App\Models\TipoActivo;
+use App\Models\User;
+use App\Support\Mantenimientos\AvisosTareas;
+use App\Support\Mantenimientos\MatrizMantenimiento;
+use Carbon\CarbonImmutable;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
+use OpenSpout\Reader\XLSX\Reader;
+use Tests\Feature\Activos\ContextoActivos;
+use Tests\TestCase;
+
+/**
+ * Flujo principal de la demostración: infraestructura → activo → mantenimiento preventivo con tareas → costo en el
+ * presupuesto anual del área; más QR público, proyecto de construcción, matriz Excel, avisos y predictivo.
+ */
+class FlujoInfraestructuraMantenimientoTest extends TestCase
+{
+    use ContextoActivos, RefreshDatabase;
+
+    private User $admin;
+
+    private User $supervisor;
+
+    private User $operador;
+
+    private User $auditor;
+
+    private User $ajeno;
+
+    private Area $areaA;
+
+    private Area $areaB;
+
+    private Area $areaC;
+
+    private Proceso $elec;
+
+    private TipoActivo $tipo;
+
+    private Moneda $hnl;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->withoutVite();
+        Storage::fake('privado');
+        $this->travelTo(CarbonImmutable::create(2026, 3, 2, 9, 0, 0, Operacion::ZONA)); // lunes, semana ISO 10
+
+        $this->admin = User::factory()->administrador()->create(['name' => 'Admin Demo']);
+        [$this->areaA, $this->areaB, $this->areaC] = [Area::factory()->create(['nombre' => 'Área A']), Area::factory()->create(['nombre' => 'Área B']), Area::factory()->create(['nombre' => 'Área C'])];
+        $this->elec = $this->proceso(['codigo' => 'ELEC', 'nombre' => 'Servicios eléctricos', 'area_id' => $this->areaA->id]);
+        $otro = $this->proceso(['codigo' => 'HIDRO', 'nombre' => 'Hidráulica', 'area_id' => $this->areaB->id]);
+        $this->tipo = $this->tipo([$this->elec, $otro], ['nombre' => 'Planta eléctrica']);
+        $this->supervisor = User::factory()->rol('supervisor')->create(['name' => 'Laura Supervisora', 'area_id' => $this->areaA->id]);
+        $this->areaA->supervisores()->attach($this->supervisor->id);
+        $this->operador = User::factory()->rol('operador')->create(['name' => 'Pedro Operador', 'area_id' => $this->areaA->id]);
+        $this->auditor = User::factory()->rol('auditor')->create(['name' => 'Ana Auditora']);
+        foreach ([$this->supervisor, $this->operador, $this->auditor] as $u) {
+            $this->elec->usuarios()->attach($u, ['activo' => true]);
+        }
+        $this->ajeno = User::factory()->rol('supervisor')->create(['name' => 'Supervisor ajeno', 'area_id' => $this->areaB->id]);
+        $this->areaB->supervisores()->attach($this->ajeno->id);
+        $otro->usuarios()->attach($this->ajeno, ['activo' => true]);
+        $this->hnl = new Moneda;
+        $this->hnl->forceFill(['codigo' => 'HNL', 'nombre' => 'Lempira', 'activo' => true, 'creado_por_id' => $this->admin->id])->save();
+    }
+
+    private function infraestructura(array $datos = []): InfraestructuraCritica
+    {
+        $this->actingAs($this->admin)->post(route('infraestructuras.store'), $datos + [
+            'codigo' => 'inf-elec-01', 'nombre' => 'Infraestructura eléctrica', 'area_id' => $this->areaA->id, 'ubicacion' => 'Edificio central',
+            'criticidad' => 'alta', 'estado' => 'operativa', 'descripcion' => 'Respaldo eléctrico del campus',
+        ])->assertSessionHasNoErrors();
+
+        return InfraestructuraCritica::query()->latest('id')->firstOrFail();
+    }
+
+    private function activoEn(InfraestructuraCritica $infra, string $codigo = 'PLT-01'): Activo
+    {
+        $this->actingAs($this->admin)->post(route('activos.store'), $this->datosActivo($this->elec, $this->tipo, [
+            'codigo' => $codigo, 'nombre' => 'Planta eléctrica de emergencia', 'infraestructura_id' => $infra->id,
+        ]))->assertSessionHasNoErrors();
+
+        return Activo::query()->where('codigo', $codigo)->firstOrFail();
+    }
+
+    private function preventivo(Activo $activo, array $cambios = []): Mantenimiento
+    {
+        $this->actingAs($this->supervisor)->post(route('mantenimientos.store'), $cambios + [
+            'activo_id' => $activo->id, 'tipo' => 'preventivo', 'nombre' => 'Preventivo mensual de planta', 'periodicidad' => 'mensual',
+            'fecha_programada' => '2026-03-02', 'responsable_id' => $this->operador->id,
+        ])->assertSessionHasNoErrors();
+
+        return Mantenimiento::query()->latest('id')->firstOrFail();
+    }
+
+    private function presupuesto(): PresupuestoAnual
+    {
+        $this->actingAs($this->admin)->post(route('presupuestos-anuales.store'), ['anio' => 2026, 'moneda_id' => $this->hnl->id, 'monto_total' => '1000000'])
+            ->assertSessionHasNoErrors();
+        $p = PresupuestoAnual::query()->firstOrFail();
+        $this->actingAs($this->admin)->put(route('presupuestos-anuales.distribuir', $p), ['porcentajes' => [
+            $this->areaA->id => 40, $this->areaB->id => 35, $this->areaC->id => 25]])->assertSessionHasNoErrors();
+
+        return $p->fresh();
+    }
+
+    public function test_menu_lateral_tiene_exactamente_las_opciones_definidas(): void
+    {
+        $html = $this->actingAs($this->admin)->get(route('dashboard'))->assertOk()->getContent();
+        preg_match('/<nav aria-label="Navegación principal".*?<\/nav>/s', $html, $nav);
+        preg_match_all('/<a [^>]*>([^<]+)<\/a>/', $nav[0], $textos);
+        $this->assertSame(['Panel de control', 'Notificaciones', 'Reportes', '¿Qué vas a trabajar hoy?', 'Tareas', 'Mantenimientos', 'Tickets',
+            'Proyectos', 'Activos', 'Calendario', 'Áreas', 'Subáreas', 'Usuarios', 'Contratos', 'Monedas', 'Presupuestos'], array_map('html_entity_decode', $textos[1]));
+        $this->assertStringContainsString('Mi perfil', $html);
+        $this->assertStringContainsString('Cerrar sesión', $html);
+
+        // Los cuatro roles cargan todas las opciones visibles de su menú sin 403/404.
+        foreach ([$this->admin, $this->supervisor, $this->operador, $this->auditor] as $u) {
+            $html = $this->actingAs($u)->get(route('dashboard'))->assertOk()->getContent();
+            preg_match('/<nav aria-label="Navegación principal".*?<\/nav>/s', $html, $nav);
+            preg_match_all('/href="([^"]+)"/', $nav[0], $urls);
+            foreach ($urls[1] as $url) {
+                $this->actingAs($u)->get($url)->assertOk();
+            }
+        }
+        // El módulo oculto conserva su ruta.
+        $this->actingAs($this->admin)->get(route('operaciones.index'))->assertOk();
+    }
+
+    public function test_flujo_activo_mantenimiento_y_costo_en_presupuesto_del_area(): void
+    {
+        $infra = $this->infraestructura();
+        $this->assertSame('INF-ELEC-01', $infra->codigo);
+        $activo = $this->activoEn($infra);
+        $this->assertSame($infra->id, $activo->infraestructura_id);
+        $this->actingAs($this->admin)->get(route('infraestructuras.show', $infra))->assertOk()->assertSee('PLT-01');
+        $this->actingAs($this->admin)->get(route('activos.show', $activo))->assertOk()->assertSee('INF-ELEC-01')->assertSee('Historial de mantenimiento');
+
+        // B-30: el Administrador no programa mantenimientos.
+        $this->actingAs($this->admin)->get(route('mantenimientos.create'))->assertForbidden();
+        $m = $this->preventivo($activo);
+        $this->assertSame('MNT-'.str_pad((string) $m->id, 6, '0', STR_PAD_LEFT), $m->codigo);
+        $this->assertSame($this->operador->id, $m->responsable_id);
+
+        $this->actingAs($this->supervisor)->post(route('mantenimientos.tareas.store', $m), ['descripcion' => 'Control y supervisión durante los trabajos',
+            'responsable_id' => $this->operador->id, 'fecha_prevista' => '2026-03-02'])->assertSessionHasNoErrors();
+        $this->actingAs($this->supervisor)->post(route('mantenimientos.tareas.store', $m), ['descripcion' => 'Verificación de reportes',
+            'responsable_id' => $this->operador->id, 'fecha_prevista' => '2026-03-03'])->assertSessionHasNoErrors();
+        [$t1, $t2] = $m->tareas()->orderBy('id')->get()->all();
+
+        // El Operador inicia el mantenimiento y avanza su tarea con evidencia.
+        $this->actingAs($this->operador)->patch(route('mantenimientos.estado', $m), ['estado' => 'en_ejecucion'])->assertSessionHasNoErrors();
+        $this->actingAs($this->operador)->patch(route('tareas-trabajo.avance', $t1), ['estado' => 'completada', 'comentario' => 'Trabajo supervisado',
+            'evidencia' => UploadedFile::fake()->image('foto.jpg')])->assertSessionHasNoErrors();
+        $this->assertSame(EstadoTareaTrabajo::Completada, $t1->fresh()->estado);
+        $this->assertNotNull($t1->fresh()->evidencia_ruta);
+        Storage::disk('privado')->assertExists($t1->fresh()->evidencia_ruta);
+
+        // Eliminación lógica: la completada no se elimina; la pendiente sí, con motivo, usuario y fecha; se restaura.
+        $this->actingAs($this->supervisor)->delete(route('tareas-trabajo.destroy', $t1), ['motivo' => 'Prueba de borrado', 'confirmacion' => '1'])->assertForbidden();
+        $this->actingAs($this->supervisor)->delete(route('tareas-trabajo.destroy', $t2), ['motivo' => 'Duplicada'])->assertSessionHasErrorsIn('eliminar'.$t2->id, 'confirmacion');
+        $this->actingAs($this->supervisor)->delete(route('tareas-trabajo.destroy', $t2), ['motivo' => 'Duplicada con otra tarea', 'confirmacion' => '1'])->assertSessionHasNoErrors();
+        $borrada = TareaTrabajo::withTrashed()->find($t2->id);
+        $this->assertTrue($borrada->trashed());
+        $this->assertSame($this->supervisor->id, $borrada->eliminado_por_id);
+        $this->assertSame('Duplicada con otra tarea', $borrada->motivo_eliminacion);
+        $this->actingAs($this->operador)->patch(route('tareas-trabajo.restore', $t2))->assertForbidden();
+        $this->actingAs($this->supervisor)->patch(route('tareas-trabajo.restore', $t2))->assertSessionHasNoErrors();
+        $this->assertFalse($t2->fresh()->trashed());
+
+        // No finaliza con tareas pendientes.
+        $this->actingAs($this->operador)->patch(route('mantenimientos.estado', $m), ['estado' => 'finalizado', 'comentario' => 'Listo'])->assertSessionHasErrors('estado');
+
+        // Presupuesto: L 1,000,000 (A 40 %, B 35 %, C 25 %); compromiso y gasto que lo liquida no se cuentan dos veces.
+        $p = $this->presupuesto();
+        $this->assertSame(40000000, $p->balanceArea($this->areaA->id)['disponible']);
+        $this->actingAs($this->supervisor)->post(route('mantenimientos.movimientos.store', $m), ['tipo' => 'compromiso', 'descripcion' => 'Orden de compra de filtros',
+            'fecha' => '2026-03-02', 'monto' => '12500'])->assertSessionHasNoErrors();
+        $compromiso = MovimientoPresupuesto::query()->where('tipo', 'compromiso')->firstOrFail();
+        $this->actingAs($this->supervisor)->post(route('mantenimientos.movimientos.store', $m), ['tipo' => 'gasto', 'descripcion' => 'Factura de filtros',
+            'fecha' => '2026-03-05', 'monto' => '12500', 'compromiso_origen_id' => $compromiso->id])->assertSessionHasNoErrors();
+        $balance = $p->fresh(['asignaciones', 'movimientos'])->balanceArea($this->areaA->id);
+        $this->assertSame(['asignado' => 40000000, 'comprometido' => 0, 'ejecutado' => 1250000, 'ingresos' => 0, 'disponible' => 38750000], $balance);
+        $this->assertSame(35000000, $p->fresh(['asignaciones', 'movimientos'])->balanceArea($this->areaB->id)['disponible']);
+        // No se gasta más que el disponible del área.
+        $this->actingAs($this->supervisor)->post(route('mantenimientos.movimientos.store', $m), ['tipo' => 'gasto', 'descripcion' => 'Excesivo',
+            'fecha' => '2026-03-05', 'monto' => '500000'])->assertSessionHasErrors('monto');
+        // Un mantenimiento con movimientos no se elimina.
+        $this->assertFalse($this->supervisor->can('delete', $m->fresh()));
+
+        $this->actingAs($this->admin)->get(route('presupuestos-anuales.show', $p))->assertOk()
+            ->assertSee('Orden de compra de filtros')->assertSee($m->codigo)->assertSee('HNL 387,500.00');
+        $this->actingAs($this->supervisor)->get(route('presupuestos-anuales.show', $p))->assertOk()->assertDontSee('Área B');
+        $this->actingAs($this->supervisor)->get(route('mantenimientos.show', $m))->assertOk()->assertSee('HNL 387,500.00');
+        $this->assertGreaterThanOrEqual(6, EventoMantenimiento::query()->where('mantenimiento_id', $m->id)->count());
+    }
+
+    public function test_alcance_y_coherencia_de_infraestructura(): void
+    {
+        $infraB = $this->infraestructura(['codigo' => 'INF-B', 'area_id' => $this->areaB->id]);
+        // Un activo del proceso ELEC (área A) no puede quedar en una infraestructura del área B.
+        $this->actingAs($this->admin)->post(route('activos.store'), $this->datosActivo($this->elec, $this->tipo, ['codigo' => 'X-1', 'infraestructura_id' => $infraB->id]))
+            ->assertSessionHasErrors('infraestructura_id');
+        $this->actingAs($this->supervisor)->post(route('infraestructuras.store'), ['codigo' => 'NO', 'nombre' => 'x', 'area_id' => $this->areaA->id, 'criticidad' => 'alta', 'estado' => 'operativa'])
+            ->assertForbidden();
+
+        $infra = $this->infraestructura();
+        $activo = $this->activoEn($infra);
+        $m = $this->preventivo($activo);
+        $this->actingAs($this->ajeno)->get(route('mantenimientos.show', $m))->assertForbidden();
+        $this->actingAs($this->ajeno)->post(route('mantenimientos.store'), ['activo_id' => $activo->id, 'tipo' => 'correctivo', 'nombre' => 'x', 'fecha_programada' => '2026-03-03'])
+            ->assertSessionHasErrors('activo_id');
+        $this->actingAs($this->auditor)->get(route('mantenimientos.show', $m))->assertOk();
+        $this->actingAs($this->auditor)->patch(route('mantenimientos.estado', $m), ['estado' => 'en_ejecucion'])->assertForbidden();
+        $this->actingAs($this->operador)->get(route('mantenimientos.show', $m))->assertOk();
+
+        // Eliminación lógica de un mantenimiento programado sin costos y restauración.
+        $this->actingAs($this->supervisor)->delete(route('mantenimientos.destroy', $m), ['motivo' => 'Programado por error', 'confirmacion' => '1'])->assertRedirect(route('mantenimientos.index'));
+        $this->assertSoftDeleted('mantenimientos', ['id' => $m->id]);
+        $this->actingAs($this->supervisor)->get(route('mantenimientos.show', $m))->assertOk()->assertSee('Programado por error');
+        $this->actingAs($this->supervisor)->patch(route('mantenimientos.restore', $m))->assertRedirect();
+        $this->assertNotSoftDeleted('mantenimientos', ['id' => $m->id]);
+    }
+
+    public function test_distribucion_no_supera_el_cien_por_ciento_y_conserva_historial(): void
+    {
+        $p = $this->presupuesto();
+        $this->actingAs($this->admin)->put(route('presupuestos-anuales.distribuir', $p), ['porcentajes' => [$this->areaA->id => 50, $this->areaB->id => 35, $this->areaC->id => 25]])
+            ->assertSessionHasErrors('porcentajes');
+        $this->actingAs($this->admin)->put(route('presupuestos-anuales.distribuir', $p), ['porcentajes' => [$this->areaC->id => 20], 'motivo' => 'Ajuste'])->assertSessionHasNoErrors();
+        $p = $p->fresh(['asignaciones', 'historial']);
+        $this->assertSame(95.0, $p->porcentajeAsignado());
+        $this->assertSame(4, $p->historial->where('accion', '!=', 'presupuesto.creado')->count());
+        $this->actingAs($this->supervisor)->put(route('presupuestos-anuales.distribuir', $p), ['porcentajes' => [$this->areaA->id => 10]])->assertForbidden();
+        $this->actingAs($this->admin)->get(route('presupuestos-anuales.show', $p))->assertOk()->assertSee('HNL 50,000.00'); // 5 % no distribuido
+    }
+
+    public function test_qr_publico_reporte_y_correctivo(): void
+    {
+        $activo = $this->activoEn($this->infraestructura());
+        $this->actingAs($this->admin)->post(route('activos.qr-publico.generar', $activo))->assertSessionHasNoErrors();
+        $token = $activo->fresh()->token_publico;
+        $this->assertSame(40, strlen($token));
+        auth()->logout();
+
+        $this->get(route('reporte-publico.formulario', Str::random(40)))->assertNotFound();
+        $this->get(route('reporte-publico.formulario', $token))->assertOk()->assertSee('PLT-01')->assertDontSee('Servicios eléctricos');
+        $this->post(route('reporte-publico.enviar', $token), ['descripcion' => 'corto'])->assertSessionHasErrors('descripcion');
+        $this->post(route('reporte-publico.enviar', $token), ['descripcion' => 'La planta no arranca en la prueba semanal', 'foto' => UploadedFile::fake()->create('x.pdf', 10, 'application/pdf')])
+            ->assertSessionHasErrors('foto');
+        $this->post(route('reporte-publico.enviar', $token), ['descripcion' => 'La planta no arranca en la prueba semanal', 'contacto' => '9999-0000',
+            'foto' => UploadedFile::fake()->image('falla.png')])->assertRedirect(route('reporte-publico.enviado', $token));
+        $reporte = ReportePublico::query()->firstOrFail();
+        $this->assertSame(0, Mantenimiento::query()->count()); // ningún mantenimiento automático
+
+        $this->actingAs($this->operador)->get(route('reportes-qr.show', $reporte))->assertForbidden();
+        $this->actingAs($this->supervisor)->get(route('reportes-qr.index'))->assertOk()->assertSee($reporte->codigo);
+        $this->actingAs($this->supervisor)->patch(route('reportes-qr.decidir', $reporte), ['decision' => 'aceptado'])->assertSessionHasNoErrors();
+        $this->actingAs($this->supervisor)->post(route('reportes-qr.correctivo', $reporte), ['responsable_id' => $this->operador->id, 'fecha_programada' => '2026-03-03'])
+            ->assertRedirect();
+        $correctivo = Mantenimiento::query()->firstOrFail();
+        $this->assertSame('correctivo', $correctivo->tipo->value);
+        $this->assertSame($this->operador->id, $correctivo->responsable_id);
+        $this->assertSame($reporte->id, $correctivo->reporte_publico_id);
+        $this->assertSame(0, MovimientoPresupuesto::query()->count()); // sin compromiso automático
+
+        $this->actingAs($this->supervisor)->patch(route('reportes-qr.verificar', $reporte), [])->assertSessionHasErrors('comentario');
+        $this->actingAs($this->operador)->patch(route('mantenimientos.estado', $correctivo), ['estado' => 'en_ejecucion']);
+        $this->actingAs($this->operador)->patch(route('mantenimientos.estado', $correctivo), ['estado' => 'finalizado', 'comentario' => 'Batería reemplazada'])->assertSessionHasNoErrors();
+        $this->actingAs($this->supervisor)->patch(route('reportes-qr.verificar', $reporte), ['comentario' => 'Arranca correctamente'])->assertSessionHasNoErrors();
+        $this->assertSame('verificado', $reporte->fresh()->estado->value);
+
+        $this->actingAs($this->admin)->delete(route('activos.qr-publico.revocar', $activo));
+        auth()->logout();
+        $this->get(route('reporte-publico.formulario', $token))->assertNotFound();
+    }
+
+    public function test_matriz_excel_real_con_semanas_del_anio(): void
+    {
+        $activo = $this->activoEn($this->infraestructura());
+        $m = $this->preventivo($activo);
+        $this->actingAs($this->supervisor)->post(route('mantenimientos.tareas.store', $m), ['descripcion' => 'Registro en sistema de mantenimiento',
+            'responsable_id' => $this->operador->id, 'fecha_prevista' => '2026-03-04'])->assertSessionHasNoErrors();
+
+        $respuesta = $this->actingAs($this->auditor)->get(route('matriz-mantenimiento.descargar', ['anio' => 2026]))->assertOk();
+        $this->assertStringContainsString('spreadsheetml', $respuesta->headers->get('Content-Type'));
+        $archivo = $respuesta->getFile()->getPathname();
+        $this->assertSame("PK\x03\x04", file_get_contents($archivo, false, null, 0, 4));
+        $filas = [];
+        $reader = new Reader;
+        $reader->open($archivo);
+        foreach ($reader->getSheetIterator() as $hoja) {
+            $this->assertSame('Ruta de trabajo', $hoja->getName());
+            foreach ($hoja->getRowIterator() as $fila) {
+                $filas[] = $fila->toArray();
+            }
+            break;
+        }
+        $reader->close();
+        $this->assertSame('INFRAESTRUCTURA CRÍTICA', $filas[2][0]);
+        $this->assertSame('ENERO', $filas[2][5]);
+        $this->assertSame(53, count(MatrizMantenimiento::semanas(2026))); // 2026 tiene 53 semanas ISO
+        $this->assertStringStartsWith('S1', $filas[3][5]);
+        $mant = $filas[4];
+        $this->assertSame('Infraestructura eléctrica', $mant[0]);
+        $this->assertSame('Mensual', $mant[3]);
+        // Semana ISO 10 (2–8 mar) es la columna 5 + 9; abril 2 cae en la semana 14 (5 + 13). Diez ocurrencias (mar–dic): la del
+        // 2 de enero de 2027 cae en la semana ISO 53 de 2026, pero no es del año calendario elegido y no se marca.
+        $this->assertSame('X', $mant[14]);
+        $this->assertSame('X', $mant[18]);
+        $this->assertSame(10, count(array_filter(array_slice($mant, 5), fn ($v) => $v === 'X')));
+        $this->assertStringContainsString('Registro en sistema de mantenimiento', $filas[5][2]);
+        $this->assertSame('X', $filas[5][14]);
+        // Fuera de alcance: el supervisor ajeno obtiene una matriz sin filas.
+        $this->actingAs($this->ajeno)->get(route('matriz-mantenimiento.index', ['anio' => 2026]))->assertOk()->assertSee('Sin mantenimientos preventivos');
+    }
+
+    public function test_proyecto_de_construccion_tareas_presupuesto_e_infraestructura_unica(): void
+    {
+        $this->actingAs($this->supervisor)->post(route('proyectos.store'), [
+            'nombre' => 'Construcción de subestación', 'objetivo' => 'Construir una subestación nueva para el edificio B.',
+            'alcance' => 'Obra civil, montaje electromecánico y pruebas.', 'modalidad' => 'mixta', 'proceso_id' => $this->elec->id,
+            'subarea_id' => '', 'activo_id' => '', 'supervisor_id' => $this->supervisor->id, 'coordinador_id' => '', 'prioridad' => 'alta',
+            'fecha_inicio' => '2026-03-10', 'fecha_limite' => '2026-09-30', 'token_envio' => (string) Str::uuid(),
+        ])->assertSessionHasNoErrors();
+        $proyecto = Proyecto::query()->firstOrFail();
+        $p = $this->presupuesto();
+
+        $this->actingAs($this->supervisor)->get(route('obra-proyecto.show', $proyecto))->assertOk()->assertSee('Construcción de subestación');
+        $this->actingAs($this->supervisor)->patch(route('obra-proyecto.ubicacion', $proyecto), ['ubicacion_prevista' => 'Lote norte'])->assertSessionHasNoErrors();
+        $this->actingAs($this->supervisor)->post(route('obra-proyecto.tareas.store', $proyecto), ['descripcion' => 'Replanteo topográfico',
+            'responsable_id' => $this->operador->id, 'fecha_prevista' => '2026-03-12'])->assertSessionHasNoErrors();
+        $this->actingAs($this->supervisor)->post(route('obra-proyecto.movimientos.store', $proyecto), ['tipo' => 'compromiso', 'descripcion' => 'Contrato de obra civil',
+            'fecha' => '2026-03-10', 'monto' => '150000'])->assertSessionHasNoErrors();
+        $this->assertSame(25000000, $p->fresh(['asignaciones', 'movimientos'])->balanceArea($this->areaA->id)['disponible']);
+        $this->actingAs($this->operador)->post(route('obra-proyecto.tareas.store', $proyecto), ['descripcion' => 'x', 'responsable_id' => $this->operador->id, 'fecha_prevista' => '2026-03-12'])
+            ->assertForbidden();
+
+        // Infraestructura solo al finalizar y una sola vez.
+        $this->actingAs($this->supervisor)->post(route('obra-proyecto.infraestructura', $proyecto), ['codigo' => 'SUB-B', 'nombre' => 'Subestación B', 'criticidad' => 'alta'])
+            ->assertSessionHasErrors('codigo');
+        $proyecto->operacion->forceFill(['estado' => EstadoOperacion::Finalizada])->saveQuietly();
+        $this->actingAs($this->supervisor)->post(route('obra-proyecto.infraestructura', $proyecto), ['codigo' => 'SUB-B', 'nombre' => 'Subestación B', 'criticidad' => 'alta'])
+            ->assertRedirect();
+        $infra = InfraestructuraCritica::query()->where('codigo', 'SUB-B')->firstOrFail();
+        $this->assertSame('Lote norte', $infra->ubicacion);
+        $this->assertSame($this->areaA->id, $infra->area_id);
+        $this->actingAs($this->supervisor)->post(route('obra-proyecto.infraestructura', $proyecto), ['codigo' => 'SUB-C', 'nombre' => 'Otra', 'criticidad' => 'alta'])
+            ->assertSessionHasErrors('codigo');
+        $this->assertSame(1, InfraestructuraCritica::query()->where('codigo', 'like', 'SUB-%')->count());
+    }
+
+    public function test_trabajo_de_hoy_y_avisos_sin_duplicados(): void
+    {
+        $m = $this->preventivo($this->activoEn($this->infraestructura()));
+        foreach ([['Hoy', '2026-03-02'], ['Atrasada', '2026-02-20'], ['Próxima', '2026-03-05']] as [$d, $f]) {
+            $t = new TareaTrabajo;
+            $t->forceFill(['mantenimiento_id' => $m->id, 'descripcion' => 'Tarea '.$d, 'responsable_id' => $this->operador->id, 'fecha_prevista' => $f,
+                'estado' => 'pendiente', 'creado_por_id' => $this->supervisor->id])->save();
+        }
+        $this->actingAs($this->operador)->get(route('trabajo-hoy'))->assertOk()->assertSee('Tarea Hoy')->assertSee('Tarea Atrasada')->assertSee('Tarea Próxima');
+
+        $avisos = app(AvisosTareas::class);
+        $this->assertSame(2, $avisos->sincronizar($this->operador));
+        $avisos->sincronizar($this->operador);
+        $this->assertSame(2, $this->operador->notifications()->count());
+        $aviso = $this->operador->notifications()->where('type', 'tarea.atrasada')->firstOrFail();
+        $this->actingAs($this->operador)->post(route('notificaciones.abrir', $aviso->id))->assertRedirect(route('mantenimientos.show', $m));
+
+        $this->actingAs($this->supervisor)->get(route('dashboard'))->assertOk()->assertSee('data-contador="tareas_atrasadas"', false);
+    }
+
+    public function test_prediccion_distingue_estados_y_no_bloquea(): void
+    {
+        $activo = $this->activoEn($this->infraestructura());
+        $correctivo = function (string $fecha) use ($activo): void {
+            $m = new Mantenimiento;
+            $m->forceFill(['activo_id' => $activo->id, 'tipo' => 'correctivo', 'nombre' => 'Falla', 'periodicidad' => 'unica', 'fecha_programada' => $fecha,
+                'supervisor_id' => $this->supervisor->id, 'estado' => 'finalizado', 'creado_por_id' => $this->supervisor->id])->save();
+        };
+        $correctivo('2025-01-10');
+        $correctivo('2025-03-11');
+        $this->actingAs($this->operador)->get(route('prediccion.activo', $activo))->assertOk()->assertSee('data-prediccion="insuficiente"', false);
+        // Intervalos de 60 días, estables: intervalo promedio; próxima = última + 60 días (calculada, no inventada).
+        $correctivo('2025-05-10');
+        $correctivo('2025-07-09');
+        $html = $this->actingAs($this->operador)->get(route('prediccion.activo', $activo))->assertOk()->getContent();
+        $this->assertStringContainsString('data-prediccion="suficiente"', $html);
+        $this->assertStringContainsString('07/09/2025', $html);
+        // Intervalos irregulares: modelo no aplicable.
+        $correctivo('2025-07-12');
+        $correctivo('2025-12-30');
+        $this->actingAs($this->operador)->get(route('prediccion.activo', $activo))->assertSee('data-prediccion="no_aplicable"', false);
+
+        config(['prediccion.python' => 'C:\\no\\existe\\python.exe']);
+        $this->actingAs($this->operador)->get(route('prediccion.activo', $activo))->assertOk()->assertSee('data-prediccion="servicio_no_disponible"', false);
+    }
+}

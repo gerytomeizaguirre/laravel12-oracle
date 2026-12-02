@@ -1,0 +1,79 @@
+{{-- Tareas de un mantenimiento o proyecto con acciones cortas en modales. Requiere $tareas y $responsables. --}}
+<div class="overflow-x-auto">
+<table class="mt-4 w-full min-w-[760px] text-left text-sm" data-lista-tareas>
+    <thead class="text-xs uppercase text-slate-500"><tr><th class="py-2">Tarea</th><th>Responsable</th><th>Fecha prevista</th><th>Estado</th><th>Comentario / evidencia</th><th class="text-right">Acciones</th></tr></thead>
+    <tbody class="divide-y divide-slate-100">
+    @forelse($tareas as $t)
+        <tr @class(['opacity-60' => $t->trashed()])>
+            <td class="py-2 pr-3">{{ $t->descripcion }}
+                @if($t->trashed())<div class="text-xs text-red-700">Eliminada: {{ $t->motivo_eliminacion }}</div>@endif</td>
+            <td>{{ $t->responsable?->name }}</td>
+            <td @class(['font-semibold text-red-700' => ! $t->trashed() && $t->atrasada()])>{{ $t->fecha_prevista->format('d/m/Y') }}{{ ! $t->trashed() && $t->atrasada() ? ' · atrasada' : '' }}</td>
+            <td><x-mantenimientos.estado :estado="$t->estado" /></td>
+            <td class="max-w-xs text-xs">{{ $t->comentario }}
+                @if($t->evidencia_ruta)<a class="enlace block" href="{{ route('tareas-trabajo.evidencia', $t) }}">Evidencia: {{ $t->evidencia_nombre }}</a>@endif</td>
+            <td class="whitespace-nowrap py-2 text-right">
+                @if($t->trashed())
+                    @can('restore', $t)<form method="POST" action="{{ route('tareas-trabajo.restore', $t) }}" class="inline">@csrf @method('PATCH')<button class="enlace text-sm" type="submit">Restaurar</button></form>@endcan
+                @else
+                    @can('avanzar', $t)<button type="button" class="enlace text-sm" data-abrir-modal="avance-{{ $t->id }}">Actualizar</button>@endcan
+                    @can('gestionar', $t)<button type="button" class="enlace ml-3 text-sm" data-abrir-modal="reasignar-{{ $t->id }}">Reasignar</button>@endcan
+                    @can('delete', $t)<button type="button" class="enlace ml-3 text-sm text-red-700" data-abrir-modal="eliminar-tarea-{{ $t->id }}">Eliminar</button>@endcan
+                @endif
+            </td>
+        </tr>
+    @empty
+        <tr><td colspan="6" class="py-6 text-center text-slate-500">Sin tareas todavía.</td></tr>
+    @endforelse
+    </tbody>
+</table>
+</div>
+@foreach($tareas as $t)
+    @continue($t->trashed())
+    @can('avanzar', $t)
+        @php($bag = $errors->getBag('avance'.$t->id))
+        <x-modal :id="'avance-'.$t->id" titulo="Actualizar tarea" :abrir="$bag->any()">
+            <form method="POST" action="{{ route('tareas-trabajo.avance', $t) }}" enctype="multipart/form-data" class="space-y-4">
+                @csrf @method('PATCH')
+                <p class="text-sm text-slate-600">{{ $t->descripcion }}</p>
+                <div><label class="mb-2 block text-sm font-medium" for="estado-{{ $t->id }}">Estado</label>
+                    <select id="estado-{{ $t->id }}" name="estado" class="campo">
+                        @foreach(App\Enums\EstadoTareaTrabajo::cases() as $e)<option value="{{ $e->value }}" @selected($t->estado === $e)>{{ $e->etiqueta() }}</option>@endforeach
+                    </select></div>
+                <div><label class="mb-2 block text-sm font-medium" for="comentario-{{ $t->id }}">Comentario</label>
+                    <textarea id="comentario-{{ $t->id }}" name="comentario" rows="3" maxlength="1000" class="campo">{{ $t->comentario }}</textarea></div>
+                <div><label class="mb-2 block text-sm font-medium" for="evidencia-{{ $t->id }}">Evidencia (JPG, PNG o PDF · 10 MB)</label>
+                    <input id="evidencia-{{ $t->id }}" name="evidencia" type="file" accept=".jpg,.jpeg,.png,.pdf" class="text-sm"></div>
+                @foreach($bag->all() as $error)<p class="text-sm text-red-700">{{ $error }}</p>@endforeach
+                <div class="flex justify-end gap-3"><button type="button" class="enlace" data-cerrar-modal>Cancelar</button><button class="boton" type="submit">Guardar avance</button></div>
+            </form>
+        </x-modal>
+    @endcan
+    @can('gestionar', $t)
+        @php($bagR = $errors->getBag('reasignar'.$t->id))
+        <x-modal :id="'reasignar-'.$t->id" titulo="Reasignar tarea" :abrir="$bagR->any()">
+            <form method="POST" action="{{ route('tareas-trabajo.responsable', $t) }}" class="space-y-4">
+                @csrf @method('PATCH')
+                <select name="responsable_id" class="campo" aria-label="Nuevo responsable">
+                    @foreach($responsables as $r)<option value="{{ $r->id }}" @selected($t->responsable_id === $r->id)>{{ $r->name }}</option>@endforeach
+                </select>
+                @foreach($bagR->all() as $error)<p class="text-sm text-red-700">{{ $error }}</p>@endforeach
+                <div class="flex justify-end gap-3"><button type="button" class="enlace" data-cerrar-modal>Cancelar</button><button class="boton" type="submit">Reasignar</button></div>
+            </form>
+        </x-modal>
+    @endcan
+    @can('delete', $t)
+        @php($bagE = $errors->getBag('eliminar'.$t->id))
+        <x-modal :id="'eliminar-tarea-'.$t->id" titulo="Eliminar tarea" :abrir="$bagE->any()">
+            <form method="POST" action="{{ route('tareas-trabajo.destroy', $t) }}" class="space-y-4">
+                @csrf @method('DELETE')
+                <p class="text-sm text-slate-600">«{{ $t->descripcion }}» quedará en el historial con tu usuario, la fecha y el motivo. Podrá restaurarse.</p>
+                <div><label class="mb-2 block text-sm font-medium" for="motivo-t-{{ $t->id }}">Motivo</label>
+                    <textarea id="motivo-t-{{ $t->id }}" name="motivo" rows="2" minlength="5" maxlength="500" required class="campo"></textarea></div>
+                <label class="flex items-center gap-2 text-sm"><input type="checkbox" name="confirmacion" value="1" required> Confirmo la eliminación</label>
+                @foreach($bagE->all() as $error)<p class="text-sm text-red-700">{{ $error }}</p>@endforeach
+                <div class="flex justify-end gap-3"><button type="button" class="enlace" data-cerrar-modal>Cancelar</button><button class="boton bg-red-700 hover:bg-red-800" type="submit">Eliminar</button></div>
+            </form>
+        </x-modal>
+    @endcan
+@endforeach

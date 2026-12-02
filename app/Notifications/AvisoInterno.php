@@ -27,6 +27,11 @@ class AvisoInterno extends Notification
         'lectura.revision' => 'Lectura pendiente de revisión',
         'lectura.devuelta' => 'Lectura devuelta para corrección',
         'condicion.alerta' => 'Alerta de condición',
+        // Tareas de mantenimientos y proyectos: pendientes de hoy y atrasadas (al iniciar sesión o abrir el trabajo de hoy).
+        'tarea.hoy' => 'Tarea para hoy',
+        'tarea.atrasada' => 'Tarea atrasada',
+        // Supervisión del presupuesto anual (administradores y auditores).
+        'presupuesto.movimiento' => 'Movimiento de presupuesto',
     ];
 
     public function __construct(

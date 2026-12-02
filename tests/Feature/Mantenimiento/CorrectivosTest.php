@@ -245,7 +245,8 @@ class CorrectivosTest extends TestCase
 
         // El menú y el despacho aplican la misma autorización.
         $this->actingAs($this->pedro)->get(route('operaciones.index'))->assertDontSee('Registrar correctivo')->assertDontSee('Registrar falla (correctivo)');
-        $this->actingAs($this->diego)->get(route('operaciones.index'))->assertSee(['Registrar correctivo', 'Registrar falla (correctivo)']);
+        // El menú principal ya no incluye «Registrar correctivo»; el acceso se conserva en la bandeja de operaciones.
+        $this->actingAs($this->diego)->get(route('operaciones.index'))->assertSee('Registrar falla (correctivo)');
         // B-30: el Administrador ya no registra correctivos (crea una orden M5); el supervisor válido del área sí.
         $this->actingAs($this->administrador)->get(route('correctivos.create'))->assertForbidden();
         $this->registrar($this->administrador, ['supervisor_id' => $this->diego->id])->assertForbidden();

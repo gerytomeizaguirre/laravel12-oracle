@@ -1,0 +1,75 @@
+<?php
+
+namespace App\Policies;
+
+use App\Enums\EstadoMantenimiento;
+use App\Enums\Rol;
+use App\Models\Activo;
+use App\Models\Mantenimiento;
+use App\Models\User;
+
+/**
+ * Mantenimientos sobre activos:
+ * - consultan los cuatro roles según Mantenimiento::visiblePara;
+ * - programa, asigna, registra costos, elimina (lógicamente) y restaura el Supervisor con el proceso del activo asignado
+ *   y a cargo de su área (B-30: el Administrador consulta);
+ * - el Operador responsable inicia y registra la ejecución; las tareas las actualiza su responsable.
+ */
+class MantenimientoPolicy
+{
+    public function viewAny(User $actor): bool
+    {
+        return $actor->tienePermiso('mantenimiento.consultar');
+    }
+
+    public function view(User $actor, Mantenimiento $mantenimiento): bool
+    {
+        return $this->viewAny($actor) && Mantenimiento::withTrashed()->visiblePara($actor)->whereKey($mantenimiento->id)->exists();
+    }
+
+    public function create(User $actor): bool
+    {
+        return $actor->tienePermiso('mantenimiento.gestionar') && $actor->rolDefinido() === Rol::Supervisor;
+    }
+
+    /** Facultad sobre un activo concreto (también para elegirlo en el formulario). */
+    public function gestionaActivo(User $actor, Activo $activo): bool
+    {
+        $proceso = $activo->proceso;
+
+        return $this->create($actor) && $proceso !== null && $proceso->area_id !== null && $activo->activo
+            && $actor->tieneProcesoAsignado((int) $proceso->id) && $actor->supervisaArea((int) $proceso->area_id);
+    }
+
+    public function update(User $actor, Mantenimiento $mantenimiento): bool
+    {
+        return ! $mantenimiento->trashed() && $mantenimiento->activo !== null && $this->gestionaActivo($actor, $mantenimiento->activo);
+    }
+
+    /** Iniciar o finalizar la ejecución: el Supervisor que lo gestiona o el Operador responsable. */
+    public function ejecutar(User $actor, Mantenimiento $mantenimiento): bool
+    {
+        if ($mantenimiento->trashed() || $mantenimiento->estado->cerrado()) {
+            return false;
+        }
+
+        return $this->update($actor, $mantenimiento)
+            || ($actor->puedeAcceder() && $actor->rolDefinido() === Rol::Operador && (int) $mantenimiento->responsable_id === $actor->id);
+    }
+
+    /**
+     * Eliminación lógica: solo mantenimientos no ejecutados (programados o cancelados) y sin movimientos presupuestarios,
+     * que deben conservar su trazabilidad.
+     */
+    public function delete(User $actor, Mantenimiento $mantenimiento): bool
+    {
+        return $this->update($actor, $mantenimiento)
+            && in_array($mantenimiento->estado, [EstadoMantenimiento::Programado, EstadoMantenimiento::Cancelado], true)
+            && ! $mantenimiento->movimientos()->exists();
+    }
+
+    public function restore(User $actor, Mantenimiento $mantenimiento): bool
+    {
+        return $mantenimiento->trashed() && $mantenimiento->activo !== null && $this->gestionaActivo($actor, $mantenimiento->activo);
+    }
+}

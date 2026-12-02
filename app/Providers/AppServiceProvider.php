@@ -14,8 +14,11 @@ use App\Queries\Presupuestos\ControlFinancieroCierre;
 use App\Queries\Proyectos\ConformidadEntregablesProyecto;
 use App\Queries\Proyectos\FinanzasProyectoNoDisponibles;
 use App\Queries\Proyectos\PreparacionModalidadProyecto;
+use App\Support\Mantenimientos\AvisosTareas;
+use Illuminate\Auth\Events\Login;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
@@ -53,6 +56,17 @@ class AppServiceProvider extends ServiceProvider
             Gate::define($permiso, fn (User $usuario) => $usuario->tienePermiso($permiso));
         }
 
+        // Avisos internos de tareas pendientes de hoy y atrasadas al iniciar sesión (idempotentes; nunca bloquean el acceso).
+        Event::listen(Login::class, function (Login $evento): void {
+            if ($evento->user instanceof User) {
+                try {
+                    app(AvisosTareas::class)->sincronizar($evento->user);
+                } catch (\Throwable $e) {
+                    report($e);
+                }
+            }
+        });
+
         $respuesta = fn (Request $request, array $headers) => response()->view('errors.429', [], 429, $headers);
         RateLimiter::for('acceso', fn (Request $request) => Limit::perMinute(30)
             ->by('login-ip:'.$request->ip())->response($respuesta));
@@ -68,6 +82,12 @@ class AppServiceProvider extends ServiceProvider
         // Reservas: cada intento bloquea filas del recurso; se limita la frecuencia por cuenta.
         RateLimiter::for('reservas', fn (Request $request) => Limit::perMinute(30)
             ->by('reservas:'.($request->user()?->id ?? $request->ip()))->response($respuesta));
+        // Reporte público por QR (sin sesión): consultas y envíos con claves distintas por IP.
+        RateLimiter::for('reporte-publico-consulta', fn (Request $request) => Limit::perMinute(30)->by('rp-consulta:'.$request->ip())->response($respuesta));
+        RateLimiter::for('reporte-publico-envio', fn (Request $request) => [
+            Limit::perMinute(3)->by('rp-envio-min:'.$request->ip())->response($respuesta),
+            Limit::perHour(10)->by('rp-envio-hora:'.$request->ip())->response($respuesta),
+        ]);
         // M11.3: generar PDF/XLSX consume CPU y memoria; se limita la frecuencia de descargas por cuenta.
         RateLimiter::for('reportes', fn (Request $request) => Limit::perMinute(30)
             ->by('reportes:'.($request->user()?->id ?? $request->ip()))->response($respuesta));

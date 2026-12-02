@@ -52,6 +52,17 @@
                 <p class="mt-2 text-xs text-slate-500">Solo se muestran las subáreas del proceso elegido.</p>
             </div>
             <div>
+                <label for="infraestructura_id" class="mb-2 block text-sm font-medium">Infraestructura crítica</label>
+                <select id="infraestructura_id" name="infraestructura_id" class="campo" @error('infraestructura_id') aria-invalid="true" aria-describedby="infraestructura_id-error" @enderror>
+                    <option value="">Sin infraestructura asignada</option>
+                    @foreach($infraestructuras ?? [] as $infra)
+                        <option value="{{ $infra->id }}" @selected((string) old('infraestructura_id', $activo->infraestructura_id) === (string) $infra->id)>{{ $infra->codigo }} · {{ $infra->nombre }} ({{ $infra->area?->nombre }})</option>
+                    @endforeach
+                </select>
+                @error('infraestructura_id')<p id="infraestructura_id-error" class="mt-2 text-sm text-red-700">{{ $message }}</p>@enderror
+                <p class="mt-2 text-xs text-slate-500">Debe pertenecer al área del proceso; si la infraestructura tiene subárea, el activo la toma.</p>
+            </div>
+            <div>
                 <label for="tipo_activo_id" class="mb-2 block text-sm font-medium">Tipo de activo</label>
                 <select id="tipo_activo_id" name="tipo_activo_id" class="campo" required @error('tipo_activo_id') aria-invalid="true" aria-describedby="tipo_activo_id-error" @enderror>
                     <option value="">Selecciona un tipo</option>

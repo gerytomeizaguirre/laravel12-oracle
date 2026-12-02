@@ -12,6 +12,12 @@
             <p class="mt-2 text-sm text-slate-600">Vista previa y descarga en PDF o Excel (.xlsx) con los mismos datos, filtros y permisos que consultas en SIGO. Generar un reporte no modifica ningún registro.</p>
             <p class="mt-1 text-sm text-slate-600"><span class="font-medium">Tu alcance:</span> {{ $alcance }}</p>
         </header>
+        @can('viewAny', App\Models\Mantenimiento::class)
+            <a href="{{ route('matriz-mantenimiento.index') }}" class="block rounded-2xl border border-blue-200 bg-blue-50 p-5 hover:border-blue-400" data-enlace-matriz>
+                <p class="font-semibold text-blue-900">Matriz anual de mantenimiento (Excel)</p>
+                <p class="mt-1 text-sm text-blue-900/80">Infraestructuras, activos, preventivos y tareas por semana real del año · descarga .xlsx.</p>
+            </a>
+        @endcan
 
         @foreach(['filtros', 'exportacion', 'desde', 'hasta', 'area', 'proceso', 'proyecto', 'estado', 'tipo', 'fecha', 'reporte', 'page'] as $error)
             @error($error)<p role="alert" class="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800">{{ $message }}</p>@enderror

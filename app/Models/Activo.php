@@ -20,7 +20,8 @@ class Activo extends Model
 
     protected function casts(): array
     {
-        return ['activo' => 'boolean', 'estado_tecnico' => EstadoTecnico::class, 'fecha_puesta_servicio' => 'date'];
+        return ['activo' => 'boolean', 'estado_tecnico' => EstadoTecnico::class, 'fecha_puesta_servicio' => 'date',
+            'token_publico_revocado_at' => 'datetime'];
     }
 
     /** Órdenes de trabajo (operaciones) asociadas al activo (M5.1). */
@@ -52,6 +53,24 @@ class Activo extends Model
     public function responsable(): BelongsTo
     {
         return $this->belongsTo(User::class, 'responsable_id');
+    }
+
+    /** Infraestructura crítica que contiene el activo (Área → Subárea → Infraestructura → Activo). */
+    public function infraestructura(): BelongsTo
+    {
+        return $this->belongsTo(InfraestructuraCritica::class, 'infraestructura_id');
+    }
+
+    /** Historial de mantenimiento del activo (incluye eliminados lógicamente solo cuando se pide withTrashed). */
+    public function mantenimientos(): HasMany
+    {
+        return $this->hasMany(Mantenimiento::class);
+    }
+
+    /** QR público: token no enumerable y revocable; null si no existe o se revocó. */
+    public function tokenPublicoVigente(): ?string
+    {
+        return $this->token_publico !== null && $this->token_publico_revocado_at === null ? $this->token_publico : null;
     }
 
     /** Alcance de consulta: el del proceso (asignación explícita). Responsable o área no conceden acceso. */

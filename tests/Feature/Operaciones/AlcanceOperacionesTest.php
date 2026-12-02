@@ -41,7 +41,8 @@ class AlcanceOperacionesTest extends TestCase
     public function test_los_cuatro_roles_ven_el_menu(): void
     {
         foreach ([User::factory()->administrador()->create(), User::factory()->rol('auditor')->create(), $this->laura, User::factory()->create(['area_id' => $this->mantenimiento->id])] as $usuario) {
-            $this->actingAs($usuario)->get(route('perfil.edit'))->assertOk()->assertSee(route('operaciones.index'), false);
+            // El menú lateral exacto no enlaza la bandeja anterior de operaciones; la ruta conserva su autorización.
+            $this->actingAs($usuario)->get(route('perfil.edit'))->assertOk()->assertSee(route('mantenimientos.index'), false);
             $this->get(route('operaciones.index'))->assertOk();
         }
     }

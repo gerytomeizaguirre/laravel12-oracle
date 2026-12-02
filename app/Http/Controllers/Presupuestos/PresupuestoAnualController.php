@@ -1,0 +1,110 @@
+<?php
+
+namespace App\Http\Controllers\Presupuestos;
+
+use App\Actions\Presupuestos\GestionPresupuestoAnual;
+use App\Enums\TipoMovimientoPresupuesto;
+use App\Http\Controllers\Controller;
+use App\Models\Area;
+use App\Models\Moneda;
+use App\Models\PresupuestoAnual;
+use App\Policies\PresupuestoAnualPolicy;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Gate;
+use Illuminate\Validation\Rule;
+use Illuminate\View\View;
+
+/** Presupuesto anual: total, distribución porcentual por áreas, balances y estado de cuenta. */
+class PresupuestoAnualController extends Controller
+{
+    public function __construct(private GestionPresupuestoAnual $gestion) {}
+
+    public function index(Request $request): View
+    {
+        Gate::authorize('viewAny', PresupuestoAnual::class);
+
+        return view('presupuestos-anuales.index', [
+            'presupuestos' => PresupuestoAnual::query()->with(['moneda', 'asignaciones', 'movimientos'])->orderByDesc('anio')->get(),
+        ]);
+    }
+
+    public function create(): View
+    {
+        Gate::authorize('create', PresupuestoAnual::class);
+
+        return view('presupuestos-anuales.formulario', ['monedas' => Moneda::query()->where('activo', true)->orderBy('codigo')->get()]);
+    }
+
+    public function store(Request $request): RedirectResponse
+    {
+        Gate::authorize('create', PresupuestoAnual::class);
+        $v = $request->validate([
+            'anio' => ['required', 'integer', 'between:2000,2100'],
+            'moneda_id' => ['required', 'integer', 'min:1'],
+            'monto_total' => ['required', 'numeric', 'min:1', 'max:9999999999999'],
+            'descripcion' => ['nullable', 'string', 'max:500'],
+        ]);
+        $presupuesto = $this->gestion->crear($request->user(), $v);
+
+        return redirect()->route('presupuestos-anuales.show', $presupuesto)->with('status', 'Presupuesto '.$presupuesto->anio.' creado. Distribuye ahora los porcentajes por área.');
+    }
+
+    public function show(Request $request, PresupuestoAnual $presupuesto): View
+    {
+        Gate::authorize('view', $presupuesto);
+        $actor = $request->user();
+        $presupuesto->load(['moneda', 'asignaciones.area:id,codigo,nombre', 'historial.area:id,nombre', 'historial.registradoPor:id,name']);
+        $presupuesto->load(['movimientos' => fn ($q) => $q->orderBy('fecha')->orderBy('id'),
+            'movimientos.area:id,nombre', 'movimientos.mantenimiento:id,codigo,nombre', 'movimientos.proyecto:id,codigo', 'movimientos.moneda']);
+        $visibles = PresupuestoAnualPolicy::areasVisibles($actor);
+        $filtros = $request->validate([
+            'area' => ['nullable', 'integer', 'min:1'],
+            'tipo' => ['nullable', Rule::enum(TipoMovimientoPresupuesto::class)],
+        ]);
+        $areaFiltro = isset($filtros['area']) && ($visibles === null || in_array((int) $filtros['area'], $visibles, true)) ? (int) $filtros['area'] : null;
+        $balances = $presupuesto->asignaciones->filter(fn ($a) => $visibles === null || in_array((int) $a->area_id, $visibles, true))
+            ->map(fn ($a) => ['asignacion' => $a, 'monto' => $presupuesto->montoArea($a)] + $presupuesto->balanceArea((int) $a->area_id))->values();
+        $movimientos = $presupuesto->movimientos
+            ->filter(fn ($m) => $visibles === null || in_array((int) $m->area_id, $visibles, true))
+            ->when($areaFiltro, fn ($c) => $c->where('area_id', $areaFiltro))
+            ->when($filtros['tipo'] ?? null, fn ($c, $t) => $c->filter(fn ($m) => $m->tipo->value === $t));
+        $totalCentavos = PresupuestoAnual::centavos($presupuesto->monto_total);
+        $distribuido = (int) $presupuesto->asignaciones->sum(fn ($a) => $presupuesto->montoArea($a));
+
+        return view('presupuestos-anuales.show', [
+            'presupuesto' => $presupuesto,
+            'balances' => $balances,
+            'movimientos' => $movimientos->values(),
+            'filtros' => $filtros,
+            'areas' => Area::query()->where('activo', true)->orderBy('nombre')->get(['id', 'codigo', 'nombre']),
+            'totalCentavos' => $totalCentavos,
+            'noDistribuido' => $totalCentavos - $distribuido,
+            'todasLasAreas' => $visibles === null,
+        ]);
+    }
+
+    public function distribuir(Request $request, PresupuestoAnual $presupuesto): RedirectResponse
+    {
+        Gate::authorize('update', $presupuesto);
+        $v = $request->validateWithBag('distribucion', [
+            'porcentajes' => ['required', 'array'], 'porcentajes.*' => ['nullable', 'numeric', 'min:0', 'max:100'],
+            'motivo' => ['nullable', 'string', 'max:500'],
+        ]);
+        $this->gestion->distribuir($request->user(), $presupuesto, $v['porcentajes'], $v['motivo'] ?? null);
+
+        return back()->with('status', 'Distribución guardada. El historial conserva cada cambio.');
+    }
+
+    public function reasignar(Request $request, PresupuestoAnual $presupuesto): RedirectResponse
+    {
+        Gate::authorize('update', $presupuesto);
+        $v = $request->validateWithBag('reasignacion', [
+            'desde' => ['required', 'integer', 'min:1'], 'hacia' => ['required', 'integer', 'min:1', 'different:desde'],
+            'monto' => ['required', 'numeric', 'min:0.01'], 'motivo' => ['required', 'string', 'min:5', 'max:300'],
+        ]);
+        $this->gestion->reasignar($request->user(), $presupuesto, (int) $v['desde'], (int) $v['hacia'], (string) $v['monto'], $v['motivo']);
+
+        return back()->with('status', 'Reasignación registrada.');
+    }
+}

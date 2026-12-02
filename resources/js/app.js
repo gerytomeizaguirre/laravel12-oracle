@@ -333,3 +333,30 @@ document.querySelectorAll('select[data-filtra-por-proceso]').forEach((proceso) =
     proceso.addEventListener('change', aplicar);
     aplicar();
 });
+
+// Modales de acciones cortas (crear tarea, asignar responsable, cambiar estado, confirmar eliminación): <dialog>
+// nativo, sin iframes. El formulario interior se envía de forma normal; con errores de validación el servidor marca
+// el diálogo con data-abrir-al-cargar para reabrirlo con los mensajes.
+document.querySelectorAll('[data-abrir-modal]').forEach((boton) => {
+    boton.addEventListener('click', () => document.getElementById(boton.dataset.abrirModal)?.showModal());
+});
+document.querySelectorAll('dialog [data-cerrar-modal]').forEach((boton) => {
+    boton.addEventListener('click', () => boton.closest('dialog')?.close());
+});
+document.querySelectorAll('dialog[data-abrir-al-cargar]').forEach((dialogo) => dialogo.showModal());
+
+// Infraestructura crítica: muestra solo las subáreas del área elegida (ayuda visual; el servidor revalida).
+document.querySelectorAll('select[data-filtra-subareas-area]').forEach((area) => {
+    const subarea = document.getElementById(area.dataset.filtraSubareasArea);
+    if (!subarea) return;
+    const aplicar = () => {
+        Array.from(subarea.options).forEach((opcion) => {
+            if (!opcion.value) return;
+            const visible = opcion.dataset.area === area.value;
+            opcion.hidden = !visible;
+            if (!visible && opcion.selected) subarea.value = '';
+        });
+    };
+    area.addEventListener('change', aplicar);
+    aplicar();
+});

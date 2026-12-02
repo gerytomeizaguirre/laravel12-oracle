@@ -46,8 +46,10 @@ class GestionAreasTest extends TestCase
         $laura = User::factory()->rol('supervisor')->create(['name' => 'Laura Gómez']);
         $diego = User::factory()->rol('supervisor')->create(['name' => 'Diego Morales']);
 
-        $this->actingAs($this->admin)->get(route('areas.create'))->assertOk()
-            ->assertSee('Crear nueva área')->assertSee('Laura Gómez')->assertDontSee('presupuesto', false);
+        $formulario = $this->actingAs($this->admin)->get(route('areas.create'))->assertOk()
+            ->assertSee('Crear nueva área')->assertSee('Laura Gómez');
+        // El formulario no pide presupuesto (el menú lateral sí enlaza Finanzas → Presupuestos).
+        $this->assertStringNotContainsStringIgnoringCase('presupuesto', $this->contenidoPrincipal($formulario));
 
         $respuesta = $this->post(route('areas.store'), $this->datos(['responsable_id' => $laura->id, 'supervisores' => [$diego->id]]));
         $area = Area::where('codigo', 'AREA-MNT')->sole();
@@ -235,12 +237,17 @@ class GestionAreasTest extends TestCase
         Area::factory()->inactiva()->create(['codigo' => 'AREA-OLD', 'nombre' => 'Archivo histórico']);
 
         $this->actingAs($this->admin);
+        // Contenido principal: el menú lateral contiene «Mantenimientos».
+        $lista = fn (array $filtros) => $this->contenidoPrincipal($this->get(route('areas.index', $filtros))->assertOk());
         $this->get(route('areas.index', ['q' => 'mnt']))->assertSee('Mantenimiento')->assertDontSee('Logística');
-        $this->get(route('areas.index', ['q' => 'LOGÍ']))->assertSee('Logística')->assertDontSee('Mantenimiento');
+        $this->assertStringContainsString('Logística', $lista(['q' => 'LOGÍ']));
+        $this->assertStringNotContainsString('Mantenimiento', $lista(['q' => 'LOGÍ']));
         $this->get(route('areas.index', ['q' => 'laura']))->assertSee('Mantenimiento')->assertDontSee('Logística');
-        $this->get(route('areas.index', ['estado' => 'inactivas']))->assertSee('Archivo histórico')->assertDontSee('Mantenimiento');
+        $this->assertStringContainsString('Archivo histórico', $lista(['estado' => 'inactivas']));
+        $this->assertStringNotContainsString('Mantenimiento', $lista(['estado' => 'inactivas']));
         $this->get(route('areas.index', ['estado' => 'activas']))->assertDontSee('Archivo histórico');
-        $this->get(route('areas.index', ['responsable' => 'sin']))->assertSee('Logística')->assertDontSee('Mantenimiento');
+        $this->assertStringContainsString('Logística', $lista(['responsable' => 'sin']));
+        $this->assertStringNotContainsString('Mantenimiento', $lista(['responsable' => 'sin']));
         $this->get(route('areas.index', ['q' => '%']))->assertSee('No se encontraron áreas');
         $this->get(route('areas.index', ['q' => '_']))->assertSee('No se encontraron áreas');
     }

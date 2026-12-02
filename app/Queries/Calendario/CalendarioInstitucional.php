@@ -12,6 +12,7 @@ use App\Models\Contrato;
 use App\Models\EntregableProyecto;
 use App\Models\GarantiaContrato;
 use App\Models\HitoProyecto;
+use App\Models\Mantenimiento;
 use App\Models\OcurrenciaMantenimiento;
 use App\Models\Operacion;
 use App\Models\PlanMantenimiento;
@@ -19,6 +20,7 @@ use App\Models\Proyecto;
 use App\Models\Recurso;
 use App\Models\Reserva;
 use App\Models\Tarea;
+use App\Models\TareaTrabajo;
 use App\Models\User;
 use App\Support\Mantenimiento\CalendarioPreventivo;
 use Carbon\CarbonImmutable;
@@ -94,6 +96,10 @@ class CalendarioInstitucional
         }
         if ($quiere('tarea')) {
             array_push($eventos, ...$this->tareas($actor, $d, $h, $filtro));
+            array_push($eventos, ...$this->tareasTrabajo($actor, $d, $h, $filtro));
+        }
+        if ($quiere('preventivo') || $quiere('correctivo')) {
+            array_push($eventos, ...$this->mantenimientos($actor, $d, $h, $filtro, $quiere));
         }
         if ($quiere('preventivo')) {
             array_push($eventos, ...$this->preventivos($actor, $d, $h, $filtro));
@@ -213,6 +219,71 @@ class CalendarioInstitucional
             ->whereIn('operacion_id', Operacion::query()->select('operaciones.id')
                 ->when($filtro['area'], fn (Builder $o, int $a) => $o->where('area_id', $a))
                 ->when($filtro['proceso'], fn (Builder $o, int $p) => $o->where('proceso_id', $p))));
+    }
+
+    /**
+     * Mantenimientos de activos (infraestructura crítica): cada fecha programada según su periodicidad dentro del rango
+     * (calculada al consultar; no se crea nada). Los correctivos tienen una sola fecha. Los eliminados no aparecen.
+     */
+    private function mantenimientos(User $actor, string $d, string $h, array $filtro, \Closure $quiere): array
+    {
+        if (! $actor->can('viewAny', Mantenimiento::class)) {
+            return [];
+        }
+        $consulta = Mantenimiento::query()->visiblePara($actor)
+            ->whereDate('fecha_programada', '<=', $h)
+            ->where(fn (Builder $q) => $q->whereNull('fecha_fin_programacion')->orWhereDate('fecha_fin_programacion', '>=', $d))
+            ->when($filtro['proceso'], fn (Builder $q, int $p) => $q->whereHas('activo', fn (Builder $a) => $a->where('proceso_id', $p)))
+            ->when($filtro['area'], fn (Builder $q, int $a) => $q->whereHas('activo.proceso', fn (Builder $p) => $p->where('area_id', $a)))
+            ->with('activo:id,codigo')->orderBy('id')
+            ->get(['id', 'codigo', 'nombre', 'tipo', 'estado', 'periodicidad', 'fecha_programada', 'fecha_fin_programacion', 'activo_id']);
+        $desde = CarbonImmutable::createFromFormat('!Y-m-d', $d, Operacion::ZONA);
+        $hasta = CarbonImmutable::createFromFormat('!Y-m-d', $h, Operacion::ZONA);
+        $eventos = [];
+        foreach ($consulta as $m) {
+            $categoria = $m->tipo->value === 'correctivo' ? 'correctivo' : 'preventivo';
+            if (! $quiere($categoria)) {
+                continue;
+            }
+            $inicio = CarbonImmutable::createFromFormat('!Y-m-d', self::civil($m->getRawOriginal('fecha_programada')), Operacion::ZONA);
+            $fin = $m->fecha_fin_programacion
+                ? CarbonImmutable::createFromFormat('!Y-m-d', self::civil($m->getRawOriginal('fecha_fin_programacion')), Operacion::ZONA)->min($hasta)
+                : $hasta;
+            foreach ($m->periodicidad->fechas($inicio, $fin, 400) as $fecha) {
+                if ($fecha->lt($desde)) {
+                    continue;
+                }
+                $eventos[] = self::evento('mantenimiento', $m->id, 'programada', $fecha->toDateString(), null,
+                    "{$m->codigo} · {$m->nombre}", $m->estado->etiqueta(), $categoria, route('mantenimientos.show', $m->id),
+                    'Fecha programada · Activo '.($m->activo?->codigo ?? '').' · '.$m->periodicidad->etiqueta());
+            }
+        }
+
+        return $eventos;
+    }
+
+    /** Tareas de mantenimientos y de obras de proyecto, por su fecha prevista. */
+    private function tareasTrabajo(User $actor, string $d, string $h, array $filtro): array
+    {
+        if (! $actor->can('viewAny', TareaTrabajo::class)) {
+            return [];
+        }
+        $porActivo = fn (Builder $a) => $a
+            ->when($filtro['proceso'], fn (Builder $q, int $p) => $q->where('proceso_id', $p))
+            ->when($filtro['area'], fn (Builder $q, int $ar) => $q->whereHas('proceso', fn (Builder $p) => $p->where('area_id', $ar)));
+        $tareas = TareaTrabajo::query()->visiblePara($actor)->whereBetween('fecha_prevista', [$d, $h])
+            ->when($filtro['area'] || $filtro['proceso'], fn (Builder $q) => $q->where(fn (Builder $w) => $w
+                ->whereHas('mantenimiento.activo', $porActivo)
+                ->orWhereHas('proyecto', fn (Builder $p) => $p->whereIn('operacion_id', Operacion::query()->select('operaciones.id')
+                    ->when($filtro['area'], fn (Builder $o, int $a) => $o->where('area_id', $a))
+                    ->when($filtro['proceso'], fn (Builder $o, int $pr) => $o->where('proceso_id', $pr))))))
+            ->with(['mantenimiento:id,codigo', 'proyecto:id,codigo'])->orderBy('id')
+            ->get(['id', 'descripcion', 'estado', 'fecha_prevista', 'mantenimiento_id', 'proyecto_id']);
+
+        return $tareas->map(fn (TareaTrabajo $t) => self::evento('tarea-trabajo', $t->id, 'prevista', self::civil($t->getRawOriginal('fecha_prevista')), null,
+            $t->descripcion, $t->estado->etiqueta(), 'tarea',
+            $t->mantenimiento_id ? route('mantenimientos.show', $t->mantenimiento_id) : route('obra-proyecto.show', $t->proyecto_id),
+            'Fecha prevista · '.$t->contexto()))->all();
     }
 
     private function preventivos(User $actor, string $d, string $h, array $filtro): array

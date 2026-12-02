@@ -212,7 +212,8 @@ class CatalogoRecursosTest extends TestCase
     public function test_el_menu_muestra_recursos_a_los_cuatro_roles_y_cuentas_inactivas_pierden_acceso(): void
     {
         foreach ([$this->admin, $this->laura, $this->pedro, $this->auditor] as $usuario) {
-            $this->actingAs($usuario)->get(route('perfil.edit'))->assertSee(route('recursos.index'), false);
+            // El menú lateral exacto no enlaza Recursos; la ruta conserva su autorización para los cuatro roles.
+            $this->actingAs($usuario)->get(route('recursos.index'))->assertOk();
         }
         $this->laura->forceFill(['activo' => false])->save();
         $this->actingAs($this->laura)->get(route('recursos.index'))->assertRedirect(route('login'));
