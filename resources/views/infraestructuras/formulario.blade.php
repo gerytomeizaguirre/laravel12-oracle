@@ -1,5 +1,5 @@
 @php($editando = $infraestructura->exists)
-<x-layouts.cuenta :title="$editando ? 'Editar infraestructura' : 'Registrar infraestructura'" seccion="Activos">
+<x-layouts.cuenta :title="$editando ? 'Editar infraestructura' : 'Registrar infraestructura'" seccion="Organización">
     <div class="mb-7"><p class="mb-2 text-sm font-semibold text-blue-700">Infraestructura crítica</p>
         <h1 class="text-3xl font-bold tracking-tight">{{ $editando ? 'Editar '.$infraestructura->codigo : 'Registrar infraestructura crítica' }}</h1></div>
     <form method="POST" action="{{ $editando ? route('infraestructuras.update', $infraestructura) : route('infraestructuras.store') }}" class="panel grid gap-5 md:grid-cols-2" novalidate>

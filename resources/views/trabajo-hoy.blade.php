@@ -8,29 +8,27 @@
         <div class="panel"><dt class="text-xs font-semibold uppercase text-slate-500">Para hoy</dt><dd class="mt-2 text-3xl font-bold text-blue-900" data-contador-hoy>{{ $deHoy->count() }}</dd></div>
         <div class="panel"><dt class="text-xs font-semibold uppercase text-slate-500">Próximos 7 días</dt><dd class="mt-2 text-3xl font-bold text-slate-700">{{ $proximas->count() }}</dd></div>
     </dl>
-    @foreach(['Atrasadas' => $atrasadas, 'Para hoy' => $deHoy, 'Próximos 7 días' => $proximas] as $titulo => $lista)
-        <section class="panel mb-6">
-            <h2 class="text-lg font-semibold">{{ $titulo }}</h2>
-            <ul class="mt-3 divide-y divide-slate-100">
-                @forelse($lista as $t)
-                    <li class="flex flex-wrap items-center justify-between gap-3 py-3 text-sm">
-                        <div><p class="font-medium">{{ $t->descripcion }}</p>
-                            <p class="text-slate-500">
-                                @if($t->mantenimiento)<a class="enlace" href="{{ route('mantenimientos.show', $t->mantenimiento) }}">{{ $t->mantenimiento->codigo }} · {{ $t->mantenimiento->nombre }}</a> · {{ $t->mantenimiento->activo?->nombre }}
-                                @elseif($t->proyecto)<a class="enlace" href="{{ route('obra-proyecto.show', $t->proyecto) }}">Proyecto {{ $t->proyecto->codigo }} · {{ $t->proyecto->operacion?->nombre }}</a>@endif
-                            </p></div>
-                        <div class="flex items-center gap-3"><span class="text-slate-600">{{ $t->fecha_prevista->format('d/m/Y') }}</span><x-mantenimientos.estado :estado="$t->estado" /></div>
-                    </li>
-                @empty
-                    <li class="py-3 text-sm text-slate-500">Nada pendiente.</li>
-                @endforelse
-            </ul>
-        </section>
-    @endforeach
-    @if($mantenimientos->isNotEmpty())
-        <section class="panel">
-            <h2 class="text-lg font-semibold">Mantenimientos a tu cargo vencidos o de hoy</h2>
-            @include('mantenimientos.partials.tabla', ['mantenimientos' => $mantenimientos])
-        </section>
+    @if($atrasadas->isEmpty() && $deHoy->isEmpty() && $proximas->isEmpty() && $supervisadas->isEmpty() && $mantenimientos->isEmpty())
+        <p class="panel mb-6 text-sm text-slate-600" data-sin-trabajo>No tienes tareas ni mantenimientos asignados para hoy ni para los próximos siete días. Cuando un supervisor te asigne trabajo aparecerá aquí; puedes consultar otros períodos en <a class="enlace" href="{{ route('tareas-trabajo.index') }}">Tareas</a>.</p>
+    @else
+        @foreach(['Atrasadas' => $atrasadas, 'Para hoy' => $deHoy, 'Próximos 7 días' => $proximas] as $titulo => $lista)
+            <section class="panel mb-6">
+                <h2 class="text-lg font-semibold">{{ $titulo }}</h2>
+                @include('partials.trabajo-hoy-lista', ['lista' => $lista, 'vacio' => 'Nada pendiente.'])
+            </section>
+        @endforeach
+        @if($esSupervisor)
+            <section class="panel mb-6" data-tareas-supervisadas>
+                <h2 class="text-lg font-semibold">Tareas que supervisas</h2>
+                <p class="mt-1 text-sm text-slate-500">Tareas pendientes, atrasadas o de los próximos 7 días de los mantenimientos que tienes a cargo, asignadas a tu equipo.</p>
+                @include('partials.trabajo-hoy-lista', ['lista' => $supervisadas, 'vacio' => 'Tu equipo no tiene tareas pendientes en tus mantenimientos.', 'marcarAtraso' => true])
+            </section>
+        @endif
+        @if($mantenimientos->isNotEmpty())
+            <section class="panel">
+                <h2 class="text-lg font-semibold">Mantenimientos a tu cargo vencidos o de hoy</h2>
+                @include('mantenimientos.partials.tabla', ['mantenimientos' => $mantenimientos])
+            </section>
+        @endif
     @endif
 </x-layouts.cuenta>

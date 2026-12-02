@@ -1,6 +1,7 @@
 <x-layouts.cuenta title="Proveedores" seccion="Contratación">
     <div class="mb-6 flex flex-wrap items-center justify-between gap-3"><h1 class="text-3xl font-bold">Proveedores y contratistas</h1>
         @can('create', App\Models\Proveedor::class)<a class="boton" href="{{ route('proveedores.create') }}">Registrar proveedor</a>@endcan</div>
+    @include('contratos.partials.pestanas')
     <x-avisos />
     <form method="GET" class="panel mb-6 flex flex-wrap items-end gap-3">
         <label class="text-sm">Buscar <input class="campo mt-1 block" name="q" value="{{ $filtros['q'] ?? '' }}" placeholder="Código o razón social"></label>

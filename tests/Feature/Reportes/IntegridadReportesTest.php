@@ -543,4 +543,47 @@ class IntegridadReportesTest extends TestCase
         $this->assertLessThanOrEqual($antes[0] + 2, $despues[0], 'Vista previa: el número de consultas no crece por fila.');
         $this->assertLessThanOrEqual($antes[1] + 2, $despues[1], 'Exportación: el número de consultas no crece por fila.');
     }
+
+    /**
+     * Fase 1 (H): cada opción de descarga visible para cada rol produce un archivo íntegro (no solo HTTP 200): el PDF
+     * tiene cabecera, páginas y cierre, y su texto incluye el título; el XLSX es un ZIP válido que se abre, sin
+     * fórmulas, con la hoja «Datos» y las columnas del reporte. Los reportes no disponibles responden 403.
+     */
+    public function test_fase1_todas_las_descargas_producen_archivos_integros_por_rol(): void
+    {
+        $catalogo = app(CatalogoReportes::class);
+        $claves = ['operaciones', 'actividades', 'mantenimiento', 'tickets', 'proyectos', 'reservas', 'economico'];
+        $generados = 0;
+        foreach (['admin', 'laura', 'sofia', 'pedro', 'auditor'] as $nombre) {
+            $actor = $this->{$nombre};
+            $disponibles = $catalogo->disponiblesPara($actor);
+            foreach ($claves as $clave) {
+                if (! isset($disponibles[$clave])) {
+                    $this->actingAs($actor)->get(route('reportes.exportar', ['reporte' => $clave, 'formato' => 'pdf'] + $this->hoy()))->assertForbidden();
+
+                    continue;
+                }
+                $reporte = $disponibles[$clave];
+                // Primer criterio de fecha del reporte, como el que ofrece la interfaz por defecto.
+                $q = ['fecha' => array_key_first($reporte->fechas()), 'desde' => '2026-01-01', 'hasta' => '2026-12-31'];
+                $pdf = $this->descargar($actor, $clave, 'pdf', $q);
+                $this->assertStringStartsWith('%PDF-', $pdf, "{$nombre}/{$clave}: el PDF tiene cabecera.");
+                $this->assertStringContainsString('%%EOF', substr($pdf, -64), "{$nombre}/{$clave}: el PDF está completo.");
+                $this->assertGreaterThanOrEqual(1, $this->paginasPdf($pdf), "{$nombre}/{$clave}: el PDF tiene páginas.");
+                $this->assertStringContainsString($reporte->titulo(), $this->textoPdf($pdf), "{$nombre}/{$clave}: el PDF muestra el título.");
+
+                $xlsx = $this->descargar($actor, $clave, 'xlsx', $q);
+                $partes = $this->zipXlsx($xlsx);
+                $this->assertArrayHasKey('xl/workbook.xml', $partes, "{$nombre}/{$clave}: el XLSX tiene libro.");
+                foreach ($partes as $xml) {
+                    $this->assertStringNotContainsString('<f>', $xml, "{$nombre}/{$clave}: el XLSX no contiene fórmulas.");
+                }
+                $hojas = $this->leerXlsx($xlsx);
+                $this->assertArrayHasKey('Datos', $hojas, "{$nombre}/{$clave}: el XLSX se abre con su hoja de datos.");
+                $this->assertCount(count($reporte->columnas($actor)), $this->encabezadosXlsx($hojas), "{$nombre}/{$clave}: columnas completas.");
+                $generados += 2;
+            }
+        }
+        $this->assertGreaterThanOrEqual(10, $generados, 'El barrido generó archivos reales para varios roles.');
+    }
 }

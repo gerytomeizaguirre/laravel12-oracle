@@ -64,8 +64,8 @@ class ActivoController extends Controller
     public function show(Request $request, Activo $activo, ListadoActivos $listado, HistorialTecnicoActivo $tecnico): View
     {
         Gate::authorize('view', $activo);
-        $activo->load(['tipo:id,codigo,nombre,activo', 'proceso:id,codigo,nombre,activo', 'subarea:id,proceso_id,codigo,nombre,activo',
-            'responsable:id,name,activo', 'infraestructura.area']);
+        $activo->load(['tipo:id,codigo,nombre,activo', 'proceso:id,codigo,nombre,activo,area_id', 'proceso.area:id,nombre', 'subarea:id,proceso_id,codigo,nombre,activo',
+            'responsable:id,name,activo', 'infraestructura.area', 'infraestructura.subarea']);
 
         return view('activos.show', [
             'activo' => $activo,

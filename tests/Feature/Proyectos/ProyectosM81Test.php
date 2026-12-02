@@ -1065,4 +1065,29 @@ class ProyectosM81Test extends TestCase
         $this->assertFalse($this->ana->can('view', $proyecto));
         $this->assertFalse($this->ana->can('verHistorial', $proyecto));
     }
+
+    /** Fase 1 (E): «¿Qué sigue?» muestra las acciones según estado y permisos y explica por qué no están disponibles. */
+    public function test_fase1_que_sigue_explica_acciones_por_estado_y_rol(): void
+    {
+        $proyecto = $this->proyecto(['modalidad' => 'mixta']);
+        $panel = fn (User $u) => $this->actingAs($u)->get(route('proyectos.show', $proyecto))->assertOk();
+
+        $panel($this->laura)->assertSee('¿Qué sigue?')->assertSee('Planificar la orden central')
+            ->assertSee(route('proyectos.edit', $proyecto), false)
+            // Supervisar no basta para contratar: se explica la facultad contractual que falta.
+            ->assertDontSee(route('contratos.create', $proyecto), false)->assertSee('requiere la facultad contractual de gestor');
+        $panel($this->administrador)->assertSee('El Administrador consulta el proyecto, pero no realiza actos operativos')
+            ->assertDontSee(route('proyectos.edit', $proyecto), false);
+
+        // Fuera de borrador, la edición explica la protección del alcance; un proyecto interno no ofrece contratos.
+        $proyecto->operacion->forceFill(['estado' => 'planificada'])->save();
+        $panel($this->laura)->assertSee('el alcance queda protegido')->assertSee('Solicitar la autorización técnica');
+        $interno = $this->proyecto(['nombre' => 'Interno']);
+        $panel = $this->actingAs($this->laura)->get(route('proyectos.show', $interno))->assertOk();
+        $panel->assertDontSee('Registrar un contrato (queda en borrador');
+
+        // Terminal: sin acciones y con el motivo.
+        $interno->operacion->forceFill(['estado' => 'cancelada'])->save();
+        $this->actingAs($this->laura)->get(route('proyectos.show', $interno))->assertOk()->assertSee('no admite más cambios');
+    }
 }

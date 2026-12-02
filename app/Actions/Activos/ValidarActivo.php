@@ -21,7 +21,7 @@ class ValidarActivo
 
     public static function normalizar(array $datos): array
     {
-        foreach (['codigo', 'nombre', 'descripcion', 'ubicacion', 'marca', 'modelo', 'numero_serie', 'especificaciones'] as $campo) {
+        foreach (['codigo', 'nombre', 'descripcion', 'ubicacion', 'marca', 'modelo', 'numero_serie', 'especificaciones', 'responsable_nombre'] as $campo) {
             if (isset($datos[$campo]) && is_string($datos[$campo])) {
                 $datos[$campo] = trim($datos[$campo]);
                 if ($datos[$campo] === '' && $campo !== 'codigo' && $campo !== 'nombre') {
@@ -47,7 +47,7 @@ class ValidarActivo
         ];
     }
 
-    public static function reglasActivo(?Activo $actual): array
+    public static function reglasActivo(?Activo $actual, array $datos = []): array
     {
         $hoy = Date::now(Operacion::ZONA)->toDateString();
 
@@ -68,6 +68,7 @@ class ValidarActivo
             'estado_tecnico' => ['required', Rule::enum(EstadoTecnico::class)],
             'fecha_puesta_servicio' => ['nullable', 'date_format:Y-m-d', 'before_or_equal:'.$hoy],
             // Igual que en F1.1: supervisores activos; se permite conservar un responsable histórico.
+            'responsable_nombre' => ['nullable', 'string', 'max:150', Rule::prohibitedIf(fn () => ! empty($datos['responsable_id']))],
             'responsable_id' => ['nullable', 'integer', Rule::exists('users', 'id')->where(function ($q) use ($actual) {
                 $q->where(fn ($q) => $q->where('activo', true)->where('rol', Rol::Supervisor->value));
                 if ($actual?->responsable_id) {
@@ -85,6 +86,7 @@ class ValidarActivo
             'codigo.prohibited' => 'El código es permanente y no se puede modificar.',
             'activo.prohibited' => 'Utiliza las acciones Activar o Desactivar.',
             'responsable_id.exists' => 'Selecciona un supervisor activo o conserva el responsable actual.',
+            'responsable_nombre.prohibited' => 'Indica un nombre externo o vincula una cuenta interna, no ambos.',
             'fecha_puesta_servicio.before_or_equal' => 'La fecha de adquisición o puesta en servicio no puede ser futura.',
         ];
     }

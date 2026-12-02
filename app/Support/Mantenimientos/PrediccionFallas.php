@@ -26,7 +26,8 @@ class PrediccionFallas
             ->values()->all();
 
         try {
-            $resultado = Process::timeout((int) config('prediccion.timeout', 5))
+            // Directorio de trabajo explícito: heredar uno inaccesible (p. ej. al invocarse desde consola) impedía lanzar Python.
+            $resultado = Process::path(base_path())->timeout((int) config('prediccion.timeout', 5))
                 ->input(json_encode(['fechas' => $fechas]))
                 ->run([(string) config('prediccion.python'), '-I', (string) config('prediccion.script')]);
             $datos = $resultado->successful() ? json_decode($resultado->output(), true) : null;

@@ -286,7 +286,7 @@ class NotificacionesInternasTest extends TestCase
         $this->get(route('notificaciones.index'))->assertRedirect(route('login'));
         $this->patch(route('notificaciones.leer-seleccionadas'), ['ids' => []])->assertRedirect(route('login'));
         $this->crearActividad($this->laura, $this->pedro);
-        $this->actingAs($this->pedro)->get(route('dashboard'))->assertOk()->assertSee('Notificaciones · 1 sin leer')->assertSee(route('calendario'), false);
+        $this->actingAs($this->pedro)->get(route('panel.indicadores'))->assertOk()->assertSee('Notificaciones · 1 sin leer')->assertSee(route('calendario'), false);
         $this->pedro->forceFill(['activo' => false])->save();
         $this->actingAs($this->pedro->fresh())->get(route('notificaciones.index'))->assertRedirect(route('login'));
         $this->assertGuest();

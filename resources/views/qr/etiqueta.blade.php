@@ -24,7 +24,7 @@
                 <p class="mt-3 text-sm text-slate-600">Generado el {{ $vigente->created_at->setTimezone($zona)->format('d/m/Y H:i') }} por {{ $vigente->generadoPor?->name }}.</p>
                 <p class="mt-3"><a class="boton" href="{{ route('qr.'.$tipo.'.svg', $ficha) }}">Descargar etiqueta (SVG)</a></p>
             @else
-                <p class="mt-5 rounded-xl bg-slate-50 p-4 text-sm text-slate-700" data-qr-sin-vigente>Esta ficha no tiene un código QR vigente. Mientras tanto se puede abrir escribiendo su código en <a class="enlace" href="{{ route('qr.manual') }}">Abrir ficha por código</a>.</p>
+                <p class="mt-5 rounded-xl bg-slate-50 p-4 text-sm text-slate-700" data-qr-sin-vigente>Esta ficha no tiene un código QR vigente. Mientras tanto se puede encontrar buscando su nombre o código en <a class="enlace" href="{{ route('activos.index') }}">Activos</a>.</p>
             @endif
         </section>
 

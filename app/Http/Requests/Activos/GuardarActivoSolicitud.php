@@ -24,7 +24,7 @@ class GuardarActivoSolicitud extends FormRequest
 
     public function rules(): array
     {
-        return ValidarActivo::reglasActivo($this->route('activo'));
+        return ValidarActivo::reglasActivo($this->route('activo'), $this->all());
     }
 
     public function messages(): array

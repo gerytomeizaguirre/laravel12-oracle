@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Mantenimientos;
 
 use App\Enums\EstadoMantenimiento;
 use App\Enums\EstadoTareaTrabajo;
+use App\Enums\Rol;
 use App\Http\Controllers\Controller;
 use App\Models\Mantenimiento;
 use App\Models\Operacion;
@@ -11,7 +12,12 @@ use App\Models\TareaTrabajo;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
 
-/** «¿Qué vas a trabajar hoy?»: tareas propias de hoy, atrasadas y próximas, con su mantenimiento o proyecto. */
+/**
+ * «¿Qué vas a trabajar hoy?»: tareas propias de hoy, atrasadas y próximas, con su mantenimiento o proyecto.
+ * El Supervisor ve además, aparte y con su responsable, las tareas pendientes de los mantenimientos que supervisa (las
+ * mismas por las que recibe avisos de atraso). Nunca se muestran tareas ajenas solo para no dejar la pantalla vacía.
+ * Las tareas eliminadas lógicamente quedan fuera por el alcance de SoftDeletes.
+ */
 class TrabajoHoyController extends Controller
 {
     public function __invoke(Request $request): View
@@ -19,17 +25,28 @@ class TrabajoHoyController extends Controller
         $actor = $request->user();
         abort_unless($actor->puedeAcceder(), 403);
         $hoy = now(Operacion::ZONA)->toDateString();
-        $base = fn () => TareaTrabajo::query()->where('responsable_id', $actor->id)->where('estado', '!=', EstadoTareaTrabajo::Completada->value)
-            ->with(['mantenimiento:id,codigo,nombre,activo_id,estado', 'mantenimiento.activo:id,codigo,nombre', 'proyecto:id,codigo,operacion_id', 'proyecto.operacion:id,nombre']);
+        $limite = now(Operacion::ZONA)->addDays(7)->toDateString();
+        $relaciones = ['responsable:id,name', 'mantenimiento:id,codigo,nombre,activo_id,estado', 'mantenimiento.activo:id,codigo,nombre',
+            'proyecto:id,codigo,operacion_id', 'proyecto.operacion:id,nombre'];
+        $base = fn () => TareaTrabajo::query()->where('responsable_id', $actor->id)->where('estado', '!=', EstadoTareaTrabajo::Completada->value)->with($relaciones);
+        $esSupervisor = $actor->rolDefinido() === Rol::Supervisor;
 
         return view('trabajo-hoy', [
             'hoy' => $hoy,
             'atrasadas' => $base()->whereDate('fecha_prevista', '<', $hoy)->orderBy('fecha_prevista')->get(),
             'deHoy' => $base()->whereDate('fecha_prevista', $hoy)->orderBy('id')->get(),
-            'proximas' => $base()->whereDate('fecha_prevista', '>', $hoy)->whereDate('fecha_prevista', '<=', now(Operacion::ZONA)->addDays(7)->toDateString())->orderBy('fecha_prevista')->get(),
-            'mantenimientos' => Mantenimiento::query()->where('responsable_id', $actor->id)
+            'proximas' => $base()->whereDate('fecha_prevista', '>', $hoy)->whereDate('fecha_prevista', '<=', $limite)->orderBy('fecha_prevista')->get(),
+            'supervisadas' => $esSupervisor
+                ? TareaTrabajo::query()->where('estado', '!=', EstadoTareaTrabajo::Completada->value)
+                    ->where('responsable_id', '!=', $actor->id)
+                    ->whereHas('mantenimiento', fn ($m) => $m->where('supervisor_id', $actor->id))
+                    ->whereDate('fecha_prevista', '<=', $limite)->with($relaciones)->orderBy('fecha_prevista')->orderBy('id')->get()
+                : collect(),
+            'mantenimientos' => Mantenimiento::query()
+                ->where(fn ($q) => $q->where('responsable_id', $actor->id)->when($esSupervisor, fn ($q) => $q->orWhere('supervisor_id', $actor->id)))
                 ->whereIn('estado', [EstadoMantenimiento::Programado->value, EstadoMantenimiento::EnEjecucion->value])
                 ->whereDate('fecha_programada', '<=', $hoy)->with('activo:id,codigo,nombre')->orderBy('fecha_programada')->get(),
+            'esSupervisor' => $esSupervisor,
         ]);
     }
 }

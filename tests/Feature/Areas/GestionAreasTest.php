@@ -6,6 +6,7 @@ use App\Actions\Areas\CambiarEstadoArea;
 use App\Actions\Areas\CrearArea;
 use App\Models\Area;
 use App\Models\User;
+use App\Queries\Areas\HistorialAuditoriaArea;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -66,8 +67,11 @@ class GestionAreasTest extends TestCase
         $this->assertEqualsCanonicalizing([$laura->id, $diego->id], $valores['supervisores']['despues']);
         $this->assertStringNotContainsString('electromecánicos', DB::table('eventos_auditoria')->get()->toJson(JSON_UNESCAPED_UNICODE));
 
-        $this->get(route('areas.show', $area))->assertOk()
-            ->assertSee('Área creada')->assertSee('Por Carlos Admin')->assertSee('Laura Gómez')->assertSee('Responsable');
+        // Fase 1: la ficha ya no muestra el historial, pero la auditoría se conserva y sigue siendo legible.
+        $this->get(route('areas.show', $area))->assertOk()->assertSee('Laura Gómez')->assertSee('Responsable')->assertDontSee('Historial de auditoría');
+        $historial = collect(app(HistorialAuditoriaArea::class)->recientes($area))->map(fn ($e) => trim($e->etiqueta.' '.$e->detalle.' Por '.$e->actor))->implode(' | ');
+        $this->assertStringContainsString('Área creada', $historial);
+        $this->assertStringContainsString('Por Carlos Admin', $historial);
     }
 
     public function test_alta_sin_supervisores_y_en_estado_inactivo(): void
@@ -160,8 +164,11 @@ class GestionAreasTest extends TestCase
         $this->assertEqualsCanonicalizing(['nombre', 'descripcion', 'responsable_id', 'supervisores'], json_decode($evento->campos, true));
         $this->assertSame(['antes' => [$laura->id], 'despues' => [$diego->id]], json_decode($evento->valores, true)['supervisores']);
 
-        $this->get(route('areas.show', $area))->assertSee('Responsable: Laura Gómez → Diego Morales')
-            ->assertSee('Supervisores asignados: Diego Morales')->assertSee('Supervisores retirados: Laura Gómez');
+        $historial = collect(app(HistorialAuditoriaArea::class)->recientes($area))->map(fn ($e) => trim($e->etiqueta.' '.$e->detalle.' Por '.$e->actor))->implode(' | ');
+        foreach (['Responsable: Laura Gómez → Diego Morales', 'Supervisores asignados: Diego Morales', 'Supervisores retirados: Laura Gómez'] as $texto) {
+            $this->assertStringContainsString($texto, $historial);
+        }
+        $this->get(route('areas.show', $area))->assertOk()->assertDontSee('Historial de auditoría');
     }
 
     public function test_codigo_y_estado_no_se_modifican_desde_la_edicion(): void

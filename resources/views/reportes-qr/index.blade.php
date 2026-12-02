@@ -2,10 +2,7 @@
     <div class="mb-6"><p class="mb-2 text-sm font-semibold text-blue-700">Operaciones · Tickets</p>
         <h1 class="text-3xl font-bold tracking-tight">Reportes públicos por QR</h1>
         <p class="mt-2 text-sm text-slate-600">Fallas reportadas sin sesión desde el QR de los activos. Ningún reporte crea mantenimientos ni compromisos por sí solo.</p></div>
-    <nav aria-label="Secciones de Tickets" class="mb-6 flex gap-2 border-b border-slate-200">
-        @if($verTickets)<a href="{{ route('tickets.index') }}" class="-mb-px border-b-2 border-transparent px-4 py-2 text-sm font-medium text-slate-600 hover:text-slate-900">Tickets internos</a>@endif
-        <a href="{{ route('reportes-qr.index') }}" aria-current="page" class="-mb-px border-b-2 border-blue-700 px-4 py-2 text-sm font-medium text-blue-800">Reportes por QR</a>
-    </nav>
+    @include('tickets.partials.bandeja-nav', ['actual' => 'qr', 'verQr' => true])
     <x-avisos />
     <form method="GET" class="mb-4 flex items-end gap-3">
         <select name="estado" class="campo w-56" aria-label="Estado"><option value="">Todos los estados</option>

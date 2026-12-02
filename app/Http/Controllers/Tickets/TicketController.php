@@ -21,12 +21,14 @@ use App\Models\Activo;
 use App\Models\Operacion;
 use App\Models\Proceso;
 use App\Models\Proyecto;
+use App\Models\ReportePublico;
 use App\Models\Subarea;
 use App\Models\Ticket;
 use App\Models\User;
 use App\Queries\Despacho\ContextoDespacho;
 use App\Queries\Mantenimiento\OpcionesCorrectivo;
 use App\Queries\Operaciones\IncidenciasOrdenGeneral;
+use App\Queries\Tickets\BandejaTickets;
 use App\Queries\Tickets\CiclosTicket;
 use App\Queries\Tickets\ContinuidadTicket;
 use App\Queries\Tickets\IndicadoresTicket;
@@ -44,6 +46,20 @@ class TicketController extends Controller
     {
         $f = $request->validated();
         $actor = $request->user();
+        $verQr = $actor->can('viewAny', ReportePublico::class);
+        // Fase 1 (D.1): bandeja única. Los filtros detallados existentes (y enlaces antiguos sin «bandeja») conservan
+        // el listado de tickets internos; el formulario nuevo siempre envía «bandeja».
+        $detallados = collect(['q', 'proceso_id', 'tipo', 'prioridad', 'estado', 'responsable_id', 'vista'])->contains(fn ($c) => isset($f[$c]));
+        $bandeja = $f['bandeja'] ?? ($detallados ? 'internos' : 'todos');
+        if ($bandeja === 'qr' && ! $verQr) {
+            abort(403);
+        }
+        if ($bandeja !== 'internos') {
+            return view('tickets.index', [
+                'bandeja' => $bandeja, 'verQr' => $verQr, 'filtros' => $f,
+                'elementos' => app(BandejaTickets::class)->paginar($actor, $bandeja, $f['q'] ?? null, true, $verQr),
+            ]);
+        }
         $consulta = Ticket::query()->visiblePara($actor)->with(['proceso:id,codigo,nombre', 'activo:id,codigo,nombre',
             'creadoPor:id,name', 'responsable:id,name']);
         if ($f['q'] ?? null) {
@@ -67,7 +83,7 @@ class TicketController extends Controller
             'tickets' => $consulta->orderByDesc('id')->paginate(15)->withQueryString(),
             'procesos' => Proceso::query()->visiblePara($actor)->orderBy('nombre')->get(['id', 'codigo', 'nombre']),
             'filtros' => $f, 'tipos' => TipoTicket::cases(), 'prioridades' => Prioridad::cases(),
-            'estados' => EstadoTicket::cases(),
+            'estados' => EstadoTicket::cases(), 'bandeja' => $bandeja, 'verQr' => $verQr,
         ]);
     }
 

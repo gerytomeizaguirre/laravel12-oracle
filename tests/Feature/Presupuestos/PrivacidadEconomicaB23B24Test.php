@@ -31,7 +31,7 @@ class PrivacidadEconomicaB23B24Test extends TestCase
         $this->actingAs($this->admin)->get(route('operaciones.presupuesto.gastos.index', $orden))->assertForbidden();
         $this->actingAs($this->admin)->get(route('operaciones.presupuesto.pagos.index', $orden))->assertForbidden();
         $this->actingAs($this->admin)->get(route('operaciones.conciliacion.show', $orden))->assertForbidden();
-        $this->actingAs($this->admin)->get(route('dashboard'))->assertOk()->assertDontSee('Situación financiera');
+        $this->actingAs($this->admin)->get(route('panel.indicadores'))->assertOk()->assertDontSee('Situación financiera');
         $this->assertNull(app(PanelOperativo::class)->consultar($this->admin, null, null)['finanzas']);
         $this->assertSame([], Operacion::query()->finanzasVisiblesPara($this->admin)->pluck('id')->all());
         $this->actingAs($this->admin)->get(route('reportes.index', ['reporte' => 'economico']))->assertForbidden();

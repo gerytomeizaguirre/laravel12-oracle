@@ -51,8 +51,28 @@
         </div>
     </dl>
 
+    <div class="mb-6 grid gap-6 lg:grid-cols-2">
+        <section class="panel min-w-0">
+            <h2 class="text-lg font-semibold">Subáreas</h2>
+            <p class="mt-1 text-sm text-slate-500">Subáreas de los procesos de esta área que puedes consultar.</p>
+            @forelse($subareasOrganizacion as $subarea)
+                <p class="mt-3"><a class="enlace" href="{{ route('procesos.subareas.show', [$subarea->proceso, $subarea]) }}">{{ $subarea->nombre }}</a></p>
+            @empty
+                <p class="mt-3 text-sm text-slate-500">No hay subáreas visibles en esta área.</p>
+            @endforelse
+        </section>
+        <section class="panel min-w-0">
+            <h2 class="text-lg font-semibold">Infraestructuras críticas</h2>
+            <p class="mt-1 text-sm text-slate-500">{{ $infraestructurasOrganizacion->count() }} infraestructuras y {{ $infraestructurasOrganizacion->sum('activos_count') }} activos visibles.</p>
+            @forelse($infraestructurasOrganizacion as $infraestructura)
+                <p class="mt-3"><a class="enlace" href="{{ route('infraestructuras.show', $infraestructura) }}">{{ $infraestructura->nombre }}</a> <span class="text-sm text-slate-500">· {{ $infraestructura->activos_count }} activos</span></p>
+            @empty
+                <p class="mt-3 text-sm text-slate-500">No hay infraestructuras visibles en esta área.</p>
+            @endforelse
+        </section>
+    </div>
     {{-- Operador: solo la ficha y los datos generales; no hay integrantes, supervisores ni historial que mostrar. --}}
-    @if($integrantes !== null || $historial !== null || $supervisores->isNotEmpty())
+    @if($integrantes !== null || $supervisores->isNotEmpty())
     <div class="grid items-start gap-6 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
         <div class="min-w-0 space-y-6">
             @if($integrantes !== null)
@@ -104,28 +124,7 @@
                 </section>
             @endif
 
-            @if($historial !== null)
-                <section class="panel" aria-labelledby="historial-titulo">
-                    <h2 id="historial-titulo" class="text-lg font-semibold">Historial de auditoría</h2>
-                    <p class="mt-1 text-sm text-slate-500">Últimos cambios administrativos registrados sobre esta área.</p>
-                    @if($historial->isEmpty())
-                        <p class="mt-6 rounded-xl bg-slate-50 p-6 text-center text-sm text-slate-500">Todavía no hay eventos registrados.</p>
-                    @else
-                        <ol class="mt-6 space-y-3">
-                            @foreach($historial as $evento)
-                                <li class="rounded-xl border-l-4 border-blue-600 bg-slate-50 p-4">
-                                    <div class="flex flex-wrap items-baseline justify-between gap-2">
-                                        <p class="font-semibold">{{ $evento->etiqueta }}</p>
-                                        <time datetime="{{ $evento->fecha->toIso8601String() }}" class="text-xs text-slate-500">{{ $evento->fecha->timezone($zona)->format('d/m/Y H:i') }}</time>
-                                    </div>
-                                    @if($evento->detalle)<p class="mt-1 text-sm text-slate-600">{{ $evento->detalle }}</p>@endif
-                                    @if($evento->actor)<p class="mt-1 text-xs text-slate-500">Por {{ $evento->actor }}</p>@endif
-                                </li>
-                            @endforeach
-                        </ol>
-                    @endif
-                </section>
-            @endif
+
         </div>
 
         <section id="aprobadores" class="panel min-w-0 scroll-mt-6" aria-labelledby="supervisores-titulo">

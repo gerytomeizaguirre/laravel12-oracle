@@ -55,6 +55,17 @@
             <h2 id="tareas-titulo" class="text-lg font-semibold">Tareas</h2>
             @can('update', $m)@unless($m->estado->cerrado())<button type="button" class="boton" data-abrir-modal="modal-tarea">+ Crear tarea</button>@endunless @endcan
         </div>
+        <div class="mt-4 rounded-xl bg-slate-50 p-4" aria-label="Avance de tareas">
+            @if($avanceTareas === null)
+                <p class="text-sm text-slate-600" data-sin-tareas>Sin tareas registradas.@unless($m->estado->cerrado()) Sin tareas no hay avance que medir: el mantenimiento no se considera completado.@endunless</p>
+            @else
+                <p class="mb-2 text-sm font-semibold">Avance de tareas: {{ $completadas }} de {{ $totalTareas }} completadas ({{ $avanceTareas }} %)</p>
+                <div role="progressbar" aria-label="Avance de tareas" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ $avanceTareas }}" class="h-3 overflow-hidden rounded-full bg-slate-200">
+                    <div class="h-full rounded-full bg-blue-700" style="width: {{ $avanceTareas }}%"></div>
+                </div>
+                <p class="mt-2 text-xs text-slate-500">Completar todas las tareas no finaliza automáticamente el mantenimiento.</p>
+            @endif
+        </div>
         @include('tareas-trabajo.partials.lista', ['tareas' => $tareas, 'responsables' => $responsables])
     </section>
 

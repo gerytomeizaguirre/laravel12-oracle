@@ -40,7 +40,8 @@ class RevisionReportePublicoController extends Controller
     public function show(Request $request, ReportePublico $reporte): View
     {
         Gate::authorize('view', $reporte);
-        $reporte->load(['activo.proceso:id,codigo,nombre', 'mantenimiento.responsable:id,name', 'revisadoPor:id,name']);
+        // Fase 1 (D): area_id es necesario para la Policy «atender» (gestionaActivo); sin él la ficha ocultaba las acciones.
+        $reporte->load(['activo.proceso:id,codigo,nombre,area_id', 'mantenimiento.responsable:id,name', 'revisadoPor:id,name']);
         $procesoId = (int) $reporte->activo->proceso_id;
 
         return view('reportes-qr.show', [

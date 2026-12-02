@@ -1,12 +1,11 @@
-<x-layouts.cuenta title="Infraestructura crítica" seccion="Activos">
+<x-layouts.cuenta title="Infraestructura crítica" seccion="Organización">
     <div class="mb-7 flex flex-wrap items-end justify-between gap-4">
-        <div><p class="mb-2 text-sm font-semibold text-blue-700">Activos · Área → Subárea → Infraestructura → Activos</p>
+        <div><p class="mb-2 text-sm font-semibold text-blue-700">Organización · Área → Subárea → Infraestructura → Activos</p>
             <h1 class="text-3xl font-bold tracking-tight">Infraestructura crítica</h1>
             <p class="mt-2 text-sm text-slate-600">Sistemas e instalaciones críticas que agrupan los activos individuales.</p>
         </div>
         @can('create', App\Models\InfraestructuraCritica::class)<a class="boton" href="{{ route('infraestructuras.create') }}">+ Registrar infraestructura</a>@endcan
     </div>
-    @include('activos.partials.pestanas')
     <x-avisos />
     <form method="GET" role="search" class="panel mb-6 flex flex-wrap items-end gap-4">
         <x-campo name="buscar" type="search" label="Buscar por código o nombre" :value="$buscar" maxlength="100" class="min-w-64 flex-1" />

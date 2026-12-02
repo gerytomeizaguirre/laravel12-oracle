@@ -59,9 +59,34 @@ class ContratoController extends Controller
 
         // B-23: el filtro de partes solo ofrece proveedores con contratos visibles; el valor exige verValores.
         return view('contratos.index', ['contratos' => $consulta->orderByDesc('id')->paginate(15)->withQueryString(), 'filtros' => $f,
+            'proyectosContratables' => $this->proyectosContratables($request),
             'verValores' => $request->user()->can('verValores', Contrato::class),
             'proveedores' => Proveedor::query()->whereHas('contratos.proyecto', fn ($p) => $p->visiblePara($request->user()))
                 ->orderBy('razon_social')->get(['id', 'razon_social'])]);
+    }
+
+    /**
+     * Fase 1 (F): proyectos en los que el actor puede registrar contratos, con la misma Policy que la ruta de alta.
+     * El Administrador no tiene facultad contractual, por lo que la lista queda vacía y el botón no aparece.
+     */
+    private function proyectosContratables(Request $request)
+    {
+        $actor = $request->user();
+
+        return Proyecto::query()->visiblePara($actor)->where('modalidad', '!=', 'interna')
+            ->whereHas('operacion', fn ($o) => $o->whereNotIn('estado', ['finalizada', 'cancelada']))
+            ->with('operacion')->orderByDesc('id')->limit(200)->get()
+            ->filter(fn (Proyecto $p) => $actor->can('create', [Contrato::class, $p]))->values();
+    }
+
+    public function nuevo(Request $request): RedirectResponse
+    {
+        $id = $request->validate(['proyecto_id' => ['required', 'integer', 'min:1']], ['proyecto_id.required' => 'Elige el proyecto del contrato.'])['proyecto_id'];
+        $proyecto = Proyecto::query()->visiblePara($request->user())->find($id);
+        abort_if($proyecto === null, 404);
+        Gate::authorize('create', [Contrato::class, $proyecto]);
+
+        return redirect()->route('contratos.create', $proyecto);
     }
 
     public function create(Proyecto $proyecto): View

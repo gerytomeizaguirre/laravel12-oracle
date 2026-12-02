@@ -22,6 +22,16 @@ class TareaTrabajo extends Model
         return ['estado' => EstadoTareaTrabajo::class, 'fecha_prevista' => 'date', 'completada_at' => 'datetime'];
     }
 
+    /** Fase 1 (C.3): ninguna escritura deja una tarea sin entidad principal ni con las dos a la vez. */
+    protected static function booted(): void
+    {
+        static::saving(function (TareaTrabajo $tarea): void {
+            if (($tarea->mantenimiento_id === null) === ($tarea->proyecto_id === null)) {
+                throw new \LogicException('Una tarea pertenece a exactamente un mantenimiento o un proyecto.');
+            }
+        });
+    }
+
     public function mantenimiento(): BelongsTo
     {
         return $this->belongsTo(Mantenimiento::class);

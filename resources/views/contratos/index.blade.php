@@ -1,5 +1,23 @@
 <x-layouts.cuenta title="Contratos" seccion="Contratación">
-    <h1 class="mb-5 text-3xl font-bold">Contratos de proyectos</h1><x-avisos />
+    <div class="mb-5 flex flex-wrap items-start justify-between gap-4">
+        <div><p class="mb-2 text-sm font-semibold text-blue-700">Contratación</p><h1 class="text-3xl font-bold">Contratos de proyectos</h1></div>
+        @if($proyectosContratables->isNotEmpty())
+            <form method="GET" action="{{ route('contratos.nuevo') }}" class="flex flex-wrap items-end gap-2" data-nuevo-contrato>
+                <div><label for="nuevo-proyecto" class="mb-1 block text-sm">Proyecto del contrato</label>
+                    <select id="nuevo-proyecto" name="proyecto_id" class="campo" required @error('proyecto_id') aria-invalid="true" aria-describedby="nuevo-proyecto-error" @enderror>
+                        <option value="">Elige un proyecto</option>
+                        @foreach($proyectosContratables as $p)<option value="{{ $p->id }}">{{ $p->codigo }} · {{ $p->operacion?->nombre }} ({{ mb_strtolower($p->modalidad->etiqueta()) }})</option>@endforeach
+                    </select>
+                    @error('proyecto_id')<p id="nuevo-proyecto-error" class="mt-1 text-sm text-red-700">{{ $message }}</p>@enderror
+                </div>
+                <button class="boton" type="submit">Nuevo contrato</button>
+            </form>
+        @else
+            <p class="max-w-sm text-xs text-slate-500" data-sin-nuevo-contrato>Para registrar un contrato necesitas la facultad contractual de gestor en un proyecto externo o mixto vigente de tu alcance. El contrato nuevo queda en borrador hasta formalizarlo.</p>
+        @endif
+    </div>
+    @include('contratos.partials.pestanas')
+    <x-avisos />
     <form method="GET" class="panel mb-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <label class="text-sm">Buscar<input class="campo mt-1 block w-full" name="q" value="{{ $filtros['q'] ?? '' }}"></label>
         <label class="text-sm">Proyecto ID<input class="campo mt-1 block w-full" name="proyecto_id" type="number" min="1" value="{{ $filtros['proyecto_id'] ?? '' }}"></label>

@@ -199,7 +199,7 @@ class IntegridadPanelM111Test extends TestCase
 
     public function test_aislamiento_por_rol_area_y_proceso(): void
     {
-        $ruta = route('dashboard');
+        $ruta = route('panel.indicadores');
         // Administrador: operaciones globales sin detalle económico. Auditor (B-01, D-02): con la asignación revocada no ve nada; con los
         // procesos asignados ve sus órdenes y finanzas, sin formularios de modificación.
         $this->actingAs($this->admin)->get($ruta)->assertOk()->assertDontSee('12345.67')->assertSee('OP-AREA-B-001');
@@ -248,7 +248,7 @@ class IntegridadPanelM111Test extends TestCase
 
     public function test_operador_no_recibe_importes_ni_atributos_financieros_en_html_ni_json(): void
     {
-        foreach ([fn () => $this->actingAs($this->pedro)->get(route('dashboard')), fn () => $this->actingAs($this->pedro)->getJson(route('dashboard'))] as $peticion) {
+        foreach ([fn () => $this->actingAs($this->pedro)->get(route('panel.indicadores')), fn () => $this->actingAs($this->pedro)->getJson(route('panel.indicadores'))] as $peticion) {
             $html = $peticion()->assertOk()->getContent();
             foreach ([...self::IMPORTES, 'Situación financiera', 'XTS', 'data-monto', 'Pendiente de pago', 'Comprometido', 'Gastado real',
                 'Desviación', 'Solicitudes de cierre', 'cierre financiero', 'Contrato', 'contrato', 'proveedor', 'presupuesto'] as $prohibido) {
@@ -258,12 +258,12 @@ class IntegridadPanelM111Test extends TestCase
         }
         // Un filtro manipulado con su propio proceso no amplía: sigue viendo solo lo suyo.
         $this->assertSame($this->panel($this->pedro)['operaciones']['total'], $this->panel($this->pedro, null, $this->procesoOrden->id)['operaciones']['total']);
-        $this->actingAs($this->pedro)->get(route('dashboard', ['proceso' => $this->procesoB->id]))->assertSessionHasErrors('filtros');
+        $this->actingAs($this->pedro)->get(route('panel.indicadores', ['proceso' => $this->procesoB->id]))->assertSessionHasErrors('filtros');
     }
 
     public function test_filtros_manipulados_no_amplian_el_alcance(): void
     {
-        $ruta = fn (array $q) => route('dashboard', $q);
+        $ruta = fn (array $q) => route('panel.indicadores', $q);
         $this->actingAs($this->laura)->get($ruta(['area' => $this->otraArea->id]))->assertSessionHasErrors('filtros');
         $this->actingAs($this->laura)->get($ruta(['proceso' => $this->procesoB->id]))->assertSessionHasErrors('filtros');
         $this->actingAs($this->laura)->get($ruta(['area' => $this->area->id, 'proceso' => $this->procesoB->id]))->assertSessionHasErrors('filtros');
@@ -281,12 +281,12 @@ class IntegridadPanelM111Test extends TestCase
 
     public function test_cambio_de_permisos_del_supervisor_entre_dos_solicitudes(): void
     {
-        $this->actingAs($this->laura)->get(route('dashboard'))->assertOk()->assertSee($this->ordenA->codigo)->assertSee('12345.67');
+        $this->actingAs($this->laura)->get(route('panel.indicadores'))->assertOk()->assertSee($this->ordenA->codigo)->assertSee('12345.67');
         DB::table('proceso_usuario')->where('proceso_id', $this->procesoOrden->id)->where('user_id', $this->laura->id)->update(['activo' => false]);
-        $html = $this->actingAs($this->laura)->get(route('dashboard'))->assertOk()->getContent();
+        $html = $this->actingAs($this->laura)->get(route('panel.indicadores'))->assertOk()->getContent();
         $this->assertStringNotContainsString($this->ordenA->codigo, $html);
         $this->assertStringNotContainsString('12345.67', $html);
-        $this->actingAs($this->laura)->get(route('dashboard', ['proceso' => $this->procesoOrden->id]))->assertSessionHasErrors('filtros');
+        $this->actingAs($this->laura)->get(route('panel.indicadores', ['proceso' => $this->procesoOrden->id]))->assertSessionHasErrors('filtros');
         // Al retirarla como supervisora del área tampoco conserva datos por la designación anterior.
         DB::table('proceso_usuario')->where('proceso_id', $this->procesoOrden->id)->where('user_id', $this->laura->id)->update(['activo' => true]);
         $this->area->supervisores()->detach($this->laura->id);
@@ -307,7 +307,7 @@ class IntegridadPanelM111Test extends TestCase
         $contar = function (User $actor): int {
             DB::flushQueryLog();
             DB::enableQueryLog();
-            $this->actingAs($actor)->get(route('dashboard'))->assertOk();
+            $this->actingAs($actor)->get(route('panel.indicadores'))->assertOk();
             $n = count(DB::getQueryLog());
             DB::disableQueryLog();
 
@@ -346,7 +346,7 @@ class IntegridadPanelM111Test extends TestCase
         $this->assertSame(1, $this->panel($this->auditor)['finanzas']['solicitudes_pendientes']);
         $this->assertSame(0, $d['operaciones']['estados']['finalizada']['total']);
         $this->assertSame(1, $d['operaciones']['estados']['en_revision']['total']);
-        $this->actingAs($this->auditor)->get(route('dashboard'))->assertOk()
+        $this->actingAs($this->auditor)->get(route('panel.indicadores'))->assertOk()
             ->assertSee('Solicitudes de cierre pendientes')->assertSee('El cierre financiero definitivo sigue pendiente de autorización institucional.')
             ->assertDontSee('Cierres confirmados');
         $this->retirarHttp(CierreFinanciero::query()->sole())->assertSessionHasNoErrors();

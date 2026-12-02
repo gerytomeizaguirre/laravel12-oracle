@@ -6,6 +6,7 @@ use App\Enums\EstadoTicket;
 use App\Enums\Prioridad;
 use App\Enums\TipoTicket;
 use App\Models\Ticket;
+use App\Queries\Tickets\BandejaTickets;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -26,6 +27,7 @@ class ListarTicketsSolicitud extends FormRequest
             'estado' => ['nullable', Rule::enum(EstadoTicket::class)],
             'responsable_id' => ['nullable', 'integer', 'min:1'],
             'vista' => ['nullable', Rule::in(['mios', 'asignados'])],
+            'bandeja' => ['nullable', Rule::in(BandejaTickets::FILTROS)],
         ];
     }
 }

@@ -6,12 +6,11 @@ use App\Http\Controllers\Controller;
 use App\Models\Mantenimiento;
 use App\Models\Operacion;
 use App\Support\Mantenimientos\MatrizMantenimiento;
+use App\Support\Reportes\DirectorioTemporal;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\File;
+use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Gate;
-use Illuminate\Support\Str;
 use Illuminate\View\View;
-use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 /** Matriz anual de mantenimiento preventivo: vista previa y descarga .xlsx con el mismo alcance de consulta. */
 class MatrizMantenimientoController extends Controller
@@ -24,17 +23,24 @@ class MatrizMantenimientoController extends Controller
         return view('matriz-mantenimiento.index', ['datos' => $matriz->datos($request->user(), $anio)]);
     }
 
-    public function descargar(Request $request, MatrizMantenimiento $matriz): BinaryFileResponse
+    /**
+     * Fase 1 (H): el archivo se genera en un subdirectorio temporal privado (DirectorioTemporal), como los reportes M11,
+     * y se borra junto con su carpeta aunque falle la generación. Antes quedaban carpetas en storage/app/private.
+     */
+    public function descargar(Request $request, MatrizMantenimiento $matriz): Response
     {
         Gate::authorize('viewAny', Mantenimiento::class);
         $anio = $this->anio($request);
-        $directorio = storage_path('app/private/tmp-matriz/'.Str::uuid());
-        File::ensureDirectoryExists($directorio);
-        $archivo = $matriz->generar($matriz->datos($request->user(), $anio), $directorio);
+        $datos = $matriz->datos($request->user(), $anio);
+        $contenido = DirectorioTemporal::usar(fn (string $directorio) => file_get_contents($matriz->generar($datos, $directorio)));
 
-        return response()->download($archivo, 'matriz-mantenimiento-'.$anio.'.xlsx', [
-            'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'Cache-Control' => 'private, no-store',
-        ])->deleteFileAfterSend(true);
+        return response($contenido, 200, [
+            'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            'Content-Disposition' => 'attachment; filename="matriz-mantenimiento-'.$anio.'.xlsx"',
+            'Content-Length' => (string) strlen($contenido),
+            'X-Content-Type-Options' => 'nosniff',
+            'Cache-Control' => 'no-store, private, max-age=0',
+        ]);
     }
 
     private function anio(Request $request): int

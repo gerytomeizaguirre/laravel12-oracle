@@ -90,7 +90,7 @@ class VigenciaCierreFinancieroE23CTest extends TestCase
         $this->assertStringContainsString("Solicitud {$cierre->codigo} desactualizada", $r['fila']['cierre']);
         $this->assertStringNotContainsString('pendiente de autorización (no confirmado)', $r['fila']['cierre']);
         $this->assertSame([0, 1], [$r['totales'][self::TOTAL_VIGENTES]['valor'], $r['totales'][self::TOTAL_DESACTUALIZADAS]['valor']]);
-        $this->actingAs($this->laura)->get(route('dashboard'))->assertOk()
+        $this->actingAs($this->laura)->get(route('panel.indicadores'))->assertOk()
             ->assertSee('Solicitudes pendientes con datos económicos cambiados');
         $this->actingAs($this->laura)->get(route('operaciones.conciliacion.show', $this->operacion))->assertOk()
             ->assertSee('Los datos económicos cambiaron desde la solicitud');
@@ -110,7 +110,7 @@ class VigenciaCierreFinancieroE23CTest extends TestCase
         $this->assertStringNotContainsString('desactualizada', $r['fila']['conciliacion']);
         $this->assertSame(1, $r['totales'][self::TOTAL_VIGENTES]['valor']);
         $this->assertArrayNotHasKey(self::TOTAL_DESACTUALIZADAS, $r['totales']);
-        $this->actingAs($this->laura)->get(route('dashboard'))->assertOk()->assertDontSee('Solicitudes pendientes con datos económicos cambiados');
+        $this->actingAs($this->laura)->get(route('panel.indicadores'))->assertOk()->assertDontSee('Solicitudes pendientes con datos económicos cambiados');
     }
 
     public function test_2_y_6_un_compromiso_posterior_la_vuelve_desactualizada(): void

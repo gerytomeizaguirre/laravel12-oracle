@@ -1,8 +1,6 @@
 @php($pestanas = array_filter([
-    ['ruta' => 'infraestructuras.index', 'activa' => 'infraestructuras.*', 'texto' => 'Infraestructura crítica', 'ver' => auth()->user()->can('viewAny', App\Models\InfraestructuraCritica::class)],
     ['ruta' => 'activos.index', 'activa' => 'activos.*', 'texto' => 'Activos', 'ver' => auth()->user()->can('viewAny', App\Models\Activo::class)],
     ['ruta' => 'tipos-activo.index', 'activa' => 'tipos-activo.*', 'texto' => 'Tipos de activo', 'ver' => auth()->user()->can('viewAny', App\Models\TipoActivo::class)],
-    ['ruta' => 'qr.manual', 'activa' => 'qr.manual', 'texto' => 'Abrir ficha por código', 'ver' => auth()->user()->can('viewAny', App\Models\Activo::class)],
 ], fn ($p) => $p['ver']))
 <nav aria-label="Secciones de Activos" class="mb-6 flex flex-wrap gap-2 border-b border-slate-200" data-pestanas-activos>
     @foreach($pestanas as $p)

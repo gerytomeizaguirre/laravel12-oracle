@@ -70,6 +70,10 @@
                     <a href="{{ route('calendario', [...$filtros, 'vista' => $clave, 'fecha' => $fecha->toDateString()]) }}" @if($vista === $clave) aria-current="page" @endif
                         @class(['rounded-md px-4 py-2 text-sm focus-visible:outline-2 focus-visible:outline-blue-700', 'bg-white font-semibold shadow' => $vista === $clave, 'text-slate-700' => $vista !== $clave])>{{ $texto }}</a>
                 @endforeach
+                {{-- Fase 1 (I): el Gantt existente (Fase 5, solo lectura) como segunda vista de planificación. --}}
+                @can('viewAny', App\Models\Operacion::class)
+                    <a href="{{ route('gantt.cartera') }}" class="rounded-md px-4 py-2 text-sm text-slate-700 focus-visible:outline-2 focus-visible:outline-blue-700" data-vista-gantt>Gantt</a>
+                @endcan
             </nav>
             <nav aria-label="Navegación por período" class="flex flex-wrap items-center gap-2">
                 <a href="{{ $enlaces['anterior'] }}" class="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus-visible:outline-2 focus-visible:outline-blue-700">← {{ $vista === 'mes' ? 'Mes anterior' : ($vista === 'semana' ? 'Semana anterior' : 'Período anterior') }}</a>

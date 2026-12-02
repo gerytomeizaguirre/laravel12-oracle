@@ -4,6 +4,7 @@ namespace Tests\Feature\Areas;
 
 use App\Models\Area;
 use App\Models\User;
+use App\Queries\Areas\HistorialAuditoriaArea;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
@@ -142,7 +143,7 @@ class UsuariosYAreasTest extends TestCase
         $evento = DB::table('eventos_auditoria')->where('accion', 'area.supervisor_retirado')->sole();
         $this->assertSame(['area', $this->area->id, $supervisor->id, $this->admin->id], [$evento->entidad_tipo, $evento->entidad_id, $evento->user_id, $evento->actor_id]);
         $this->actingAs($this->admin)->get(route('usuarios.show', $supervisor))->assertSee('Retirado de la supervisión de un área');
-        $this->get(route('areas.show', $this->area))->assertSee('Supervisor retirado por cambio de rol o estado');
+        $this->assertStringContainsString('Supervisor retirado por cambio de rol o estado', collect(app(HistorialAuditoriaArea::class)->recientes($this->area))->map(fn ($e) => trim($e->etiqueta.' '.$e->detalle.' Por '.$e->actor))->implode(' | '));
 
         // Al reactivarlo no recupera supervisiones automáticamente.
         $this->patch(route('usuarios.activar', $supervisor))->assertSessionHasNoErrors();

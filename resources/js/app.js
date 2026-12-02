@@ -150,12 +150,44 @@ document.querySelectorAll('select[data-filtra-tipos]').forEach((proceso) => {
             if (coincide) visibles += 1;
         });
         if (tipo.selectedOptions[0]?.disabled) tipo.value = '';
-        if (aviso) aviso.hidden = proceso.value === '' || visibles > 0;
+        // Sin proceso elegido la lista está vacía: también entonces se explica qué hacer (antes quedaba vacía sin aviso).
+        if (aviso) aviso.hidden = visibles > 0;
     };
     proceso.addEventListener('change', aplicar);
     aplicar();
 });
 
+// Infraestructura primero: su área acota los procesos técnicos y su subárea determina el proceso cuando existe.
+// La Action valida de nuevo estas relaciones en el servidor.
+document.querySelectorAll('select[name="infraestructura_id"]').forEach((infraestructura) => {
+    const proceso = document.getElementById('proceso_id');
+    const subarea = document.getElementById('subarea_id');
+    if (!proceso || !subarea) return;
+
+    const aplicar = () => {
+        if (!infraestructura.value) return;
+        const seleccion = infraestructura.selectedOptions[0];
+        const areaId = seleccion?.dataset.area || '';
+        const subareaId = seleccion?.dataset.subarea || '';
+        const permitidos = Array.from(proceso.options).filter((opcion) => opcion.value && opcion.dataset.area === areaId);
+        Array.from(proceso.options).forEach((opcion) => {
+            if (!opcion.value) return;
+            opcion.hidden = opcion.dataset.area !== areaId;
+            opcion.disabled = opcion.hidden;
+        });
+        const procesoDeSubarea = subareaId ? Array.from(subarea.options).find((opcion) => opcion.value === subareaId)?.dataset.proceso : null;
+        const elegido = procesoDeSubarea || (permitidos.length === 1 ? permitidos[0].value : '');
+        if (elegido && (!proceso.value || proceso.selectedOptions[0]?.disabled || procesoDeSubarea)) {
+            proceso.value = elegido;
+        } else if (proceso.selectedOptions[0]?.disabled) {
+            proceso.value = '';
+        }
+        proceso.dispatchEvent(new Event('change'));
+        if (subareaId && !subarea.querySelector(`option[value="${subareaId}"]`)?.disabled) subarea.value = subareaId;
+    };
+    infraestructura.addEventListener('change', aplicar);
+    aplicar();
+});
 // Catálogo M4: activos del proceso elegido y, si se indican, de la subárea y el tipo elegidos.
 // Se registra después de los filtros de subárea y tipo para leer sus valores ya reiniciados.
 document.querySelectorAll('select[data-filtra-activos]').forEach((proceso) => {

@@ -48,6 +48,8 @@
         </dl>
     </section>
 
+    @include('proyectos.partials.siguiente-paso')
+
     <div class="grid gap-6 lg:grid-cols-2">
         <section class="panel" aria-labelledby="objetivo-titulo">
             <h2 id="objetivo-titulo" class="text-lg font-semibold">Objetivo</h2>

@@ -24,7 +24,7 @@ class OpcionesActivo
 
         $procesos = Proceso::query()->visiblePara($actor)
             ->where(fn (Builder $q) => $q->where('procesos.activo', true)->when($actual, fn (Builder $q) => $q->orWhere('procesos.id', $actual->proceso_id)))
-            ->orderBy('codigo')->get(['id', 'codigo', 'nombre', 'activo']);
+            ->orderBy('codigo')->get(['id', 'codigo', 'nombre', 'activo', 'area_id']);
         $subareas = Subarea::query()->whereIn('proceso_id', $procesos->pluck('id'))
             ->where(fn (Builder $q) => $q->where('activo', true)->when($actual?->subarea_id, fn (Builder $q) => $q->orWhere('id', $actual->subarea_id)))
             ->orderBy('codigo')->get(['id', 'proceso_id', 'codigo', 'nombre', 'activo']);

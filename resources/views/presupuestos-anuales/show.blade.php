@@ -23,9 +23,14 @@
 
     <section class="panel mb-6 overflow-x-auto" aria-labelledby="balances-titulo">
         <h2 id="balances-titulo" class="text-lg font-semibold">Balance por área</h2>
-        <p class="mt-1 text-xs text-slate-500">Disponible = asignado (+ reasignaciones) + ingresos − comprometido pendiente − ejecutado. Un gasto que liquida un compromiso lo sustituye: no se descuenta dos veces.</p>
+        <dl class="mt-3 grid gap-2 text-sm text-slate-600 sm:grid-cols-2 lg:grid-cols-4" data-glosario-presupuesto>
+            <div><dt class="font-semibold text-slate-800">Asignado</dt><dd>Lo que le corresponde al área según su porcentaje, más o menos las reasignaciones.</dd></div>
+            <div><dt class="font-semibold text-slate-800">Reservado (compromiso)</dt><dd>Dinero apartado para un trabajo acordado que todavía no se ha pagado. No es gasto, pero ya no está disponible.</dd></div>
+            <div><dt class="font-semibold text-slate-800">Gastado</dt><dd>Egresos reales registrados. Si un gasto paga un compromiso, libera esa reserva: no se cuenta dos veces.</dd></div>
+            <div><dt class="font-semibold text-slate-800">Disponible</dt><dd>Asignado + ingresos − reservado − gastado. Es lo que el área aún puede usar.</dd></div>
+        </dl>
         <table class="mt-4 w-full min-w-[900px] text-left text-sm [&_td]:px-2 [&_th]:px-2 [&_th]:whitespace-nowrap" data-balances>
-            <thead class="text-xs uppercase text-slate-500"><tr><th class="py-2">Área</th><th class="text-right">%</th><th class="text-right">Asignado</th><th class="text-right">Comprometido</th><th class="text-right">Ejecutado</th><th class="text-right">Ingresos</th><th class="text-right">Disponible</th><th class="w-40"></th></tr></thead>
+            <thead class="text-xs uppercase text-slate-500"><tr><th class="py-2">Área</th><th class="text-right">%</th><th class="text-right">Asignado</th><th class="text-right">Reservado</th><th class="text-right">Gastado</th><th class="text-right">Ingresos</th><th class="text-right">Disponible</th><th class="w-40"></th></tr></thead>
             <tbody class="divide-y divide-slate-100">
             @forelse($balances as $b)
                 @php($consumo = $b['asignado'] > 0 ? min(100, round(($b['comprometido'] + $b['ejecutado']) * 100 / $b['asignado'])) : 0)
@@ -57,23 +62,29 @@
                 <button class="boton" type="submit">Filtrar</button>
             </form>
         </div>
+        <p class="mt-2 text-xs text-slate-500">Entrada y salida muestran el efecto de cada movimiento sobre lo disponible; el saldo es el disponible acumulado{{ ($filtros['area'] ?? null) ? ' del área' : ' de las áreas visibles' }}. Este estado de cuenta es el del presupuesto anual: no mezcla los gastos y pagos de M10 de las órdenes.</p>
+        @if($sinConciliar !== [])
+            <p class="mt-2 rounded-lg bg-amber-50 p-3 text-sm text-amber-900" role="status" data-sin-conciliar>El saldo por movimientos no coincide con el balance de: {{ implode(', ', $sinConciliar) }}. Puede deberse a asignaciones anteriores registradas sin su movimiento; revísalo antes de usar estos saldos.</p>
+        @endif
         <div class="overflow-x-auto">
-        <table class="mt-4 w-full min-w-[1000px] text-left text-sm [&_td]:px-2 [&_th]:px-2 [&_th]:whitespace-nowrap" data-estado-cuenta>
-            <thead class="text-xs uppercase text-slate-500"><tr><th class="py-2">Referencia</th><th>Origen</th><th>Descripción</th><th>Tipo</th><th>Fecha</th><th class="text-right">Monto</th><th>Moneda</th><th>Área</th></tr></thead>
+        <table class="mt-4 w-full min-w-[1100px] text-left text-sm [&_td]:px-2 [&_th]:px-2 [&_th]:whitespace-nowrap" data-estado-cuenta>
+            <thead class="text-xs uppercase text-slate-500"><tr><th class="py-2">Fecha</th><th>Referencia</th><th>Entidad</th><th>Descripción</th><th>Tipo</th><th class="text-right">Entrada</th><th class="text-right">Salida</th><th class="text-right">Monto</th><th class="text-right">Saldo</th></tr></thead>
             <tbody class="divide-y divide-slate-100">
-            @forelse($movimientos as $mov)
-                <tr>
-                    <td class="whitespace-nowrap py-2 font-mono text-xs">{{ $mov->referencia }}</td>
-                    <td>@if($mov->mantenimiento)<a class="enlace" href="{{ route('mantenimientos.show', $mov->mantenimiento) }}">{{ $mov->etiquetaOrigen() }}</a>@elseif($mov->proyecto)<a class="enlace" href="{{ route('obra-proyecto.show', $mov->proyecto) }}">{{ $mov->etiquetaOrigen() }}</a>@else{{ $mov->etiquetaOrigen() }}@endif</td>
-                    <td>{{ $mov->descripcion }}{{ $mov->compromiso_origen_id ? ' (liquida compromiso)' : '' }}</td>
-                    <td>{{ $mov->tipo->etiqueta() }}</td>
-                    <td class="whitespace-nowrap">{{ $mov->fecha->format('d/m/Y') }}</td>
-                    <td class="whitespace-nowrap text-right">{{ App\Models\PresupuestoAnual::formato(App\Models\PresupuestoAnual::centavos($mov->monto)) }}</td>
-                    <td>{{ $mov->moneda->codigo }}</td>
-                    <td>{{ $mov->area?->nombre ?? 'Institucional' }}</td>
+            @forelse($movimientos as $fila)
+                @php($mov = $fila['mov'])
+                <tr data-movimiento="{{ $mov->referencia }}">
+                    <td class="whitespace-nowrap py-2">{{ $mov->fecha->format('d/m/Y') }}</td>
+                    <td class="whitespace-nowrap font-mono text-xs">{{ $mov->referencia }}</td>
+                    <td>@if($mov->mantenimiento)<a class="enlace" href="{{ route('mantenimientos.show', $mov->mantenimiento) }}">{{ $mov->etiquetaOrigen() }}</a>@elseif($mov->proyecto)<a class="enlace" href="{{ route('obra-proyecto.show', $mov->proyecto) }}">{{ $mov->etiquetaOrigen() }}</a>@else{{ $mov->etiquetaOrigen() }}@endif<br><span class="text-xs text-slate-500">{{ $mov->area?->nombre ?? 'Institucional' }}</span></td>
+                    <td>{{ $mov->descripcion }}@if($mov->compromiso_origen_id)<br><span class="text-xs text-slate-500">Paga un compromiso: libera {{ $fmt($fila['libera']) }} reservados</span>@endif</td>
+                    <td>{{ $mov->tipo === App\Enums\TipoMovimientoPresupuesto::Compromiso ? 'Reserva (compromiso)' : $mov->tipo->etiqueta() }}</td>
+                    <td class="whitespace-nowrap text-right text-teal-800">{{ $fila['entrada'] ? $fmt($fila['entrada']) : '—' }}</td>
+                    <td class="whitespace-nowrap text-right text-red-800">{{ $fila['salida'] ? $fmt($fila['salida']) : '—' }}</td>
+                    <td class="whitespace-nowrap text-right">{{ App\Models\PresupuestoAnual::formato($fila['monto']) }} {{ $mov->moneda->codigo }}</td>
+                    <td class="whitespace-nowrap text-right font-semibold" data-saldo>{{ $fmt($fila['saldo']) }}</td>
                 </tr>
             @empty
-                <tr><td colspan="8" class="py-6 text-center text-slate-500">Sin movimientos.</td></tr>
+                <tr><td colspan="9" class="py-6 text-center text-slate-500">Sin movimientos.</td></tr>
             @endforelse
             </tbody>
         </table>

@@ -13,9 +13,16 @@ use RuntimeException;
  */
 final class DirectorioTemporal
 {
+    /**
+     * Base propia del usuario del sistema y de la instalación: en un servidor con varios sitios el directorio temporal es
+     * compartido y una base común creada por otro usuario (0700) impedía generar reportes (mkdir: Permission denied).
+     */
     public static function base(): string
     {
-        return rtrim(sys_get_temp_dir(), '\\/').DIRECTORY_SEPARATOR.'sigo-reportes';
+        $usuario = function_exists('posix_geteuid') ? (string) posix_geteuid() : preg_replace('/[^A-Za-z0-9_-]/', '', get_current_user());
+        $instalacion = substr(hash('sha256', base_path()), 0, 12);
+
+        return rtrim(sys_get_temp_dir(), '\\/').DIRECTORY_SEPARATOR.'sigo-reportes-'.$usuario.'-'.$instalacion;
     }
 
     /**

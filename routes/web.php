@@ -79,8 +79,9 @@ use App\Models\User;
 use App\Models\VariableMedicion;
 use Illuminate\Support\Facades\Route;
 
+// Fase 1: la página inicial es el Panel de control; el despacho F1.4 conserva su ruta.
 Route::get('/', function () {
-    return redirect()->route('despacho');
+    return redirect()->route('dashboard');
 });
 
 Route::middleware('cuenta.privada')->group(function () {
@@ -99,6 +100,8 @@ Route::middleware('cuenta.privada')->group(function () {
 
     Route::middleware(['auth', 'cuenta.activa', 'auth.session'])->group(function () {
         Route::get('/panel', [DashboardController::class, 'index'])->name('dashboard');
+        // Fase 1 (J): los indicadores anteriores del panel (M11.1) se conservan en una página secundaria.
+        Route::get('/panel/indicadores', [DashboardController::class, 'indicadores'])->name('panel.indicadores');
         // M11.2: calendario institucional (solo lectura; el alcance lo aplica la consulta) y notificaciones internas propias.
         Route::get('/calendario', [CalendarioController::class, 'index'])->name('calendario');
         Route::prefix('notificaciones')->name('notificaciones.')->controller(NotificacionController::class)->group(function () {
@@ -377,6 +380,8 @@ Route::middleware('cuenta.privada')->group(function () {
         Route::middleware('can:viewAny,'.Contrato::class)->prefix('contratos')->name('contratos.')
             ->controller(ContratoController::class)->group(function () {
                 Route::get('/', 'index')->name('index');
+                // Fase 1 (F): «Nuevo contrato» desde el listado; elige el proyecto y abre el mismo formulario (borrador).
+                Route::get('/nuevo', 'nuevo')->name('nuevo');
                 Route::get('/proyectos/{proyecto}/registrar', 'create')->whereNumber('proyecto')->name('create');
                 Route::post('/proyectos/{proyecto}', 'store')->whereNumber('proyecto')->middleware('throttle:seguimiento')->name('store');
                 Route::get('/{contrato}', 'show')->whereNumber('contrato')->name('show');

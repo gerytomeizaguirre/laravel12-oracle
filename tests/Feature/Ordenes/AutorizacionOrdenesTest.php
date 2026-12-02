@@ -367,8 +367,10 @@ class AutorizacionOrdenesTest extends TestCase
             array_values(array_filter($acciones, fn ($a) => str_starts_with($a, 'operacion.autorizacion'))));
         $this->assertStringNotContainsString('bloqueo de energías', DB::table('eventos_auditoria')->get()->toJson(JSON_UNESCAPED_UNICODE));
 
+        // Fase 1 (A): la ficha del área ya no muestra el historial de auditoría, pero la designación sigue registrada.
+        $this->assertTrue(DB::table('eventos_auditoria')->where('accion', 'area.aprobador_designado')->where('entidad_id', $this->area->id)->exists());
         $this->actingAs($this->admin)->get(route('areas.show', $this->area))->assertOk()
-            ->assertSee(['Aprobador técnico designado', 'Supervisor: Sofía Herrera', 'Aprobador técnico de órdenes', 'Revocar designación']);
+            ->assertSee(['Aprobador técnico de órdenes', 'Revocar designación'])->assertDontSee('Historial de auditoría');
     }
 
     public function test_solo_el_administrador_designa_y_solo_a_supervisores_activos_del_area(): void

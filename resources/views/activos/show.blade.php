@@ -43,14 +43,15 @@
         <section class="panel" aria-labelledby="organizacion-titulo">
             <h2 id="organizacion-titulo" class="text-lg font-semibold">Ubicación organizacional</h2>
             <dl class="mt-4 grid gap-4 sm:grid-cols-2 text-sm">
-                <div><dt class="text-xs font-semibold uppercase text-slate-500">Proceso</dt><dd class="mt-1">
+                <div><dt class="text-xs font-semibold uppercase text-slate-500">Área</dt><dd class="mt-1">{{ $activo->infraestructura?->area?->nombre ?? $activo->proceso?->area?->nombre ?? 'Sin área registrada' }}</dd></div>
+                <div><dt class="text-xs font-semibold uppercase text-slate-500">Proceso de trabajo</dt><dd class="mt-1">
                     @can('view', $activo->proceso)<a class="enlace" href="{{ route('procesos.show', $activo->proceso) }}">{{ $activo->proceso->codigo }} · {{ $activo->proceso->nombre }}</a>@else{{ $activo->proceso->codigo }} · {{ $activo->proceso->nombre }}@endcan
                     {{ $activo->proceso->activo ? '' : '(inactivo)' }}</dd></div>
                 <div><dt class="text-xs font-semibold uppercase text-slate-500">Infraestructura crítica</dt><dd class="mt-1">
                     @if($activo->infraestructura)<a class="enlace" href="{{ route('infraestructuras.show', $activo->infraestructura) }}">{{ $activo->infraestructura->codigo }} · {{ $activo->infraestructura->nombre }}</a>@else Sin infraestructura asignada @endif</dd></div>
                 <div><dt class="text-xs font-semibold uppercase text-slate-500">Subárea</dt><dd class="mt-1">{{ $activo->subarea ? $activo->subarea->codigo.' · '.$activo->subarea->nombre.($activo->subarea->activo ? '' : ' (inactiva)') : 'Sin subárea' }}</dd></div>
                 <div><dt class="text-xs font-semibold uppercase text-slate-500">Ubicación física</dt><dd class="mt-1 break-words">{{ $activo->ubicacion ?? 'Sin registrar' }}</dd></div>
-                <div><dt class="text-xs font-semibold uppercase text-slate-500">Responsable</dt><dd class="mt-1">{{ $activo->responsable?->name ?? 'Sin responsable' }}{{ $activo->responsable && ! $activo->responsable->activo ? ' (cuenta inactiva)' : '' }}</dd></div>
+                <div><dt class="text-xs font-semibold uppercase text-slate-500">Responsable</dt><dd class="mt-1">{{ $activo->responsable?->name ?? $activo->responsable_nombre ?? 'Sin responsable' }}{{ $activo->responsable && ! $activo->responsable->activo ? ' (cuenta inactiva)' : '' }}</dd></div>
             </dl>
         </section>
         <section class="panel" aria-labelledby="tecnica-titulo">

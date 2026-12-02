@@ -1,6 +1,6 @@
 <x-layouts.cuenta title="Cronograma de operaciones" seccion="Planificación">
     <div class="mb-7">
-        <p class="mb-2 text-sm text-slate-500">Planificación <span class="mx-1" aria-hidden="true">/</span> <span class="text-blue-700">Cronograma Gantt</span></p>
+        <p class="mb-2 text-sm text-slate-500">Planificación <span class="mx-1" aria-hidden="true">/</span> <span class="text-blue-700">Cronograma Gantt</span> <span class="mx-1" aria-hidden="true">·</span> <a class="enlace" href="{{ route('calendario') }}" data-volver-calendario>Volver a la vista de calendario</a></p>
         <h1 class="text-3xl font-bold tracking-tight">Cronograma de operaciones</h1>
         <p class="mt-2 max-w-3xl text-sm text-slate-600">Vista de solo lectura de las órdenes de tu alcance cuyo período se cruza con el rango elegido. Las fechas, estados y avances son los registrados en cada orden; para cambiarlos usa su ficha.</p>
     </div>

@@ -85,6 +85,9 @@ class MantenimientoController extends Controller
             'planEjecucion.versionActual', 'supervisor:id,name', 'responsable:id,name', 'eliminadoPor:id,name', 'eventos.usuario:id,name',
             'reportePublico:id,codigo,estado']);
         $tareas = $mantenimiento->tareas()->withTrashed()->with(['responsable:id,name'])->orderBy('fecha_prevista')->orderBy('id')->get();
+        $tareasActivas = $tareas->reject(fn ($tarea) => $tarea->trashed());
+        $totalTareas = $tareasActivas->count();
+        $completadas = $tareasActivas->where('estado', EstadoTareaTrabajo::Completada)->count();
         $anio = (int) $mantenimiento->fecha_programada->format('Y');
         $presupuesto = PresupuestoAnual::query()->with(['asignaciones', 'movimientos', 'moneda'])->where('anio', $anio)->first();
         $areaId = $mantenimiento->areaId();
@@ -94,6 +97,9 @@ class MantenimientoController extends Controller
         return view('mantenimientos.show', [
             'mantenimiento' => $mantenimiento,
             'tareas' => $tareas,
+            'totalTareas' => $totalTareas,
+            'completadas' => $completadas,
+            'avanceTareas' => $totalTareas > 0 ? (int) round($completadas * 100 / $totalTareas) : null,
             'responsables' => $this->responsables([$mantenimiento->activo->proceso_id]),
             'movimientos' => $mantenimiento->movimientos()->with('moneda')->orderBy('fecha')->orderBy('id')->get(),
             'presupuesto' => $presupuesto,

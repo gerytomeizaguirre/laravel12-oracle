@@ -327,4 +327,29 @@ class ContratosM82Test extends TestCase
         $this->get(route('contratos.show', $contrato))->assertOk()->assertSee('Garantías');
         $this->get(route('proyectos.show', $this->proyecto))->assertOk()->assertSee($contrato->codigo);
     }
+
+    /** Fase 1 (F): «Nuevo contrato» desde el listado y «Proveedores» como pestaña de Contratación. */
+    public function test_fase1_nuevo_contrato_y_pestana_proveedores(): void
+    {
+        $proveedor = $this->proveedor(); // designa además al gestor contractual del alcance
+        $html = $this->actingAs($this->gestor)->get(route('contratos.index'))->assertOk()->getContent();
+        $this->assertStringContainsString('Nuevo contrato', $html);
+        $this->assertStringContainsString('<option value="'.$this->proyecto->id.'">', $html);
+        $this->assertMatchesRegularExpression('/data-pestanas-contratacion.*Contratos.*Proveedores/s', $html);
+        preg_match('/<nav aria-label="Navegación principal".*?<\/nav>/s', $html, $nav);
+        $this->assertStringNotContainsString('Proveedores', $nav[0]);
+
+        $this->get(route('contratos.nuevo', ['proyecto_id' => $this->proyecto->id]))->assertRedirect(route('contratos.create', $this->proyecto));
+        $this->get(route('contratos.nuevo'))->assertSessionHasErrors('proyecto_id');
+        $this->get(route('contratos.nuevo', ['proyecto_id' => 999999]))->assertNotFound();
+        $this->actingAs($this->gestor)->get(route('proveedores.index'))->assertOk()->assertSee('data-pestanas-contratacion', false);
+        // El alta sigue quedando en borrador (no se formaliza automáticamente).
+        $contrato = $this->contrato($proveedor);
+        $this->assertSame('borrador', $contrato->fresh()->estado->value);
+
+        // Administrador: sin facultad contractual no recibe el botón ni puede saltar al formulario.
+        $this->actingAs($this->admin)->get(route('contratos.index'))->assertOk()->assertDontSee('data-nuevo-contrato', false)
+            ->assertSee('necesitas la facultad contractual de gestor');
+        $this->assertContains($this->get(route('contratos.nuevo', ['proyecto_id' => $this->proyecto->id]))->getStatusCode(), [403, 404]);
+    }
 }

@@ -1,4 +1,4 @@
-<x-layouts.cuenta :title="$infraestructura->nombre" seccion="Activos">
+<x-layouts.cuenta :title="$infraestructura->nombre" seccion="Organización">
     <div class="mb-6 flex flex-wrap items-end justify-between gap-4">
         <div><p class="mb-2 text-sm font-semibold text-blue-700"><a class="enlace" href="{{ route('infraestructuras.index') }}">Infraestructura crítica</a> · {{ $infraestructura->codigo }}</p>
             <h1 class="text-3xl font-bold tracking-tight">{{ $infraestructura->nombre }}</h1>

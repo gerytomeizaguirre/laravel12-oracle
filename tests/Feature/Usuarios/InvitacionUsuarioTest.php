@@ -63,7 +63,7 @@ class InvitacionUsuarioTest extends TestCase
         $this->aceptar($token, $usuario->email, 'Segundo-Intento99!')->assertSessionHasErrors('email');
         $this->assertTrue(Hash::check(self::CLAVE, $usuario->fresh()->password));
 
-        $this->post(route('login.store'), ['email' => $usuario->email, 'password' => self::CLAVE])->assertRedirect(route('despacho'));
+        $this->post(route('login.store'), ['email' => $usuario->email, 'password' => self::CLAVE])->assertRedirect(route('dashboard'));
         $this->assertAuthenticatedAs($usuario);
     }
 

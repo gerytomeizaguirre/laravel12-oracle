@@ -350,7 +350,7 @@ class DespachoTest extends TestCase
             $html = $respuesta->getContent();
             $this->assertLessThan(strpos($html, 'Mi perfil</a>'), strpos($html, '¿Qué va a trabajar hoy?</a>'));
         }
-        $this->get('/')->assertRedirect(route('despacho'));
+        $this->get('/')->assertRedirect(route('dashboard'));
     }
 
     public function test_busqueda_y_paginacion_de_activos(): void

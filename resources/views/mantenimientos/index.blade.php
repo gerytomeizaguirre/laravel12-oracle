@@ -37,7 +37,7 @@
                     <td class="px-4 py-3">{{ $m->tipo->etiqueta() }}<div class="text-xs text-slate-500">{{ $m->periodicidad->etiqueta() }}</div></td>
                     <td class="px-4 py-3">{{ $m->fecha_programada->format('d/m/Y') }}</td>
                     <td class="px-4 py-3">{{ $m->responsable?->name ?? 'Sin asignar' }}</td>
-                    <td class="px-4 py-3">{{ $m->tareas_completadas_count }}/{{ $m->tareas_count }}</td>
+                    <td class="px-4 py-3">@if($m->tareas_count){{ $m->tareas_completadas_count }}/{{ $m->tareas_count }} · {{ (int) round($m->tareas_completadas_count * 100 / $m->tareas_count) }} % @else Sin tareas @endif</td>
                     <td class="px-4 py-3">@if($m->trashed())<span class="text-xs font-semibold text-red-700">Eliminado</span>@else<x-mantenimientos.estado :estado="$m->estado" />@endif</td>
                 </tr>
             @empty

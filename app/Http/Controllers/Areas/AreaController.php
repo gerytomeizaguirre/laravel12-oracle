@@ -11,8 +11,9 @@ use App\Http\Requests\Areas\ActualizarAreaSolicitud;
 use App\Http\Requests\Areas\GuardarAreaSolicitud;
 use App\Http\Requests\Areas\ListarAreasSolicitud;
 use App\Models\Area;
+use App\Models\InfraestructuraCritica;
+use App\Models\Subarea;
 use App\Models\User;
-use App\Queries\Areas\HistorialAuditoriaArea;
 use App\Queries\Areas\ListadoAreas;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -54,7 +55,7 @@ class AreaController extends Controller
         return redirect()->route('areas.show', $area)->with('status', "Área {$area->codigo} registrada correctamente.");
     }
 
-    public function show(Request $request, Area $area, HistorialAuditoriaArea $historial): View
+    public function show(Request $request, Area $area): View
     {
         Gate::authorize('view', $area);
         $actor = $request->user();
@@ -86,7 +87,12 @@ class AreaController extends Controller
             // M5.3: designaciones vigentes de aprobadores técnicos (ids) y si la cuenta puede gestionarlas.
             'aprobadores' => $esAuditor ? [] : DB::table('aprobadores_area')->where('area_id', $area->id)->where('activo', true)->pluck('user_id')->map(fn ($id) => (int) $id)->all(),
             'gestionaAprobadores' => ! $esAuditor && $actor->can('gestionarAprobadores', $area),
-            'historial' => $actor->can('verHistorial', $area) ? $historial->recientes($area) : null,
+            'subareasOrganizacion' => Subarea::query()->visiblePara($actor)
+                ->whereHas('proceso', fn ($q) => $q->where('area_id', $area->id))
+                ->with('proceso:id,nombre')->orderBy('nombre')->get(),
+            'infraestructurasOrganizacion' => InfraestructuraCritica::query()->visiblePara($actor)
+                ->where('area_id', $area->id)->withCount(['activos' => fn ($q) => $q->visiblePara($actor)])
+                ->orderBy('nombre')->get(),
         ]);
     }
 

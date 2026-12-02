@@ -44,7 +44,8 @@ class GuardarActivo
             $actual = Activo::query()->lockForUpdate()->findOrFail($actual->id);
             Gate::forUser($actor)->authorize('update', $actual);
         }
-        $v = Validator::make(ValidarActivo::normalizar($datos), ValidarActivo::reglasActivo($actual), ValidarActivo::mensajes())->validate();
+        $normalizados = ValidarActivo::normalizar($datos);
+        $v = Validator::make($normalizados, ValidarActivo::reglasActivo($actual, $normalizados), ValidarActivo::mensajes())->validate();
 
         $procesoId = (int) $v['proceso_id'];
         $subareaId = isset($v['subarea_id']) ? (int) $v['subarea_id'] : null;
@@ -122,8 +123,14 @@ class GuardarActivo
             User::query()->whereKey($v['responsable_id'])->lockForUpdate()->first();
         }
 
-        // Infraestructura crítica (opcional): debe pertenecer al área del proceso y, si tiene subárea, coincidir con ella.
+        // Infraestructura crítica: debe pertenecer al área del proceso y, si tiene subárea, coincidir con ella.
+        // Fase 1 (Organización → Área → Subárea → Infraestructura → Activo): es obligatoria para los activos nuevos de un
+        // proceso con área y no se retira de un activo que ya la tiene. Los históricos sin infraestructura (o de procesos
+        // sin área, que no admiten infraestructura) conservan su vínculo; el proceso sigue siendo el control de acceso.
         $infraestructuraId = isset($v['infraestructura_id']) ? (int) $v['infraestructura_id'] : null;
+        if ($infraestructuraId === null && (($actual === null && $proceso->area_id !== null) || $actual?->infraestructura_id !== null)) {
+            throw ValidationException::withMessages(['infraestructura_id' => 'Selecciona la infraestructura crítica a la que pertenece el activo.']);
+        }
         if ($infraestructuraId !== null) {
             $infraestructura = InfraestructuraCritica::query()->lockForUpdate()->find($infraestructuraId);
             if (! $infraestructura || $proceso->area_id === null || (int) $infraestructura->area_id !== (int) $proceso->area_id) {
@@ -149,6 +156,7 @@ class GuardarActivo
             'especificaciones' => $v['especificaciones'] ?? null, 'estado_tecnico' => $v['estado_tecnico'],
             'fecha_puesta_servicio' => $v['fecha_puesta_servicio'] ?? null,
             'responsable_id' => isset($v['responsable_id']) ? (int) $v['responsable_id'] : null,
+            'responsable_nombre' => $v['responsable_nombre'] ?? null,
         ]);
         if (! $actual) {
             $activo->forceFill(['codigo' => $v['codigo'], 'activo' => (bool) $v['activo'], 'creado_por_id' => $actor->id]);

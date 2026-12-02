@@ -33,6 +33,15 @@ class GanttTest extends TestCase
         $this->prepararContexto();
     }
 
+    /** Fase 1 (I): el Gantt existente es la segunda vista del calendario, con enlace de ida y vuelta. */
+    public function test_fase1_gantt_integrado_como_segunda_vista_del_calendario(): void
+    {
+        $this->actingAs($this->laura)->get(route('calendario'))->assertOk()
+            ->assertSee('data-vista-gantt', false)->assertSee(route('gantt.cartera'), false);
+        $this->actingAs($this->laura)->get(route('gantt.cartera'))->assertOk()
+            ->assertSee('data-volver-calendario', false)->assertSee(route('calendario'), false);
+    }
+
     public function test_supervisor_ve_en_la_cartera_las_ordenes_de_su_alcance_que_se_cruzan_con_el_rango(): void
     {
         Operacion::factory()->en($this->area, $this->laura)->create(['codigo' => 'OP-T-FUERA', 'fecha_inicio' => '2027-06-01', 'fecha_limite' => '2027-06-30']);

@@ -289,7 +289,7 @@ class FotografiaFinancieraE23C2Test extends TestCase
             ->assertSee("Solicitud {$vigente->codigo} pendiente de autorización (no confirmado)")
             ->assertSee("Solicitud {$desactualizada->codigo} desactualizada")
             ->assertSee('Solicitudes de cierre pendientes desactualizadas');
-        $this->actingAs($this->laura)->get(route('dashboard'))->assertOk()->assertSee('Solicitudes pendientes con datos económicos cambiados');
+        $this->actingAs($this->laura)->get(route('panel.indicadores'))->assertOk()->assertSee('Solicitudes pendientes con datos económicos cambiados');
         $this->actingAs($this->laura)->get(route('operaciones.conciliacion.show', $this->operacion))->assertOk()
             ->assertSee('Los datos económicos cambiaron desde la solicitud');
 

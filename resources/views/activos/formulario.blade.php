@@ -8,7 +8,7 @@
 <x-layouts.cuenta :title="$editando ? 'Editar activo' : 'Registrar activo'" seccion="Activos y equipos">
     <a class="enlace text-sm" href="{{ $volver }}">{{ $editando ? 'Volver a la ficha' : 'Volver al inventario' }}</a>
     <h1 class="mb-2 mt-5 text-3xl font-bold">{{ $editando ? 'Editar activo' : 'Registrar activo' }}</h1>
-    <p class="mb-6 text-sm text-slate-600">El proceso es obligatorio y la subárea opcional. Marca, modelo y número de serie solo cuando correspondan.</p>
+    <p class="mb-6 text-sm text-slate-600">Elige primero la infraestructura. El proceso de trabajo se conserva para controlar permisos; si hay varios en el área, selecciona el que corresponda.</p>
     <x-avisos />
     @if($procesos->isEmpty())
         <p class="mb-5 rounded-xl bg-amber-50 p-4 text-sm text-amber-900">No hay procesos activos. Activa o crea un proceso antes de registrar activos.</p>
@@ -30,12 +30,23 @@
             <x-campo name="nombre" label="Nombre" :value="$activo->nombre" maxlength="150" required />
 
             <div>
-                <label for="proceso_id" class="mb-2 block text-sm font-medium">Proceso</label>
+                <label for="infraestructura_id" class="mb-2 block text-sm font-medium">Infraestructura crítica</label>
+                <select id="infraestructura_id" name="infraestructura_id" class="campo" @unless($editando && ! $activo->infraestructura_id) required @endunless @error('infraestructura_id') aria-invalid="true" aria-describedby="infraestructura_id-error" @enderror>
+                    <option value="">{{ $editando && ! $activo->infraestructura_id ? 'Sin infraestructura asignada (registro anterior)' : 'Selecciona la infraestructura del activo' }}</option>
+                    @foreach($infraestructuras ?? [] as $infra)
+                        <option value="{{ $infra->id }}" data-area="{{ $infra->area_id }}" data-subarea="{{ $infra->subarea_id }}" @selected((string) old('infraestructura_id', $activo->infraestructura_id) === (string) $infra->id)>{{ $infra->codigo }} · {{ $infra->nombre }} ({{ $infra->area?->nombre }})</option>
+                    @endforeach
+                </select>
+                @error('infraestructura_id')<p id="infraestructura_id-error" class="mt-2 text-sm text-red-700">{{ $message }}</p>@enderror
+                <p class="mt-2 text-xs text-slate-500">El área y la subárea se toman de la infraestructura. Si hay varios procesos en el área, elige el del trabajo.</p>
+            </div>
+            <div>
+                <label for="proceso_id" class="mb-2 block text-sm font-medium">Proceso de trabajo (control de acceso)</label>
                 <select id="proceso_id" name="proceso_id" class="campo" required data-filtra-subareas="subarea_id" data-filtra-tipos="tipo_activo_id"
                     @error('proceso_id') aria-invalid="true" aria-describedby="proceso_id-error" @enderror>
                     <option value="">Selecciona un proceso</option>
                     @foreach($procesos as $proceso)
-                        <option value="{{ $proceso->id }}" @selected($procesoElegido === (string) $proceso->id)>{{ $proceso->codigo }} · {{ $proceso->nombre }}{{ $proceso->activo ? '' : ' (inactivo; vínculo conservado)' }}</option>
+                        <option value="{{ $proceso->id }}" data-area="{{ $proceso->area_id }}" @selected($procesoElegido === (string) $proceso->id)>{{ $proceso->codigo }} · {{ $proceso->nombre }}{{ $proceso->activo ? '' : ' (inactivo; vínculo conservado)' }}</option>
                     @endforeach
                 </select>
                 @error('proceso_id')<p id="proceso_id-error" class="mt-2 text-sm text-red-700">{{ $message }}</p>@enderror
@@ -52,17 +63,6 @@
                 <p class="mt-2 text-xs text-slate-500">Solo se muestran las subáreas del proceso elegido.</p>
             </div>
             <div>
-                <label for="infraestructura_id" class="mb-2 block text-sm font-medium">Infraestructura crítica</label>
-                <select id="infraestructura_id" name="infraestructura_id" class="campo" @error('infraestructura_id') aria-invalid="true" aria-describedby="infraestructura_id-error" @enderror>
-                    <option value="">Sin infraestructura asignada</option>
-                    @foreach($infraestructuras ?? [] as $infra)
-                        <option value="{{ $infra->id }}" @selected((string) old('infraestructura_id', $activo->infraestructura_id) === (string) $infra->id)>{{ $infra->codigo }} · {{ $infra->nombre }} ({{ $infra->area?->nombre }})</option>
-                    @endforeach
-                </select>
-                @error('infraestructura_id')<p id="infraestructura_id-error" class="mt-2 text-sm text-red-700">{{ $message }}</p>@enderror
-                <p class="mt-2 text-xs text-slate-500">Debe pertenecer al área del proceso; si la infraestructura tiene subárea, el activo la toma.</p>
-            </div>
-            <div>
                 <label for="tipo_activo_id" class="mb-2 block text-sm font-medium">Tipo de activo</label>
                 <select id="tipo_activo_id" name="tipo_activo_id" class="campo" required @error('tipo_activo_id') aria-invalid="true" aria-describedby="tipo_activo_id-error" @enderror>
                     <option value="">Selecciona un tipo</option>
@@ -73,7 +73,7 @@
                     @endforeach
                 </select>
                 @error('tipo_activo_id')<p id="tipo_activo_id-error" class="mt-2 text-sm text-red-700">{{ $message }}</p>@enderror
-                <p id="tipo_activo_id-sin-opciones" class="mt-2 text-xs text-amber-800" hidden>No hay tipos habilitados para este proceso. El administrador los habilita desde Tipos de activo.</p>
+                <p id="tipo_activo_id-sin-opciones" class="mt-2 text-xs text-amber-800" hidden>Selecciona una infraestructura y un proceso de trabajo. Si no aparece ningún tipo, el administrador debe habilitarlo para ese proceso.</p>
             </div>
             <x-campo name="ubicacion" label="Ubicación física (opcional)" :value="$activo->ubicacion" maxlength="200" />
         </section>
@@ -95,7 +95,7 @@
                 <p class="mt-2 text-xs text-slate-500">Condición del equipo. «Averiado» no lo desactiva: podrá recibir un correctivo.</p>
             </div>
             <div>
-                <label for="responsable_id" class="mb-2 block text-sm font-medium">Responsable (opcional)</label>
+                <label for="responsable_id" class="mb-2 block text-sm font-medium">Vincular cuenta interna (opcional)</label>
                 <select id="responsable_id" name="responsable_id" class="campo" @error('responsable_id') aria-invalid="true" aria-describedby="responsable_id-error" @enderror>
                     <option value="">Sin responsable</option>
                     @foreach($responsables as $responsable)
@@ -104,6 +104,10 @@
                 </select>
                 @error('responsable_id')<p id="responsable_id-error" class="mt-2 text-sm text-red-700">{{ $message }}</p>@enderror
                 <p class="mt-2 text-xs text-slate-500">Supervisores activos. Ser responsable no concede acceso: se requiere acceso explícito al proceso.</p>
+            </div>
+            <div>
+                <x-campo name="responsable_nombre" label="Nombre del responsable externo (opcional)" :value="$activo->responsable_nombre" maxlength="150" placeholder="Ej. Ana Pérez, empresa contratista" />
+                <p class="mt-2 text-xs text-slate-500">Escribe un nombre si no tiene cuenta en SIGO. Un nombre externo no concede permisos.</p>
             </div>
             @unless($editando)
                 <div>

@@ -55,7 +55,7 @@ class SesionController extends Controller
         });
 
         // RF-030: tras acceder se muestra «¿Qué va a trabajar hoy?» (los cuatro roles consultan procesos).
-        return redirect()->intended(route('despacho'));
+        return redirect()->intended(route('dashboard'));
     }
 
     public function destroy(Request $request, RegistrarAuditoria $auditoria): RedirectResponse

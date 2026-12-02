@@ -9,6 +9,7 @@ use App\Models\Area;
 use App\Models\Moneda;
 use App\Models\PresupuestoAnual;
 use App\Policies\PresupuestoAnualPolicy;
+use App\Support\Presupuestos\EstadoCuentaPresupuesto;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -65,10 +66,13 @@ class PresupuestoAnualController extends Controller
         $areaFiltro = isset($filtros['area']) && ($visibles === null || in_array((int) $filtros['area'], $visibles, true)) ? (int) $filtros['area'] : null;
         $balances = $presupuesto->asignaciones->filter(fn ($a) => $visibles === null || in_array((int) $a->area_id, $visibles, true))
             ->map(fn ($a) => ['asignacion' => $a, 'monto' => $presupuesto->montoArea($a)] + $presupuesto->balanceArea((int) $a->area_id))->values();
-        $movimientos = $presupuesto->movimientos
+        $alcance = $presupuesto->movimientos
             ->filter(fn ($m) => $visibles === null || in_array((int) $m->area_id, $visibles, true))
-            ->when($areaFiltro, fn ($c) => $c->where('area_id', $areaFiltro))
-            ->when($filtros['tipo'] ?? null, fn ($c, $t) => $c->filter(fn ($m) => $m->tipo->value === $t));
+            ->when($areaFiltro, fn ($c) => $c->where('area_id', $areaFiltro))->values();
+        // Fase 1 (G): el saldo acumulado se calcula sobre todos los movimientos del alcance y luego se filtra por tipo.
+        $movimientos = EstadoCuentaPresupuesto::filas($alcance)
+            ->when($filtros['tipo'] ?? null, fn ($c, $t) => $c->filter(fn ($f) => $f['mov']->tipo->value === $t));
+        $sinConciliar = EstadoCuentaPresupuesto::areasSinConciliar($presupuesto->movimientos, $balances);
         $totalCentavos = PresupuestoAnual::centavos($presupuesto->monto_total);
         $distribuido = (int) $presupuesto->asignaciones->sum(fn ($a) => $presupuesto->montoArea($a));
 
@@ -76,6 +80,7 @@ class PresupuestoAnualController extends Controller
             'presupuesto' => $presupuesto,
             'balances' => $balances,
             'movimientos' => $movimientos->values(),
+            'sinConciliar' => $sinConciliar,
             'filtros' => $filtros,
             'areas' => Area::query()->where('activo', true)->orderBy('nombre')->get(['id', 'codigo', 'nombre']),
             'totalCentavos' => $totalCentavos,

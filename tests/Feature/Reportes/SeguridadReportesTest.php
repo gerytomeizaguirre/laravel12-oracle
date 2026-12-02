@@ -66,8 +66,8 @@ class SeguridadReportesTest extends TestCase
         $operador->assertSee('Órdenes de trabajo')->assertSee('href="'.route('reportes.index').'"', false);
         $this->assertSame(array_keys(app(CatalogoReportes::class)->disponiblesPara($this->pedro)),
             ['operaciones', 'actividades', 'mantenimiento', 'tickets', 'proyectos', 'reservas']);
-        $this->actingAs($this->pedro)->get(route('dashboard'))->assertOk()->assertSee('Reportes institucionales')->assertDontSee('Situación económica');
-        $this->actingAs($this->admin)->get(route('dashboard'))->assertOk()->assertDontSee(route('reportes.index', ['reporte' => 'economico']), false);
+        $this->actingAs($this->pedro)->get(route('panel.indicadores'))->assertOk()->assertSee('Reportes institucionales')->assertDontSee('Situación económica');
+        $this->actingAs($this->admin)->get(route('panel.indicadores'))->assertOk()->assertDontSee(route('reportes.index', ['reporte' => 'economico']), false);
     }
 
     public function test_reporte_o_formato_inexistente_o_manipulado(): void

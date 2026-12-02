@@ -88,7 +88,7 @@ class InteraccionesB26B31Test extends TestCase
             '2028_07_01_000002_rectificaciones_verificacion_ticket_b28', '2028_08_01_000001_crear_periodos_indisponibilidad_b25',
             '2028_09_01_000001_vincular_intervenciones_periodo_b26',
             // Orientación de infraestructura y mantenimiento (demostración): migración aditiva posterior.
-            '2028_10_01_000001_crear_infraestructura_mantenimientos_presupuesto_anual'],
+            '2028_10_01_000001_crear_infraestructura_mantenimientos_presupuesto_anual', '2028_11_01_000001_agregar_responsable_externo_activos'],
             DB::table('migrations')->where('migration', '>=', '2028_07_01')->orderBy('id')->pluck('migration')->all());
         $this->assertTrue(DB::table('migrations')->where('migration', '2028_03_02_000001_contratacion_independiente_d06')->exists());
         $this->assertTrue(\Schema::hasColumn('proveedores', 'tipo'));

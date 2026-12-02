@@ -37,7 +37,7 @@ class InfraestructuraController extends Controller
     {
         Gate::authorize('create', InfraestructuraCritica::class);
 
-        return view('infraestructuras.formulario', ['infraestructura' => new InfraestructuraCritica(['estado' => EstadoInfraestructura::Operativa]), ...$this->opciones()]);
+        return view('infraestructuras.formulario', ['infraestructura' => (new InfraestructuraCritica)->forceFill(['estado' => EstadoInfraestructura::Operativa]), ...$this->opciones()]);
     }
 
     public function store(GuardarInfraestructuraSolicitud $request): RedirectResponse
@@ -84,6 +84,11 @@ class InfraestructuraController extends Controller
             // El área no cambia si ya contiene activos (rompería la coherencia Área → Infraestructura → Activo).
             if ((int) $v['area_id'] !== (int) $actual->area_id && $actual->activos()->exists()) {
                 throw ValidationException::withMessages(['area_id' => 'No se cambia el área de una infraestructura que ya contiene activos.']);
+            }
+            if (($v['subarea_id'] ?? null) !== null ? (int) $v['subarea_id'] !== (int) $actual->subarea_id : $actual->subarea_id !== null) {
+                if ($actual->activos()->exists()) {
+                    throw ValidationException::withMessages(['subarea_id' => 'No se cambia la subárea de una infraestructura que ya contiene activos.']);
+                }
             }
             $this->llenar($actual, $v)->save();
         });
