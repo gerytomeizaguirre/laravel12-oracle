@@ -25,10 +25,16 @@ return new class extends Migration
     public function up(): void
     {
         foreach (self::TABLAS as $tabla => [$columna, $entidad, $sufijo]) {
-            Schema::create($tabla, function (Blueprint $table) use ($tabla, $columna, $entidad, $sufijo) {
+            // MySQL/Percona limita los identificadores a 64 caracteres: los nombres automáticos de las restricciones
+            // de `solicitudes_cierre_compromiso` lo superan y se nombran explícitamente. En la otra tabla se conservan los
+            // automáticos: null en constrained() y true en unique() (unique(null) no crearía el índice).
+            [$fkEntidad, $fkAbierta, $unicaAbierta] = $tabla === 'solicitudes_cierre_compromiso'
+                ? ["sol_{$sufijo}_entidad_foreign", "sol_{$sufijo}_abierta_foreign", "sol_{$sufijo}_abierta_unique"]
+                : [null, null, true];
+            Schema::create($tabla, function (Blueprint $table) use ($tabla, $columna, $entidad, $sufijo, $fkEntidad, $fkAbierta, $unicaAbierta) {
                 $table->id();
-                $table->foreignId($columna)->constrained($entidad)->restrictOnDelete();
-                $table->foreignId('abierta_'.$columna)->nullable()->unique()->constrained($entidad)->restrictOnDelete();
+                $table->foreignId($columna)->constrained($entidad, 'id', $fkEntidad)->restrictOnDelete();
+                $table->foreignId('abierta_'.$columna)->nullable()->unique($unicaAbierta)->constrained($entidad, 'id', $fkAbierta)->restrictOnDelete();
                 if ($tabla === 'solicitudes_cierre_compromiso') {
                     $table->string('tipo', 20);
                     $table->decimal('importe', 15, 2)->nullable();

@@ -92,9 +92,12 @@ return new class extends Migration
         });
         Schema::create('evidencias_correccion_economica', function (Blueprint $table) {
             $table->id();
-            $table->foreignId('solicitud_anulacion_pago_id')->nullable()->unique()->constrained('solicitudes_anulacion_pago')->restrictOnDelete();
+            // Nombres explícitos: los automáticos superan los 64 caracteres de MySQL/Percona.
+            $table->foreignId('solicitud_anulacion_pago_id')->nullable()->unique('evid_corr_econ_sol_anul_pago_unique')
+                ->constrained('solicitudes_anulacion_pago', 'id', 'evid_corr_econ_sol_anul_pago_foreign')->restrictOnDelete();
             $table->foreignId('reintegro_pago_id')->nullable()->unique()->constrained('reintegros_pago')->restrictOnDelete();
-            $table->foreignId('solicitud_cierre_compromiso_id')->nullable()->unique()->constrained('solicitudes_cierre_compromiso')->restrictOnDelete();
+            $table->foreignId('solicitud_cierre_compromiso_id')->nullable()->unique('evid_corr_econ_sol_cierre_comp_unique')
+                ->constrained('solicitudes_cierre_compromiso', 'id', 'evid_corr_econ_sol_cierre_comp_foreign')->restrictOnDelete();
             $table->string('nombre_original', 255);
             $table->string('ruta', 255)->unique();
             $table->string('mime', 100);

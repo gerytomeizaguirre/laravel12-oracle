@@ -26,7 +26,9 @@ return new class extends Migration
         });
         Schema::create('eventos_designacion_contractual', function (Blueprint $table) {
             $table->id();
-            $table->foreignId('designacion_contractual_id')->constrained('designaciones_contractuales')->restrictOnDelete();
+            // Nombre explícito: el automático supera los 64 caracteres de MySQL/Percona.
+            $table->foreignId('designacion_contractual_id')
+                ->constrained('designaciones_contractuales', 'id', 'eventos_designacion_contractual_designacion_foreign')->restrictOnDelete();
             $table->foreignId('actor_id')->constrained('users')->restrictOnDelete();
             $table->string('accion', 20);
             $table->string('motivo', 500);

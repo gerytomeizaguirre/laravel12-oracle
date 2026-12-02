@@ -30,7 +30,9 @@ return new class extends Migration
         });
         Schema::create('correcciones_periodo_indisponibilidad', function (Blueprint $table) {
             $table->id();
-            $table->foreignId('periodo_indisponibilidad_id')->constrained('periodos_indisponibilidad')->restrictOnDelete();
+            // Nombre explícito: el automático supera los 64 caracteres de MySQL/Percona.
+            $table->foreignId('periodo_indisponibilidad_id')
+                ->constrained('periodos_indisponibilidad', 'id', 'correcciones_periodo_indisp_periodo_foreign')->restrictOnDelete();
             $table->uuid('token_envio')->unique();
             $table->string('causa_anterior', 500);
             $table->string('causa_nueva', 500);
