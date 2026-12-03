@@ -9,8 +9,14 @@ use OpenSpout\Common\Entity\Cell\EmptyCell;
 use OpenSpout\Common\Entity\Cell\NumericCell;
 use OpenSpout\Common\Entity\Cell\StringCell;
 use OpenSpout\Common\Entity\Row;
+use OpenSpout\Common\Entity\Style\Border;
+use OpenSpout\Common\Entity\Style\BorderName;
+use OpenSpout\Common\Entity\Style\BorderPart;
 use OpenSpout\Common\Entity\Style\CellAlignment;
+use OpenSpout\Common\Entity\Style\CellVerticalAlignment;
 use OpenSpout\Common\Entity\Style\Style;
+use OpenSpout\Writer\AutoFilter;
+use OpenSpout\Writer\XLSX\Entity\SheetView;
 use OpenSpout\Writer\XLSX\Options;
 use OpenSpout\Writer\XLSX\Properties;
 use OpenSpout\Writer\XLSX\Writer;
@@ -50,20 +56,33 @@ class GeneradorXlsx
         $writer->openToFile($archivo);
 
         try {
+            // Fase 2 (I): título destacado, encabezado de columnas con fondo institucional y borde discreto, filtros
+            // automáticos sobre la tabla y encabezado fijo al desplazarse. Mismas filas, columnas y tipos de celda.
             $negrita = (new Style)->withFontBold(true);
-            $encabezado = (new Style)->withFontBold(true)->withBackgroundColor('E2E8F0')->withShouldWrapText(true);
+            $titulo = (new Style)->withFontBold(true)->withFontSize(14)->withFontColor('1E3A8A');
+            $sistema = (new Style)->withFontBold(true)->withFontColor('1D4ED8');
+            $meta = (new Style)->withFontColor('475569');
+            $borde = new Border(new BorderPart(BorderName::BOTTOM, 'CBD5E1'), new BorderPart(BorderName::TOP, 'CBD5E1'),
+                new BorderPart(BorderName::LEFT, 'CBD5E1'), new BorderPart(BorderName::RIGHT, 'CBD5E1'));
+            $encabezado = (new Style)->withFontBold(true)->withFontColor('FFFFFF')->withBackgroundColor('1E3A8A')->withShouldWrapText(true)
+                ->withCellVerticalAlignment(CellVerticalAlignment::CENTER)->withBorder($borde);
             $hoja = $writer->getCurrentSheet();
             $hoja->setName('Datos');
+            $filaEncabezado = 7;
+            $hoja->setSheetView((new SheetView)->withFreezeRow($filaEncabezado + 1));
+            if ($documento->filas !== [] && $documento->columnas !== []) {
+                $hoja->setAutoFilter(new AutoFilter(0, $filaEncabezado, count($documento->columnas) - 1, $filaEncabezado + count($documento->filas)));
+            }
             foreach ($documento->columnas as $i => $columna) {
                 $hoja->setColumnWidth($columna->ancho, $i + 1);
             }
 
-            $writer->addRow(new Row([new StringCell(DocumentoReporte::SISTEMA, $negrita)]));
-            $writer->addRow(new Row([new StringCell($documento->reporte->titulo(), $negrita)]));
-            $writer->addRow(new Row([new StringCell('Generado: '.$documento->generadoTexto())]));
-            $writer->addRow(new Row([new StringCell('Alcance: '.$documento->alcance)]));
-            $writer->addRow(new Row([new StringCell('Filtros: '.implode(' · ', $documento->filtros))]));
-            $writer->addRow(new Row([new StringCell('Registros: '.count($documento->filas))]));
+            $writer->addRow(new Row([new StringCell(DocumentoReporte::SISTEMA, $sistema)]));
+            $writer->addRow(new Row([new StringCell($documento->reporte->titulo(), $titulo)]));
+            $writer->addRow(new Row([new StringCell('Generado: '.$documento->generadoTexto(), $meta)]));
+            $writer->addRow(new Row([new StringCell('Alcance: '.$documento->alcance, $meta)]));
+            $writer->addRow(new Row([new StringCell('Filtros: '.implode(' · ', $documento->filtros), $meta)]));
+            $writer->addRow(new Row([new StringCell('Registros: '.count($documento->filas), $meta)]));
             $writer->addRow(new Row(array_map(fn (Columna $c) => new StringCell($c->etiqueta, $encabezado), $documento->columnas)));
             foreach ($documento->filas as $fila) {
                 $writer->addRow(new Row(array_map(fn (Columna $c) => self::celda($c, $fila[$c->clave] ?? null), $documento->columnas)));
@@ -72,7 +91,7 @@ class GeneradorXlsx
             $totales = $writer->addNewSheetAndMakeItCurrent()->setName('Totales');
             $totales->setColumnWidth(60, 1);
             $totales->setColumnWidth(20, 2, 3);
-            $writer->addRow(new Row([new StringCell($documento->reporte->titulo().' · totales', $negrita)]));
+            $writer->addRow(new Row([new StringCell($documento->reporte->titulo().' · totales', $titulo)]));
             $writer->addRow(new Row([new StringCell('Generado: '.$documento->generadoTexto())]));
             $writer->addRow(new Row([]));
             $writer->addRow(new Row([new StringCell('Concepto', $encabezado), new StringCell('Valor', $encabezado), new StringCell('Moneda', $encabezado)]));

@@ -1,7 +1,7 @@
 <x-layouts.cuenta title="Proyectos" seccion="Proyectos">
     <div class="mb-6 flex flex-wrap items-center justify-between gap-4">
         <div>
-            <h1 class="text-3xl font-bold">Proyectos</h1>
+            <h1 class="titulo-pagina">Proyectos</h1>
             <p class="mt-2 max-w-3xl text-sm text-slate-600">Proyectos de tu alcance con su orden central de trabajo. El estado mostrado es el estado operativo real de la orden.</p>
         </div>
         @can('create', \App\Models\Proyecto::class)<a class="boton" href="{{ route('proyectos.create') }}">Registrar proyecto</a>@endcan

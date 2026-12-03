@@ -13,7 +13,7 @@
         <div class="flex flex-wrap items-start justify-between gap-3">
             <div class="min-w-0">
                 <p class="font-mono text-sm text-blue-700">{{ $garantia->codigo }}</p>
-                <h1 class="break-words text-3xl font-bold tracking-tight">{{ $garantia->tipo }}</h1>
+                <h1 class="titulo-pagina break-words">{{ $garantia->tipo }}</h1>
             </div>
             <div class="flex flex-wrap items-center gap-3">
                 <span class="rounded-full px-3 py-1 text-sm font-semibold ring-1 ring-inset {{ $insignia[$vigencia->value] }}" data-vigencia-garantia="{{ $vigencia->value }}">{{ $vigencia->etiqueta() }}</span>

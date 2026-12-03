@@ -5,7 +5,7 @@
             <a href="{{ route('usuarios.show', $usuario) }}" class="hover:underline">{{ $usuario->name }}</a> <span class="mx-1" aria-hidden="true">/</span>
             <span class="text-blue-700">Editar</span>
         </p>
-        <h1 class="text-3xl font-bold tracking-tight">Editar usuario</h1>
+        <h1 class="titulo-pagina">Editar usuario</h1>
     </div>
     <x-avisos />
     <form method="POST" action="{{ route('usuarios.update', $usuario) }}" class="max-w-4xl">

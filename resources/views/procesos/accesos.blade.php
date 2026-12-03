@@ -1,6 +1,6 @@
 <x-layouts.cuenta title="Accesos al proceso" seccion="Organización">
     <a class="enlace text-sm" href="{{ route('procesos.show', $proceso) }}">Volver a {{ $proceso->codigo }}</a>
-    <h1 class="mb-2 mt-5 text-3xl font-bold">Accesos al proceso</h1>
+    <h1 class="titulo-pagina mb-2 mt-5">Accesos al proceso</h1>
     <p class="mb-6 text-sm leading-6 text-slate-600">{{ $proceso->nombre }}. Supervisor, Operador y Auditor solo consultan procesos expresamente asignados. El Administrador gestiona todos. El área y la responsabilidad no conceden acceso automáticamente.</p>
     <x-avisos />
     <form method="GET" action="{{ route('procesos.accesos.index', $proceso) }}" class="panel mb-5 flex flex-wrap items-end gap-4" role="search" aria-label="Buscar cuentas">

@@ -1,12 +1,12 @@
 <x-layouts.cuenta title="Variables de medición" seccion="Administración">
     <div class="mb-6 flex flex-wrap items-center justify-between gap-4">
-        <div><h1 class="text-3xl font-bold">Variables de medición</h1>
+        <div><h1 class="titulo-pagina">Variables de medición</h1>
             <p class="mt-1 text-sm text-slate-600">Catálogo cerrado de variables y unidades. Una variable en uso no cambia de unidad ni de tipo: se desactiva y se crea otra.</p></div>
         @can('create', \App\Models\VariableMedicion::class)<a class="boton" href="{{ route('variables-medicion.create') }}">Nueva variable</a>@endcan
     </div>
     <x-avisos />
     <div class="panel overflow-x-auto">
-        <table class="w-full text-left text-sm">
+        <table class="tabla">
             <thead class="text-xs uppercase text-slate-500"><tr><th class="py-2 pr-4">Código</th><th class="py-2 pr-4">Nombre</th><th class="py-2 pr-4">Unidad</th><th class="py-2 pr-4">Tipo</th><th class="py-2 pr-4">Medidores</th><th class="py-2 pr-4">Estado</th><th class="py-2">Acciones</th></tr></thead>
             <tbody class="divide-y divide-slate-200">
                 @foreach($variables as $variable)

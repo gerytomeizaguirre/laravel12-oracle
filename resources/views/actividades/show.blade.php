@@ -81,7 +81,7 @@
                                 @error('motivo')<p id="motivo-cancelacion-error" class="mt-2 text-sm text-red-700">{{ $message }}</p>@enderror
                                 <p class="mt-2 text-xs text-slate-500">La actividad y sus tareas pendientes quedarán canceladas de forma definitiva, con su historial.</p>
                                 <x-recursos.aviso-cancelacion :impacto="$impactoCancelacion" entidad="actividad" class="mt-2" />
-                                <button type="submit" class="mt-3 inline-flex min-h-11 cursor-pointer items-center rounded-lg bg-red-700 px-4 py-2 text-sm font-semibold text-white hover:bg-red-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600">Confirmar cancelación</button>
+                                <button type="submit" class="boton-peligro mt-3">Confirmar cancelación</button>
                             </form>
                             @endif
                         </details>
@@ -234,7 +234,7 @@
                                                     <input type="hidden" name="formulario" value="tarea-{{ $tarea->id }}-cancelar">
                                                     <label for="motivo-tarea-{{ $tarea->id }}" class="mb-1 block text-sm font-medium">Motivo (obligatorio)</label>
                                                     <textarea id="motivo-tarea-{{ $tarea->id }}" name="motivo" rows="2" minlength="5" maxlength="1000" required class="campo"></textarea>
-                                                    <button type="submit" class="mt-3 inline-flex min-h-10 cursor-pointer items-center rounded-lg bg-red-700 px-4 py-2 text-sm font-semibold text-white hover:bg-red-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600">Confirmar cancelación</button>
+                                                    <button type="submit" class="boton-peligro mt-3">Confirmar cancelación</button>
                                                 </form>
                                             </details>
                                         @endif

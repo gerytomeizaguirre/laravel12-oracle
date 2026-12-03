@@ -213,7 +213,8 @@ class IntegridadPanelM111Test extends TestCase
         $auditor = $this->actingAs($this->auditor)->get($ruta)->assertOk()->assertSee('12345.67');
         $this->assertSame(4, $this->panel($this->auditor)['operaciones']['total']);
         $this->assertStringNotContainsString('conciliacion/evaluaciones', $auditor->getContent());
-        $this->assertSame(1, substr_count($auditor->getContent(), 'method="POST"'), 'Solo el formulario de cerrar sesión del menú.');
+        $this->assertSame(2, substr_count($auditor->getContent(), 'method="POST"'), 'Solo los formularios de cerrar sesión (menú lateral y menú de la cuenta).');
+        $this->assertSame(2, substr_count($auditor->getContent(), 'action="'.route('logout').'"'));
 
         // Supervisora A: su alcance, sin el área B.
         $a = $this->panel($this->laura);

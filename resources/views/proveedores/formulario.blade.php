@@ -1,6 +1,6 @@
 <x-layouts.cuenta :title="$proveedor ? 'Editar proveedor' : 'Registrar proveedor'" seccion="Contratación">
     <a class="enlace text-sm" href="{{ route('proveedores.index') }}">Volver a proveedores</a>
-    <h1 class="my-5 text-3xl font-bold">{{ $proveedor ? 'Editar proveedor '.$proveedor->codigo : 'Registrar proveedor' }}</h1>
+    <h1 class="titulo-pagina my-5">{{ $proveedor ? 'Editar proveedor '.$proveedor->codigo : 'Registrar proveedor' }}</h1>
     <form class="panel max-w-3xl space-y-4" method="POST" action="{{ $proveedor ? route('proveedores.update', $proveedor) : route('proveedores.store') }}">
         @csrf @if($proveedor) @method('PUT') <input type="hidden" name="version" value="{{ $proveedor->version }}"> @else <input type="hidden" name="token_envio" value="{{ $tokenEnvio }}"> @endif
         {{-- B-31 (D-06 §2.3): tipo explícito; sin valor por defecto ni deducción a partir del nombre. --}}

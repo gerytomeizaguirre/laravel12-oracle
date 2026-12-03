@@ -1,7 +1,7 @@
 <x-layouts.cuenta title="Procesos y subáreas" seccion="Organización">
     <div class="mb-7 flex flex-wrap items-end justify-between gap-4">
-        <div><p class="mb-2 text-sm font-semibold text-blue-700">M2 · Organización</p>
-            <h1 class="text-3xl font-bold tracking-tight">Procesos y subáreas</h1>
+        <div><p class="antetitulo">M2 · Organización</p>
+            <h1 class="titulo-pagina">Procesos y subáreas</h1>
             <p class="mt-2 text-sm text-slate-600">Catálogo configurable de líneas de trabajo, independiente de las áreas administrativas.</p>
         </div>
         @can('create', App\Models\Proceso::class)<a class="boton" href="{{ route('procesos.create') }}">+ Nuevo proceso</a>@endcan
@@ -17,7 +17,7 @@
         <div class="panel border-dashed text-center"><h2 class="font-semibold">No hay procesos para mostrar</h2><p class="mt-2 text-sm text-slate-600">Revisa los filtros o solicita al administrador acceso explícito a un proceso.</p></div>
     @else
         <div class="overflow-x-auto rounded-2xl border border-slate-200 bg-white" tabindex="0" role="region" aria-label="Listado de procesos">
-            <table class="w-full text-left text-sm">
+            <table class="tabla">
                 <thead class="bg-blue-50 text-xs uppercase text-slate-600"><tr><th class="p-4" scope="col">Código / proceso</th><th class="p-4" scope="col">Área administrativa</th><th class="p-4" scope="col">Subáreas</th><th class="p-4" scope="col">Responsable</th><th class="p-4" scope="col">Estado</th><th class="p-4" scope="col">Acciones</th></tr></thead>
                 <tbody class="divide-y divide-slate-100">
                     @foreach($procesos as $proceso)

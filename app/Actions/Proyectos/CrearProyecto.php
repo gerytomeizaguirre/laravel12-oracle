@@ -36,7 +36,7 @@ class CrearProyecto
     ) {}
 
     /**
-     * @param  array{nombre: string, objetivo: string, alcance: string, modalidad: string, proceso_id: int, subarea_id: ?int, activo_id: ?int, supervisor_id: int, coordinador_id: ?int, prioridad: string, fecha_inicio: string, fecha_limite: string}  $datos
+     * @param  array{nombre: string, objetivo: string, alcance: string, modalidad: string, justificacion_mixta?: ?string, proceso_id: int, subarea_id: ?int, activo_id: ?int, supervisor_id: int, coordinador_id: ?int, prioridad: string, fecha_inicio: string, fecha_limite: string}  $datos
      */
     public function ejecutar(User $actor, array $datos, ?string $token): Proyecto
     {
@@ -87,6 +87,7 @@ class CrearProyecto
             'operacion_id' => $operacion->id,
             'alcance' => $datos['alcance'],
             'modalidad' => $datos['modalidad'],
+            'justificacion_mixta' => $datos['justificacion_mixta'] ?? null,
             'coordinador_id' => $coordinadorId,
             'creado_por_id' => $actor->id,
             'version' => 1,
@@ -102,6 +103,7 @@ class CrearProyecto
             'objetivo' => $operacion->objetivo,
             'alcance' => $proyecto->alcance,
             'modalidad' => $proyecto->modalidad,
+            'justificacion_mixta' => $proyecto->justificacion_mixta,
             'coordinador_id' => $coordinadorId,
             'fecha_inicio' => $operacion->getRawOriginal('fecha_inicio'),
             'fecha_limite' => $operacion->getRawOriginal('fecha_limite'),
@@ -115,7 +117,8 @@ class CrearProyecto
             $valores[$campo] = ['antes' => null, 'despues' => $valor];
         }
         $this->auditoria->registrarProyecto('proyecto.creado', $proyecto, $actor,
-            ['codigo', 'operacion_id', 'nombre', 'objetivo', 'alcance', 'modalidad', 'coordinador_id', 'version'], $valores);
+            ['codigo', 'operacion_id', 'nombre', 'objetivo', 'alcance', 'modalidad',
+                ...($proyecto->justificacion_mixta !== null ? ['justificacion_mixta'] : []), 'coordinador_id', 'version'], $valores);
 
         return $proyecto->setRelation('operacion', $operacion);
     }

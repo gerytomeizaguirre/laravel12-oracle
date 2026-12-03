@@ -46,6 +46,12 @@ class MantenimientoPolicy
         return ! $mantenimiento->trashed() && $mantenimiento->activo !== null && $this->gestionaActivo($actor, $mantenimiento->activo);
     }
 
+    /** Fase 2: editar la programación solo mientras no ha comenzado la ejecución. */
+    public function editar(User $actor, Mantenimiento $mantenimiento): bool
+    {
+        return $mantenimiento->estado === EstadoMantenimiento::Programado && $this->update($actor, $mantenimiento);
+    }
+
     /** Iniciar o finalizar la ejecución: el Supervisor que lo gestiona o el Operador responsable. */
     public function ejecutar(User $actor, Mantenimiento $mantenimiento): bool
     {

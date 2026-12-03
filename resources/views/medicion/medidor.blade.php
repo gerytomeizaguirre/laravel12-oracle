@@ -4,7 +4,7 @@
     <a class="enlace text-sm" href="{{ route('medicion.show', $medidor->activo_id) }}">Volver a la medición del activo</a>
     <div class="mb-6 mt-5">
         <p class="font-mono text-sm text-blue-800">{{ $medidor->activoMedido->codigo }}</p>
-        <h1 class="mt-1 text-3xl font-bold">{{ $medidor->nombre }}{{ $medidor->activo ? '' : ' (retirado)' }}</h1>
+        <h1 class="titulo-pagina mt-1">{{ $medidor->nombre }}{{ $medidor->activo ? '' : ' (retirado)' }}</h1>
         <p class="mt-1 text-sm text-slate-600">{{ $medidor->variable->etiqueta() }} · {{ $medidor->variable->tipo->etiqueta() }} · instalado el {{ $medidor->instalado_at->setTimezone($zona)->format('d/m/Y H:i') }}</p>
         @if($medidor->reemplaza)<p class="mt-1 text-sm text-slate-600">Sustituye a «{{ $medidor->reemplaza->nombre }}»: su uso equivalente continúa desde {{ \App\Support\Medicion\Medida::mostrar((string) $medidor->base_acumulado, $medidor->variable->decimales) }} {{ $medidor->variable->unidad }}.</p>@endif
         @if($medidor->reemplazadoPor)<p class="mt-1 text-sm text-slate-600">Sustituido por <a class="enlace" href="{{ route('medidores.edit', $medidor->reemplazadoPor) }}">«{{ $medidor->reemplazadoPor->nombre }}»</a>.</p>@endif

@@ -1,5 +1,5 @@
 @php
-    $actual = ['nombre' => $orden->nombre, 'objetivo' => $orden->objetivo, 'alcance' => $proyecto->alcance, 'modalidad' => $proyecto->modalidad->value,
+    $actual = ['nombre' => $orden->nombre, 'objetivo' => $orden->objetivo, 'alcance' => $proyecto->alcance, 'modalidad' => $proyecto->modalidad->value, 'justificacion_mixta' => $proyecto->justificacion_mixta,
         'coordinador_id' => $proyecto->coordinador_id, 'fecha_inicio' => $orden->getRawOriginal('fecha_inicio'), 'fecha_limite' => $orden->getRawOriginal('fecha_limite')];
     // B-30: nombre, objetivo y período viven en la orden central; sin facultad para actualizarla (OperacionPolicy::update)
     // se muestran como solo lectura con su valor vigente. El servidor rechaza igualmente cualquier cambio enviado.
@@ -15,7 +15,7 @@
             <a href="{{ route('proyectos.index') }}" class="hover:underline">Proyectos</a> <span class="mx-1" aria-hidden="true">/</span>
             <a href="{{ route('proyectos.show', $proyecto) }}" class="hover:underline">{{ $proyecto->codigo }}</a> <span class="mx-1" aria-hidden="true">/</span> <span class="text-blue-700">Editar</span>
         </p>
-        <h1 class="text-3xl font-bold tracking-tight">Editar proyecto {{ $proyecto->codigo }}</h1>
+        <h1 class="titulo-pagina">Editar proyecto {{ $proyecto->codigo }}</h1>
         <p class="mt-2 max-w-3xl text-sm leading-6 text-slate-600">
             Solo se puede editar mientras la orden central {{ $orden->codigo }} está en borrador. Cada cambio guardado crea la versión {{ $proyecto->version + 1 }}.
             Proceso, subárea, activo, supervisor y prioridad se gestionan en la orden central.
@@ -82,6 +82,7 @@
                 </div>
                 @error('modalidad')<p id="modalidad-error" class="mt-2 text-sm text-red-700">{{ $message }}</p>@enderror
             </fieldset>
+            @include('proyectos.partials.justificacion-mixta', ['modalidadActual' => $valor('modalidad'), 'valorJustificacion' => $valor('justificacion_mixta')])
         </section>
 
         <section class="panel" aria-labelledby="seccion-responsables">

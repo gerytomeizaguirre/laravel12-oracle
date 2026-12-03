@@ -85,6 +85,27 @@ class GestionTareasTrabajo
         }
     }
 
+    /** Fase 2: corrige el nombre y la fecha prevista; el responsable se cambia con reasignar(). */
+    public function actualizar(User $actor, TareaTrabajo $tarea, array $datos): TareaTrabajo
+    {
+        return DB::transaction(function () use ($actor, $tarea, $datos) {
+            $actual = TareaTrabajo::query()->lockForUpdate()->findOrFail($tarea->id);
+            Gate::forUser($actor)->authorize('update', $actual);
+            $cambios = array_filter(['descripcion' => trim($datos['descripcion']), 'fecha_prevista' => $datos['fecha_prevista']],
+                fn ($valor, $campo) => $campo === 'fecha_prevista' ? $actual->fecha_prevista->format('Y-m-d') !== $valor : $actual->{$campo} !== $valor,
+                ARRAY_FILTER_USE_BOTH);
+            if ($cambios === []) {
+                return $actual;
+            }
+            $antes = $actual->descripcion;
+            $actual->forceFill($cambios)->save();
+            EventoMantenimiento::registrar($actor, 'tarea.actualizada', $antes.' → '.$actual->descripcion.' ('.$actual->fecha_prevista->format('d/m/Y').')',
+                ['mantenimiento_id' => $actual->mantenimiento_id, 'proyecto_id' => $actual->proyecto_id, 'tarea_trabajo_id' => $actual->id]);
+
+            return $actual;
+        });
+    }
+
     public function reasignar(User $actor, TareaTrabajo $tarea, int $responsableId): TareaTrabajo
     {
         Gate::forUser($actor)->authorize('gestionar', $tarea);

@@ -14,7 +14,7 @@
             <a href="{{ route('proyectos.hitos.show', [$proyecto, $hito]) }}" class="hover:underline">{{ $hito->codigo }}</a> <span class="mx-1" aria-hidden="true">/</span>
             <span class="text-blue-700">{{ $entregable ? 'Editar entregable' : 'Registrar entregable' }}</span>
         </p>
-        <h1 class="text-3xl font-bold tracking-tight">{{ $titulo }}</h1>
+        <h1 class="titulo-pagina">{{ $titulo }}</h1>
         <p class="mt-2 max-w-3xl text-sm leading-6 text-slate-600">
             Un entregable es un resultado verificable, no una actividad: la ejecución operativa sigue en M5. La fecha comprometida debe estar dentro del hito
             ({{ $hito->fecha_inicio->format('d/m/Y') }} – {{ $hito->fecha_fin->format('d/m/Y') }}). Presentación, verificación y aceptación se registrarán en M8.4.

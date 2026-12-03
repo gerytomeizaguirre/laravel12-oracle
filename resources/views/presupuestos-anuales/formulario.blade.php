@@ -1,6 +1,6 @@
 <x-layouts.cuenta title="Crear presupuesto anual" seccion="Presupuestos">
-    <div class="mb-7"><p class="mb-2 text-sm font-semibold text-blue-700"><a class="enlace" href="{{ route('presupuestos-anuales.index') }}">Presupuestos</a></p>
-        <h1 class="text-3xl font-bold tracking-tight">Crear presupuesto anual</h1></div>
+    <div class="mb-7"><p class="antetitulo"><a class="enlace" href="{{ route('presupuestos-anuales.index') }}">Presupuestos</a></p>
+        <h1 class="titulo-pagina">Crear presupuesto anual</h1></div>
     <x-errores-lista />
     <form method="POST" action="{{ route('presupuestos-anuales.store') }}" class="panel grid gap-5 md:grid-cols-3" novalidate>
         @csrf

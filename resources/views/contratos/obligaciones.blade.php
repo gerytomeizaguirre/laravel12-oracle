@@ -2,7 +2,7 @@
     <a class="enlace text-sm" href="{{ route('contratos.show', $contrato) }}">Volver al contrato</a>
     <x-avisos />
     <section class="panel mt-4">
-        <h1 class="text-2xl font-bold">Obligaciones de {{ $contrato->codigo }}</h1>
+        <h1 class="titulo-pagina">Obligaciones de {{ $contrato->codigo }}</h1>
         <p class="mt-2 text-sm text-slate-700">Consulta documental D-17/D-18/D-26/D-27. Una actuación preparada no acredita conformidad, no libera compromisos y no habilita el cierre financiero.</p>
         <p class="mt-3 font-semibold">Resultado: {{ $resultado['estado'] ?? 'no verificable' }}</p>
         <ul class="mt-2 list-disc space-y-1 pl-5 text-sm">

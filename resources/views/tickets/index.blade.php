@@ -1,9 +1,9 @@
 <x-layouts.cuenta title="Tickets" seccion="Tickets">
-    <div class="mb-6 flex flex-wrap items-center justify-between gap-4">
-        <div><p class="mb-2 text-sm font-semibold text-blue-700">Operaciones · Tickets</p>
-            <h1 class="text-3xl font-bold">Bandeja de tickets</h1>
+    <div class="encabezado-pagina">
+        <div><p class="antetitulo">Operaciones · Tickets</p>
+            <h1 class="titulo-pagina">Bandeja de tickets</h1>
             <p class="mt-2 text-sm text-slate-600">Tickets internos y fallas reportadas desde el QR de los activos, dentro de tu alcance. Ningún reporte crea mantenimientos por sí solo.</p></div>
-        @can('create', \App\Models\Ticket::class)<a class="boton" href="{{ route('tickets.create') }}">Registrar ticket</a>@endcan
+        @can('create', \App\Models\Ticket::class)<a class="boton" href="{{ route('tickets.create') }}"><x-icono nombre="mas" />Registrar ticket</a>@endcan
     </div>
     @include('tickets.partials.bandeja-nav', ['actual' => $bandeja])
     <x-avisos />
@@ -12,11 +12,11 @@
         <form action="{{ route('tickets.index') }}" method="GET" class="mb-4 flex flex-wrap items-end gap-3">
             <input type="hidden" name="bandeja" value="{{ $bandeja }}">
             <div class="min-w-0 flex-1 sm:max-w-sm"><label class="mb-1 block text-sm" for="q">Buscar código, título o descripción</label><input class="campo" id="q" name="q" value="{{ $filtros['q'] ?? '' }}"></div>
-            <button class="boton" type="submit">Buscar</button>
+            <button class="boton" type="submit"><x-icono nombre="buscar" />Buscar</button>
         </form>
         <div class="panel p-0 sm:p-0" data-bandeja-unica>
             @if($elementos->isEmpty())
-                <p class="px-4 py-8 text-center text-sm text-slate-600">No hay tickets ni reportes en «{{ App\Queries\Tickets\BandejaTickets::etiqueta($bandeja) }}».</p>
+                <p class="px-4 py-10 text-center text-sm text-slate-600">No hay tickets ni reportes en «{{ App\Queries\Tickets\BandejaTickets::etiqueta($bandeja) }}».</p>
             @else
                 <ul class="divide-y divide-slate-100">
                     @foreach($elementos as $e)
@@ -24,7 +24,7 @@
                         <li class="flex flex-wrap items-start justify-between gap-3 px-4 py-4 text-sm" data-origen="{{ $e['origen'] }}">
                             <div class="min-w-0 flex-1">
                                 <p class="flex flex-wrap items-center gap-2">
-                                    <span class="inline-flex rounded-full px-2.5 py-0.5 text-xs font-semibold {{ $esQr ? 'bg-amber-100 text-amber-900' : 'bg-slate-100 text-slate-700' }}">{{ $esQr ? 'Reportado por QR' : 'Interno' }}</span>
+                                    <span class="etiqueta {{ $esQr ? 'etiqueta-aviso' : 'etiqueta-neutra' }}">@if($esQr)<x-icono nombre="qr" class="h-3.5 w-3.5" />@endif{{ $esQr ? 'Reportado por QR' : 'Interno' }}</span>
                                     <a class="enlace font-mono" href="{{ $esQr ? route('reportes-qr.show', $m) : route('tickets.show', $m) }}">{{ $m->codigo }}</a>
                                 </p>
                                 <p class="mt-1 font-medium break-words">{{ $esQr ? \Illuminate\Support\Str::limit($m->descripcion, 120) : $m->tipo->etiqueta().' · '.$m->titulo }}</p>
@@ -38,7 +38,7 @@
                                 </p>
                             </div>
                             <div class="text-right">
-                                <p class="font-medium">{{ $m->estado->etiqueta() }}</p>
+                                <p><span class="etiqueta etiqueta-info">{{ $m->estado->etiqueta() }}</span></p>
                                 <p class="text-xs text-slate-500">{{ $m->created_at->timezone(\App\Models\Operacion::ZONA)->format('d/m/Y H:i') }}</p>
                             </div>
                         </li>
@@ -61,7 +61,7 @@
         </form>
         <div class="panel overflow-x-auto">
             @if($tickets->isEmpty())<p class="py-8 text-sm text-slate-600">No hay tickets para los filtros seleccionados.</p>@else
-            <table class="w-full min-w-[900px] text-left text-sm"><thead><tr class="border-b text-slate-600"><th class="p-3">Código</th><th class="p-3">Tipo y título</th><th class="p-3">Proceso / activo</th><th class="p-3">Prioridad / estado</th><th class="p-3">Solicitante</th><th class="p-3">Responsable</th><th class="p-3">Creado</th></tr></thead><tbody>
+            <table class="tabla min-w-[900px]"><thead><tr class="border-b text-slate-600"><th class="p-3">Código</th><th class="p-3">Tipo y título</th><th class="p-3">Proceso / activo</th><th class="p-3">Prioridad / estado</th><th class="p-3">Solicitante</th><th class="p-3">Responsable</th><th class="p-3">Creado</th></tr></thead><tbody>
                 @foreach($tickets as $ticket)<tr class="border-b"><td class="p-3"><a class="enlace" href="{{ route('tickets.show', $ticket) }}">{{ $ticket->codigo }}</a></td><td class="p-3">{{ $ticket->tipo->etiqueta() }} · {{ $ticket->titulo }}</td><td class="p-3">{{ $ticket->proceso->codigo }}<br>{{ $ticket->activo?->codigo ?? 'Sin activo' }}</td><td class="p-3">{{ $ticket->prioridad?->etiqueta() ?? 'Por clasificar' }}<br>{{ $ticket->estado->etiqueta() }}</td><td class="p-3">{{ $ticket->creadoPor->name }}</td><td class="p-3">{{ $ticket->responsable?->name ?? 'Sin asignar' }}</td><td class="p-3">{{ $ticket->created_at->timezone(\App\Models\Operacion::ZONA)->format('d/m/Y H:i') }}</td></tr>@endforeach
             </tbody></table>@endif
         </div>

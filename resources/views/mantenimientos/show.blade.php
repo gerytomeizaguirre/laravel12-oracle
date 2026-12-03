@@ -1,26 +1,52 @@
 @php($m = $mantenimiento)
 <x-layouts.cuenta :title="$m->codigo.' · '.$m->nombre" seccion="Mantenimientos">
-    <div class="mb-6 flex flex-wrap items-end justify-between gap-4">
+    <div class="encabezado-pagina">
         <div>
-            <p class="mb-2 text-sm font-semibold text-blue-700"><a class="enlace" href="{{ route('mantenimientos.index') }}">Mantenimientos</a> · {{ $m->codigo }}</p>
-            <h1 class="text-3xl font-bold tracking-tight">{{ $m->nombre }}</h1>
+            <p class="antetitulo"><a class="enlace" href="{{ route('mantenimientos.index') }}">Mantenimientos</a> · {{ $m->codigo }}</p>
+            <h1 class="titulo-pagina">{{ $m->nombre }}</h1>
             <p class="mt-2 flex flex-wrap items-center gap-2 text-sm text-slate-600">
-                <span class="rounded-full bg-blue-100 px-2.5 py-0.5 text-xs font-semibold text-blue-800">{{ $m->tipo->etiqueta() }}</span>
-                @if($m->trashed())<span class="rounded-full bg-red-100 px-2.5 py-0.5 text-xs font-semibold text-red-800">Eliminado</span>@else<x-mantenimientos.estado :estado="$m->estado" />@endif
+                <span class="etiqueta etiqueta-neutra">{{ $m->tipo->etiqueta() }}</span>
+                @if($m->trashed())<span class="etiqueta etiqueta-peligro">Eliminado</span>@else<x-mantenimientos.estado :estado="$m->estado" />@endif
                 @if($m->reportePublico)<a class="enlace" href="{{ route('reportes-qr.show', $m->reportePublico) }}">Origen: reporte {{ $m->reportePublico->codigo }}</a>@endif
             </p>
         </div>
         <div class="flex flex-wrap items-center gap-3">
-            @can('update', $m)<button type="button" class="enlace" data-abrir-modal="modal-responsable">Asignar responsable</button>@endcan
+            @can('editar', $m)<a class="boton-secundario" href="{{ route('mantenimientos.edit', $m) }}" data-editar-mantenimiento><x-icono nombre="editar" />Editar</a>@endcan
+            @can('update', $m)<button type="button" class="boton-secundario" data-abrir-modal="modal-responsable"><x-icono nombre="usuarios" />Asignar responsable</button>@endcan
             @can('ejecutar', $m)<button type="button" class="boton" data-abrir-modal="modal-estado">Cambiar estado</button>@endcan
-            @can('delete', $m)<button type="button" class="enlace text-red-700" data-abrir-modal="modal-eliminar">Eliminar</button>@endcan
+            @can('delete', $m)<button type="button" class="boton-secundario border-red-200 text-red-700 hover:bg-red-50" data-abrir-modal="modal-eliminar"><x-icono nombre="papelera" />Eliminar</button>@endcan
             @can('restore', $m)<form method="POST" action="{{ route('mantenimientos.restore', $m) }}">@csrf @method('PATCH')<button class="boton" type="submit">Restaurar</button></form>@endcan
         </div>
     </div>
     <x-avisos />
     <x-errores-lista />
+    @unless($m->trashed())
+        {{-- Fase 2 (H.5): en qué punto está el trabajo. Solo describe el flujo vigente (el cierre lo registra quien tiene
+             permiso con «Cambiar estado»; completar las tareas no finaliza por sí solo). --}}
+        @php($tareasCompletas = $avanceTareas === 100)
+        @php($pasos = [['Programado', $m->estado === App\Enums\EstadoMantenimiento::Programado], ['En ejecución', $m->estado === App\Enums\EstadoMantenimiento::EnEjecucion && ! $tareasCompletas], ['Tareas completadas', $m->estado === App\Enums\EstadoMantenimiento::EnEjecucion && $tareasCompletas], ['Finalizado', $m->estado === App\Enums\EstadoMantenimiento::Finalizado]])
+        @php($actualIndice = collect($pasos)->search(fn ($p) => $p[1]))
+        @if($m->estado === App\Enums\EstadoMantenimiento::Cancelado)
+            <p class="alerta alerta-aviso" data-situacion-mantenimiento="cancelado"><x-icono nombre="info" class="mt-0.5" />Este mantenimiento fue cancelado; se conserva con su historial.</p>
+        @else
+            <ol class="mb-6 grid grid-cols-2 gap-2 sm:grid-cols-4" aria-label="Situación del mantenimiento" data-situacion-mantenimiento="{{ $m->estado->value }}{{ $tareasCompletas && $m->estado === App\Enums\EstadoMantenimiento::EnEjecucion ? '-tareas-completas' : '' }}">
+                @foreach($pasos as $i => $paso)
+                    @php([$texto, $actual] = $paso)
+                    @php($hecho = $actualIndice !== false && $i < $actualIndice)
+                    <li @class(['flex items-center gap-2 rounded-xl border px-3 py-2 text-sm', 'border-marca-600 bg-marca-50 font-semibold text-marca-900' => $actual,
+                        'border-emerald-200 bg-emerald-50 text-emerald-900' => $hecho, 'border-slate-200 bg-white text-slate-500' => ! $actual && ! $hecho]) @if($actual) aria-current="step" @endif>
+                        <span @class(['flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-bold', 'bg-marca-700 text-white' => $actual, 'bg-emerald-600 text-white' => $hecho, 'bg-slate-200 text-slate-600' => ! $actual && ! $hecho])>{{ $hecho ? '✓' : $i + 1 }}</span>
+                        {{ $texto }}@if($hecho)<span class="sr-only"> (hecho)</span>@endif
+                    </li>
+                @endforeach
+            </ol>
+            @if($tareasCompletas && $m->estado === App\Enums\EstadoMantenimiento::EnEjecucion)
+                <p class="alerta alerta-info"><x-icono nombre="info" class="mt-0.5" />Todas las tareas están completas. El mantenimiento sigue en ejecución hasta que se registre su finalización con «Cambiar estado».</p>
+            @endif
+        @endif
+    @endunless
     @if($m->trashed())
-        <div class="mb-6 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-900">Eliminado por {{ $m->eliminadoPor?->name }} el {{ $m->deleted_at->timezone(App\Models\Operacion::ZONA)->format('d/m/Y H:i') }}. Motivo: {{ $m->motivo_eliminacion }}</div>
+        <div class="alerta alerta-error">Eliminado por {{ $m->eliminadoPor?->name }} el {{ $m->deleted_at->timezone(App\Models\Operacion::ZONA)->format('d/m/Y H:i') }}. Motivo: {{ $m->motivo_eliminacion }}</div>
     @endif
 
     <div class="grid gap-6 lg:grid-cols-3">
@@ -53,7 +79,7 @@
     <section class="panel mt-6" aria-labelledby="tareas-titulo">
         <div class="flex flex-wrap items-center justify-between gap-3">
             <h2 id="tareas-titulo" class="text-lg font-semibold">Tareas</h2>
-            @can('update', $m)@unless($m->estado->cerrado())<button type="button" class="boton" data-abrir-modal="modal-tarea">+ Crear tarea</button>@endunless @endcan
+            @can('update', $m)@unless($m->estado->cerrado())<button type="button" class="boton" data-abrir-modal="modal-tarea"><x-icono nombre="mas" />Crear tarea</button>@endunless @endcan
         </div>
         <div class="mt-4 rounded-xl bg-slate-50 p-4" aria-label="Avance de tareas">
             @if($avanceTareas === null)
@@ -61,7 +87,7 @@
             @else
                 <p class="mb-2 text-sm font-semibold">Avance de tareas: {{ $completadas }} de {{ $totalTareas }} completadas ({{ $avanceTareas }} %)</p>
                 <div role="progressbar" aria-label="Avance de tareas" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ $avanceTareas }}" class="h-3 overflow-hidden rounded-full bg-slate-200">
-                    <div class="h-full rounded-full bg-blue-700" style="width: {{ $avanceTareas }}%"></div>
+                    <div @class(['h-full rounded-full transition-[width]', 'bg-emerald-600' => $avanceTareas === 100, 'bg-marca-600' => $avanceTareas < 100]) style="width: {{ $avanceTareas }}%"></div>
                 </div>
                 <p class="mt-2 text-xs text-slate-500">Completar todas las tareas no finaliza automáticamente el mantenimiento.</p>
             @endif
@@ -73,7 +99,7 @@
     <section class="panel mt-6" aria-labelledby="costos-titulo" data-costos-mantenimiento>
         <div class="flex flex-wrap items-center justify-between gap-3">
             <h2 id="costos-titulo" class="text-lg font-semibold">Costos y presupuesto del área</h2>
-            @can('update', $m)<button type="button" class="boton" data-abrir-modal="modal-movimiento">+ Registrar costo</button>@endcan
+            @can('update', $m)<button type="button" class="boton" data-abrir-modal="modal-movimiento"><x-icono nombre="mas" />Registrar costo</button>@endcan
         </div>
         @if($balance)
             <dl class="mt-4 grid gap-4 text-sm sm:grid-cols-4">
@@ -85,7 +111,7 @@
         @else
             <p class="mt-3 text-sm text-slate-500">No hay presupuesto anual {{ $m->fecha_programada->format('Y') }} con asignación para el área de este activo.</p>
         @endif
-        <table class="mt-4 w-full text-left text-sm">
+        <table class="tabla mt-4">
             <thead class="text-xs uppercase text-slate-500"><tr><th class="py-2">Referencia</th><th>Tipo</th><th>Descripción</th><th>Fecha</th><th class="text-right">Monto</th></tr></thead>
             <tbody class="divide-y divide-slate-100">
             @forelse($movimientos as $mov)

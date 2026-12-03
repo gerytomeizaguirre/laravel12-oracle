@@ -3,6 +3,7 @@
 namespace App\Http\Requests\Proyectos;
 
 use App\Enums\ModalidadProyecto;
+use App\Models\Proyecto;
 use Illuminate\Validation\Rule;
 
 /** M8.1: reglas y mensajes compartidos por el alta y la edición de proyectos. */
@@ -17,6 +18,8 @@ final class ReglasProyecto
             'alcance' => ['required', 'string', 'min:10', 'max:5000'],
             'modalidad' => ['required', 'string', Rule::enum(ModalidadProyecto::class)],
             'coordinador_id' => ['nullable', 'integer', 'min:1'],
+            // Fase 2: opcional en borrador (se exige al planificar o iniciar); si se escribe, debe ser una explicación real.
+            'justificacion_mixta' => ['exclude_unless:modalidad,mixta', 'nullable', 'string', 'min:'.Proyecto::MINIMO_JUSTIFICACION, 'max:3000'],
             'fecha_inicio' => ['required', 'date_format:Y-m-d'],
             'fecha_limite' => ['required', 'date_format:Y-m-d', 'after_or_equal:fecha_inicio'],
         ];
@@ -42,6 +45,8 @@ final class ReglasProyecto
             'alcance.max' => 'El alcance no puede superar 5000 caracteres.',
             'modalidad.required' => 'Selecciona la modalidad de ejecución.',
             'modalidad.enum' => 'La modalidad debe ser interna, externa o mixta.',
+            'justificacion_mixta.min' => 'Explica la ejecución mixta con al menos '.Proyecto::MINIMO_JUSTIFICACION.' caracteres: qué hará el personal de la organización y qué el proveedor externo.',
+            'justificacion_mixta.max' => 'La justificación no puede superar 3000 caracteres.',
             'fecha_inicio.required' => 'Indica la fecha de inicio prevista.',
             'fecha_inicio.date_format' => 'La fecha de inicio debe ser una fecha válida.',
             'fecha_limite.required' => 'Indica la fecha de finalización prevista.',
@@ -59,6 +64,6 @@ final class ReglasProyecto
     public static function atributos(): array
     {
         return ['nombre' => 'nombre', 'objetivo' => 'objetivo', 'alcance' => 'alcance', 'modalidad' => 'modalidad',
-            'coordinador_id' => 'coordinador', 'fecha_inicio' => 'fecha de inicio', 'fecha_limite' => 'fecha de finalización'];
+            'coordinador_id' => 'coordinador', 'justificacion_mixta' => 'justificación de la ejecución mixta', 'fecha_inicio' => 'fecha de inicio', 'fecha_limite' => 'fecha de finalización'];
     }
 }

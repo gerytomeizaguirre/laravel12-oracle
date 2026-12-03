@@ -6,6 +6,7 @@ use App\Actions\Procesos\CambiarEstado;
 use App\Actions\Procesos\GuardarFicha;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Procesos\GuardarSubareaSolicitud;
+use App\Models\InfraestructuraCritica;
 use App\Models\Proceso;
 use App\Models\Subarea;
 use App\Queries\Procesos\ListadoProcesos;
@@ -40,6 +41,8 @@ class SubareaController extends Controller
         return view('procesos.subarea', [
             'proceso' => $proceso, 'subarea' => $subarea->load('responsable:id,name,activo'),
             'historial' => $request->user()->can('verHistorial', $proceso) ? $listado->historial($subarea) : null,
+            'infraestructuras' => InfraestructuraCritica::query()->visiblePara($request->user())->where('subarea_id', $subarea->id)
+                ->withCount(['activos' => fn ($q) => $q->visiblePara($request->user())])->orderBy('nombre')->get(),
         ]);
     }
 

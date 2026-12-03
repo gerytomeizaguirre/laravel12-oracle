@@ -3,6 +3,7 @@
 namespace App\Policies;
 
 use App\Enums\EstadoOperacion;
+use App\Enums\ModalidadProyecto;
 use App\Enums\Rol;
 use App\Models\Operacion;
 use App\Models\Proyecto;
@@ -64,6 +65,18 @@ class ProyectoPolicy
     public function planificar(User $actor, Proyecto $proyecto): bool
     {
         return $this->update($actor, $proyecto);
+    }
+
+    /**
+     * Fase 2: registrar o corregir la justificación de la ejecución mixta. Quien gestiona el proyecto, solo en un
+     * proyecto mixto y antes de iniciar la ejecución (borrador o planificada): así un proyecto mixto histórico que ya
+     * se planificó sin justificación puede completarla sin reabrir el resto de la ficha. Después queda protegida.
+     */
+    public function justificar(User $actor, Proyecto $proyecto): bool
+    {
+        return $proyecto->modalidad === ModalidadProyecto::Mixta
+            && in_array($proyecto->operacion->estado, [EstadoOperacion::Borrador, EstadoOperacion::Planificada], true)
+            && $this->gestiona($actor, $proyecto);
     }
 
     /**

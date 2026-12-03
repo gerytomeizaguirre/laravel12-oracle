@@ -1,10 +1,10 @@
 @php($semanas = $datos['semanas'])
 <x-layouts.cuenta title="Matriz anual de mantenimiento" seccion="Reportes">
     <div class="mb-6 flex flex-wrap items-end justify-between gap-4">
-        <div><p class="mb-2 text-sm font-semibold text-blue-700">Reportes</p>
-            <h1 class="text-3xl font-bold tracking-tight">Matriz de activos críticos · {{ $datos['anio'] }}</h1>
+        <div><p class="antetitulo">Reportes</p>
+            <h1 class="titulo-pagina">Matriz de activos críticos · {{ $datos['anio'] }}</h1>
             <p class="mt-2 text-sm text-slate-600">Semanas ISO reales (lunes a domingo); cada semana se asigna al mes de su jueves. {{ $datos['total_mantenimientos'] }} mantenimiento(s) preventivo(s).</p></div>
-        <form method="GET" action="{{ route('matriz-mantenimiento.descargar') }}" class="flex items-end gap-3">
+        <form method="GET" action="{{ route('matriz-mantenimiento.descargar') }}" class="flex flex-wrap items-end gap-3" data-descarga>
             <div><label for="anio" class="mb-2 block text-sm font-medium">Año</label><input id="anio" name="anio" type="number" min="2000" max="2100" value="{{ $datos['anio'] }}" class="campo w-28"></div>
             <button class="boton" type="submit">Descargar Excel (.xlsx)</button>
             <button class="enlace pb-3" type="submit" formaction="{{ route('matriz-mantenimiento.index') }}">Ver año</button>

@@ -40,7 +40,8 @@ class SiguientePasoProyecto
         $gestiona = $actor->can('cambiarEstado', $orden);
         $verOrden = $actor->can('view', $orden) ? route('operaciones.show', $orden) : null;
         [$accion, $requisito] = match ($estado) {
-            EstadoOperacion::Borrador => ['Planificar la orden central (pasa a «Planificada»)', null],
+            EstadoOperacion::Borrador => ['Planificar la orden central (pasa a «Planificada»)', $proyecto->justificacionMixtaCompleta() ? null
+                : 'No puedes planificar este proyecto porque todavía falta la justificación de la ejecución mixta (ver arriba).'],
             EstadoOperacion::Planificada => ['Solicitar la autorización técnica e iniciar la ejecución',
                 $preparacionLista ? null : 'Faltan requisitos de la modalidad (ver «Preparación de la modalidad»). Sin ellos la orden no puede iniciar.'],
             EstadoOperacion::EnEjecucion => ['Registrar el avance y solicitar la recepción técnica (pasa a «En revisión»)', null],

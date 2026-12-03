@@ -9,7 +9,7 @@
 @endphp
 <x-layouts.cuenta :title="$editando ? 'Nueva versión de plantilla' : 'Nueva plantilla'" seccion="Planificación">
     <a class="enlace text-sm" href="{{ $volver }}">{{ $editando ? 'Volver a la ficha' : 'Volver al catálogo' }}</a>
-    <h1 class="mb-2 mt-5 text-3xl font-bold">{{ $editando ? 'Editar plantilla '.$plantilla->codigo : 'Nueva plantilla de actividad' }}</h1>
+    <h1 class="titulo-pagina mb-2 mt-5">{{ $editando ? 'Editar plantilla '.$plantilla->codigo : 'Nueva plantilla de actividad' }}</h1>
     <p class="mb-6 max-w-3xl text-sm text-slate-600">
         @if($editando)
             Guardar publica la versión {{ $version->numero + 1 }}. La versión {{ $version->numero }} y las anteriores se conservan sin cambios para no alterar el significado de trabajos históricos.

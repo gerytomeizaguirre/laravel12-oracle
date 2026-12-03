@@ -4,7 +4,7 @@
         <p class="mb-2 text-sm text-slate-500">
             <a class="enlace" href="{{ route('proyectos.show', $proyecto) }}">{{ $proyecto->codigo }}</a> <span class="mx-1" aria-hidden="true">/</span> Cronograma Gantt
         </p>
-        <h1 class="break-words text-3xl font-bold tracking-tight">{{ $proyecto->operacion->nombre }}</h1>
+        <h1 class="titulo-pagina break-words">{{ $proyecto->operacion->nombre }}</h1>
         <p class="mt-2 text-sm text-slate-600">
             Período del proyecto {{ $inicio->format('d/m/Y') }} – {{ $fin->format('d/m/Y') }} ·
             Orden central <a class="enlace" href="{{ route('operaciones.show', $proyecto->operacion) }}">{{ $proyecto->operacion->codigo }}</a>
@@ -20,7 +20,7 @@
     <section class="panel" aria-labelledby="gantt-proyecto-titulo">
         <h2 id="gantt-proyecto-titulo" class="text-lg font-semibold">Hitos y entregables vigentes</h2>
         <div class="mt-4 overflow-x-auto" tabindex="0" role="region" aria-label="Cronograma del proyecto; desplázate horizontalmente si es necesario">
-            <table class="w-full min-w-[56rem] text-left text-sm" data-gantt="proyecto">
+            <table class="tabla min-w-[56rem]" data-gantt="proyecto">
                 <thead class="text-xs uppercase text-slate-500">
                     <tr>
                         <th scope="col" class="w-64 py-2 pr-4">Elemento</th>

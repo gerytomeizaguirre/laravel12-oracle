@@ -108,7 +108,7 @@
 
             <p class="mt-4 text-xs text-slate-600 sm:hidden">Desliza la tabla horizontalmente para ver precios e importes.</p>
             <div class="mt-4 overflow-x-auto" tabindex="0" role="region" aria-label="Tabla de partidas desplazable">
-                <table class="w-full min-w-[44rem] text-left text-sm">
+                <table class="tabla min-w-[44rem]">
                     <caption class="sr-only">Partidas de la versión {{ $version->numero }}, importes en {{ $moneda }}</caption>
                     <thead><tr class="border-b text-slate-600">
                         <th scope="col" class="p-2">Categoría</th><th scope="col" class="p-2">Concepto</th><th scope="col" class="p-2 text-right">Cantidad</th>

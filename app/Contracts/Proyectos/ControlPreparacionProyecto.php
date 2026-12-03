@@ -12,7 +12,7 @@ use App\Support\Operaciones\RequisitoCierre;
  * externos. Declarar «Externa» o «Mixta» no acredita nada. Que todo quede cumplido solo retira el bloqueo de M8: el
  * inicio sigue sujeto a la autorización técnica y demás requisitos de M5.
  *
- * Claves: cronograma, personal_interno (interna/mixta), contratos y ejecutores_externos (externa/mixta).
+ * Claves: justificacion_mixta (mixta), cronograma, personal_interno (interna/mixta), contratos y ejecutores_externos (externa/mixta).
  */
 interface ControlPreparacionProyecto
 {
@@ -21,4 +21,7 @@ interface ControlPreparacionProyecto
 
     /** Motivo que impide iniciar la ejecución de la orden central, o null si no es orden de proyecto o está lista. */
     public function impedimentoParaIniciar(Operacion $operacion): ?string;
+
+    /** Fase 2: motivo que impide planificar la orden central (justificación mixta pendiente), o null. */
+    public function impedimentoParaPlanificar(Operacion $operacion): ?string;
 }

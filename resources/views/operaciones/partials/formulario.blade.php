@@ -221,7 +221,7 @@
         @if($editando)
             <button type="submit" class="boton">Guardar modificaciones</button>
         @else
-            <button type="submit" name="accion" value="borrador" class="inline-flex min-h-12 cursor-pointer items-center rounded-lg border border-slate-200 bg-white px-5 py-3 text-sm font-semibold hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600">Guardar como borrador</button>
+            <button type="submit" name="accion" value="borrador" class="boton-secundario">Guardar como borrador</button>
             <button type="submit" name="accion" value="planificar" class="boton">Guardar y planificar</button>
         @endif
     </div>

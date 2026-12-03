@@ -1,6 +1,6 @@
 @php($error = fn (string $campo) => $errors->first($campo))
 <x-layouts.cuenta title="Monedas y categorías presupuestarias" seccion="Finanzas">
-    <h1 class="mb-2 text-3xl font-bold">Monedas y categorías presupuestarias</h1>
+    <h1 class="titulo-pagina mb-2">Monedas y categorías presupuestarias</h1>
     <p class="mb-6 text-sm text-slate-600">Catálogos institucionales de M10. El sistema no asume ninguna moneda ni aplica tipos de cambio. Desactivar conserva los presupuestos y partidas existentes.</p>
     <x-avisos />
 

@@ -44,6 +44,22 @@ class TareaTrabajoPolicy
         return (int) $tarea->responsable_id === $actor->id || $this->gestionar($actor, $tarea);
     }
 
+    /**
+     * Fase 2: editar nombre y fecha prevista. Quien gestiona el contenedor, mientras la tarea no esté eliminada ni
+     * completada y su mantenimiento siga abierto (una tarea ejecutada conserva lo que se registró).
+     */
+    public function update(User $actor, TareaTrabajo $tarea): bool
+    {
+        if ($tarea->trashed() || $tarea->estado === EstadoTareaTrabajo::Completada) {
+            return false;
+        }
+        if ($tarea->mantenimiento_id !== null && $tarea->mantenimiento()->withTrashed()->first()?->estado->cerrado()) {
+            return false;
+        }
+
+        return $this->gestionar($actor, $tarea);
+    }
+
     /** Eliminación lógica: no las completadas (ejecutadas), que conservan la trazabilidad. */
     public function delete(User $actor, TareaTrabajo $tarea): bool
     {

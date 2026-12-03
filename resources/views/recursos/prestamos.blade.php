@@ -1,7 +1,7 @@
 <x-layouts.cuenta title="Solicitudes de préstamo" seccion="Gestión operativa">
     <div class="mb-6">
         <a href="{{ route('recursos.index') }}" class="enlace text-sm">← Recursos</a>
-        <h1 class="mt-3 text-3xl font-bold">Préstamos entre áreas y procesos</h1>
+        <h1 class="titulo-pagina mt-3">Préstamos entre áreas y procesos</h1>
         <p class="mt-2 max-w-3xl text-sm text-slate-600">Una solicitud pendiente no reserva capacidad ni permite entregar el recurso. La aprobación independiente requiere la autoridad institucional de D-12.</p>
     </div>
     <x-avisos />
@@ -54,7 +54,7 @@
                 <p class="mt-4 text-sm text-slate-600">Todavía no has solicitado préstamos.</p>
             @else
                 <div class="mt-4 overflow-x-auto">
-                    <table class="min-w-full text-left text-sm">
+                    <table class="tabla">
                         <thead><tr><th scope="col" class="p-2">Recurso</th><th scope="col" class="p-2">Orden</th><th scope="col" class="p-2">Período</th><th scope="col" class="p-2">Estado</th></tr></thead>
                         <tbody>
                             @foreach($solicitudes as $solicitud)

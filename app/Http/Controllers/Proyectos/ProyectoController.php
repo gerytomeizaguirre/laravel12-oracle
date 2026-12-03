@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Proyectos;
 
 use App\Actions\Proyectos\ActualizarProyecto;
 use App\Actions\Proyectos\CrearProyecto;
+use App\Actions\Proyectos\RegistrarJustificacionMixta;
 use App\Contracts\Operaciones\ControlIncidenciasOrden;
 use App\Contracts\Proyectos\IndicadoresFinancierosProyecto;
 use App\Enums\EstadoOperacion;
@@ -16,6 +17,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Proyectos\ActualizarProyectoSolicitud;
 use App\Http\Requests\Proyectos\GuardarProyectoSolicitud;
 use App\Http\Requests\Proyectos\ListarProyectosSolicitud;
+use App\Http\Requests\Proyectos\RegistrarJustificacionSolicitud;
 use App\Models\Contrato;
 use App\Models\Operacion;
 use App\Models\Proceso;
@@ -25,6 +27,7 @@ use App\Queries\Despacho\ContextoDespacho;
 use App\Queries\Presupuestos\GastosReales;
 use App\Queries\Presupuestos\PagosRealizados;
 use App\Queries\Proyectos\ConformidadEntregablesProyecto;
+use App\Queries\Proyectos\CostosProyecto;
 use App\Queries\Proyectos\IndicadoresEntregablesProyecto;
 use App\Queries\Proyectos\OpcionesProyecto;
 use App\Queries\Proyectos\PreparacionModalidadProyecto;
@@ -34,6 +37,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
 /**
@@ -183,6 +187,8 @@ class ProyectoController extends Controller
             'gastosProyecto' => $actor->can('verDetalleEconomico', $proyecto->operacion) ? app(GastosReales::class)->totalesProyecto($proyecto->id) : null,
             // M10.4: pagado neto por moneda con el mismo permiso.
             'pagosProyecto' => $actor->can('verDetalleEconomico', $proyecto->operacion) ? app(PagosRealizados::class)->totalesProyecto($proyecto->id) : null,
+            // Fase 2: costos por parte ejecutora, con el mismo permiso que el detalle económico de la orden.
+            'costos' => $actor->can('verDetalleEconomico', $proyecto->operacion) ? app(CostosProyecto::class)->para($proyecto) : null,
             'preparacion' => $requisitosPreparacion,
             'resumenPreparacion' => PreparacionModalidadProyecto::resumen($requisitosPreparacion),
             'hitos' => $hitos,
@@ -229,5 +235,17 @@ class ProyectoController extends Controller
         return redirect()->route('proyectos.show', $proyecto)->with('status', $proyecto->version === $anterior
             ? 'No había cambios que guardar; la versión vigente se conserva.'
             : "Proyecto {$proyecto->codigo} actualizado: versión {$proyecto->version}.");
+    }
+
+    /** Fase 2: registra o corrige la justificación de la ejecución mixta; la acción reautoriza con filas bloqueadas. */
+    public function justificar(RegistrarJustificacionSolicitud $request, Proyecto $proyecto, RegistrarJustificacionMixta $accion): RedirectResponse
+    {
+        try {
+            $accion->ejecutar($request->user(), $proyecto, $request->validated('justificacion_mixta'), (int) $request->validated('version'));
+        } catch (ValidationException $error) {
+            return back()->withErrors($error->errors(), 'justificacion')->withInput();
+        }
+
+        return redirect()->route('proyectos.show', $proyecto)->with('status', 'Justificación de la ejecución mixta registrada. Quedó guardada en el historial del proyecto.');
     }
 }

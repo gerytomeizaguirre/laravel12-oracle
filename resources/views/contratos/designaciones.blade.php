@@ -1,5 +1,5 @@
 <x-layouts.cuenta title="Designaciones contractuales" seccion="Contratación">
-    <h1 class="text-3xl font-bold">Designaciones contractuales</h1><x-avisos />
+    <h1 class="titulo-pagina">Designaciones contractuales</h1><x-avisos />
     <p class="my-3 text-sm text-slate-600">Solo Supervisores designados preparan o deciden expedientes. El Administrador asigna facultades, pero no actúa en la contratación.</p>
     <form method="post" action="{{ route('designaciones-contractuales.store') }}" class="panel grid gap-3 md:grid-cols-2">@csrf
         <label>Supervisor<select class="campo mt-1 block w-full" name="user_id" required><option value="">Selecciona</option>@foreach($supervisores as $usuario)<option value="{{ $usuario->id }}">{{ $usuario->name }}</option>@endforeach</select></label>

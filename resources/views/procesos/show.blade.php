@@ -1,7 +1,7 @@
 <x-layouts.cuenta :title="$proceso->nombre" seccion="Procesos y subáreas">
     <a class="enlace text-sm" href="{{ route('procesos.index') }}">Volver a procesos</a>
     <div class="mb-6 mt-5 flex flex-wrap items-center justify-between gap-4">
-        <div><p class="font-mono text-sm text-blue-800">{{ $proceso->codigo }}</p><h1 class="mt-1 break-words text-3xl font-bold">{{ $proceso->nombre }}</h1></div>
+        <div><p class="font-mono text-sm text-blue-800">{{ $proceso->codigo }}</p><h1 class="titulo-pagina mt-1 break-words">{{ $proceso->nombre }}</h1></div>
         <div class="flex flex-wrap items-center gap-4">
             @include('procesos.partials.estado', ['ficha' => $proceso])
             @can('update', $proceso)

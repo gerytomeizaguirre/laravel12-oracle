@@ -3,7 +3,7 @@
     <div class="mb-7 flex flex-wrap items-end justify-between gap-4">
         <div>
             <p class="mb-2 text-sm text-slate-500">Organización <span class="mx-1" aria-hidden="true">/</span> <span class="text-blue-700">Áreas y departamentos</span></p>
-            <h1 class="flex flex-wrap items-center gap-3 text-3xl font-bold tracking-tight">Áreas y departamentos
+            <h1 class="titulo-pagina flex flex-wrap items-center gap-3">Áreas y departamentos
                 <span class="rounded-full bg-blue-100 px-3 py-1 text-xs font-semibold uppercase tracking-wide text-blue-900">{{ $contadores['activas'] }} {{ $contadores['activas'] === 1 ? 'área activa' : 'áreas activas' }}</span>
             </h1>
         </div>
@@ -117,7 +117,7 @@
                     </dl>
                     @endunless
                     <div class="mt-auto flex flex-wrap items-center justify-between gap-2 pt-5">
-                        <a href="{{ route('areas.show', $area) }}" class="rounded-lg bg-blue-50 px-4 py-2 text-sm font-semibold text-blue-800 hover:bg-blue-100 focus-visible:outline-2 focus-visible:outline-blue-600"
+                        <a href="{{ route('areas.show', $area) }}" class="boton-fantasma"
                             aria-label="Ver detalle del área {{ $area->nombre }}">Ver detalle de área</a>
                         <div class="flex items-center gap-1">
                             @can('update', $area)

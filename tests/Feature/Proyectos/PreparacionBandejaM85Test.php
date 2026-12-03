@@ -69,6 +69,8 @@ class PreparacionBandejaM85Test extends TestCase
             'proceso_id' => $this->elec->id, 'subarea_id' => '', 'activo_id' => '', 'supervisor_id' => $this->laura->id,
             'coordinador_id' => '', 'prioridad' => 'media', 'fecha_inicio' => '2027-04-10', 'fecha_limite' => '2027-05-30',
             'token_envio' => (string) Str::uuid(),
+            // Fase 2: un proyecto mixto se registra con su justificación (requisito propio de esa modalidad).
+            'justificacion_mixta' => $modalidad === 'mixta' ? 'El personal institucional diseña y supervisa; el proveedor ejecuta el montaje.' : '',
         ])->assertSessionHasNoErrors()->assertRedirect();
 
         return Proyecto::query()->latest('id')->firstOrFail();

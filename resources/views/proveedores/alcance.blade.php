@@ -3,7 +3,7 @@
         <a href="{{ route('proveedores.index') }}" class="hover:underline">Proveedores pendientes de alcance</a>
         <span class="mx-1" aria-hidden="true">/</span><span class="text-blue-700">{{ $proveedor->codigo }}</span>
     </p>
-    <h1 class="text-3xl font-bold tracking-tight">Asignar área y proceso</h1>
+    <h1 class="titulo-pagina">Asignar área y proceso</h1>
     <x-avisos />
     <section class="panel mt-6 max-w-2xl" aria-labelledby="datos-minimos" data-regularizacion-alcance>
         <h2 id="datos-minimos" class="text-lg font-semibold">Proveedor histórico</h2>

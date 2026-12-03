@@ -1,10 +1,47 @@
 import './bootstrap';
 
+// Fase 2: confirmaciones en un diálogo accesible (foco, Escape y botón Cancelar) en lugar de window.confirm.
+// Sin JavaScript el formulario se envía igual y el servidor aplica sus validaciones y permisos.
+let dialogoConfirmacion;
+const confirmar = (mensaje, peligro) => new Promise((resolver) => {
+    if (!dialogoConfirmacion) {
+        dialogoConfirmacion = document.createElement('dialog');
+        dialogoConfirmacion.setAttribute('aria-labelledby', 'confirmacion-titulo');
+        dialogoConfirmacion.setAttribute('aria-describedby', 'confirmacion-mensaje');
+        dialogoConfirmacion.className = 'w-[calc(100vw-2rem)] max-w-md rounded-2xl border border-slate-200 p-0 shadow-xl backdrop:bg-slate-900/50';
+        dialogoConfirmacion.innerHTML = '<div class="p-6"><h2 id="confirmacion-titulo" class="text-lg font-semibold">Confirmar acción</h2>'
+            + '<p id="confirmacion-mensaje" class="mt-2 text-sm leading-6 text-slate-700"></p></div>'
+            + '<div class="flex flex-col-reverse gap-2 border-t border-slate-100 bg-slate-50 px-6 py-4 sm:flex-row sm:justify-end">'
+            + '<button type="button" value="no" class="boton-secundario">Cancelar</button>'
+            + '<button type="button" value="si" class="boton">Confirmar</button></div>';
+        document.body.append(dialogoConfirmacion);
+    }
+    const d = dialogoConfirmacion;
+    d.querySelector('#confirmacion-mensaje').textContent = mensaje;
+    const aceptar = d.querySelector('button[value="si"]');
+    aceptar.className = peligro ? 'boton-peligro' : 'boton';
+    const cerrar = (valor) => { d.close(); resolver(valor); };
+    d.querySelector('button[value="no"]').onclick = () => cerrar(false);
+    aceptar.onclick = () => cerrar(true);
+    d.oncancel = (e) => { e.preventDefault(); cerrar(false); };
+    d.showModal();
+    d.querySelector('button[value="no"]').focus();
+});
 document.querySelectorAll('form[data-confirmar]').forEach((form) => {
     form.addEventListener('submit', (event) => {
-        if (!window.confirm(form.dataset.confirmar)) {
-            event.preventDefault();
+        if (form.dataset.confirmado) {
+            delete form.dataset.confirmado;
+            return;
         }
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        const boton = event.submitter;
+        const peligro = /eliminar|revocar|desactivar|anular|cancelar|rechazar|retirar|borrar/i.test(form.dataset.confirmar);
+        confirmar(form.dataset.confirmar, peligro).then((ok) => {
+            if (!ok) { boton?.focus(); return; }
+            form.dataset.confirmado = '1';
+            form.requestSubmit(boton && boton.form === form ? boton : undefined);
+        });
     });
 });
 
@@ -369,11 +406,33 @@ document.querySelectorAll('select[data-filtra-por-proceso]').forEach((proceso) =
 // Modales de acciones cortas (crear tarea, asignar responsable, cambiar estado, confirmar eliminación): <dialog>
 // nativo, sin iframes. El formulario interior se envía de forma normal; con errores de validación el servidor marca
 // el diálogo con data-abrir-al-cargar para reabrirlo con los mensajes.
+// Fase 2: el foco vuelve al botón que abrió el diálogo y, si el usuario escribió algo, se pide confirmación antes de
+// cerrarlo para no perder lo escrito por accidente.
+const modificado = (dialogo) => Array.from(dialogo.querySelectorAll('input, select, textarea')).some((c) => {
+    if (c.type === 'hidden' || c.type === 'submit') return false;
+    if (c.type === 'checkbox' || c.type === 'radio') return c.checked !== c.defaultChecked;
+    if (c.tagName === 'SELECT') return Array.from(c.options).some((o) => o.selected !== o.defaultSelected);
+    return c.value !== c.defaultValue;
+});
+const cerrarModal = (dialogo) => {
+    if (modificado(dialogo) && !window.confirm('Hay datos escritos sin guardar. ¿Cerrar de todos modos?')) return;
+    dialogo.close();
+};
 document.querySelectorAll('[data-abrir-modal]').forEach((boton) => {
-    boton.addEventListener('click', () => document.getElementById(boton.dataset.abrirModal)?.showModal());
+    boton.addEventListener('click', () => {
+        const dialogo = document.getElementById(boton.dataset.abrirModal);
+        if (!dialogo) return;
+        dialogo.addEventListener('close', () => boton.focus(), { once: true });
+        dialogo.showModal();
+    });
 });
 document.querySelectorAll('dialog [data-cerrar-modal]').forEach((boton) => {
-    boton.addEventListener('click', () => boton.closest('dialog')?.close());
+    boton.addEventListener('click', () => cerrarModal(boton.closest('dialog')));
+});
+document.querySelectorAll('dialog:has([data-cerrar-modal])').forEach((dialogo) => {
+    dialogo.addEventListener('cancel', (e) => { e.preventDefault(); cerrarModal(dialogo); });
+    // Clic en el fondo oscuro: cierra igual que el botón.
+    dialogo.addEventListener('click', (e) => { if (e.target === dialogo) cerrarModal(dialogo); });
 });
 document.querySelectorAll('dialog[data-abrir-al-cargar]').forEach((dialogo) => dialogo.showModal());
 
@@ -391,4 +450,187 @@ document.querySelectorAll('select[data-filtra-subareas-area]').forEach((area) =>
     };
     area.addEventListener('change', aplicar);
     aplicar();
+});
+
+// Fase 2 — Menú lateral en celular y tableta: panel deslizable con fondo, Escape y retorno del foco.
+(() => {
+    const menu = document.querySelector('[data-menu-lateral]');
+    const abrir = document.querySelector('[data-menu-abrir]');
+    const fondo = document.querySelector('[data-menu-fondo]');
+    if (!menu || !abrir) return;
+    const escritorio = window.matchMedia('(min-width: 1024px)');
+    const cerrar = (devolverFoco = true) => {
+        delete menu.dataset.abierto;
+        fondo?.setAttribute('hidden', '');
+        abrir.setAttribute('aria-expanded', 'false');
+        document.body.classList.remove('overflow-hidden');
+        if (devolverFoco) abrir.focus();
+    };
+    const actualizarInert = () => { menu.inert = !escritorio.matches && !menu.dataset.abierto; };
+    abrir.addEventListener('click', () => {
+        menu.dataset.abierto = '';
+        fondo?.removeAttribute('hidden');
+        abrir.setAttribute('aria-expanded', 'true');
+        document.body.classList.add('overflow-hidden');
+        actualizarInert();
+        (menu.querySelector('[aria-current="page"]') || menu.querySelector('a'))?.focus();
+    });
+    menu.querySelector('[data-menu-cerrar]')?.addEventListener('click', () => { cerrar(); actualizarInert(); });
+    fondo?.addEventListener('click', () => { cerrar(); actualizarInert(); });
+    document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && menu.dataset.abierto !== undefined) { cerrar(); actualizarInert(); }
+    });
+    escritorio.addEventListener('change', () => { cerrar(false); actualizarInert(); });
+    actualizarInert();
+})();
+
+// Desplegables del encabezado (campana y perfil): uno abierto a la vez; se cierran con Escape, clic fuera o «Cerrar».
+document.querySelectorAll('details[data-desplegable]').forEach((det) => {
+    det.addEventListener('toggle', () => {
+        if (!det.open) return;
+        document.querySelectorAll('details[data-desplegable][open]').forEach((otro) => { if (otro !== det) otro.open = false; });
+    });
+    det.querySelector('[data-cerrar-desplegable]')?.addEventListener('click', () => {
+        det.open = false;
+        det.querySelector('summary')?.focus();
+    });
+});
+document.addEventListener('click', (e) => {
+    document.querySelectorAll('details[data-desplegable][open]').forEach((det) => { if (!det.contains(e.target)) det.open = false; });
+});
+document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape') return;
+    document.querySelectorAll('details[data-desplegable][open]').forEach((det) => {
+        det.open = false;
+        det.querySelector('summary')?.focus();
+    });
+});
+
+// Campos obligatorios: asterisco visible junto a la etiqueta (el atributo required ya lo anuncia al lector).
+document.querySelectorAll('main input[required], main select[required], main textarea[required]').forEach((campo) => {
+    if (!campo.id || campo.type === 'hidden' || campo.type === 'radio' || campo.type === 'checkbox') return;
+    const etiqueta = document.querySelector(`label[for="${CSS.escape(campo.id)}"]`);
+    if (!etiqueta || etiqueta.querySelector('.obligatorio')) return;
+    const marca = document.createElement('span');
+    marca.className = 'obligatorio';
+    marca.setAttribute('aria-hidden', 'true');
+    marca.textContent = '*';
+    etiqueta.append(marca);
+});
+
+// Indicador de envío: el botón pulsado muestra un girador y el formulario ignora un segundo envío. No se deshabilitan
+// los controles (un botón deshabilitado no envía su name/value) ni se borra lo escrito; al volver atrás se restablece.
+const zonaAvisos = (() => {
+    const z = document.createElement('div');
+    z.setAttribute('role', 'status');
+    z.setAttribute('aria-live', 'polite');
+    z.className = 'pointer-events-none fixed inset-x-3 bottom-4 z-[70] flex justify-center sm:inset-x-auto sm:right-6';
+    document.body.append(z);
+    return z;
+})();
+const avisar = (texto) => {
+    zonaAvisos.innerHTML = '';
+    const caja = document.createElement('p');
+    caja.className = 'flex items-center gap-2 rounded-xl bg-slate-900 px-4 py-3 text-sm text-white shadow-lg';
+    caja.innerHTML = '<span class="girador" aria-hidden="true"></span>';
+    caja.append(document.createTextNode(texto));
+    zonaAvisos.append(caja);
+    setTimeout(() => { if (caja.isConnected) caja.remove(); }, 6000);
+};
+document.addEventListener('submit', (event) => {
+    const form = event.target;
+    if (!(form instanceof HTMLFormElement) || event.defaultPrevented || form.hasAttribute('data-sin-carga')) return;
+    if (form.dataset.enviandose) { event.preventDefault(); return; }
+    const descarga = form.target === '_blank' || form.hasAttribute('data-descarga');
+    const boton = event.submitter;
+    if (descarga) {
+        avisar('El reporte está siendo preparado…');
+        return;
+    }
+    form.dataset.enviandose = '1';
+    form.setAttribute('aria-busy', 'true');
+    if (boton) {
+        boton.dataset.ocupado = '';
+        boton.setAttribute('aria-disabled', 'true');
+    }
+    // Si la respuesta no cambia de página (p. ej., una descarga), se libera el formulario pasado un tiempo prudente.
+    setTimeout(() => {
+        delete form.dataset.enviandose;
+        form.removeAttribute('aria-busy');
+        if (boton) { delete boton.dataset.ocupado; boton.removeAttribute('aria-disabled'); }
+    }, 20000);
+    // Las cargas de archivos pueden tardar: se informa sin bloquear la pantalla.
+    if (form.querySelector('input[type="file"]')?.files?.length) avisar('Subiendo archivo, espera un momento…');
+});
+window.addEventListener('pageshow', () => {
+    document.querySelectorAll('form[data-enviandose]').forEach((form) => { delete form.dataset.enviandose; form.removeAttribute('aria-busy'); });
+    document.querySelectorAll('[data-ocupado]').forEach((b) => { delete b.dataset.ocupado; b.removeAttribute('aria-disabled'); });
+});
+document.addEventListener('click', (e) => {
+    const enlace = e.target.closest?.('a[href*="/exportar/"], a[data-descarga]');
+    if (enlace) avisar('El reporte está siendo preparado…');
+});
+
+// Tablas anchas: se desplazan dentro de su propio contenedor (nunca la página entera). Las que ya tienen un contenedor
+// desplazable se dejan igual; si la tabla no cabe, el contenedor recibe foco para desplazarla con el teclado.
+document.querySelectorAll('main table').forEach((tabla) => {
+    let ancestro = tabla.parentElement;
+    while (ancestro && ancestro.tagName !== 'MAIN') {
+        const ox = getComputedStyle(ancestro).overflowX;
+        if (ox === 'auto' || ox === 'scroll') return;
+        ancestro = ancestro.parentElement;
+    }
+    const envoltura = document.createElement('div');
+    envoltura.className = 'tabla-contenedor';
+    tabla.replaceWith(envoltura);
+    envoltura.append(tabla);
+    if (envoltura.scrollWidth > envoltura.clientWidth + 1) {
+        envoltura.tabIndex = 0;
+        envoltura.setAttribute('role', 'region');
+        envoltura.setAttribute('aria-label', (tabla.caption?.textContent || 'Tabla') + ' (desplázala hacia los lados para ver todas las columnas)');
+    }
+});
+
+// Fase 2: secciones que dependen de la modalidad del proyecto (p. ej., la justificación de la ejecución mixta). El
+// servidor decide el estado inicial y vuelve a validar; aquí solo se muestra u oculta al cambiar la opción.
+document.querySelectorAll('input[type="radio"][name="modalidad"]').forEach((opcion) => {
+    opcion.addEventListener('change', () => {
+        const formulario = opcion.form;
+        if (!formulario) return;
+        formulario.querySelectorAll('[data-solo-modalidad]').forEach((seccion) => {
+            seccion.hidden = seccion.dataset.soloModalidad !== opcion.value;
+        });
+    });
+});
+
+// Fase 2 (Activos): el área y la criticidad se derivan de la infraestructura elegida (solo informativo; el servidor valida).
+document.addEventListener('change', (evento) => {
+    const select = evento.target;
+    if (!(select instanceof HTMLSelectElement) || select.id !== 'infraestructura_id') return;
+    const opcion = select.selectedOptions[0];
+    const contexto = select.closest('form')?.querySelector('[data-contexto-infraestructura]');
+    if (!contexto || !opcion) return;
+    contexto.querySelector('[data-infra-area]').textContent = opcion.dataset.areaNombre || 'según la infraestructura';
+    contexto.querySelector('[data-infra-criticidad]').textContent = opcion.dataset.criticidad || 'según la infraestructura';
+});
+
+// Fase 2 (Tareas): la tarea pertenece a un mantenimiento o a un proyecto; se muestra solo el selector elegido y los
+// responsables con acceso al proceso del trabajo (el servidor vuelve a validar ambos).
+const filtrarResponsablesTarea = (formulario) => {
+    const elegido = formulario.querySelector('input[name=pertenece_a]:checked')?.value;
+    formulario.querySelectorAll('[data-solo-contenedor]').forEach((bloque) => { bloque.hidden = bloque.dataset.soloContenedor !== elegido; });
+    const contenedor = formulario.querySelector(elegido === 'proyecto' ? '#proyecto_id' : '#mantenimiento_id');
+    const proceso = contenedor?.selectedOptions[0]?.dataset.proceso;
+    formulario.querySelectorAll('#responsable_id option[data-procesos]').forEach((opcion) => {
+        const visible = !proceso || opcion.dataset.procesos.split(',').includes(proceso);
+        opcion.hidden = !visible;
+        opcion.disabled = !visible;
+        if (!visible && opcion.selected) opcion.selected = false;
+    });
+};
+document.querySelectorAll('[data-tarea-nueva]').forEach((formulario) => {
+    filtrarResponsablesTarea(formulario);
+    formulario.addEventListener('change', (evento) => {
+        if (evento.target.matches('[data-elige-contenedor], [data-filtra-responsables]')) filtrarResponsablesTarea(formulario);
+    });
 });

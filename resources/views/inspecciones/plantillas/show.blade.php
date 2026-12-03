@@ -4,7 +4,7 @@
     <div class="mb-6 flex flex-wrap items-start justify-between gap-4">
         <div>
             <p class="font-mono text-sm text-blue-800">{{ $plantilla->codigo }} · {{ $plantilla->activa ? 'Activa' : 'Inactiva' }}</p>
-            <h1 class="mt-1 text-3xl font-bold tracking-tight">{{ $version->nombre }}</h1>
+            <h1 class="titulo-pagina mt-1">{{ $version->nombre }}</h1>
             <p class="mt-1 text-sm text-slate-600">Versión {{ $version->numero }}{{ $version->numero === $plantilla->version_actual ? ' (vigente)' : ' (histórica; vigente: '.$plantilla->version_actual.')' }} · Tipo de activo: {{ $plantilla->tipoActivo ? $plantilla->tipoActivo->codigo.' · '.$plantilla->tipoActivo->nombre : 'cualquiera' }}</p>
         </div>
         @can('update', $plantilla)

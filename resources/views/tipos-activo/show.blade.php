@@ -1,7 +1,7 @@
 <x-layouts.cuenta :title="$tipo->nombre" seccion="Activos y equipos">
     <a class="enlace text-sm" href="{{ route('tipos-activo.index') }}">Volver a tipos de activo</a>
     <div class="mb-6 mt-5 flex flex-wrap items-center justify-between gap-4">
-        <div><p class="font-mono text-sm text-blue-800">{{ $tipo->codigo }}</p><h1 class="mt-1 break-words text-3xl font-bold">{{ $tipo->nombre }}</h1></div>
+        <div><p class="font-mono text-sm text-blue-800">{{ $tipo->codigo }}</p><h1 class="titulo-pagina mt-1 break-words">{{ $tipo->nombre }}</h1></div>
         <div class="flex flex-wrap items-center gap-4">
             @include('procesos.partials.estado', ['ficha' => $tipo])
             @can('update', $tipo)

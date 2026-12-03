@@ -18,7 +18,7 @@
     <div class="space-y-6">
         <header>
             <p class="text-sm font-semibold uppercase tracking-wide text-blue-700">Consulta</p>
-            <h1 class="mt-2 text-3xl font-bold tracking-tight">Calendario institucional</h1>
+            <h1 class="titulo-pagina mt-1">Calendario institucional</h1>
             <p class="mt-2 text-sm text-slate-600">Fechas reales registradas en los módulos a los que tienes acceso. Es de solo lectura: las acciones se realizan en cada ficha.</p>
         </header>
 
@@ -59,7 +59,7 @@
                 <p class="mt-1 text-xs text-slate-500">Sin selección se muestran todos los tipos.</p>
             </fieldset>
             <div class="flex flex-wrap gap-2 lg:col-span-4">
-                <button type="submit" class="rounded-lg bg-blue-700 px-5 py-2 text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700">Aplicar filtros</button>
+                <button type="submit" class="boton">Aplicar filtros</button>
                 <a href="{{ route('calendario', ['vista' => $vista]) }}" class="rounded-lg px-5 py-2 text-blue-700 underline">Limpiar filtros</a>
             </div>
         </form>
@@ -76,9 +76,9 @@
                 @endcan
             </nav>
             <nav aria-label="Navegación por período" class="flex flex-wrap items-center gap-2">
-                <a href="{{ $enlaces['anterior'] }}" class="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus-visible:outline-2 focus-visible:outline-blue-700">← {{ $vista === 'mes' ? 'Mes anterior' : ($vista === 'semana' ? 'Semana anterior' : 'Período anterior') }}</a>
-                <a href="{{ $enlaces['hoy'] }}" class="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus-visible:outline-2 focus-visible:outline-blue-700">Hoy</a>
-                <a href="{{ $enlaces['siguiente'] }}" class="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus-visible:outline-2 focus-visible:outline-blue-700">{{ $vista === 'mes' ? 'Mes siguiente' : ($vista === 'semana' ? 'Semana siguiente' : 'Período siguiente') }} →</a>
+                <a href="{{ $enlaces['anterior'] }}" class="boton-secundario boton-sm">← {{ $vista === 'mes' ? 'Mes anterior' : ($vista === 'semana' ? 'Semana anterior' : 'Período anterior') }}</a>
+                <a href="{{ $enlaces['hoy'] }}" class="boton-secundario boton-sm">Hoy</a>
+                <a href="{{ $enlaces['siguiente'] }}" class="boton-secundario boton-sm">{{ $vista === 'mes' ? 'Mes siguiente' : ($vista === 'semana' ? 'Semana siguiente' : 'Período siguiente') }} →</a>
             </nav>
         </div>
 
@@ -96,7 +96,7 @@
                         <div><dt class="text-slate-500">Detalle</dt><dd>{{ $seleccionado['contexto'] }}</dd></div>
                     </dl>
                     <div class="mt-4 flex flex-wrap gap-3">
-                        @if($seleccionado['url'])<a href="{{ $seleccionado['url'] }}" class="rounded-lg bg-blue-700 px-4 py-2 text-sm text-white">Abrir ficha</a>@endif
+                        @if($seleccionado['url'])<a href="{{ $seleccionado['url'] }}" class="boton">Abrir ficha</a>@endif
                         <a href="{{ $enlace($fecha) }}" class="rounded-lg px-4 py-2 text-sm text-blue-700 underline">Volver al calendario</a>
                     </div>
                 @else

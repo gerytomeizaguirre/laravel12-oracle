@@ -19,7 +19,7 @@ class Ticket extends Model
     protected static function booted(): void
     {
         static::updating(function (Ticket $ticket): void {
-            if ($ticket->isDirty(['codigo', 'creado_por_id', 'created_at', 'proceso_id', 'subarea_id', 'activo_id', 'descripcion', 'titulo', 'ticket_anterior_id'])) {
+            if ($ticket->isDirty(['codigo', 'creado_por_id', 'created_at', 'proceso_id', 'subarea_id', 'activo_id', 'infraestructura_id', 'descripcion', 'titulo', 'ticket_anterior_id'])) {
                 throw new \LogicException('El reporte original y el código del ticket son permanentes.');
             }
         });
@@ -50,6 +50,12 @@ class Ticket extends Model
     public function creadoPor(): BelongsTo
     {
         return $this->belongsTo(User::class, 'creado_por_id');
+    }
+
+    /** Fase 2: infraestructura crítica desde la que se reportó la falla (opcional, también sin activo concreto). */
+    public function infraestructura(): BelongsTo
+    {
+        return $this->belongsTo(InfraestructuraCritica::class, 'infraestructura_id');
     }
 
     public function responsable(): BelongsTo

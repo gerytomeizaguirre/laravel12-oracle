@@ -42,6 +42,16 @@ class TareaTrabajo extends Model
         return $this->belongsTo(Proyecto::class);
     }
 
+    public function creadoPor(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'creado_por_id');
+    }
+
+    public function eliminadoPor(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'eliminado_por_id');
+    }
+
     public function responsable(): BelongsTo
     {
         return $this->belongsTo(User::class, 'responsable_id');

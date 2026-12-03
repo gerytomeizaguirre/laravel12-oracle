@@ -3,6 +3,7 @@
 namespace App\Actions\Activos;
 
 use App\Actions\Seguridad\RegistrarAuditoria;
+use App\Enums\EstadoInfraestructura;
 use App\Models\Activo;
 use App\Models\InfraestructuraCritica;
 use App\Models\Proceso;
@@ -135,6 +136,9 @@ class GuardarActivo
             $infraestructura = InfraestructuraCritica::query()->lockForUpdate()->find($infraestructuraId);
             if (! $infraestructura || $proceso->area_id === null || (int) $infraestructura->area_id !== (int) $proceso->area_id) {
                 throw ValidationException::withMessages(['infraestructura_id' => 'La infraestructura seleccionada no pertenece al área del proceso elegido.']);
+            }
+            if ($infraestructura->estado === EstadoInfraestructura::DadaDeBaja && (int) $actual?->infraestructura_id !== $infraestructura->id) {
+                throw ValidationException::withMessages(['infraestructura_id' => 'La infraestructura está dada de baja y no admite activos nuevos.']);
             }
             if ($infraestructura->subarea_id !== null) {
                 $subInfra = Subarea::query()->find($infraestructura->subarea_id);

@@ -37,6 +37,20 @@ class Proyecto extends Model
         return ['modalidad' => ModalidadProyecto::class, 'version' => 'integer'];
     }
 
+    /** Fase 2: longitud mínima (sin espacios sobrantes) de la justificación de la ejecución mixta. */
+    public const MINIMO_JUSTIFICACION = 30;
+
+    /**
+     * Fase 2: un proyecto mixto necesita explicar por qué participan personal institucional y proveedores externos antes
+     * de planificarse o iniciarse. Una justificación vacía, de solo espacios o demasiado breve no cuenta. Interna y externa
+     * no la requieren (devuelve true).
+     */
+    public function justificacionMixtaCompleta(): bool
+    {
+        return $this->modalidad !== ModalidadProyecto::Mixta
+            || mb_strlen(trim((string) $this->justificacion_mixta)) >= self::MINIMO_JUSTIFICACION;
+    }
+
     /** @return BelongsTo<Operacion, $this> */
     public function operacion(): BelongsTo
     {

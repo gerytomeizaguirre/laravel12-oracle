@@ -4,7 +4,7 @@
     <x-avisos />
     <div class="mb-6">
         <p class="font-mono text-sm text-blue-800">{{ $inspeccion->codigo }}</p>
-        <h1 class="mt-1 text-3xl font-bold tracking-tight">{{ $inspeccion->version->nombre }}</h1>
+        <h1 class="titulo-pagina mt-1">{{ $inspeccion->version->nombre }}</h1>
         <p class="mt-2 text-sm" data-resultado="{{ $inspeccion->resultado->value }}">
             <span @class(['rounded-md px-2 py-1 font-semibold', 'bg-teal-50 text-teal-800' => $inspeccion->resultado === App\Enums\ResultadoInspeccion::Conforme, 'bg-red-50 text-red-800' => $inspeccion->resultado !== App\Enums\ResultadoInspeccion::Conforme])>{{ $inspeccion->resultado->etiqueta() }}</span>
         </p>

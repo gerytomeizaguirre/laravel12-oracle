@@ -8,39 +8,75 @@
     <div class="min-w-0 space-y-6">
         <header>
             <p class="text-sm font-semibold uppercase tracking-wide text-blue-700">Consulta</p>
-            <h1 class="mt-2 text-3xl font-bold tracking-tight">Reportes institucionales</h1>
+            <h1 class="titulo-pagina mt-1">Reportes institucionales</h1>
             <p class="mt-2 text-sm text-slate-600">Vista previa y descarga en PDF o Excel (.xlsx) con los mismos datos, filtros y permisos que consultas en SIGO. Generar un reporte no modifica ningún registro.</p>
             <p class="mt-1 text-sm text-slate-600"><span class="font-medium">Tu alcance:</span> {{ $alcance }}</p>
         </header>
-        @can('viewAny', App\Models\Mantenimiento::class)
-            <a href="{{ route('matriz-mantenimiento.index') }}" class="block rounded-2xl border border-blue-200 bg-blue-50 p-5 hover:border-blue-400" data-enlace-matriz>
-                <p class="font-semibold text-blue-900">Matriz anual de mantenimiento (Excel)</p>
-                <p class="mt-1 text-sm text-blue-900/80">Infraestructuras, activos, preventivos y tareas por semana real del año · descarga .xlsx.</p>
-            </a>
-        @endcan
 
         @foreach(['filtros', 'exportacion', 'desde', 'hasta', 'area', 'proceso', 'proyecto', 'estado', 'tipo', 'fecha', 'reporte', 'page'] as $error)
             @error($error)<p role="alert" class="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800">{{ $message }}</p>@enderror
         @endforeach
 
-        <nav aria-labelledby="catalogo-titulo" class="rounded-2xl border border-slate-200 bg-white p-5">
+        {{-- Fase 2: reportería centralizada. Se agrupan los reportes existentes por categoría; cada tarjeta indica sus
+             filtros y formatos. Solo aparecen los que la cuenta puede generar (se vuelven a autorizar al consultar y descargar). --}}
+        @php
+            $categorias = [
+                'Operación y mantenimiento' => ['operaciones', 'actividades', 'mantenimiento'],
+                'Tickets e incidencias' => ['tickets'],
+                'Proyectos y recursos' => ['proyectos', 'reservas'],
+                'Finanzas' => ['economico'],
+            ];
+            $nombresFiltros = ['area' => 'área', 'proceso' => 'proceso', 'proyecto' => 'proyecto', 'estado' => 'estado', 'tipo' => 'tipo'];
+            $verMatriz = auth()->user()->can('viewAny', App\Models\Mantenimiento::class);
+            $verTendencias = app(App\Support\Tendencias\CatalogoTendencias::class)->disponiblesPara(auth()->user()) !== [];
+        @endphp
+        <nav aria-labelledby="catalogo-titulo" class="rounded-2xl border border-slate-200 bg-white p-5" data-catalogo-reportes>
             <h2 id="catalogo-titulo" class="text-lg font-semibold">Catálogo de reportes</h2>
-            @if($disponibles === [])
+            <p class="mt-1 text-sm text-slate-600">Elige un reporte para ver la vista previa, ajustar el período y los filtros, y descargarlo.</p>
+            @if($disponibles === [] && ! $verMatriz && ! $verTendencias)
                 <p class="mt-2 text-sm text-slate-600">Tu cuenta no tiene reportes disponibles.</p>
-            @else
-                <ul class="mt-3 grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-                    @foreach($disponibles as $clave => $opcion)
-                        <li>
-                            <a href="{{ route('reportes.index', ['reporte' => $clave]) }}" @if($reporte?->clave() === $clave) aria-current="page" @endif
-                                @class(['block h-full rounded-xl border p-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700',
-                                    'border-blue-600 bg-blue-50' => $reporte?->clave() === $clave, 'border-slate-200 hover:border-blue-300' => $reporte?->clave() !== $clave])>
-                                <span class="block font-semibold text-blue-800">{{ $opcion->titulo() }}</span>
-                                <span class="mt-1 block text-sm text-slate-600">{{ $opcion->descripcion() }}</span>
-                            </a>
-                        </li>
-                    @endforeach
-                </ul>
             @endif
+            @foreach($categorias as $categoria => $claves)
+                @php($enCategoria = array_intersect_key($disponibles, array_flip($claves)))
+                @php($extras = $categoria === 'Operación y mantenimiento' ? array_filter(['matriz' => $verMatriz, 'tendencias' => $verTendencias]) : [])
+                @continue($enCategoria === [] && $extras === [])
+                <section class="mt-5" aria-label="{{ $categoria }}" data-categoria-reportes="{{ \Illuminate\Support\Str::slug($categoria) }}">
+                    <h3 class="text-sm font-semibold uppercase tracking-wide text-slate-500">{{ $categoria }}</h3>
+                    <ul class="mt-2 grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+                        @foreach($enCategoria as $clave => $opcion)
+                            <li>
+                                <a href="{{ route('reportes.index', ['reporte' => $clave]) }}" @if($reporte?->clave() === $clave) aria-current="page" @endif data-reporte="{{ $clave }}"
+                                    @class(['flex h-full flex-col rounded-xl border p-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700',
+                                        'border-blue-600 bg-blue-50' => $reporte?->clave() === $clave, 'border-slate-200 hover:border-blue-300' => $reporte?->clave() !== $clave])>
+                                    <span class="block font-semibold text-blue-800">{{ $opcion->titulo() }}</span>
+                                    <span class="mt-1 block text-sm text-slate-600">{{ $opcion->descripcion() }}</span>
+                                    <span class="mt-2 block text-xs text-slate-500">Período por fechas (máx. {{ CatalogoReportes::MAX_DIAS }} días){{ $opcion->filtros() !== [] ? ' · filtros: '.implode(', ', array_map(fn ($f) => $nombresFiltros[$f] ?? $f, $opcion->filtros())) : '' }}</span>
+                                    <span class="mt-3 flex flex-wrap items-center gap-2"><span class="etiqueta etiqueta-neutra">PDF</span><span class="etiqueta etiqueta-neutra">Excel .xlsx</span>
+                                        <span class="ml-auto text-sm font-semibold text-blue-800">Generar →</span></span>
+                                </a>
+                            </li>
+                        @endforeach
+                        @if($extras['matriz'] ?? false)
+                            <li><a href="{{ route('matriz-mantenimiento.index') }}" class="flex h-full flex-col rounded-xl border border-slate-200 p-4 hover:border-blue-300 focus-visible:outline-2 focus-visible:outline-blue-700" data-enlace-matriz>
+                                <span class="block font-semibold text-blue-800">Matriz anual de mantenimiento</span>
+                                <span class="mt-1 block text-sm text-slate-600">Infraestructuras, activos, preventivos y tareas por semana real del año (Ruta de trabajo).</span>
+                                <span class="mt-2 block text-xs text-slate-500">Período: año · alcance: tus áreas autorizadas</span>
+                                <span class="mt-3 flex flex-wrap items-center gap-2"><span class="etiqueta etiqueta-neutra">Excel .xlsx</span><span class="ml-auto text-sm font-semibold text-blue-800">Generar →</span></span></a></li>
+                        @endif
+                        @if($extras['tendencias'] ?? false)
+                            <li><a href="{{ route('tendencias.index') }}" class="flex h-full flex-col rounded-xl border border-slate-200 p-4 hover:border-blue-300 focus-visible:outline-2 focus-visible:outline-blue-700" data-enlace-tendencias>
+                                <span class="block font-semibold text-blue-800">Tendencias e indicadores</span>
+                                <span class="mt-1 block text-sm text-slate-600">Evolución histórica de los indicadores autorizados, con gráficas.</span>
+                                <span class="mt-2 block text-xs text-slate-500">Período por meses · filtros según el indicador</span>
+                                <span class="mt-3 flex flex-wrap items-center gap-2"><span class="etiqueta etiqueta-neutra">En pantalla</span><span class="ml-auto text-sm font-semibold text-blue-800">Consultar →</span></span></a></li>
+                        @endif
+                    </ul>
+                </section>
+            @endforeach
+            <details class="mt-5 text-sm text-slate-600" data-reportes-pendientes>
+                <summary class="cursor-pointer font-medium text-slate-700">Reportes aún no disponibles</summary>
+                <p class="mt-2">Todavía no hay reporte descargable propio de infraestructuras críticas, activos, mantenimientos del nuevo módulo (fuera de la matriz anual), tareas ni contratos. Mientras tanto, consulta sus listados en pantalla.</p>
+            </details>
         </nav>
 
         @if($reporte)
@@ -92,7 +128,7 @@
                             </select></div>
                     @endif
                     <div class="flex flex-wrap items-end gap-2 md:col-span-2 lg:col-span-4">
-                        <button type="submit" class="rounded-lg bg-blue-700 px-5 py-2 text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700">Aplicar filtros</button>
+                        <button type="submit" class="boton">Aplicar filtros</button>
                         <a href="{{ route('reportes.index', ['reporte' => $reporte->clave()]) }}" class="rounded-lg px-5 py-2 text-blue-700 underline focus-visible:outline-2 focus-visible:outline-blue-700">Limpiar filtros</a>
                     </div>
                 </form>
@@ -110,8 +146,8 @@
                         <h3 class="font-semibold">Descargar</h3>
                         <p class="mt-1 text-xs text-slate-500">Mismos filtros y permisos que la vista previa; los permisos se vuelven a comprobar al descargar.</p>
                         <div class="mt-3 flex flex-wrap gap-2">
-                            <a href="{{ $exportar('pdf') }}" class="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium focus-visible:outline-2 focus-visible:outline-blue-700" data-exportar="pdf">Descargar PDF<span class="sr-only"> de {{ $reporte->titulo() }}</span></a>
-                            <a href="{{ $exportar('xlsx') }}" class="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium focus-visible:outline-2 focus-visible:outline-blue-700" data-exportar="xlsx">Descargar Excel (.xlsx)<span class="sr-only"> de {{ $reporte->titulo() }}</span></a>
+                            <a href="{{ $exportar('pdf') }}" class="boton-secundario" data-exportar="pdf">Descargar PDF<span class="sr-only"> de {{ $reporte->titulo() }}</span></a>
+                            <a href="{{ $exportar('xlsx') }}" class="boton-secundario" data-exportar="xlsx">Descargar Excel (.xlsx)<span class="sr-only"> de {{ $reporte->titulo() }}</span></a>
                         </div>
                         <p class="mt-2 text-xs text-slate-500">Límites: PDF hasta {{ number_format(CatalogoReportes::LIMITE_PDF) }} y Excel hasta {{ number_format(CatalogoReportes::LIMITE_XLSX) }} {{ $reporte->unidad() }}.</p>
                     </div>
@@ -124,7 +160,7 @@
                     </div>
                 @else
                     <div class="relative max-w-full overflow-x-auto rounded-2xl border border-slate-200 bg-white" role="region" aria-labelledby="tabla-titulo" tabindex="0">
-                        <table class="min-w-full text-left text-sm">
+                        <table class="tabla">
                             <caption id="tabla-titulo" class="px-4 py-3 text-left font-semibold">Vista previa · página {{ $paginas->currentPage() }} de {{ $paginas->lastPage() }}</caption>
                             <thead class="bg-slate-50 text-slate-700">
                                 <tr>

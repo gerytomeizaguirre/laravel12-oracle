@@ -26,13 +26,14 @@ class GuardarInfraestructuraSolicitud extends FormRequest
             'ubicacion' => ['nullable', 'string', 'max:200'],
             'descripcion' => ['nullable', 'string', 'max:2000'],
             'criticidad' => ['required', Rule::enum(Criticidad::class)],
-            'estado' => ['required', Rule::enum(EstadoInfraestructura::class)],
+            'estado' => ['required', Rule::enum(EstadoInfraestructura::class)->only(EstadoInfraestructura::editables())],
         ];
     }
 
     public function messages(): array
     {
-        return ['codigo.regex' => 'Usa mayúsculas, números, guion o guion bajo (p. ej. INF-ELEC-01).'];
+        return ['codigo.regex' => 'Usa mayúsculas, números, guion o guion bajo (p. ej. INF-ELEC-01).',
+            'estado.enum' => 'Selecciona un estado operativo. Para retirar la infraestructura usa «Dar de baja».'];
     }
 
     protected function prepareForValidation(): void

@@ -1,5 +1,5 @@
 <x-layouts.cuenta title="Alertas de condición" seccion="Activos y equipos">
-    <h1 class="mb-2 text-3xl font-bold">Alertas de condición</h1>
+    <h1 class="titulo-pagina mb-2">Alertas de condición</h1>
     <p class="mb-6 text-sm text-slate-600">Avisos internos por lecturas fuera de los umbrales de cada medidor. Son informativos: no crean órdenes ni tickets ni cambian el estado técnico; requieren una decisión humana.</p>
     <x-avisos />
     <form method="GET" action="{{ route('alertas-condicion.index') }}" class="panel mb-6 flex flex-wrap items-end gap-4" aria-label="Filtrar alertas">
@@ -11,7 +11,7 @@
         <p class="panel text-sm text-slate-600">No hay alertas en este estado.</p>
     @else
         <div class="panel overflow-x-auto">
-            <table class="w-full text-left text-sm">
+            <table class="tabla">
                 <thead class="text-xs uppercase text-slate-500"><tr><th class="py-2 pr-4">Activo</th><th class="py-2 pr-4">Variable</th><th class="py-2 pr-4">Condición</th><th class="py-2 pr-4">Lecturas</th><th class="py-2">Detectada</th></tr></thead>
                 <tbody class="divide-y divide-slate-200">
                     @foreach($alertas as $alerta)

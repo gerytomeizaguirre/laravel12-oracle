@@ -14,7 +14,7 @@
             <a href="{{ route('proyectos.show', $proyecto) }}" class="hover:underline">{{ $proyecto->codigo }}</a> <span class="mx-1" aria-hidden="true">/</span>
             <span class="text-blue-700">{{ $titulo }}</span>
         </p>
-        <h1 class="text-3xl font-bold tracking-tight">{{ $titulo }}</h1>
+        <h1 class="titulo-pagina">{{ $titulo }}</h1>
         <p class="mt-2 max-w-3xl text-sm leading-6 text-slate-600">
             Las fechas deben estar dentro del período de la orden central ({{ $orden->fecha_inicio->format('d/m/Y') }} – {{ $orden->fecha_limite->format('d/m/Y') }}).
             Un hito no se da por cumplido al vencer su fecha: la recepción y conformidad de entregables se registrarán en M8.4.

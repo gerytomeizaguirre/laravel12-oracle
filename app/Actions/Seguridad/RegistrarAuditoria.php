@@ -12,6 +12,7 @@ use App\Models\CompromisoPresupuestario;
 use App\Models\Contrato;
 use App\Models\GarantiaContrato;
 use App\Models\Gasto;
+use App\Models\InfraestructuraCritica;
 use App\Models\Moneda;
 use App\Models\Operacion;
 use App\Models\Pago;
@@ -31,6 +32,8 @@ class RegistrarAuditoria
 {
     /** Nombres de campos admitidos por entidad. Nunca se guardan sus valores, salvo VALORES. */
     private const CAMPOS = [
+        // Fase 2: baja y reactivación de una infraestructura crítica (estado y motivo).
+        'infraestructura' => ['estado', 'motivo'],
         'proceso' => ['codigo', 'nombre', 'descripcion', 'area_id', 'responsable_id', 'activo', 'accesos', 'motivo'],
         'subarea' => ['codigo', 'nombre', 'descripcion', 'proceso_id', 'responsable_id', 'activo', 'motivo'],
         'tipo_activo' => ['codigo', 'nombre', 'descripcion', 'activo', 'aplicabilidad'],
@@ -74,12 +77,12 @@ class RegistrarAuditoria
         'periodo_indisponibilidad' => ['activo_id', 'inicio_real_at', 'fin_real_at', 'programada', 'restablecido_por_id', 'causa', 'revision'],
         'variable_medicion' => ['codigo', 'nombre', 'unidad', 'tipo', 'decimales', 'descripcion', 'activo'],
         'alerta_condicion' => ['estado', 'decision', 'seguimiento', 'ticket_id', 'operacion_id', 'lecturas_asociadas'],
-        'ticket' => ['codigo', 'tipo', 'titulo', 'descripcion', 'proceso_id', 'subarea_id', 'activo_id', 'prioridad',
+        'ticket' => ['codigo', 'tipo', 'titulo', 'descripcion', 'proceso_id', 'subarea_id', 'activo_id', 'infraestructura_id', 'prioridad',
             'estado', 'responsable_id', 'asignacion', 'motivo', 'seguimiento', 'evidencia', 'resolucion', 'verificacion', 'rectificacion', 'proyecto_id',
             // B-19: ciclo de reapertura y vínculo con un ticket anterior (nombres de campo; el motivo nunca se copia).
             'reapertura', 'ticket_anterior_id'],
         // M8.1: ficha del proyecto (nombres de campo; nombre, objetivo, alcance y motivo nunca se copian).
-        'proyecto' => ['codigo', 'operacion_id', 'nombre', 'objetivo', 'alcance', 'modalidad', 'coordinador_id', 'fecha_inicio', 'fecha_limite', 'motivo', 'version'],
+        'proyecto' => ['codigo', 'operacion_id', 'nombre', 'objetivo', 'alcance', 'modalidad', 'justificacion_mixta', 'coordinador_id', 'fecha_inicio', 'fecha_limite', 'motivo', 'version'],
         // B-31: el tipo (persona individual o empresa) es una clasificación, no un dato personal.
         'proveedor' => ['codigo', 'razon_social', 'nombre_comercial', 'identificador_registral', 'contacto_comercial', 'correo', 'telefono', 'direccion', 'activo', 'version', 'tipo', 'area_id', 'proceso_id'],
         'contrato' => ['codigo', 'proyecto_id', 'referencia', 'objeto', 'alcance', 'valor', 'moneda', 'fecha_inicio', 'fecha_vencimiento', 'fecha_formalizacion', 'estado', 'proveedores', 'documento', 'version'],
@@ -114,6 +117,7 @@ class RegistrarAuditoria
      * Textos libres (nombre, objetivo, descripción, motivos) nunca se copian a la bitácora.
      */
     private const VALORES = [
+        'infraestructura' => ['estado', 'motivo'],
         'proceso' => ['codigo', 'area_id', 'responsable_id', 'activo', 'usuario_id', 'acceso_activo', 'motivo'],
         'subarea' => ['codigo', 'proceso_id', 'responsable_id', 'activo', 'motivo'],
         'tipo_activo' => ['codigo', 'activo', 'proceso_id', 'aplicable'],
@@ -179,7 +183,7 @@ class RegistrarAuditoria
             'origen', 'corrige_lectura_id', 'motivo_correccion', 'motivo_decision', 'operacion_id', 'intervencion_id'],
         'variable_medicion' => ['codigo', 'unidad', 'tipo', 'decimales', 'activo'],
         'alerta_condicion' => ['medidor_id', 'activo_id', 'lectura_id', 'condicion', 'estado', 'ticket_id', 'operacion_id', 'lecturas_asociadas'],
-        'ticket' => ['codigo', 'tipo', 'proceso_id', 'subarea_id', 'activo_id', 'prioridad', 'estado',
+        'ticket' => ['codigo', 'tipo', 'proceso_id', 'subarea_id', 'activo_id', 'infraestructura_id', 'prioridad', 'estado',
             'responsable_id', 'asignacion_id', 'seguimiento_id', 'evidencia_id', 'orden_correctiva_id', 'operacion_id',
             'resolucion_id', 'verificacion_id', 'rectificacion_id', 'decision', 'version', 'proyecto_id', 'vinculo_id',
             // B-19/B-20/B-28: identificadores del ciclo, del ticket anterior, la marca de cierre sin intervención y el
@@ -271,6 +275,12 @@ class RegistrarAuditoria
     public function registrarOrganizacion(string $accion, Proceso|Subarea $ficha, User $actor, array $campos = [], array $valores = []): void
     {
         $this->insertar($accion, $ficha instanceof Proceso ? 'proceso' : 'subarea', $ficha->id, null, $actor->id, $campos, $valores);
+    }
+
+    /** Fase 2: baja o reactivación de una infraestructura crítica. */
+    public function registrarInfraestructura(string $accion, InfraestructuraCritica $infraestructura, User $actor, array $campos = [], array $valores = []): void
+    {
+        $this->insertar($accion, 'infraestructura', $infraestructura->id, null, $actor->id, $campos, $valores);
     }
 
     /** Evento sobre un tipo de activo (incluida su aplicabilidad a procesos) o sobre un activo individual. */

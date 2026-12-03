@@ -166,7 +166,7 @@
                                                             <textarea id="obs-entrega-{{ $reserva->id }}" name="observaciones" rows="2" maxlength="1000" class="campo">{{ $abiertoEntrega ? old('observaciones') : '' }}</textarea>
                                                         </div>
                                                         @if($abiertoEntrega && $errors->has('token_envio'))<p class="text-sm text-red-700">{{ $errors->first('token_envio') }}</p>@endif
-                                                        <button type="submit" class="inline-flex min-h-11 items-center rounded-lg bg-blue-700 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600">Confirmar entrega</button>
+                                                        <button type="submit" class="boton">Confirmar entrega</button>
                                                     </form>
                                                 </details>
                                             @endif
@@ -222,7 +222,7 @@
                                                         @if($abierto) aria-invalid="true" aria-describedby="motivo-{{ $reserva->id }}-error" @endif>{{ $abierto ? old('motivo') : '' }}</textarea>
                                                     @if($abierto)<p id="motivo-{{ $reserva->id }}-error" class="mt-2 text-sm text-red-700">{{ $errors->first('motivo') }}</p>@endif
                                                     <p class="mt-2 text-xs text-slate-500">La capacidad vuelve a estar disponible; la reserva conserva su historial.</p>
-                                                    <button type="submit" class="mt-3 inline-flex min-h-11 items-center rounded-lg bg-red-700 px-4 py-2 text-sm font-semibold text-white hover:bg-red-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600">Confirmar cancelación</button>
+                                                    <button type="submit" class="boton-peligro mt-3">Confirmar cancelación</button>
                                                 </form>
                                             </details>
                                         @endcan
@@ -241,7 +241,7 @@
                     <p class="mt-6 rounded-xl bg-slate-50 p-6 text-center text-sm text-slate-500">Todavía no hay reservas cerradas.</p>
                 @else
                     <div class="mt-6 overflow-x-auto">
-                        <table class="w-full min-w-[40rem] text-left text-sm">
+                        <table class="tabla min-w-[40rem]">
                             <thead class="text-xs uppercase tracking-wider text-slate-500">
                                 <tr>
                                     <th scope="col" class="py-2 pr-4 font-semibold">Reserva</th>
@@ -377,7 +377,7 @@
                             <textarea id="motivo-inactivacion" name="motivo" rows="3" maxlength="1000" required class="campo"
                                 @if($bolsaInactivacion->has('motivo')) aria-invalid="true" aria-describedby="motivo-inactivacion-error" @endif>{{ $bolsaInactivacion->any() ? old('motivo') : '' }}</textarea>
                             @if($bolsaInactivacion->has('motivo'))<p id="motivo-inactivacion-error" class="mt-2 text-sm text-red-700">{{ $bolsaInactivacion->first('motivo') }}</p>@endif
-                            <button type="submit" class="mt-3 inline-flex min-h-11 items-center rounded-lg bg-red-700 px-4 py-2 font-semibold text-white hover:bg-red-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600">Confirmar inactivación</button>
+                            <button type="submit" class="boton-peligro mt-3">Confirmar inactivación</button>
                         </form>
                     </details>
                 </section>

@@ -1,5 +1,5 @@
 <x-layouts.cuenta title="Proveedores" seccion="Contratación">
-    <div class="mb-6 flex flex-wrap items-center justify-between gap-3"><h1 class="text-3xl font-bold">Proveedores y contratistas</h1>
+    <div class="mb-6 flex flex-wrap items-center justify-between gap-3"><h1 class="titulo-pagina">Proveedores y contratistas</h1>
         @can('create', App\Models\Proveedor::class)<a class="boton" href="{{ route('proveedores.create') }}">Registrar proveedor</a>@endcan</div>
     @include('contratos.partials.pestanas')
     <x-avisos />
@@ -9,7 +9,7 @@
         <button class="boton" type="submit">Filtrar</button>
     </form>
         @if($soloAlcance)<p class="mb-4 rounded-lg bg-slate-50 p-3 text-sm text-slate-700" data-regularizacion-alcance>Proveedores históricos sin área o proceso registrados. Como acto administrativo puedes asignarles únicamente el área y el proceso; el tipo, la homologación y los contratos corresponden al Gestor contractual del alcance.</p>@endif
-    <div class="panel overflow-x-auto"><table class="w-full text-left text-sm"><thead><tr class="border-b"><th class="p-2">Código</th><th class="p-2">Razón social o nombre</th>@if($soloAlcance)<th class="p-2">Área y proceso</th>@else<th class="p-2">Tipo</th><th class="p-2">Contacto</th>@endif<th class="p-2">Estado</th><th class="p-2">Registro</th></tr></thead><tbody>
+    <div class="panel overflow-x-auto"><table class="tabla"><thead><tr class="border-b"><th class="p-2">Código</th><th class="p-2">Razón social o nombre</th>@if($soloAlcance)<th class="p-2">Área y proceso</th>@else<th class="p-2">Tipo</th><th class="p-2">Contacto</th>@endif<th class="p-2">Estado</th><th class="p-2">Registro</th></tr></thead><tbody>
         @forelse($proveedores as $proveedor)<tr class="border-b">
             @if($soloAlcance)
                 <td class="p-2">@can('regularizarAlcance', $proveedor)<a class="enlace" href="{{ route('proveedores.alcance.edit', $proveedor) }}">{{ $proveedor->codigo }}</a>@else{{ $proveedor->codigo }}@endcan</td><td class="p-2">{{ $proveedor->razon_social }}</td>

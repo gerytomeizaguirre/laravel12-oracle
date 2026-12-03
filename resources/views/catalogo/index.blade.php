@@ -1,7 +1,7 @@
 <x-layouts.cuenta title="Catálogo de actividades" seccion="Planificación">
     <div class="mb-7 flex flex-wrap items-end justify-between gap-4">
-        <div><p class="mb-2 text-sm font-semibold text-blue-700">M4 · Catálogo de actividades</p>
-            <h1 class="text-3xl font-bold tracking-tight">Catálogo de actividades y periodicidades</h1>
+        <div><p class="antetitulo">M4 · Catálogo de actividades</p>
+            <h1 class="titulo-pagina">Catálogo de actividades y periodicidades</h1>
             <p class="mt-2 max-w-3xl text-sm text-slate-600">Plantillas de trabajo reutilizables con criterios de cumplimiento y periodicidad, configurables por proceso, subárea, tipo de activo o activo individual. No son actividades ejecutadas.</p>
         </div>
         @can('create', App\Models\CatalogoActividad::class)<a class="boton" href="{{ route('catalogo.create') }}">+ Nueva plantilla</a>@endcan
@@ -90,7 +90,7 @@
             <p class="mt-2 text-sm text-slate-600">Revisa los filtros. Solo ves plantillas con reglas en procesos a los que el administrador te dio acceso explícito.</p></div>
     @else
         <div class="overflow-x-auto rounded-2xl border border-slate-200 bg-white" tabindex="0" role="region" aria-label="Listado de plantillas">
-            <table class="w-full text-left text-sm">
+            <table class="tabla">
                 <thead class="bg-blue-50 text-xs uppercase text-slate-600"><tr><th class="p-4" scope="col">Código / plantilla</th><th class="p-4" scope="col">Periodicidad</th><th class="p-4" scope="col">Aplicabilidad vigente</th><th class="p-4" scope="col">Evidencia</th><th class="p-4" scope="col">Criterios</th><th class="p-4" scope="col">Estado</th><th class="p-4" scope="col">Acciones</th></tr></thead>
                 <tbody class="divide-y divide-slate-100">
                     @foreach($plantillas as $plantilla)

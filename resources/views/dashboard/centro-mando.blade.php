@@ -4,7 +4,7 @@
         $tarjeta = 'rounded-2xl border border-slate-100 bg-white p-5 shadow-sm';
     @endphp
     <div class="mb-6">
-        <h1 class="text-3xl font-bold tracking-tight">Centro de mando</h1>
+        <h1 class="titulo-pagina">Centro de mando</h1>
         <p class="mt-2 max-w-4xl text-sm text-slate-600">Situación consolidada de tu alcance al {{ $corte->setTimezone($zona)->format('d/m/Y H:i') }}. Todas las cifras salen de los registros de SIGO con el mismo alcance que sus listados; el período solo afecta al mantenimiento realizado, a las ocurrencias programadas y a los indicadores del período.</p>
     </div>
 

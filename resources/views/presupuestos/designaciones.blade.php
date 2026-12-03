@@ -1,6 +1,6 @@
 <x-layouts.cuenta title="Designaciones económicas" seccion="Finanzas">
     <div class="mb-6">
-        <h1 class="text-2xl font-bold">Designaciones económicas</h1>
+        <h1 class="titulo-pagina">Designaciones económicas</h1>
         <p class="mt-2 text-sm text-slate-600">Solo pueden designarse Supervisores activos. La designación no sustituye las incompatibilidades por persona ni las comprobaciones de cada movimiento.</p>
     </div>
     <x-avisos />
@@ -73,7 +73,7 @@
     <section class="panel" aria-labelledby="historial-titulo">
         <h2 id="historial-titulo" class="text-lg font-semibold">Designaciones e historial</h2>
         <div class="mt-4 overflow-x-auto">
-            <table class="w-full min-w-[48rem] text-left text-sm">
+            <table class="tabla min-w-[48rem]">
                 <thead><tr><th scope="col">Supervisor</th><th scope="col">Facultad</th><th scope="col">Área / proceso / orden</th><th scope="col">Vigencia</th><th scope="col">Estado</th><th scope="col">Acción</th></tr></thead>
                 <tbody>
                     @forelse($designaciones as $designacion)

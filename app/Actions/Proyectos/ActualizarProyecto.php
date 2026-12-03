@@ -37,7 +37,7 @@ class ActualizarProyecto
     ) {}
 
     /**
-     * @param  array{nombre: string, objetivo: string, alcance: string, modalidad: string, coordinador_id: ?int, fecha_inicio: string, fecha_limite: string, motivo: ?string, version: int}  $datos
+     * @param  array{nombre: string, objetivo: string, alcance: string, modalidad: string, justificacion_mixta?: ?string, coordinador_id: ?int, fecha_inicio: string, fecha_limite: string, motivo: ?string, version: int}  $datos
      */
     public function ejecutar(User $actor, Proyecto $proyecto, array $datos): Proyecto
     {
@@ -60,6 +60,9 @@ class ActualizarProyecto
             $proyecto->forceFill([
                 'alcance' => $datos['alcance'],
                 'modalidad' => ModalidadProyecto::from($datos['modalidad']),
+                // Fase 2: solo un proyecto mixto conserva justificación; si el formulario no la envía, se mantiene la vigente.
+                'justificacion_mixta' => $datos['modalidad'] !== ModalidadProyecto::Mixta->value ? null
+                    : (array_key_exists('justificacion_mixta', $datos) ? $datos['justificacion_mixta'] : $proyecto->justificacion_mixta),
                 'coordinador_id' => $datos['coordinador_id'],
             ]);
             $cambiosFicha = array_keys($proyecto->getDirty());
@@ -107,6 +110,7 @@ class ActualizarProyecto
                 'objetivo' => $operacion->objetivo,
                 'alcance' => $proyecto->alcance,
                 'modalidad' => $proyecto->modalidad,
+                'justificacion_mixta' => $proyecto->justificacion_mixta,
                 'coordinador_id' => $proyecto->coordinador_id,
                 'fecha_inicio' => $operacion->getRawOriginal('fecha_inicio'),
                 'fecha_limite' => $operacion->getRawOriginal('fecha_limite'),

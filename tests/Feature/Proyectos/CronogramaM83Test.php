@@ -530,6 +530,14 @@ class CronogramaM83Test extends TestCase
         $hitoInterno = $this->hito($soloExternos, ['nombre' => 'Puesta en marcha', 'fecha_inicio' => '2027-05-01', 'fecha_fin' => '2027-05-30']);
         $interno = $this->entregable($soloExternos, $hitoInterno, ['nombre' => 'Pruebas de aceptación', 'fecha_comprometida' => '2027-05-20']);
         $this->interno($soloExternos, $interno, $this->marta)->assertSessionHasNoErrors();
+        // Fase 2: con ambas partes cubiertas, todavía falta justificar la ejecución mixta.
+        $this->assertSame(EstadoRequisito::Pendiente, $this->requisitos($soloExternos)['justificacion_mixta']->estado);
+        $this->assertFalse($this->listo($soloExternos));
+        $this->actingAs($this->laura)->patch(route('proyectos.justificacion', $soloExternos), [
+            'justificacion_mixta' => 'El personal institucional realiza las pruebas de aceptación; el proveedor ejecuta el montaje contratado.',
+            'version' => $soloExternos->fresh()->version,
+        ])->assertSessionHasNoErrors();
+        $this->assertSame(EstadoRequisito::Cumplido, $this->requisitos($soloExternos)['justificacion_mixta']->estado);
         $this->assertTrue($this->listo($soloExternos));
         $this->assertNotSame($hitoExterno->id, $hitoInterno->id);
         $this->actingAs($this->laura)->get(route('proyectos.show', $soloExternos))->assertOk()

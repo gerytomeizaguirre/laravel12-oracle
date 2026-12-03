@@ -561,7 +561,7 @@ class ProyectosM81Test extends TestCase
             $orden = $this->ordenPlanificadaAutorizada($proyecto);
             $this->actingAs($this->laura)->patch(route('operaciones.estado', $orden), ['estado' => 'en_ejecucion'])->assertSessionHasErrors('estado');
             $mensaje = session('errors')->first('estado');
-            $this->assertStringContainsString("El proyecto {$proyecto->codigo}", $mensaje);
+            $this->assertStringContainsString("No puedes iniciar el proyecto {$proyecto->codigo}", $mensaje);
             $this->assertStringContainsString('Contratistas y contratos vigentes (M8.2)', $mensaje);
             $this->assertSame(EstadoOperacion::Planificada, $orden->fresh()->estado);
 

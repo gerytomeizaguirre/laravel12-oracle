@@ -1,6 +1,6 @@
 <x-layouts.cuenta :title="$contrato ? 'Editar contrato' : 'Registrar contrato'" seccion="Contratación">
     <a class="enlace text-sm" href="{{ $contrato ? route('contratos.show', $contrato) : route('proyectos.show', $proyecto) }}">Volver</a>
-    <h1 class="my-5 text-3xl font-bold">{{ $contrato ? 'Editar contrato '.$contrato->codigo : 'Registrar contrato para '.$proyecto->codigo }}</h1>
+    <h1 class="titulo-pagina my-5">{{ $contrato ? 'Editar contrato '.$contrato->codigo : 'Registrar contrato para '.$proyecto->codigo }}</h1>
     <p class="mb-4 text-sm text-slate-600">El valor es referencia contractual. No crea presupuesto, gasto ni pago. La ejecución externa requiere además asignar el contrato a entregables del proyecto (M8.3).</p>
     <form class="panel max-w-3xl space-y-4" method="POST" action="{{ $contrato ? route('contratos.update', $contrato) : route('contratos.store', $proyecto) }}">
         @csrf @if($contrato) @method('PUT')<input type="hidden" name="version" value="{{ $contrato->version }}">@else<input type="hidden" name="token_envio" value="{{ $tokenEnvio }}">@endif

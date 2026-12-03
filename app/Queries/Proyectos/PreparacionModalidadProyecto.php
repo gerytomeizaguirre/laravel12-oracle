@@ -102,7 +102,8 @@ class PreparacionModalidadProyecto implements ControlPreparacionProyecto
     /** @return list<RequisitoCierre> */
     private function evaluar(Proyecto $proyecto, Collection $entregables, Collection $hitos, callable $contratos): array
     {
-        $requisitos = [$this->cronograma($hitos, $entregables)];
+        $requisitos = $proyecto->modalidad === ModalidadProyecto::Mixta ? [$this->justificacion($proyecto)] : [];
+        $requisitos[] = $this->cronograma($hitos, $entregables);
         if ($proyecto->modalidad !== ModalidadProyecto::Externa) {
             $requisitos[] = $this->internos($proyecto->operacion, $entregables->where('tipo_ejecucion', TipoEjecucion::Interna));
         }
@@ -126,8 +127,38 @@ class PreparacionModalidadProyecto implements ControlPreparacionProyecto
             return null;
         }
 
-        return "El proyecto {$proyecto->codigo} (modalidad ".mb_strtolower($proyecto->modalidad->etiqueta()).') no está listo para ejecutarse: '
-            .implode('; ', array_map(fn (RequisitoCierre $r) => $r->etiqueta.' — '.self::etiqueta($r->estado), $faltantes)).'.';
+        // Fase 2: mensaje comprensible con lo que falta (el detalle de cada requisito), sin términos técnicos.
+        return "No puedes iniciar el proyecto {$proyecto->codigo} (modalidad ".mb_strtolower($proyecto->modalidad->etiqueta()).') porque todavía falta: '
+            .implode(' ', array_map(fn (RequisitoCierre $r) => $r->etiqueta.' — '.self::etiqueta($r->estado).': '.rtrim($r->detalle, '.').'.', $faltantes));
+    }
+
+    /**
+     * Fase 2: un proyecto mixto no sale de borrador sin justificar la ejecución mixta. Los demás requisitos (cronograma,
+     * contratos, ejecutores) se siguen exigiendo al iniciar, no al planificar.
+     */
+    public function impedimentoParaPlanificar(Operacion $operacion): ?string
+    {
+        $proyecto = Proyecto::query()->where('operacion_id', $operacion->id)->first();
+        if ($proyecto === null || $proyecto->justificacionMixtaCompleta()) {
+            return null;
+        }
+
+        return "No puedes planificar el proyecto {$proyecto->codigo} porque todavía falta la justificación de la ejecución mixta: "
+            .'indica en la ficha del proyecto qué hará el personal de la organización y qué el proveedor externo.';
+    }
+
+    private function justificacion(Proyecto $proyecto): RequisitoCierre
+    {
+        $etiqueta = 'Justificación de la ejecución mixta';
+        if ($proyecto->justificacionMixtaCompleta()) {
+            return new RequisitoCierre('justificacion_mixta', $etiqueta, EstadoRequisito::Cumplido,
+                'Registrada: explica por qué participan personal de la organización y proveedores externos.');
+        }
+
+        return new RequisitoCierre('justificacion_mixta', $etiqueta, EstadoRequisito::Pendiente,
+            trim((string) $proyecto->justificacion_mixta) === ''
+                ? 'Falta explicar por qué el proyecto requiere personal de la organización y proveedores externos.'
+                : 'La justificación registrada es demasiado breve (mínimo '.Proyecto::MINIMO_JUSTIFICACION.' caracteres).');
     }
 
     /** Etiqueta de M8 para cada estado: «Pendiente» significa bloqueado por una obligación concreta. */
@@ -161,7 +192,7 @@ class PreparacionModalidadProyecto implements ControlPreparacionProyecto
         $etiqueta = 'Personal institucional asignado';
         if ($entregables->isEmpty()) {
             return new RequisitoCierre('personal_interno', $etiqueta, EstadoRequisito::NoVerificable,
-                'No hay entregables de ejecución interna planificados: no se puede acreditar la participación institucional.');
+                'Falta indicar qué actividades realizará el personal de la organización: no hay entregables de ejecución interna planificados.');
         }
         $sinEjecutor = $entregables->reject(fn (EntregableProyecto $e) => $this->cubiertoInternamente($e, $orden))->pluck('codigo');
         if ($sinEjecutor->isNotEmpty()) {
@@ -219,7 +250,7 @@ class PreparacionModalidadProyecto implements ControlPreparacionProyecto
         $etiqueta = 'Ejecutores externos asignados (M8.3)';
         if ($entregables->isEmpty()) {
             return new RequisitoCierre('ejecutores_externos', $etiqueta, EstadoRequisito::NoVerificable,
-                'No hay entregables de ejecución externa planificados: un contrato sin trabajo asignado no acredita ejecutores.');
+                'Falta indicar qué actividades realizará el proveedor externo: no hay entregables de ejecución externa planificados (un contrato sin trabajo asignado no acredita ejecutores).');
         }
         $sinEjecutor = $entregables->reject(fn (EntregableProyecto $e) => $e->asignaciones->where('activa', true)->contains(fn (AsignacionEjecutor $a) => $this->externaValida($a, $e)))
             ->pluck('codigo');

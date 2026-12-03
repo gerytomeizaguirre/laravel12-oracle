@@ -1,0 +1,1 @@
+@include('errors.minimal-sigo', ['codigo' => 'Referencia 404', 'titulo' => 'No encontramos esta página', 'mensaje' => 'La dirección no existe o el elemento ya no está disponible para tu cuenta. Revisa el enlace o vuelve al inicio.'])

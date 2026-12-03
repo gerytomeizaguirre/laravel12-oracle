@@ -4,7 +4,7 @@
             <a class="enlace" href="{{ route('gantt.cartera') }}">Cronograma Gantt</a> <span class="mx-1" aria-hidden="true">/</span>
             <a class="enlace" href="{{ route('operaciones.show', $operacion) }}">{{ $operacion->codigo }}</a>
         </p>
-        <h1 class="break-words text-3xl font-bold tracking-tight">{{ $operacion->nombre }}</h1>
+        <h1 class="titulo-pagina break-words">{{ $operacion->nombre }}</h1>
         <p class="mt-2 text-sm text-slate-600">
             {{ $operacion->estado->etiqueta() }}{{ $operacion->atrasada() ? ' · atrasada' : '' }} ·
             {{ $operacion->fecha_inicio->format('d/m/Y') }} – {{ $operacion->fecha_limite->format('d/m/Y') }} ·
@@ -16,7 +16,7 @@
     <section class="panel" aria-labelledby="gantt-orden-titulo">
         <h2 id="gantt-orden-titulo" class="text-lg font-semibold">Actividades de la orden</h2>
         <div class="mt-4 overflow-x-auto" tabindex="0" role="region" aria-label="Cronograma de la orden; desplázate horizontalmente si es necesario">
-            <table class="w-full min-w-[56rem] text-left text-sm" data-gantt="orden">
+            <table class="tabla min-w-[56rem]" data-gantt="orden">
                 <thead class="text-xs uppercase text-slate-500">
                     <tr>
                         <th scope="col" class="w-64 py-2 pr-4">Elemento</th>

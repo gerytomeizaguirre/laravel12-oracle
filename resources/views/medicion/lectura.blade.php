@@ -4,7 +4,7 @@
     <a class="enlace text-sm" href="{{ route('medicion.show', $lectura->activo_id) }}">Volver a la medición del activo</a>
     <div class="mb-6 mt-5 flex flex-wrap items-center justify-between gap-4">
         <div><p class="font-mono text-sm text-blue-800">{{ $lectura->activoMedido->codigo }} · {{ $lectura->medidor->nombre }}</p>
-            <h1 class="mt-1 text-3xl font-bold">{{ \App\Support\Medicion\Medida::mostrar((string) $lectura->valor, $variable->decimales) }} {{ $variable->unidad }}</h1></div>
+            <h1 class="titulo-pagina mt-1">{{ \App\Support\Medicion\Medida::mostrar((string) $lectura->valor, $variable->decimales) }} {{ $variable->unidad }}</h1></div>
         @include('medicion.partials.estado-lectura')
     </div>
     <x-avisos />

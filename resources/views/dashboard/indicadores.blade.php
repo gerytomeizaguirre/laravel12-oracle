@@ -2,7 +2,7 @@
     <div class="space-y-8">
         <header>
             <p class="text-sm font-semibold uppercase tracking-wide text-blue-700"><a class="enlace" href="{{ route('dashboard') }}">Panel de control</a> · Indicadores detallados</p>
-            <h1 class="mt-2 text-3xl font-bold tracking-tight">Indicadores detallados</h1>
+            <h1 class="titulo-pagina mt-1">Indicadores detallados</h1>
             <p class="mt-2 max-w-3xl text-sm text-slate-600">Órdenes de trabajo, actividades, proyectos, planes, recursos y, si tu cuenta lo permite, situación financiera. Las cifras usan el mismo alcance que sus listados.</p>
             <p class="mt-2 text-sm text-slate-600">Estado actual · {{ $area?->nombre ?? 'Todas las áreas autorizadas' }} · {{ $proceso?->nombre ?? 'Todos los procesos autorizados' }}</p>
             <p class="text-xs text-slate-500">Consultado el {{ $corte->format('d/m/Y H:i') }} ({{ config('app.timezone') }})</p>
@@ -10,15 +10,15 @@
 
         @php($avisosSinLeer = auth()->user()->unreadNotifications()->count())
         <nav aria-label="Accesos rápidos" class="flex flex-wrap gap-3">
-            <a href="{{ route('calendario') }}" class="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-blue-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700">Calendario institucional</a>
-            <a href="{{ route('notificaciones.index') }}" class="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-blue-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700">Notificaciones · {{ $avisosSinLeer }} sin leer</a>
+            <a href="{{ route('calendario') }}" class="boton-secundario">Calendario institucional</a>
+            <a href="{{ route('notificaciones.index') }}" class="boton-secundario">Notificaciones · {{ $avisosSinLeer }} sin leer</a>
             @php($reportesPanel = app(\App\Support\Reportes\CatalogoReportes::class)->disponiblesPara(auth()->user()))
             @if($reportesPanel !== [])
-                <a href="{{ route('reportes.index') }}" class="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-blue-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700">Reportes institucionales</a>
+                <a href="{{ route('reportes.index') }}" class="boton-secundario">Reportes institucionales</a>
             @endif
             {{-- M11.4: solo enlace. Las tendencias cuentan hechos por intervalo; el panel muestra el estado actual (definiciones distintas). --}}
             @if(app(\App\Support\Tendencias\CatalogoTendencias::class)->disponiblesPara(auth()->user()) !== [])
-                <a href="{{ route('tendencias.index') }}" class="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-blue-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700">Tendencias</a>
+                <a href="{{ route('tendencias.index') }}" class="boton-secundario">Tendencias</a>
             @endif
         </nav>
         @if($reportesPanel !== [])
@@ -40,7 +40,7 @@
                 <select id="proceso" name="proceso" class="w-full rounded-lg border border-slate-300 p-2"><option value="">Todos los autorizados</option>
                     @foreach($procesos as $opcion)<option value="{{ $opcion->id }}" @selected($proceso?->id === $opcion->id)>{{ $opcion->nombre }}</option>@endforeach
                 </select></div>
-            <button type="submit" class="self-end rounded-lg bg-blue-700 px-5 py-2 text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700">Aplicar filtros</button>
+            <button type="submit" class="boton self-end">Aplicar filtros</button>
             @error('filtros')<p class="text-sm text-red-700 sm:col-span-3">{{ $message }}</p>@enderror
         </form>
 

@@ -28,7 +28,7 @@
 
     <p class="mt-4 text-xs text-slate-600 sm:hidden">Desliza la tabla horizontalmente para ver importes y estados.</p>
     <div class="mt-4 overflow-x-auto" tabindex="0" role="region" aria-label="Tabla de compromisos desplazable">
-        <table class="w-full min-w-[56rem] text-left text-sm">
+        <table class="tabla min-w-[56rem]">
             <caption class="sr-only">Compromisos de la orden {{ $codigo }}, importes en {{ $moneda }}</caption>
             <thead><tr class="border-b text-slate-600">
                 <th scope="col" class="p-2">Código</th><th scope="col" class="p-2">Concepto</th><th scope="col" class="p-2">Partida</th>

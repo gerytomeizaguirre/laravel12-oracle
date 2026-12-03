@@ -21,12 +21,12 @@ class GuardarProyectoSolicitud extends FormRequest
 
     protected function prepareForValidation(): void
     {
-        foreach (['nombre', 'objetivo', 'alcance'] as $campo) {
+        foreach (['nombre', 'objetivo', 'alcance', 'justificacion_mixta'] as $campo) {
             if (is_string($this->input($campo))) {
                 $this->merge([$campo => trim($this->input($campo))]);
             }
         }
-        foreach (['subarea_id', 'activo_id', 'coordinador_id'] as $campo) {
+        foreach (['subarea_id', 'activo_id', 'coordinador_id', 'justificacion_mixta'] as $campo) {
             if ($this->input($campo) === '') {
                 $this->merge([$campo => null]);
             }
@@ -64,7 +64,7 @@ class GuardarProyectoSolicitud extends FormRequest
         return ReglasProyecto::atributos();
     }
 
-    /** @return array{nombre: string, objetivo: string, alcance: string, modalidad: string, proceso_id: int, subarea_id: ?int, activo_id: ?int, supervisor_id: int, coordinador_id: ?int, prioridad: string, fecha_inicio: string, fecha_limite: string} */
+    /** @return array{nombre: string, objetivo: string, alcance: string, modalidad: string, justificacion_mixta: ?string, proceso_id: int, subarea_id: ?int, activo_id: ?int, supervisor_id: int, coordinador_id: ?int, prioridad: string, fecha_inicio: string, fecha_limite: string} */
     public function datos(): array
     {
         $entero = fn (string $campo) => $this->validated($campo) === null ? null : (int) $this->validated($campo);
@@ -74,6 +74,8 @@ class GuardarProyectoSolicitud extends FormRequest
             'objetivo' => $this->validated('objetivo'),
             'alcance' => $this->validated('alcance'),
             'modalidad' => ModalidadProyecto::from($this->validated('modalidad'))->value,
+            // Solo un proyecto mixto conserva justificación; en las demás modalidades no aplica y se guarda vacía.
+            'justificacion_mixta' => $this->validated('modalidad') === ModalidadProyecto::Mixta->value ? $this->validated('justificacion_mixta') : null,
             'proceso_id' => (int) $this->validated('proceso_id'),
             'subarea_id' => $entero('subarea_id'),
             'activo_id' => $entero('activo_id'),

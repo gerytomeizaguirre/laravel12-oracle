@@ -2,8 +2,8 @@
 @php($o = $p->operacion)
 <x-layouts.cuenta :title="'Obra · '.$p->codigo" seccion="Proyectos">
     <div class="mb-6 flex flex-wrap items-end justify-between gap-4">
-        <div><p class="mb-2 text-sm font-semibold text-blue-700"><a class="enlace" href="{{ route('proyectos.index') }}">Proyectos</a> · <a class="enlace" href="{{ route('proyectos.show', $p) }}">{{ $p->codigo }}</a> · Obra</p>
-            <h1 class="text-3xl font-bold tracking-tight">{{ $o?->nombre }}</h1>
+        <div><p class="antetitulo"><a class="enlace" href="{{ route('proyectos.index') }}">Proyectos</a> · <a class="enlace" href="{{ route('proyectos.show', $p) }}">{{ $p->codigo }}</a> · Obra</p>
+            <h1 class="titulo-pagina">{{ $o?->nombre }}</h1>
             <p class="mt-2 flex flex-wrap gap-2 text-sm text-slate-600">
                 <span class="rounded-full bg-blue-100 px-2.5 py-0.5 text-xs font-semibold text-blue-800">Construcción · modalidad {{ $p->modalidad?->etiqueta() ?? $p->modalidad?->value }}</span>
                 <span class="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-semibold">{{ $o?->estado?->etiqueta() }}</span></p>
@@ -55,7 +55,7 @@
         @else
             <p class="mt-3 text-sm text-slate-500">No hay presupuesto anual con asignación para el área del proyecto.</p>
         @endif
-        <table class="mt-4 w-full text-left text-sm">
+        <table class="tabla mt-4">
             <thead class="text-xs uppercase text-slate-500"><tr><th class="py-2">Referencia</th><th>Tipo</th><th>Descripción</th><th>Fecha</th><th class="text-right">Monto</th></tr></thead>
             <tbody class="divide-y divide-slate-100">
             @forelse($movimientos as $mov)

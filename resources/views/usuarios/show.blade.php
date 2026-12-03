@@ -28,7 +28,7 @@
                     @if($usuario->activo)
                         <form method="POST" action="{{ route('usuarios.enviar-acceso', $usuario) }}">
                             @csrf
-                            <button type="submit" class="inline-flex min-h-12 cursor-pointer items-center rounded-lg border border-slate-200 bg-white px-5 py-3 text-sm font-semibold hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600">
+                            <button type="submit" class="boton-secundario">
                                 {{ $usuario->contrasena_pendiente ? 'Reenviar invitación' : 'Enviar enlace de restablecimiento' }}
                             </button>
                         </form>

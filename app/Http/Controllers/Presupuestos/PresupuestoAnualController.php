@@ -73,6 +73,15 @@ class PresupuestoAnualController extends Controller
         $movimientos = EstadoCuentaPresupuesto::filas($alcance)
             ->when($filtros['tipo'] ?? null, fn ($c, $t) => $c->filter(fn ($f) => $f['mov']->tipo->value === $t));
         $sinConciliar = EstadoCuentaPresupuesto::areasSinConciliar($presupuesto->movimientos, $balances);
+        // Fase 2 (H.11): mayores gastos reales (solo movimientos de tipo gasto; ni compromisos ni pagos de M10) por
+        // mantenimiento y por proyecto, dentro de las áreas visibles para la cuenta.
+        $gastosVisibles = $presupuesto->movimientos
+            ->filter(fn ($m) => $m->tipo === TipoMovimientoPresupuesto::Gasto && ($visibles === null || in_array((int) $m->area_id, $visibles, true)));
+        $mayores = fn (string $relacion, callable $etiqueta, string $ruta) => $gastosVisibles->filter(fn ($m) => $m->{$relacion} !== null)
+            ->groupBy(fn ($m) => $m->{$relacion}->id)
+            ->map(fn ($grupo) => ['clave' => (string) $grupo->first()->{$relacion}->id, 'etiqueta' => $etiqueta($grupo->first()->{$relacion}),
+                'url' => route($ruta, $grupo->first()->{$relacion}), 'valor' => (int) $grupo->sum(fn ($m) => PresupuestoAnual::centavos($m->monto))])
+            ->sortByDesc('valor')->take(5)->values()->all();
         $totalCentavos = PresupuestoAnual::centavos($presupuesto->monto_total);
         $distribuido = (int) $presupuesto->asignaciones->sum(fn ($a) => $presupuesto->montoArea($a));
 
@@ -86,6 +95,8 @@ class PresupuestoAnualController extends Controller
             'totalCentavos' => $totalCentavos,
             'noDistribuido' => $totalCentavos - $distribuido,
             'todasLasAreas' => $visibles === null,
+            'mayoresMantenimientos' => $mayores('mantenimiento', fn ($m) => $m->codigo.' · '.$m->nombre, 'mantenimientos.show'),
+            'mayoresProyectos' => $mayores('proyecto', fn ($p) => 'Proyecto '.$p->codigo, 'obra-proyecto.show'),
         ]);
     }
 

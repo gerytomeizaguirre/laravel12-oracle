@@ -5,7 +5,7 @@
             <a href="{{ route('operaciones.show', $operacion) }}" class="hover:underline">{{ $operacion->codigo }}</a> <span class="mx-1" aria-hidden="true">/</span>
             <span class="text-blue-700">Editar</span>
         </p>
-        <h1 class="flex flex-wrap items-center gap-3 text-3xl font-bold tracking-tight">Editar operación <x-operaciones.estado :estado="$operacion->estado" /></h1>
+        <h1 class="titulo-pagina flex flex-wrap items-center gap-3">Editar operación <x-operaciones.estado :estado="$operacion->estado" /></h1>
         <p class="mt-2 max-w-3xl text-sm leading-6 text-slate-600">El estado se cambia con las acciones del ciclo de vida desde el detalle de la operación.</p>
     </div>
     <x-avisos />

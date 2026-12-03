@@ -45,7 +45,7 @@
                     @method('PATCH')
                     <label for="motivo-invalidar" class="text-sm font-medium">Invalidar sin sustituir (etiqueta extraviada o retirada)</label>
                     <textarea id="motivo-invalidar" name="motivo" rows="2" maxlength="500" required class="campo"></textarea>
-                    <div><button type="submit" class="inline-flex min-h-12 items-center rounded-lg border border-red-300 bg-white px-5 py-3 text-sm font-semibold text-red-800 hover:bg-red-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-600">Invalidar código</button></div>
+                    <div><button type="submit" class="boton-secundario border-red-300 text-red-800 hover:bg-red-50">Invalidar código</button></div>
                 </form>
             @endif
             @error('motivo')<p id="motivo-error" class="mt-3 text-sm text-red-700" role="alert">{{ $message }}</p>@enderror
@@ -58,7 +58,7 @@
             <p class="mt-3 text-sm text-slate-500">Todavía no se ha generado ningún código.</p>
         @else
             <div class="mt-3 overflow-x-auto">
-                <table class="w-full text-left text-sm" data-qr-historial>
+                <table class="tabla" data-qr-historial>
                     <thead class="text-xs uppercase text-slate-500"><tr><th class="py-2 pr-4">Estado</th><th class="py-2 pr-4">Generado</th><th class="py-2 pr-4">Invalidado</th><th class="py-2">Motivo</th></tr></thead>
                     <tbody class="divide-y divide-slate-100">
                         @foreach($historial as $codigo)

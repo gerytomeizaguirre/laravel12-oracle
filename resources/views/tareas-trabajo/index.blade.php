@@ -1,10 +1,15 @@
 <x-layouts.cuenta title="Tareas" seccion="Tareas">
-    <div class="mb-7"><p class="mb-2 text-sm font-semibold text-blue-700">Operaciones</p>
-        <h1 class="text-3xl font-bold tracking-tight">Tareas</h1>
-        <p class="mt-2 text-sm text-slate-600">Cada tarea pertenece a un mantenimiento o a un proyecto.</p></div>
+    <div class="encabezado-pagina"><div><p class="antetitulo">Organización</p>
+        <h1 class="titulo-pagina">Tareas</h1>
+        <p class="subtitulo">Qué hay que hacer, cuándo y a qué mantenimiento o proyecto pertenece. Las atrasadas se marcan en rojo con la palabra «Atrasada».</p></div>
+        <div class="flex flex-wrap gap-3">
+            <a class="boton-secundario" href="{{ route('trabajo-hoy') }}"><x-icono nombre="hoy" />¿Qué vas a trabajar hoy?</a>
+            @if($puedeCrear)<a class="boton" href="{{ route('tareas-trabajo.create') }}" data-nueva-tarea><x-icono nombre="mas" />Nueva tarea</a>@endif
+        </div></div>
     <x-avisos />
     <x-errores-lista />
-    <form method="GET" class="panel mb-6 flex flex-wrap items-end gap-4">
+    <form method="GET" role="search" aria-label="Filtrar tareas" class="panel mb-6 grid gap-4 sm:grid-cols-2 lg:flex lg:flex-wrap lg:items-end">
+        <x-campo name="buscar" type="search" label="Buscar tarea" :value="$filtros['buscar'] ?? ''" maxlength="100" class="sm:col-span-2 lg:min-w-64 lg:flex-1" />
         <div><label for="alcance" class="mb-2 block text-sm font-medium">Mostrar</label>
             <select id="alcance" name="alcance" class="campo">
                 @foreach(['mias' => 'Mis tareas', 'atrasadas' => 'Atrasadas (mi alcance)', 'todas' => 'Todas en mi alcance'] as $v => $t)<option value="{{ $v }}" @selected($filtros['alcance'] === $v)>{{ $t }}</option>@endforeach
@@ -12,30 +17,64 @@
         <div><label for="estado" class="mb-2 block text-sm font-medium">Estado</label>
             <select id="estado" name="estado" class="campo"><option value="">Todos</option>
                 @foreach(App\Enums\EstadoTareaTrabajo::cases() as $e)<option value="{{ $e->value }}" @selected(($filtros['estado'] ?? '') === $e->value)>{{ $e->etiqueta() }}</option>@endforeach</select></div>
+        <div><label for="pertenece_a" class="mb-2 block text-sm font-medium">Trabajo</label>
+            <select id="pertenece_a" name="pertenece_a" class="campo"><option value="">Mantenimientos y proyectos</option>
+                <option value="mantenimiento" @selected(($filtros['pertenece_a'] ?? '') === 'mantenimiento')>Solo mantenimientos</option>
+                <option value="proyecto" @selected(($filtros['pertenece_a'] ?? '') === 'proyecto')>Solo proyectos</option></select></div>
+        @if($responsablesFiltro->count() > 1)
+            <div><label for="responsable_filtro" class="mb-2 block text-sm font-medium">Responsable</label>
+                <select id="responsable_filtro" name="responsable_id" class="campo"><option value="">Todos</option>
+                    @foreach($responsablesFiltro as $r)<option value="{{ $r->id }}" @selected((int) ($filtros['responsable_id'] ?? 0) === $r->id)>{{ $r->name }}</option>@endforeach</select></div>
+        @endif
         <label class="flex items-center gap-2 pb-3 text-sm"><input type="checkbox" name="eliminadas" value="1" @checked($filtros['eliminadas'] ?? false)> Ver eliminadas</label>
-        <button class="boton" type="submit">Filtrar</button>
+        <button class="boton" type="submit"><x-icono nombre="filtro" />Filtrar</button>
     </form>
     <div class="panel overflow-x-auto p-0 sm:p-0">
-        <table class="w-full min-w-[860px] text-left text-sm">
-            <thead class="bg-slate-50 text-xs uppercase text-slate-500"><tr><th class="px-4 py-3">Tarea</th><th class="px-4 py-3">Pertenece a</th><th class="px-4 py-3">Responsable</th><th class="px-4 py-3">Fecha prevista</th><th class="px-4 py-3">Estado</th><th class="px-4 py-3"></th></tr></thead>
+        <table class="tabla min-w-[860px]">
+            <thead class="bg-slate-50 text-xs uppercase text-slate-500"><tr><th class="px-4 py-3">Tarea</th><th class="px-4 py-3">Pertenece a</th><th class="px-4 py-3">Responsable</th><th class="px-4 py-3">Fecha prevista</th><th class="px-4 py-3">Estado</th><th class="px-4 py-3"><span class="sr-only">Acciones</span></th></tr></thead>
             <tbody class="divide-y divide-slate-100">
             @forelse($tareas as $t)
                 <tr @class(['opacity-60' => $t->trashed()])>
-                    <td class="px-4 py-3">{{ $t->descripcion }}</td>
+                    <td class="px-4 py-3 font-medium text-slate-900"><a class="enlace" href="{{ route('tareas-trabajo.show', $t) }}">{{ $t->descripcion }}</a></td>
                     <td class="px-4 py-3">
                         @if($t->mantenimiento)<a class="enlace" href="{{ route('mantenimientos.show', $t->mantenimiento) }}">{{ $t->mantenimiento->codigo }}</a> · {{ $t->mantenimiento->activo?->nombre }}
-                        @elseif($t->proyecto)<a class="enlace" href="{{ route('obra-proyecto.show', $t->proyecto) }}">Proyecto {{ $t->proyecto->codigo }}</a> · {{ $t->proyecto->operacion?->nombre }}@endif
+                        @elseif($t->proyecto)@can('view', $t->proyecto)<a class="enlace" href="{{ route('obra-proyecto.show', $t->proyecto) }}">Proyecto {{ $t->proyecto->codigo }}</a>@else Proyecto {{ $t->proyecto->codigo }} @endcan · {{ $t->proyecto->operacion?->nombre }}@endif
                     </td>
                     <td class="px-4 py-3">{{ $t->responsable?->name }}</td>
-                    <td @class(['px-4 py-3', 'font-semibold text-red-700' => ! $t->trashed() && $t->atrasada()])>{{ $t->fecha_prevista->format('d/m/Y') }}</td>
+                    @php($atrasada = ! $t->trashed() && $t->atrasada())
+                    @php($esHoy = ! $t->trashed() && $t->estado !== App\Enums\EstadoTareaTrabajo::Completada && $t->fecha_prevista->isSameDay(now(App\Models\Operacion::ZONA)))
+                    <td @class(['whitespace-nowrap px-4 py-3 tabular-nums', 'font-semibold text-red-700' => $atrasada])>{{ $t->fecha_prevista->format('d/m/Y') }}
+                        @if($atrasada)<span class="etiqueta etiqueta-peligro mt-1 flex w-fit">Atrasada</span>@elseif($esHoy)<span class="etiqueta etiqueta-info mt-1 flex w-fit">Hoy</span>@endif</td>
                     <td class="px-4 py-3"><x-mantenimientos.estado :estado="$t->estado" /></td>
-                    <td class="px-4 py-3 text-right">@can('avanzar', $t)<a class="enlace" href="{{ $t->mantenimiento ? route('mantenimientos.show', $t->mantenimiento) : route('obra-proyecto.show', $t->proyecto) }}#tareas-titulo">Actualizar</a>@endcan</td>
+                    <td class="px-4 py-3 text-right">@can('avanzar', $t)<button type="button" class="boton-secundario boton-sm whitespace-nowrap" data-abrir-modal="avance-{{ $t->id }}">Registrar avance</button>@endcan</td>
                 </tr>
             @empty
-                <tr><td colspan="6" class="px-4 py-8 text-center text-slate-500">No hay tareas con estos filtros.</td></tr>
+                <tr><td colspan="6" class="px-4 py-10 text-center text-slate-500"><p class="font-medium text-slate-700">No hay tareas con estos filtros.</p><p class="mt-1 text-sm">Prueba con «Todas en mi alcance» o quita el filtro de estado.</p></td></tr>
             @endforelse
             </tbody>
         </table>
     </div>
     <div class="mt-4">{{ $tareas->links() }}</div>
+    @foreach($tareas as $t)
+        @continue($t->trashed())
+        @can('avanzar', $t)
+            @php($bag = $errors->getBag('avance'.$t->id))
+            <x-modal :id="'avance-'.$t->id" titulo="Registrar avance de la tarea" :abrir="$bag->any() || request()->integer('avance') === (int) $t->id">
+                <form method="POST" action="{{ route('tareas-trabajo.avance', $t) }}" enctype="multipart/form-data" class="space-y-4">
+                    @csrf @method('PATCH')
+                    <p class="text-sm text-slate-600">{{ $t->descripcion }}</p>
+                    <div><label class="mb-2 block text-sm font-medium" for="estado-{{ $t->id }}">Estado</label>
+                        <select id="estado-{{ $t->id }}" name="estado" class="campo">
+                            @foreach(App\Enums\EstadoTareaTrabajo::cases() as $e)<option value="{{ $e->value }}" @selected($t->estado === $e)>{{ $e->etiqueta() }}</option>@endforeach
+                        </select></div>
+                    <div><label class="mb-2 block text-sm font-medium" for="comentario-{{ $t->id }}">Comentario</label>
+                        <textarea id="comentario-{{ $t->id }}" name="comentario" rows="3" maxlength="1000" class="campo">{{ $t->comentario }}</textarea></div>
+                    <div><label class="mb-2 block text-sm font-medium" for="evidencia-{{ $t->id }}">Evidencia (JPG, PNG o PDF · 10 MB)</label>
+                        <input id="evidencia-{{ $t->id }}" name="evidencia" type="file" accept=".jpg,.jpeg,.png,.pdf" class="text-sm"></div>
+                    @foreach($bag->all() as $error)<p class="text-sm text-red-700">{{ $error }}</p>@endforeach
+                    <div class="flex justify-end gap-3"><button type="button" class="enlace" data-cerrar-modal>Cancelar</button><button class="boton" type="submit">Guardar avance</button></div>
+                </form>
+            </x-modal>
+        @endcan
+    @endforeach
 </x-layouts.cuenta>

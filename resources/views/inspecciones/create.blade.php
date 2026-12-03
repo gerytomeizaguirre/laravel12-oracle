@@ -4,7 +4,7 @@
         $respuestaVieja = fn (int $id, string $clave) => old("respuestas.$id.$clave");
     @endphp
     <p class="mb-4 text-sm text-slate-500"><a class="enlace" href="{{ route('inspecciones.index') }}">Inspecciones</a> <span class="mx-1" aria-hidden="true">/</span> Registrar</p>
-    <h1 class="text-3xl font-bold tracking-tight">Registrar inspección</h1>
+    <h1 class="titulo-pagina">Registrar inspección</h1>
 
     {{-- Paso 1: proceso y plantilla (GET; reinicia las selecciones dependientes) --}}
     <form method="GET" action="{{ route('inspecciones.create') }}" class="panel mt-6 grid gap-4 md:grid-cols-3" aria-label="Proceso y plantilla">

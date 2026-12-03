@@ -8,12 +8,108 @@
 @theme {
     --font-sans: 'Segoe UI', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji',
         'Segoe UI Symbol', 'Noto Color Emoji';
+    /* Identidad SIGO: azul institucional sobrio y neutros pizarra. */
+    --color-marca-50: oklch(97% 0.014 254.6);
+    --color-marca-100: oklch(93.2% 0.032 255.6);
+    --color-marca-600: oklch(54.6% 0.245 262.9);
+    --color-marca-700: oklch(48.8% 0.243 264.4);
+    --color-marca-800: oklch(42.4% 0.199 265.6);
+    --color-marca-900: oklch(37.9% 0.146 265.5);
+}
+
+/*
+ * Fase 2 — Sistema visual unificado.
+ * Base: tipografía, foco visible y números tabulares en tablas. Los componentes (.boton, .campo, .panel, .etiqueta,
+ * .alerta, .vacio, .barra…) se reutilizan en todos los módulos para que ninguno tenga un diseño propio.
+ */
+@layer base {
+    html { -webkit-text-size-adjust: 100%; }
+    body { @apply text-[15px] leading-relaxed; }
+    h1, h2, h3 { @apply text-balance; }
+    :where(a, button, summary, input, select, textarea, [tabindex]):focus-visible { @apply outline-2 outline-offset-2 outline-marca-600; }
+    main table { font-variant-numeric: tabular-nums; }
+    /* Los textos sr-only (posición absoluta) dentro de contenedores desplazables no deben ensanchar la página. */
+    main :where(.overflow-x-auto, .overflow-auto, .tabla-contenedor) { position: relative; }
+    main :where(th) { @apply align-bottom; }
+    /* Indicación visual de campos obligatorios (la añade app.js junto a la etiqueta; el lector usa «required»). */
+    .obligatorio { @apply ml-0.5 font-bold text-red-700; }
+    [hidden] { display: none !important; }
 }
 
 @layer components {
-    .campo { @apply block min-h-12 w-full rounded-lg border border-transparent bg-blue-50 px-4 py-3 text-sm text-slate-900 transition focus:border-blue-600 focus:bg-white focus:outline-2 focus:outline-offset-2 focus:outline-blue-200; }
-    .campo[aria-invalid="true"] { @apply border-red-500; }
-    .boton { @apply inline-flex min-h-12 cursor-pointer items-center justify-center rounded-lg bg-blue-700 px-6 py-3 text-sm font-semibold text-white transition hover:bg-blue-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600; }
-    .enlace { @apply font-medium text-blue-700 underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600; }
-    .panel { @apply rounded-2xl border border-slate-100 bg-white p-6 shadow-sm sm:p-8; }
+    /* Campos */
+    .campo { @apply block min-h-12 w-full rounded-lg border border-slate-300 bg-white px-4 py-3 text-sm text-slate-900 shadow-xs transition placeholder:text-slate-400 hover:border-slate-400 focus:border-marca-600 focus:outline-2 focus:outline-offset-1 focus:outline-marca-100 disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-500; }
+    .campo[aria-invalid="true"] { @apply border-red-600 bg-red-50/40; }
+    select.campo { @apply pr-10; }
+    textarea.campo { @apply min-h-24; }
+    .ayuda { @apply mt-1.5 text-xs leading-5 text-slate-500; }
+    .error-campo { @apply mt-1.5 text-sm text-red-700; }
+
+    /* Botones: principal, secundario, peligro y fantasma; .boton-sm para acciones dentro de tablas y tarjetas. */
+    .boton { @apply inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-lg border border-transparent bg-marca-700 px-5 py-2.5 text-sm font-semibold text-white shadow-xs transition hover:bg-marca-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-marca-600 disabled:cursor-not-allowed disabled:opacity-60 aria-busy:cursor-progress; }
+    .boton-secundario { @apply inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-lg border border-slate-300 bg-white px-5 py-2.5 text-sm font-semibold text-slate-800 shadow-xs transition hover:border-slate-400 hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-marca-600 disabled:cursor-not-allowed disabled:opacity-60; }
+    .boton-peligro { @apply inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-lg border border-transparent bg-red-700 px-5 py-2.5 text-sm font-semibold text-white shadow-xs transition hover:bg-red-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-600 disabled:cursor-not-allowed disabled:opacity-60; }
+    .boton-fantasma { @apply inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-lg px-3 py-2 text-sm font-semibold text-marca-700 transition hover:bg-marca-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-marca-600; }
+    .boton-sm { @apply min-h-9 px-3 py-1.5 text-xs; }
+    .enlace { @apply font-medium text-marca-700 underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-marca-600; }
+
+    /* Contenedores */
+    .panel { @apply min-w-0 rounded-2xl border border-slate-200/80 bg-white p-5 shadow-xs sm:p-7; }
+    .encabezado-pagina { @apply mb-6 flex flex-wrap items-end justify-between gap-4; }
+    .titulo-pagina { @apply text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl; }
+    .antetitulo { @apply mb-1.5 text-sm font-semibold text-marca-700; }
+    .subtitulo { @apply mt-1.5 max-w-3xl text-sm text-slate-600; }
+    .indicador { @apply block rounded-2xl border border-slate-200/80 bg-white p-5 shadow-xs transition hover:border-marca-600/40 hover:shadow-sm; }
+
+    /* Etiquetas de estado: siempre con texto (el color no es el único indicador). */
+    .etiqueta { @apply inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-semibold ring-1 ring-inset; }
+    .etiqueta-neutra { @apply bg-slate-100 text-slate-700 ring-slate-200; }
+    .etiqueta-info { @apply bg-marca-50 text-marca-800 ring-marca-100; }
+    .etiqueta-exito { @apply bg-emerald-50 text-emerald-800 ring-emerald-200; }
+    .etiqueta-aviso { @apply bg-amber-50 text-amber-900 ring-amber-200; }
+    .etiqueta-peligro { @apply bg-red-50 text-red-800 ring-red-200; }
+
+    /* Mensajes */
+    .alerta { @apply mb-6 flex items-start gap-3 rounded-xl border p-4 text-sm leading-6; }
+    .alerta-exito { @apply border-emerald-200 bg-emerald-50 text-emerald-900; }
+    .alerta-error { @apply border-red-200 bg-red-50 text-red-800; }
+    .alerta-aviso { @apply border-amber-200 bg-amber-50 text-amber-900; }
+    .alerta-info { @apply border-marca-100 bg-marca-50 text-marca-900; }
+
+    /* Estado vacío, progreso y carga */
+    .vacio { @apply flex flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-slate-300 bg-slate-50/60 px-6 py-10 text-center text-sm text-slate-600; }
+    .barra { @apply h-2.5 w-full overflow-hidden rounded-full bg-slate-200; }
+    .barra-relleno { @apply h-full rounded-full bg-marca-600 transition-[width]; }
+    .girador { @apply inline-block h-4 w-4 animate-spin rounded-full border-2 border-current border-r-transparent motion-reduce:animate-none; }
+
+    /* Tablas: cabecera discreta, filas separadas y resaltado al pasar. */
+    .tabla { @apply w-full text-left text-sm; }
+    .tabla thead { @apply border-b border-slate-200 text-xs font-semibold uppercase tracking-wide text-slate-500; }
+    .tabla th { @apply px-3 py-3; }
+    .tabla td { @apply px-3 py-3 align-top; }
+    .tabla tbody tr { @apply border-b border-slate-100 last:border-0 hover:bg-slate-50/70; }
+    .tabla-contenedor { @apply relative -mx-1 overflow-x-auto px-1; }
+    /* Tabla apilable: en celular cada fila se muestra como tarjeta con la etiqueta de cada dato (data-etiqueta). */
+    @media (width < 48rem) {
+        .tabla-apilable { min-width: 0 !important; }
+        .tabla-apilable thead { @apply sr-only; }
+        .tabla-apilable, .tabla-apilable tbody, .tabla-apilable tr, .tabla-apilable td { @apply block w-full; }
+        .tabla-apilable tbody { @apply space-y-3; }
+        .tabla-apilable tr { @apply rounded-xl border border-slate-200 bg-white p-3 shadow-xs; }
+        .tabla-apilable td { @apply py-1 text-left!; }
+        .tabla-apilable td[data-etiqueta]::before { content: attr(data-etiqueta); @apply block text-xs font-semibold uppercase tracking-wide text-slate-500; }
+        .tabla-apilable td:empty { @apply hidden; }
+    }
+
+    /* Menú lateral */
+    .menu-enlace { @apply flex min-h-11 items-center gap-3 rounded-lg px-3 py-2 text-sm text-slate-300 transition hover:bg-white/10 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white; }
+    .menu-enlace[aria-current="page"] { @apply bg-marca-600 font-semibold text-white shadow-sm hover:bg-marca-600; }
+    .menu-grupo { @apply mb-1.5 mt-5 px-3 text-[11px] font-semibold uppercase tracking-widest text-slate-400; }
+}
+
+/* Botón ocupado (app.js): muestra un girador antes del texto sin cambiar su tamaño. */
+@layer utilities {
+    [data-ocupado] { @apply pointer-events-none; }
+    [data-ocupado]::before { content: ''; @apply inline-block h-4 w-4 animate-spin rounded-full border-2 border-current border-r-transparent motion-reduce:animate-none; }
+    @media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; } }
 }

@@ -2,7 +2,7 @@
 <x-layouts.cuenta :title="$plan->codigo.' · '.$plan->nombre" seccion="Planificación">
     <a class="enlace text-sm" href="{{ route('planes.index') }}">Volver a los planes</a>
     <div class="mb-6 mt-5 flex flex-wrap items-center justify-between gap-4">
-        <div><p class="font-mono text-sm text-blue-800">{{ $plan->codigo }}</p><h1 class="mt-1 break-words text-3xl font-bold">{{ $plan->nombre }}</h1>
+        <div><p class="font-mono text-sm text-blue-800">{{ $plan->codigo }}</p><h1 class="titulo-pagina mt-1 break-words">{{ $plan->nombre }}</h1>
             <p class="mt-1 text-sm text-slate-600">Plan de mantenimiento preventivo</p></div>
         <div class="flex flex-wrap items-center gap-4">
             @include('procesos.partials.estado', ['ficha' => $plan])
@@ -115,7 +115,7 @@
             <p class="mt-2 text-sm text-slate-600">Todavía no hay ocurrencias procesadas. El programador las registra al llegar la ventana de anticipación de cada fecha.</p>
         @else
             <div class="mt-3 overflow-x-auto rounded-xl border border-slate-200" tabindex="0" role="region" aria-label="Ocurrencias del plan">
-                <table class="w-full text-left text-sm">
+                <table class="tabla">
                     <thead class="bg-blue-50 text-xs uppercase text-slate-600"><tr><th class="p-3" scope="col">Fecha programada</th><th class="p-3" scope="col">Estado</th><th class="p-3" scope="col">Orden</th><th class="p-3" scope="col">Detalle</th>@can('omitirOcurrencia', $plan)<th class="p-3" scope="col">Revisión</th>@endcan</tr></thead>
                     <tbody class="divide-y divide-slate-100">
                         @foreach($ocurrencias as $ocurrencia)

@@ -3,7 +3,7 @@
     <a class="enlace text-sm" href="{{ route('activos.show', $activo) }}">Volver a la ficha del activo</a>
     <div class="mb-6 mt-5">
         <p class="font-mono text-sm text-blue-800">{{ $activo->codigo }}</p>
-        <h1 class="mt-1 break-words text-3xl font-bold">Medidores y lecturas</h1>
+        <h1 class="titulo-pagina mt-1 break-words">Medidores y lecturas</h1>
         <p class="mt-1 text-sm text-slate-600">{{ $activo->nombre }} · proceso {{ $activo->proceso->codigo }}. Las lecturas de uso acumulado alimentan los planes por uso; las de condición son informativas y pueden abrir alertas internas.</p>
     </div>
     <x-avisos />
@@ -25,7 +25,7 @@
             <p class="mt-3 text-sm text-slate-600">Este activo no tiene medidores. No todos los activos miden horas, kilómetros o condición: regístralos solo si existe medición confiable.</p>
         @else
             <div class="mt-4 overflow-x-auto">
-                <table class="w-full text-left text-sm">
+                <table class="tabla">
                     <thead class="text-xs uppercase text-slate-500"><tr><th class="py-2 pr-4">Medidor</th><th class="py-2 pr-4">Variable</th><th class="py-2 pr-4">Última lectura válida</th><th class="py-2 pr-4">Regla de condición</th><th class="py-2">Acciones</th></tr></thead>
                     <tbody class="divide-y divide-slate-200">
                         @foreach($medidores as $medidor)
@@ -112,7 +112,7 @@
             <p class="mt-4 text-sm text-slate-600">No hay lecturas registradas con estos filtros.</p>
         @else
             <div class="mt-4 overflow-x-auto">
-                <table class="w-full text-left text-sm">
+                <table class="tabla">
                     <thead class="text-xs uppercase text-slate-500"><tr><th class="py-2 pr-4">Medición</th><th class="py-2 pr-4">Medidor</th><th class="py-2 pr-4">Valor</th><th class="py-2 pr-4">Registro</th><th class="py-2 pr-4">Origen</th><th class="py-2">Estado</th></tr></thead>
                     <tbody class="divide-y divide-slate-200">
                         @foreach($lecturas as $lectura)

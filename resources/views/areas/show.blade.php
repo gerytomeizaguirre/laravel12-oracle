@@ -51,26 +51,53 @@
         </div>
     </dl>
 
-    <div class="mb-6 grid gap-6 lg:grid-cols-2">
-        <section class="panel min-w-0">
-            <h2 class="text-lg font-semibold">Subáreas</h2>
-            <p class="mt-1 text-sm text-slate-500">Subáreas de los procesos de esta área que puedes consultar.</p>
-            @forelse($subareasOrganizacion as $subarea)
-                <p class="mt-3"><a class="enlace" href="{{ route('procesos.subareas.show', [$subarea->proceso, $subarea]) }}">{{ $subarea->nombre }}</a></p>
-            @empty
-                <p class="mt-3 text-sm text-slate-500">No hay subáreas visibles en esta área.</p>
-            @endforelse
-        </section>
-        <section class="panel min-w-0">
-            <h2 class="text-lg font-semibold">Infraestructuras críticas</h2>
-            <p class="mt-1 text-sm text-slate-500">{{ $infraestructurasOrganizacion->count() }} infraestructuras y {{ $infraestructurasOrganizacion->sum('activos_count') }} activos visibles.</p>
-            @forelse($infraestructurasOrganizacion as $infraestructura)
-                <p class="mt-3"><a class="enlace" href="{{ route('infraestructuras.show', $infraestructura) }}">{{ $infraestructura->nombre }}</a> <span class="text-sm text-slate-500">· {{ $infraestructura->activos_count }} activos</span></p>
-            @empty
-                <p class="mt-3 text-sm text-slate-500">No hay infraestructuras visibles en esta área.</p>
-            @endforelse
-        </section>
-    </div>
+    {{-- Estructura del área: subáreas, infraestructuras críticas y activos, cada una con su alcance de consulta. --}}
+    <section class="mb-6" aria-labelledby="estructura-titulo" data-estructura-area>
+        <h2 id="estructura-titulo" class="mb-3 text-lg font-semibold">Estructura del área</h2>
+        <div class="grid gap-6 lg:grid-cols-3">
+            <section class="panel min-w-0" aria-labelledby="subareas-titulo" data-relacion="subareas">
+                <h3 id="subareas-titulo" class="flex items-center gap-2 font-semibold"><x-icono nombre="subarea" class="text-marca-700" />Subáreas <span class="etiqueta etiqueta-info">{{ $subareasOrganizacion->count() }}</span></h3>
+                @if($subareasOrganizacion->isEmpty())
+                    <p class="vacio mt-3">No hay subáreas visibles en esta área.</p>
+                @else
+                    <ul class="mt-3 divide-y divide-slate-100">
+                        @foreach($subareasOrganizacion as $subarea)
+                            <li class="py-2"><a class="enlace font-medium" href="{{ route('procesos.subareas.show', [$subarea->proceso, $subarea]) }}">{{ $subarea->nombre }}</a>
+                                <span class="block text-xs text-slate-500">{{ $subarea->proceso?->nombre }}{{ $subarea->activo ? '' : ' · Inactiva' }}</span></li>
+                        @endforeach
+                    </ul>
+                @endif
+            </section>
+            <section class="panel min-w-0" aria-labelledby="infraestructuras-titulo" data-relacion="infraestructuras">
+                <h3 id="infraestructuras-titulo" class="flex items-center gap-2 font-semibold"><x-icono nombre="infraestructura" class="text-marca-700" />Infraestructuras críticas <span class="etiqueta etiqueta-info">{{ $infraestructurasOrganizacion->count() }}</span></h3>
+                @if($infraestructurasOrganizacion->isEmpty())
+                    <p class="vacio mt-3">No hay infraestructuras visibles en esta área.</p>
+                @else
+                    <ul class="mt-3 divide-y divide-slate-100">
+                        @foreach($infraestructurasOrganizacion as $infraestructura)
+                            <li class="py-2"><a class="enlace font-medium" href="{{ route('infraestructuras.show', $infraestructura) }}">{{ $infraestructura->nombre }}</a>
+                                <span class="block text-xs text-slate-500">{{ $infraestructura->estado->etiqueta() }} · {{ $infraestructura->activos_count }} {{ $infraestructura->activos_count === 1 ? 'activo' : 'activos' }}</span></li>
+                        @endforeach
+                    </ul>
+                @endif
+                @can('create', App\Models\InfraestructuraCritica::class)<a class="boton-secundario boton-sm mt-4" href="{{ route('infraestructuras.create', ['area' => $area->id]) }}"><x-icono nombre="mas" class="h-4 w-4" />Registrar infraestructura</a>@endcan
+            </section>
+            <section class="panel min-w-0" aria-labelledby="activos-area-titulo" data-relacion="activos">
+                <h3 id="activos-area-titulo" class="flex items-center gap-2 font-semibold"><x-icono nombre="activo" class="text-marca-700" />Activos relacionados <span class="etiqueta etiqueta-info">{{ $activosTotal }}</span></h3>
+                @if($activosOrganizacion->isEmpty())
+                    <p class="vacio mt-3">No hay activos visibles en esta área.</p>
+                @else
+                    <ul class="mt-3 divide-y divide-slate-100">
+                        @foreach($activosOrganizacion as $activoArea)
+                            <li class="py-2"><a class="enlace font-medium" href="{{ route('activos.show', $activoArea) }}">{{ $activoArea->nombre }}</a>
+                                <span class="block text-xs text-slate-500"><span class="font-mono">{{ $activoArea->codigo }}</span> · {{ $activoArea->estado_tecnico->etiqueta() }}{{ $activoArea->activo ? '' : ' · Inactivo' }}{{ $activoArea->infraestructura ? ' · '.$activoArea->infraestructura->nombre : '' }}</span></li>
+                        @endforeach
+                    </ul>
+                    @if($activosTotal > $activosOrganizacion->count())<p class="ayuda mt-2">Se muestran {{ $activosOrganizacion->count() }} de {{ $activosTotal }}. Consulta el resto en <a class="enlace" href="{{ route('activos.index') }}">Activos</a>.</p>@endif
+                @endif
+            </section>
+        </div>
+    </section>
     {{-- Operador: solo la ficha y los datos generales; no hay integrantes, supervisores ni historial que mostrar. --}}
     @if($integrantes !== null || $supervisores->isNotEmpty())
     <div class="grid items-start gap-6 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
@@ -85,7 +112,7 @@
                         <p class="mx-6 mb-6 rounded-xl bg-slate-50 p-6 text-center text-sm text-slate-500">Todavía no hay integrantes asignados.</p>
                     @else
                         <div class="overflow-x-auto">
-                            <table class="w-full min-w-[36rem] text-left text-sm">
+                            <table class="tabla min-w-[36rem]">
                                 <thead class="bg-blue-50/60 text-xs uppercase tracking-wider text-slate-600">
                                     <tr>
                                         <th scope="col" class="px-6 py-3 font-semibold">Colaborador</th>
@@ -150,14 +177,14 @@
                                     <form method="POST" action="{{ route('areas.aprobadores.revocar', [$area, $supervisor]) }}" class="mt-3"
                                         data-confirmar="¿Revocar a {{ $supervisor->name }} como aprobador técnico de {{ $area->codigo }}? La designación se conserva en el historial.">
                                         @csrf @method('PATCH')
-                                        <button type="submit" class="inline-flex min-h-10 items-center rounded-lg border border-red-200 bg-white px-3 py-2 text-xs font-semibold text-red-800 hover:bg-red-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600">Revocar designación</button>
+                                        <button type="submit" class="boton-secundario boton-sm border-red-200 text-red-800 hover:bg-red-50">Revocar designación</button>
                                     </form>
                                 @else
                                     <form method="POST" action="{{ route('areas.aprobadores.store', $area) }}" class="mt-3"
                                         data-confirmar="¿Designar a {{ $supervisor->name }} como aprobador técnico de órdenes de {{ $area->codigo }}?">
                                         @csrf
                                         <input type="hidden" name="user_id" value="{{ $supervisor->id }}">
-                                        <button type="submit" class="inline-flex min-h-10 items-center rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-800 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600">Designar aprobador técnico</button>
+                                        <button type="submit" class="boton-secundario boton-sm">Designar aprobador técnico</button>
                                     </form>
                                 @endif
                             @endif

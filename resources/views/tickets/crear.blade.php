@@ -1,6 +1,6 @@
 <x-layouts.cuenta title="Registrar ticket" seccion="Tickets">
     <a class="enlace text-sm" href="{{ route('tickets.index') }}">← Bandeja de tickets</a>
-    <h1 class="mb-2 mt-4 text-3xl font-bold">Registrar ticket</h1>
+    <h1 class="titulo-pagina mb-2 mt-4">Registrar ticket</h1>
     <p class="mb-6 text-sm text-slate-600">Describe la falla o solicitud. La prioridad y el responsable se definirán después de clasificarla. No se crea una orden de trabajo.</p>
     <x-avisos />
     @php($anteriorId = $origen && array_key_exists('ticket', $origen) && ! $origen['valido'] ? null : old('ticket_anterior_id', $origen['ticket_id'] ?? null))

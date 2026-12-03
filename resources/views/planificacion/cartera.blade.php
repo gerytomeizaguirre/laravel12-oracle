@@ -1,7 +1,7 @@
 <x-layouts.cuenta title="Cronograma de operaciones" seccion="Planificación">
     <div class="mb-7">
         <p class="mb-2 text-sm text-slate-500">Planificación <span class="mx-1" aria-hidden="true">/</span> <span class="text-blue-700">Cronograma Gantt</span> <span class="mx-1" aria-hidden="true">·</span> <a class="enlace" href="{{ route('calendario') }}" data-volver-calendario>Volver a la vista de calendario</a></p>
-        <h1 class="text-3xl font-bold tracking-tight">Cronograma de operaciones</h1>
+        <h1 class="titulo-pagina">Cronograma de operaciones</h1>
         <p class="mt-2 max-w-3xl text-sm text-slate-600">Vista de solo lectura de las órdenes de tu alcance cuyo período se cruza con el rango elegido. Las fechas, estados y avances son los registrados en cada orden; para cambiarlos usa su ficha.</p>
     </div>
 
@@ -39,7 +39,7 @@
             <p class="mt-4 text-sm text-slate-500" data-gantt-vacio>No hay órdenes de tu alcance planificadas en este rango.</p>
         @else
             <div class="mt-4 overflow-x-auto" tabindex="0" role="region" aria-label="Cronograma de órdenes; desplázate horizontalmente si es necesario">
-                <table class="w-full min-w-[56rem] text-left text-sm" data-gantt="cartera">
+                <table class="tabla min-w-[56rem]" data-gantt="cartera">
                     <thead class="text-xs uppercase text-slate-500">
                         <tr>
                             <th scope="col" class="w-64 py-2 pr-4">Orden</th>

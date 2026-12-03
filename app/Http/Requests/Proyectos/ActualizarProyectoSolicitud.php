@@ -18,12 +18,12 @@ class ActualizarProyectoSolicitud extends FormRequest
 
     protected function prepareForValidation(): void
     {
-        foreach (['nombre', 'objetivo', 'alcance', 'motivo'] as $campo) {
+        foreach (['nombre', 'objetivo', 'alcance', 'motivo', 'justificacion_mixta'] as $campo) {
             if (is_string($this->input($campo))) {
                 $this->merge([$campo => trim($this->input($campo))]);
             }
         }
-        foreach (['coordinador_id', 'motivo'] as $campo) {
+        foreach (['coordinador_id', 'motivo', 'justificacion_mixta'] as $campo) {
             if ($this->input($campo) === '') {
                 $this->merge([$campo => null]);
             }
@@ -59,7 +59,7 @@ class ActualizarProyectoSolicitud extends FormRequest
         return ReglasProyecto::atributos() + ['motivo' => 'motivo'];
     }
 
-    /** @return array{nombre: string, objetivo: string, alcance: string, modalidad: string, coordinador_id: ?int, fecha_inicio: string, fecha_limite: string, motivo: ?string, version: int} */
+    /** @return array{nombre: string, objetivo: string, alcance: string, modalidad: string, justificacion_mixta: ?string, coordinador_id: ?int, fecha_inicio: string, fecha_limite: string, motivo: ?string, version: int} */
     public function datos(): array
     {
         return [
@@ -67,6 +67,8 @@ class ActualizarProyectoSolicitud extends FormRequest
             'objetivo' => $this->validated('objetivo'),
             'alcance' => $this->validated('alcance'),
             'modalidad' => ModalidadProyecto::from($this->validated('modalidad'))->value,
+            // Solo un proyecto mixto conserva justificación; en las demás modalidades no aplica y se guarda vacía.
+            'justificacion_mixta' => $this->validated('modalidad') === ModalidadProyecto::Mixta->value ? $this->validated('justificacion_mixta') : null,
             'coordinador_id' => $this->validated('coordinador_id') === null ? null : (int) $this->validated('coordinador_id'),
             'fecha_inicio' => $this->validated('fecha_inicio'),
             'fecha_limite' => $this->validated('fecha_limite'),

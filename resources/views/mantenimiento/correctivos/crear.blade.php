@@ -7,7 +7,7 @@
         <p class="mb-2 text-sm text-slate-500">
             <a href="{{ route('operaciones.index', ['origen' => 'correctivo']) }}" class="hover:underline">Órdenes correctivas</a> <span class="mx-1" aria-hidden="true">/</span> <span class="text-blue-700">Registrar falla</span>
         </p>
-        <h1 class="text-3xl font-bold tracking-tight">Registrar mantenimiento correctivo</h1>
+        <h1 class="titulo-pagina">Registrar mantenimiento correctivo</h1>
         <p class="mt-2 max-w-3xl text-sm leading-6 text-slate-600">
             Registra la falla reportada. Se crea una orden de trabajo en borrador con una actividad de diagnóstico y reparación para el operador ejecutor.
             La orden sigue el flujo habitual: planificación, autorización técnica, ejecución, intervención técnica y recepción. No se autoriza automáticamente.

@@ -11,6 +11,7 @@ use App\Enums\Rol;
 use App\Enums\TipoMantenimiento;
 use App\Enums\TipoMovimientoPresupuesto;
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Mantenimientos\ActualizarMantenimientoSolicitud;
 use App\Http\Requests\Mantenimientos\GuardarMantenimientoSolicitud;
 use App\Models\Activo;
 use App\Models\CatalogoActividad;
@@ -59,10 +60,16 @@ class MantenimientoController extends Controller
     {
         Gate::authorize('create', Mantenimiento::class);
         $actor = $request->user();
+        // Fase 2: primero se elige el tipo (preventivo, correctivo o predictivo); luego el formulario lo conserva fijo.
+        $tipo = TipoMantenimiento::tryFrom((string) old('tipo', $request->query('tipo', '')));
+        if ($tipo === null) {
+            return view('mantenimientos.elegir-tipo', ['activo' => (int) $request->query('activo') ?: null]);
+        }
         $activos = Activo::query()->where('activo', true)->visiblePara($actor)->with(['proceso:id,area_id,codigo', 'infraestructura:id,nombre'])
             ->orderBy('codigo')->get()->filter(fn ($a) => $actor->can('gestionaActivo', [Mantenimiento::class, $a]))->values();
 
         return view('mantenimientos.formulario', [
+            'tipo' => $tipo,
             'activos' => $activos,
             'preseleccion' => (int) $request->query('activo'),
             'planes' => CatalogoActividad::query()->where('activo', true)->with('versionActual:id,catalogo_actividad_id,nombre,periodicidad')
@@ -76,6 +83,21 @@ class MantenimientoController extends Controller
         $mantenimiento = $this->gestion->crear($request->user(), $request->validated());
 
         return redirect()->route('mantenimientos.show', $mantenimiento)->with('status', 'Mantenimiento '.$mantenimiento->codigo.' programado.');
+    }
+
+    public function edit(Mantenimiento $mantenimiento): View
+    {
+        Gate::authorize('editar', $mantenimiento);
+        $mantenimiento->load(['activo:id,codigo,nombre', 'planEjecucion.versionActual:id,catalogo_actividad_id,nombre']);
+
+        return view('mantenimientos.editar', ['mantenimiento' => $mantenimiento]);
+    }
+
+    public function update(ActualizarMantenimientoSolicitud $request, Mantenimiento $mantenimiento): RedirectResponse
+    {
+        $this->gestion->actualizar($request->user(), $mantenimiento, $request->validated());
+
+        return redirect()->route('mantenimientos.show', $mantenimiento)->with('status', 'Programación del mantenimiento actualizada.');
     }
 
     public function show(Request $request, Mantenimiento $mantenimiento): View

@@ -3,7 +3,9 @@
 namespace App\Actions\Procesos;
 
 use App\Actions\Seguridad\RegistrarAuditoria;
+use App\Enums\EstadoInfraestructura;
 use App\Models\Area;
+use App\Models\InfraestructuraCritica;
 use App\Models\Proceso;
 use App\Models\Subarea;
 use App\Models\User;
@@ -31,6 +33,13 @@ class CambiarEstado
             }
             if ($ficha->activo === $activo) {
                 return;
+            }
+            if (! $activo && $ficha instanceof Subarea) {
+                $vigentes = InfraestructuraCritica::query()->where('subarea_id', $ficha->id)
+                    ->where('estado', '!=', EstadoInfraestructura::DadaDeBaja->value)->count();
+                if ($vigentes > 0) {
+                    throw ValidationException::withMessages(['estado' => "La subárea tiene {$vigentes} infraestructura(s) crítica(s) vigente(s). Cámbialas de subárea o dalas de baja antes de desactivarla."]);
+                }
             }
             $motivo = trim((string) $motivo);
             if (mb_strlen($motivo) < 10 || mb_strlen($motivo) > 1000) {

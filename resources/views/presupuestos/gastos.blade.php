@@ -39,7 +39,7 @@
         <h2 id="listado-gastos" class="text-lg font-semibold">Registros</h2>
         <p class="mt-2 text-xs text-slate-600 sm:hidden">Desliza la tabla horizontalmente para ver importes y estados.</p>
         <div class="relative mt-3 overflow-x-auto" tabindex="0" role="region" aria-label="Tabla de gastos desplazable">
-            <table class="w-full min-w-[60rem] text-left text-sm">
+            <table class="tabla min-w-[60rem]">
                 <caption class="sr-only">Gastos de la orden {{ $operacion->codigo }}</caption>
                 <thead><tr class="border-b">
                     <th scope="col" class="p-2">Código</th><th scope="col" class="p-2">Fecha</th><th scope="col" class="p-2">Orden</th><th scope="col" class="p-2">Concepto</th>

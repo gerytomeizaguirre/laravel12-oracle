@@ -16,7 +16,7 @@
 @endphp
 <x-layouts.cuenta :title="$titulo" seccion="Operaciones">
     <a class="enlace text-sm" href="{{ route('operaciones.show', $operacion) }}#intervencion">Volver a la orden</a>
-    <h1 class="mb-2 mt-5 text-3xl font-bold">{{ $corrigiendo ? 'Corregir intervención' : 'Registrar intervención' }}</h1>
+    <h1 class="titulo-pagina mb-2 mt-5">{{ $corrigiendo ? 'Corregir intervención' : 'Registrar intervención' }}</h1>
     <p class="mb-2 font-mono text-sm text-blue-700">{{ $operacion->codigo }} · {{ $operacion->nombre }}</p>
     <p class="mb-6 max-w-3xl text-sm text-slate-600">
         Registro técnico del trabajo realizado. Los avances, tareas y evidencias siguen en las actividades de la orden y no se copian aquí.

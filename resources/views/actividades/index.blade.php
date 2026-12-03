@@ -17,7 +17,7 @@
     <div class="mb-7 flex flex-wrap items-end justify-between gap-4">
         <div>
             <p class="mb-2 text-sm text-slate-500">Gestión operativa <span class="mx-1" aria-hidden="true">/</span> <span class="text-blue-700">Actividades y tareas</span></p>
-            <h1 class="flex flex-wrap items-center gap-3 text-3xl font-bold tracking-tight">Actividades y tareas
+            <h1 class="titulo-pagina flex flex-wrap items-center gap-3">Actividades y tareas
                 <span class="rounded-full bg-blue-100 px-3 py-1 text-xs font-semibold uppercase tracking-wide text-blue-900">{{ $contadores['en_ejecucion'] }} en ejecución</span>
             </h1>
             <p class="mt-2 text-sm text-slate-500">Seguimiento y asignación de las actividades derivadas de las operaciones, con sus tareas relacionadas.</p>
@@ -152,7 +152,7 @@
             </div>
         @else
             <div class="overflow-x-auto">
-                <table class="w-full min-w-[80rem] text-left text-sm">
+                <table class="tabla min-w-[80rem]">
                     <thead class="bg-blue-50/60 text-xs uppercase tracking-wider text-slate-600">
                         <tr>
                             <th scope="col" class="px-5 py-4 font-semibold">Actividad y código</th>

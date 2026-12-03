@@ -1,6 +1,6 @@
 <x-layouts.cuenta :title="'Indisponibilidad · '.$activo->nombre" seccion="Activos y equipos">
     <a class="enlace text-sm" href="{{ route('activos.show', $activo) }}">Volver al activo</a>
-    <h1 class="mt-5 text-3xl font-bold">Indisponibilidad de {{ $activo->nombre }}</h1>
+    <h1 class="titulo-pagina mt-5">Indisponibilidad de {{ $activo->nombre }}</h1>
     <p class="mt-2 text-sm text-slate-600">Los períodos registran tiempos reales del activo. El estado técnico y los minutos declarados en intervenciones anteriores son datos distintos.</p>
 
     {{-- B-26: dos fuentes separadas; nunca se suman. No es un indicador de disponibilidad (D-11). --}}
@@ -64,7 +64,7 @@
         <h2 id="historial-titulo" class="text-lg font-semibold">Historial de períodos</h2>
         @if($periodos->isEmpty())<p class="mt-3 text-sm text-slate-600">No hay períodos registrados. Esto no equivale a disponibilidad histórica acreditada.</p>
         @else
-            <div class="mt-4 overflow-x-auto"><table class="w-full text-left text-sm">
+            <div class="mt-4 overflow-x-auto"><table class="tabla">
                 <thead><tr><th class="p-2">Inicio real</th><th class="p-2">Registro</th><th class="p-2">Fin real</th><th class="p-2">Restablecimiento</th><th class="p-2">Tipo y causa</th><th class="p-2">Responsables</th><th class="p-2">Intervenciones</th><th class="p-2">Correcciones</th></tr></thead>
                 <tbody>@foreach($periodos as $periodo)
                     <tr class="border-t"><td class="p-2">{{ $periodo->inicio_real_at->timezone(\App\Models\Operacion::ZONA)->format('d/m/Y H:i:s') }}</td>

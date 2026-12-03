@@ -22,7 +22,7 @@
     <section class="panel mb-6" aria-labelledby="saldos-titulo">
         <h2 id="saldos-titulo" class="text-lg font-semibold">Gastos confirmados y su saldo</h2>
         <div class="relative mt-3 overflow-x-auto" tabindex="0" role="region" aria-label="Tabla de saldos por gasto desplazable">
-            <table class="w-full min-w-[44rem] text-left text-sm">
+            <table class="tabla min-w-[44rem]">
                 <caption class="sr-only">Saldo pendiente de pago por gasto confirmado</caption>
                 <thead><tr class="border-b"><th scope="col" class="p-2">Gasto</th><th scope="col" class="p-2">Compromiso / contrato</th>
                     <th scope="col" class="p-2 text-right">Gasto</th><th scope="col" class="p-2 text-right">Pagado</th><th scope="col" class="p-2 text-right">Pendiente</th><th scope="col" class="p-2">Acción</th></tr></thead>
@@ -61,7 +61,7 @@
         </form>
         <p class="mt-2 text-xs text-slate-600 sm:hidden">Desliza la tabla horizontalmente para ver importes y estados.</p>
         <div class="relative mt-3 overflow-x-auto" tabindex="0" role="region" aria-label="Tabla de pagos desplazable">
-            <table class="w-full min-w-[66rem] text-left text-sm">
+            <table class="tabla min-w-[66rem]">
                 <caption class="sr-only">Pagos de la orden {{ $operacion->codigo }}</caption>
                 <thead><tr class="border-b">
                     <th scope="col" class="p-2">Código</th><th scope="col" class="p-2">Fecha</th><th scope="col" class="p-2">Gasto</th><th scope="col" class="p-2">Orden</th>

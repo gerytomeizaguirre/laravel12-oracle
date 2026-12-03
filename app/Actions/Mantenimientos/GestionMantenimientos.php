@@ -93,6 +93,39 @@ class GestionMantenimientos
         });
     }
 
+    /**
+     * Fase 2: corrige la programación mientras el mantenimiento está Programado. No cambia el activo, el tipo, el plan
+     * ni el responsable (que tienen su propia acción); las tareas ya copiadas no se modifican retrospectivamente.
+     */
+    public function actualizar(User $actor, Mantenimiento $mantenimiento, array $datos): Mantenimiento
+    {
+        return DB::transaction(function () use ($actor, $mantenimiento, $datos) {
+            $actual = Mantenimiento::query()->with('activo.proceso')->lockForUpdate()->findOrFail($mantenimiento->id);
+            Gate::forUser($actor)->authorize('editar', $actual);
+            $periodicidad = $actual->tipo === TipoMantenimiento::Preventivo
+                ? PeriodicidadMantenimiento::from($datos['periodicidad'] ?? $actual->periodicidad->value) : PeriodicidadMantenimiento::Unica;
+            $nuevos = [
+                'nombre' => $datos['nombre'], 'descripcion' => $datos['descripcion'] ?? null, 'periodicidad' => $periodicidad,
+                'fecha_programada' => $datos['fecha_programada'],
+                'fecha_fin_programacion' => $periodicidad === PeriodicidadMantenimiento::Unica ? null : ($datos['fecha_fin_programacion'] ?? null),
+                'recursos_utilizados' => $datos['recursos_utilizados'] ?? null,
+            ];
+            $actual->forceFill($nuevos);
+            $cambiados = array_keys($actual->getDirty());
+            if ($cambiados === []) {
+                return $actual;
+            }
+            $actual->save();
+            $etiquetas = ['nombre' => 'nombre', 'descripcion' => 'descripción', 'periodicidad' => 'periodicidad', 'fecha_programada' => 'fecha programada',
+                'fecha_fin_programacion' => 'fin de la programación', 'recursos_utilizados' => 'recursos previstos'];
+            EventoMantenimiento::registrar($actor, 'mantenimiento.actualizado',
+                'Cambios: '.implode(', ', array_map(fn ($c) => $etiquetas[$c] ?? $c, $cambiados)).' · '.$actual->periodicidad->etiqueta()
+                .' desde '.$actual->fecha_programada->format('d/m/Y'), ['mantenimiento_id' => $actual->id]);
+
+            return $actual;
+        });
+    }
+
     public function cambiarEstado(User $actor, Mantenimiento $mantenimiento, string $estado, ?string $comentario): Mantenimiento
     {
         Gate::forUser($actor)->authorize('ejecutar', $mantenimiento);

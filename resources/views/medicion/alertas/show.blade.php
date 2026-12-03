@@ -4,7 +4,7 @@
     <a class="enlace text-sm" href="{{ route('alertas-condicion.index') }}">Volver a las alertas</a>
     <div class="mb-6 mt-5">
         <p class="font-mono text-sm text-blue-800">{{ $alerta->activoMedido->codigo }} · {{ $alerta->medidor->nombre }}</p>
-        <h1 class="mt-1 text-3xl font-bold">{{ $alerta->variable->nombre }}: {{ $alerta->condicion->etiqueta() }}</h1>
+        <h1 class="titulo-pagina mt-1">{{ $alerta->variable->nombre }}: {{ $alerta->condicion->etiqueta() }}</h1>
         <p class="mt-1 text-sm text-slate-600">Estado: {{ $alerta->estado->etiqueta() }}</p>
     </div>
     <x-avisos />

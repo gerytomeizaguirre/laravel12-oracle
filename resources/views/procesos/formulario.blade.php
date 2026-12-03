@@ -7,7 +7,7 @@
 @endphp
 <x-layouts.cuenta :title="($editando ? 'Editar ' : 'Crear ').$tipo" seccion="Organización">
     <a class="enlace text-sm" href="{{ $volver }}">Volver al {{ $padre ? 'proceso' : 'catálogo' }}</a>
-    <h1 class="mb-2 mt-5 text-3xl font-bold">{{ $editando ? 'Editar' : 'Crear' }} {{ $tipo }}</h1>
+    <h1 class="titulo-pagina mb-2 mt-5">{{ $editando ? 'Editar' : 'Crear' }} {{ $tipo }}</h1>
     <p class="mb-6 text-sm text-slate-600">{{ $padre ? 'Proceso: '.$padre->codigo.' · '.$padre->nombre : 'El área administrativa es opcional. Puedes crear el proceso sin subáreas.' }}</p>
     <x-avisos />
     <form method="POST" action="{{ route($base.($editando ? 'update' : 'store'), $parametros) }}" class="space-y-6">

@@ -7,7 +7,7 @@
 @endphp
 <x-layouts.cuenta :title="$editando ? 'Editar activo' : 'Registrar activo'" seccion="Activos y equipos">
     <a class="enlace text-sm" href="{{ $volver }}">{{ $editando ? 'Volver a la ficha' : 'Volver al inventario' }}</a>
-    <h1 class="mb-2 mt-5 text-3xl font-bold">{{ $editando ? 'Editar activo' : 'Registrar activo' }}</h1>
+    <h1 class="titulo-pagina mb-2 mt-5">{{ $editando ? 'Editar activo' : 'Registrar activo' }}</h1>
     <p class="mb-6 text-sm text-slate-600">Elige primero la infraestructura. El proceso de trabajo se conserva para controlar permisos; si hay varios en el área, selecciona el que corresponda.</p>
     <x-avisos />
     @if($procesos->isEmpty())
@@ -34,11 +34,16 @@
                 <select id="infraestructura_id" name="infraestructura_id" class="campo" @unless($editando && ! $activo->infraestructura_id) required @endunless @error('infraestructura_id') aria-invalid="true" aria-describedby="infraestructura_id-error" @enderror>
                     <option value="">{{ $editando && ! $activo->infraestructura_id ? 'Sin infraestructura asignada (registro anterior)' : 'Selecciona la infraestructura del activo' }}</option>
                     @foreach($infraestructuras ?? [] as $infra)
-                        <option value="{{ $infra->id }}" data-area="{{ $infra->area_id }}" data-subarea="{{ $infra->subarea_id }}" @selected((string) old('infraestructura_id', $activo->infraestructura_id) === (string) $infra->id)>{{ $infra->codigo }} · {{ $infra->nombre }} ({{ $infra->area?->nombre }})</option>
+                        <option value="{{ $infra->id }}" data-area="{{ $infra->area_id }}" data-subarea="{{ $infra->subarea_id }}" data-area-nombre="{{ $infra->area?->nombre }}" data-criticidad="{{ $infra->criticidad?->etiqueta() }}" @selected((string) old('infraestructura_id', $activo->infraestructura_id) === (string) $infra->id)>{{ $infra->codigo }} · {{ $infra->nombre }} ({{ $infra->area?->nombre }})</option>
                     @endforeach
                 </select>
                 @error('infraestructura_id')<p id="infraestructura_id-error" class="mt-2 text-sm text-red-700">{{ $message }}</p>@enderror
                 <p class="mt-2 text-xs text-slate-500">El área y la subárea se toman de la infraestructura. Si hay varios procesos en el área, elige el del trabajo.</p>
+                @php($infraActual = collect($infraestructuras ?? [])->firstWhere('id', (int) old('infraestructura_id', $activo->infraestructura_id)))
+                <p class="mt-2 rounded-lg bg-slate-50 px-3 py-2 text-sm text-slate-700" data-contexto-infraestructura aria-live="polite">
+                    Área: <strong data-infra-area>{{ $infraActual?->area?->nombre ?? 'según la infraestructura' }}</strong> ·
+                    Criticidad: <strong data-infra-criticidad>{{ $infraActual?->criticidad?->etiqueta() ?? 'según la infraestructura' }}</strong>
+                </p>
             </div>
             <div>
                 <label for="proceso_id" class="mb-2 block text-sm font-medium">Proceso de trabajo (control de acceso)</label>

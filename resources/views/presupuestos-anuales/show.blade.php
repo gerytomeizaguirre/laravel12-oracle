@@ -1,14 +1,14 @@
 @php($p = $presupuesto)
 @php($fmt = fn (int $c) => App\Models\PresupuestoAnual::formato($c, $p->moneda))
 <x-layouts.cuenta :title="'Presupuesto '.$p->anio" seccion="Presupuestos">
-    <div class="mb-6 flex flex-wrap items-end justify-between gap-4">
-        <div><p class="mb-2 text-sm font-semibold text-blue-700"><a class="enlace" href="{{ route('presupuestos-anuales.index') }}">Presupuestos</a> · {{ $p->anio }}</p>
-            <h1 class="text-3xl font-bold tracking-tight">Presupuesto anual {{ $p->anio }}</h1>
-            @if($p->demostrativo)<p class="mt-2 inline-flex rounded-full bg-amber-100 px-3 py-1 text-xs font-semibold text-amber-900">Datos demostrativos · sin valor institucional</p>@endif
+    <div class="encabezado-pagina">
+        <div><p class="antetitulo"><a class="enlace" href="{{ route('presupuestos-anuales.index') }}">Presupuestos</a> · {{ $p->anio }}</p>
+            <h1 class="titulo-pagina">Presupuesto anual {{ $p->anio }}</h1>
+            @if($p->demostrativo)<p class="etiqueta etiqueta-aviso mt-2">Datos demostrativos · sin valor institucional</p>@endif
         </div>
         @can('update', $p)
             <div class="flex gap-3"><button type="button" class="boton" data-abrir-modal="modal-distribucion">Distribuir por áreas</button>
-                <button type="button" class="enlace" data-abrir-modal="modal-reasignacion">Reasignar</button></div>
+                <button type="button" class="boton-secundario" data-abrir-modal="modal-reasignacion">Reasignar</button></div>
         @endcan
     </div>
     <x-avisos />
@@ -21,7 +21,41 @@
     </dl>
     @endif
 
-    <section class="panel mb-6 overflow-x-auto" aria-labelledby="balances-titulo">
+    {{-- Fase 2 (H.11): resumen gráfico con las mismas cifras del balance (áreas visibles para la cuenta). --}}
+    @if($balances->isNotEmpty())
+    <section class="panel mb-6" aria-labelledby="graficos-presupuesto" data-graficos-presupuesto>
+        <h2 id="graficos-presupuesto" class="text-lg font-semibold">¿Cómo va el dinero de {{ $todasLasAreas ? 'cada área' : 'tus áreas' }}?</h2>
+        <p class="mt-1 text-sm text-slate-500">Cada barra es el presupuesto asignado al área: <span class="font-semibold text-red-700">gastado</span> (dinero que ya salió), <span class="font-semibold text-amber-700">reservado</span> (comprometido para un trabajo, aún sin pagar) y <span class="font-semibold text-emerald-700">disponible</span> (lo que todavía se puede usar).</p>
+        <ul class="mt-5 space-y-4" data-uso-por-area>
+            @foreach($balances as $b)
+                @php($base = max(1, $b['asignado'] + $b['ingresos']))
+                @php($pg = min(100, round($b['ejecutado'] * 100 / $base, 1)))
+                @php($pr = min(100 - $pg, round($b['comprometido'] * 100 / $base, 1)))
+                @php($pd = max(0, min(100 - $pg - $pr, round($b['disponible'] * 100 / $base, 1))))
+                <li>
+                    <div class="flex flex-wrap items-baseline justify-between gap-x-4 text-sm"><span class="font-semibold">{{ $b['asignacion']->area->nombre }}</span><span class="text-slate-500">Asignado {{ $fmt($b['asignado']) }}</span></div>
+                    <div class="mt-1.5 flex h-4 overflow-hidden rounded-full bg-slate-100" aria-hidden="true">
+                        <span class="h-full bg-red-600" style="width: {{ $pg }}%"></span><span class="h-full bg-amber-500" style="width: {{ $pr }}%"></span><span class="h-full bg-emerald-600" style="width: {{ $pd }}%"></span>
+                    </div>
+                    <p class="mt-1 flex flex-wrap gap-x-4 text-xs text-slate-600"><span>Gastado: <strong>{{ $fmt($b['ejecutado']) }}</strong></span><span>Reservado: <strong>{{ $fmt($b['comprometido']) }}</strong></span><span>Disponible: <strong>{{ $fmt($b['disponible']) }}</strong></span></p>
+                </li>
+            @endforeach
+        </ul>
+        <div class="mt-8 grid gap-8 md:grid-cols-2">
+            @if($balances->count() > 1)
+                <x-grafico-barras titulo="Distribución del presupuesto por áreas" descripcion="Monto asignado a cada área." data-grafico="distribucion"
+                    :datos="$balances->map(fn ($b) => ['clave' => $b['asignacion']->area->codigo, 'etiqueta' => $b['asignacion']->area->nombre, 'valor' => $b['asignado']])->all()" :formato="$fmt" class="md:col-span-2" />
+            @endif
+            <x-grafico-barras titulo="Mantenimientos con mayores gastos" descripcion="Suma de gastos reales registrados (no incluye reservas)." data-grafico="gasto-mantenimientos"
+                :datos="$mayoresMantenimientos" :formato="$fmt" :colores="array_fill_keys(array_column($mayoresMantenimientos, 'clave'), 'bg-marca-600')" vacio="Aún no hay gastos registrados en mantenimientos." />
+            <x-grafico-barras titulo="Proyectos con mayores gastos" descripcion="Suma de gastos reales registrados (no incluye reservas)." data-grafico="gasto-proyectos"
+                :datos="$mayoresProyectos" :formato="$fmt" :colores="array_fill_keys(array_column($mayoresProyectos, 'clave'), 'bg-teal-600')" vacio="Aún no hay gastos registrados en proyectos." />
+        </div>
+        <p class="mt-6 rounded-lg bg-slate-50 p-3 text-xs text-slate-600"><x-icono nombre="info" class="mr-1 inline h-4 w-4 align-text-bottom" />Estas cifras salen del estado de cuenta del presupuesto anual. Todavía no están conciliadas con los gastos y pagos del módulo financiero de las órdenes (M10).</p>
+    </section>
+    @endif
+
+    <section class="panel mb-6" aria-labelledby="balances-titulo">
         <h2 id="balances-titulo" class="text-lg font-semibold">Balance por área</h2>
         <dl class="mt-3 grid gap-2 text-sm text-slate-600 sm:grid-cols-2 lg:grid-cols-4" data-glosario-presupuesto>
             <div><dt class="font-semibold text-slate-800">Asignado</dt><dd>Lo que le corresponde al área según su porcentaje, más o menos las reasignaciones.</dd></div>
@@ -29,7 +63,7 @@
             <div><dt class="font-semibold text-slate-800">Gastado</dt><dd>Egresos reales registrados. Si un gasto paga un compromiso, libera esa reserva: no se cuenta dos veces.</dd></div>
             <div><dt class="font-semibold text-slate-800">Disponible</dt><dd>Asignado + ingresos − reservado − gastado. Es lo que el área aún puede usar.</dd></div>
         </dl>
-        <table class="mt-4 w-full min-w-[900px] text-left text-sm [&_td]:px-2 [&_th]:px-2 [&_th]:whitespace-nowrap" data-balances>
+        <div class="tabla-contenedor"><table class="mt-4 w-full min-w-[900px] text-left text-sm [&_td]:px-2 [&_th]:px-2 [&_th]:whitespace-nowrap" data-balances>
             <thead class="text-xs uppercase text-slate-500"><tr><th class="py-2">Área</th><th class="text-right">%</th><th class="text-right">Asignado</th><th class="text-right">Reservado</th><th class="text-right">Gastado</th><th class="text-right">Ingresos</th><th class="text-right">Disponible</th><th class="w-40"></th></tr></thead>
             <tbody class="divide-y divide-slate-100">
             @forelse($balances as $b)
@@ -48,7 +82,7 @@
                 <tr><td colspan="8" class="py-6 text-center text-slate-500">Aún no hay áreas con asignación{{ $todasLasAreas ? '' : ' visibles para tu cuenta' }}.</td></tr>
             @endforelse
             </tbody>
-        </table>
+        </table></div>
     </section>
 
     <section class="panel mb-6" aria-labelledby="cuenta-titulo">
@@ -118,7 +152,7 @@
                 @endforeach
                 <x-campo name="motivo" label="Motivo del cambio (opcional)" maxlength="500" bag="distribucion" id="dist-motivo" />
                 @foreach($errors->getBag('distribucion')->all() as $error)<p class="text-sm text-red-700">{{ $error }}</p>@endforeach
-                <div class="flex justify-end gap-3"><button type="button" class="enlace" data-cerrar-modal>Cancelar</button><button class="boton" type="submit">Guardar distribución</button></div>
+                <div class="flex justify-end gap-3"><button type="button" class="boton-secundario" data-cerrar-modal>Cancelar</button><button class="boton" type="submit">Guardar distribución</button></div>
             </form>
         </x-modal>
         <x-modal id="modal-reasignacion" titulo="Reasignar entre áreas" :abrir="$errors->getBag('reasignacion')->any()">
@@ -131,7 +165,7 @@
                 <x-campo name="monto" type="number" step="0.01" min="0.01" label="Monto" bag="reasignacion" id="reas-monto" required />
                 <x-campo name="motivo" label="Motivo" maxlength="300" bag="reasignacion" id="reas-motivo" required />
                 @foreach($errors->getBag('reasignacion')->all() as $error)<p class="text-sm text-red-700">{{ $error }}</p>@endforeach
-                <div class="flex justify-end gap-3"><button type="button" class="enlace" data-cerrar-modal>Cancelar</button><button class="boton" type="submit">Reasignar</button></div>
+                <div class="flex justify-end gap-3"><button type="button" class="boton-secundario" data-cerrar-modal>Cancelar</button><button class="boton" type="submit">Reasignar</button></div>
             </form>
         </x-modal>
     @endcan

@@ -4,7 +4,7 @@
 @endphp
 <x-layouts.cuenta :title="$editando ? 'Editar tipo de activo' : 'Crear tipo de activo'" seccion="Activos y equipos">
     <a class="enlace text-sm" href="{{ $volver }}">{{ $editando ? 'Volver al tipo' : 'Volver al catálogo' }}</a>
-    <h1 class="mb-2 mt-5 text-3xl font-bold">{{ $editando ? 'Editar tipo de activo' : 'Crear tipo de activo' }}</h1>
+    <h1 class="titulo-pagina mb-2 mt-5">{{ $editando ? 'Editar tipo de activo' : 'Crear tipo de activo' }}</h1>
     <p class="mb-6 text-sm text-slate-600">Ejemplos: generadores eléctricos, transformadores, servidores o vehículos. Después habilítalo en los procesos que lo usan.</p>
     <x-avisos />
     <form method="POST" action="{{ $editando ? route('tipos-activo.update', $tipo) : route('tipos-activo.store') }}" class="space-y-6">

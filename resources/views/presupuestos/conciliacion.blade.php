@@ -342,7 +342,7 @@
         <h2 id="historial-titulo" class="text-lg font-semibold">Historial</h2>
         <h3 class="mt-3 font-medium">Solicitudes de cierre</h3>
         <div class="relative mt-2 overflow-x-auto" tabindex="0" role="region" aria-label="Tabla de solicitudes desplazable">
-            <table class="w-full min-w-[40rem] text-left text-sm">
+            <table class="tabla min-w-[40rem]">
                 <caption class="sr-only">Solicitudes de cierre financiero</caption>
                 <thead><tr class="border-b"><th scope="col" class="p-2">Código</th><th scope="col" class="p-2">Estado</th><th scope="col" class="p-2">Solicitada</th><th scope="col" class="p-2">Por</th><th scope="col" class="p-2">Resolución</th></tr></thead>
                 <tbody>
@@ -362,7 +362,7 @@
         </div>
         <h3 class="mt-5 font-medium">Evaluaciones guardadas</h3>
         <div class="relative mt-2 overflow-x-auto" tabindex="0" role="region" aria-label="Tabla de evaluaciones desplazable">
-            <table class="w-full min-w-[52rem] text-left text-sm">
+            <table class="tabla min-w-[52rem]">
                 <caption class="sr-only">Fotografías de conciliación</caption>
                 <thead><tr class="border-b"><th scope="col" class="p-2">Fecha</th><th scope="col" class="p-2">Resultado</th><th scope="col" class="p-2 text-right">Autorizado</th><th scope="col" class="p-2 text-right">Gastado</th><th scope="col" class="p-2 text-right">Pagado</th><th scope="col" class="p-2 text-right">Pendiente</th><th scope="col" class="p-2">Por</th></tr></thead>
                 <tbody>

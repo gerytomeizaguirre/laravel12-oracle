@@ -8,7 +8,7 @@
 @endphp
 <x-layouts.cuenta :title="$editando ? 'Editar plan '.$plan->codigo : 'Nuevo plan preventivo'" seccion="Planificación">
     <a class="enlace text-sm" href="{{ $volver }}">{{ $editando ? 'Volver al plan' : 'Volver a los planes' }}</a>
-    <h1 class="mb-2 mt-5 text-3xl font-bold">{{ $editando ? 'Editar plan '.$plan->codigo : 'Nuevo plan de mantenimiento preventivo' }}</h1>
+    <h1 class="titulo-pagina mb-2 mt-5">{{ $editando ? 'Editar plan '.$plan->codigo : 'Nuevo plan de mantenimiento preventivo' }}</h1>
     <p class="mb-6 max-w-3xl text-sm text-slate-600">
         Define el alcance, la plantilla del catálogo, el responsable y la periodicidad. Guardar no genera órdenes: lo hace el programador para cada fecha programada, en borrador.
         @if($editando) Los cambios no modifican órdenes existentes. @endif

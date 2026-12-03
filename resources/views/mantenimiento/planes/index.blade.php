@@ -1,7 +1,7 @@
 <x-layouts.cuenta title="Planes preventivos" seccion="Planificación">
     <div class="mb-7 flex flex-wrap items-end justify-between gap-4">
-        <div><p class="mb-2 text-sm font-semibold text-blue-700">M6 · Mantenimientos</p>
-            <h1 class="text-3xl font-bold tracking-tight">Planes de mantenimiento preventivo</h1>
+        <div><p class="antetitulo">M6 · Mantenimientos</p>
+            <h1 class="titulo-pagina">Planes de mantenimiento preventivo</h1>
             <p class="mt-2 max-w-3xl text-sm text-slate-600">Qué se mantiene, con qué plantilla del catálogo, quién responde y cada cuánto. El programador genera una orden en borrador por fecha programada; las fechas vencidas quedan pendientes de revisión.</p>
         </div>
         @can('create', App\Models\PlanMantenimiento::class)<a class="boton" href="{{ route('planes.create') }}">+ Nuevo plan</a>@endcan
@@ -49,7 +49,7 @@
         <div class="panel border-dashed text-center"><h2 class="font-semibold">No hay planes para mostrar</h2><p class="mt-2 text-sm text-slate-600">Revisa los filtros. Solo ves planes de procesos con acceso explícito asignado por el administrador.</p></div>
     @else
         <div class="overflow-x-auto rounded-2xl border border-slate-200 bg-white" tabindex="0" role="region" aria-label="Listado de planes preventivos">
-            <table class="w-full text-left text-sm">
+            <table class="tabla">
                 <thead class="bg-blue-50 text-xs uppercase text-slate-600"><tr><th class="p-4" scope="col">Código / plan</th><th class="p-4" scope="col">Alcance</th><th class="p-4" scope="col">Plantilla</th><th class="p-4" scope="col">Periodicidad</th><th class="p-4" scope="col">Próxima fecha</th><th class="p-4" scope="col">Estado</th><th class="p-4" scope="col">Acciones</th></tr></thead>
                 <tbody class="divide-y divide-slate-100">
                     @foreach($planes as $plan)

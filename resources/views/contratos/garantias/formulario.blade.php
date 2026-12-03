@@ -10,7 +10,7 @@
             <a href="{{ route('contratos.show', $contrato) }}" class="hover:underline">{{ $contrato->codigo }}</a> <span class="mx-1" aria-hidden="true">/</span>
             <span class="text-blue-700">{{ $titulo }}</span>
         </p>
-        <h1 class="text-3xl font-bold tracking-tight">{{ $titulo }}</h1>
+        <h1 class="titulo-pagina">{{ $titulo }}</h1>
         <p class="mt-2 max-w-3xl text-sm leading-6 text-slate-600">
             Contrato {{ $contrato->codigo }} del proyecto {{ $contrato->proyecto->codigo }}. Registra los datos tal como figuran en el documento de la garantía:
             no se deducen del contrato ni de un entregable, y el registro no implica pago, retención, gasto ni cumplimiento legal o económico.

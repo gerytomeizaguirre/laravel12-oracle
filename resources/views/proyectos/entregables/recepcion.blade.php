@@ -19,7 +19,7 @@
         <div class="flex flex-wrap items-start justify-between gap-3">
             <div class="min-w-0">
                 <p class="font-mono text-sm text-blue-700">{{ $entregable->codigo }}</p>
-                <h1 class="break-words text-3xl font-bold tracking-tight">{{ $entregable->nombre }}</h1>
+                <h1 class="titulo-pagina break-words">{{ $entregable->nombre }}</h1>
             </div>
             <span class="rounded-full px-3 py-1 text-sm font-semibold ring-1 ring-inset {{ $insignia[$estado->value] }}" data-estado-entregable="{{ $estado->value }}">{{ $estado->etiqueta() }}</span>
         </div>

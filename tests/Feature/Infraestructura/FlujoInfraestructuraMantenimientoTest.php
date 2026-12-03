@@ -169,9 +169,15 @@ class FlujoInfraestructuraMantenimientoTest extends TestCase
     {
         $html = $this->actingAs($this->admin)->get(route('dashboard'))->assertOk()->getContent();
         preg_match('/<nav aria-label="Navegación principal".*?<\/nav>/s', $html, $nav);
-        preg_match_all('/<a [^>]*>([^<]+)<\/a>/', $nav[0], $textos);
-        $this->assertSame(['Panel de control', 'Notificaciones', 'Reportes', '¿Qué vas a trabajar hoy?', 'Tareas', 'Mantenimientos', 'Tickets',
-            'Proyectos', 'Activos', 'Calendario', 'Áreas', 'Subáreas', 'Infraestructuras críticas', 'Usuarios', 'Contratos', 'Monedas', 'Presupuestos'], array_map('html_entity_decode', $textos[1]));
+        // Fase 2: cada opción lleva un icono decorativo; se compara solo su texto.
+        preg_match_all('/<a [^>]*>(.*?)<\/a>/s', $nav[0], $textos);
+        $textos[1] = array_map(fn (string $t) => trim(strip_tags($t)), $textos[1]);
+        // Orden por grupos: Inicio, Organización, Operaciones, Planificación, Administración, Contratación, Finanzas y Perfil.
+        $this->assertSame(['Panel de control', 'Notificaciones', 'Reportes', '¿Qué vas a trabajar hoy?', 'Áreas', 'Subáreas', 'Infraestructuras críticas',
+            'Activos', 'Tareas', 'Mantenimientos', 'Tickets', 'Proyectos', 'Calendario', 'Usuarios', 'Contratos', 'Monedas', 'Presupuestos', 'Mi perfil'], array_map('html_entity_decode', $textos[1]));
+        preg_match_all('/<p class="menu-grupo">(.*?)<\/p>/', $nav[0], $grupos);
+        $this->assertSame(['Inicio', 'Organización', 'Operaciones', 'Planificación', 'Administración', 'Contratación', 'Finanzas', 'Perfil'], array_map('html_entity_decode', $grupos[1]));
+        $this->assertStringContainsString('data-menu-cerrar-sesion', $nav[0]);
         $this->assertStringContainsString('Mi perfil', $html);
         $this->assertStringContainsString('Cerrar sesión', $html);
 
@@ -251,6 +257,12 @@ class FlujoInfraestructuraMantenimientoTest extends TestCase
 
         $this->actingAs($this->admin)->get(route('presupuestos-anuales.show', $p))->assertOk()
             ->assertSee('Orden de compra de filtros')->assertSee($m->codigo)->assertSee('HNL 387,500.00');
+        // Fase 2: «mayores gastos» suma solo gastos reales (12,500), sin la reserva que liquidó (no 25,000).
+        $html = $this->actingAs($this->admin)->get(route('presupuestos-anuales.show', $p))->getContent();
+        preg_match('/data-grafico="gasto-mantenimientos".*?<\/figure>/s', $html, $grafico);
+        $this->assertStringContainsString($m->codigo, $grafico[0]);
+        $this->assertStringContainsString('HNL 12,500.00', $grafico[0]);
+        $this->assertStringNotContainsString('HNL 25,000.00', $grafico[0]);
         $this->actingAs($this->supervisor)->get(route('presupuestos-anuales.show', $p))->assertOk()->assertDontSee('Área B');
         $this->actingAs($this->supervisor)->get(route('mantenimientos.show', $m))->assertOk()->assertSee('HNL 387,500.00');
         // El Operador consulta y ejecuta el mantenimiento sin recibir importes: ni el bloque de costos ni los
@@ -430,6 +442,46 @@ class FlujoInfraestructuraMantenimientoTest extends TestCase
         $this->actingAs($this->supervisor)->post(route('obra-proyecto.infraestructura', $proyecto), ['codigo' => 'SUB-C', 'nombre' => 'Otra', 'criticidad' => 'alta'])
             ->assertSessionHasErrors('codigo');
         $this->assertSame(1, InfraestructuraCritica::query()->where('codigo', 'like', 'SUB-%')->count());
+    }
+
+    public function test_operador_puede_avanzar_su_tarea_de_proyecto_sin_abrir_una_ficha_no_autorizada(): void
+    {
+        $this->actingAs($this->supervisor)->post(route('proyectos.store'), [
+            'nombre' => 'Proyecto con tarea asignada', 'objetivo' => 'Construir una instalación nueva.',
+            'alcance' => 'Obra y pruebas.', 'modalidad' => 'interna', 'proceso_id' => $this->elec->id,
+            'subarea_id' => '', 'activo_id' => '', 'supervisor_id' => $this->supervisor->id, 'coordinador_id' => '',
+            'prioridad' => 'alta', 'fecha_inicio' => '2026-03-02', 'fecha_limite' => '2026-04-30',
+            'token_envio' => (string) Str::uuid(),
+        ])->assertSessionHasNoErrors();
+        $proyecto = Proyecto::query()->firstOrFail();
+        $this->actingAs($this->supervisor)->post(route('obra-proyecto.tareas.store', $proyecto), [
+            'descripcion' => 'Tarea del operador', 'responsable_id' => $this->operador->id,
+            'fecha_prevista' => '2026-03-03',
+        ])->assertSessionHasNoErrors();
+        $tarea = TareaTrabajo::query()->firstOrFail();
+
+        $obra = route('obra-proyecto.show', $proyecto);
+        $this->actingAs($this->operador)->get($obra)->assertForbidden();
+        $agenda = $this->contenidoPrincipal($this->actingAs($this->operador)->get(route('trabajo-hoy'))->assertOk());
+        $this->assertStringNotContainsString($obra, $agenda);
+        $this->assertStringContainsString('avance='.$tarea->id, $agenda);
+
+        $lista = $this->contenidoPrincipal($this->actingAs($this->operador)->get(route('tareas-trabajo.index', [
+            'alcance' => 'mias', 'avance' => $tarea->id,
+        ]))->assertOk());
+        $this->assertStringNotContainsString($obra, $lista);
+        $this->assertStringContainsString('data-abrir-al-cargar', $lista);
+        $this->assertStringContainsString('data-abrir-modal="avance-'.$tarea->id.'"', $lista);
+        $ajena = $this->contenidoPrincipal($this->actingAs($this->ajeno)->get(route('tareas-trabajo.index', [
+            'alcance' => 'todas', 'avance' => $tarea->id,
+        ]))->assertOk());
+        $this->assertStringNotContainsString('Tarea del operador', $ajena);
+        $this->assertStringNotContainsString('data-abrir-al-cargar', $ajena);
+
+        $this->actingAs($this->operador)->patch(route('tareas-trabajo.avance', $tarea), [
+            'estado' => EstadoTareaTrabajo::EnProgreso->value, 'comentario' => 'Avance registrado por el responsable.',
+        ])->assertRedirect();
+        $this->assertSame(EstadoTareaTrabajo::EnProgreso, $tarea->fresh()->estado);
     }
 
     public function test_trabajo_de_hoy_y_avisos_sin_duplicados(): void

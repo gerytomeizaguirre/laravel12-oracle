@@ -414,6 +414,7 @@ Route::middleware('cuenta.privada')->group(function () {
                 Route::get('/{proyecto}', 'show')->whereNumber('proyecto')->name('show');
                 Route::get('/{proyecto}/editar', 'edit')->whereNumber('proyecto')->name('edit');
                 Route::put('/{proyecto}', 'update')->whereNumber('proyecto')->name('update');
+                Route::patch('/{proyecto}/justificacion', 'justificar')->whereNumber('proyecto')->middleware('can:justificar,proyecto')->name('justificacion');
             });
         // M8.3: cronograma del proyecto. scopeBindings limita hito, entregable y asignación a su proyecto (un ID ajeno da
         // 404) y can:planificar se comprueba antes de validar; las acciones lo reevalúan sobre filas bloqueadas.

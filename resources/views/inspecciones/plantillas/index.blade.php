@@ -1,7 +1,7 @@
 <x-layouts.cuenta title="Plantillas de inspección" seccion="Planificación">
     <div class="mb-6 flex flex-wrap items-end justify-between gap-4">
         <div>
-            <h1 class="text-3xl font-bold tracking-tight">Plantillas de inspección</h1>
+            <h1 class="titulo-pagina">Plantillas de inspección</h1>
             <p class="mt-2 max-w-3xl text-sm text-slate-600">Listas de chequeo, preguntas y mediciones versionadas. Cada inspección conserva la versión con la que se hizo; editar publica una versión nueva.</p>
         </div>
         @if($administra)<a class="boton" href="{{ route('plantillas-inspeccion.create') }}">Nueva plantilla</a>@endif
@@ -12,7 +12,7 @@
         <p class="panel text-sm text-slate-600" data-plantillas-vacio>Todavía no hay plantillas de inspección{{ $administra ? '' : ' activas' }}.</p>
     @else
         <div class="panel overflow-x-auto">
-            <table class="w-full text-left text-sm">
+            <table class="tabla">
                 <caption class="sr-only">Plantillas de inspección</caption>
                 <thead class="text-xs uppercase text-slate-500"><tr><th scope="col" class="py-2 pr-4">Código</th><th scope="col" class="py-2 pr-4">Nombre (versión vigente)</th><th scope="col" class="py-2 pr-4">Tipo de activo</th><th scope="col" class="py-2">Estado</th></tr></thead>
                 <tbody class="divide-y divide-slate-100">

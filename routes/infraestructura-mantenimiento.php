@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Activos\FallaInfraestructuraController;
 use App\Http\Controllers\Activos\InfraestructuraController;
 use App\Http\Controllers\Mantenimientos\MantenimientoController;
 use App\Http\Controllers\Mantenimientos\MatrizMantenimientoController;
@@ -22,6 +23,10 @@ Route::post('/infraestructuras', [InfraestructuraController::class, 'store'])->n
 Route::get('/infraestructuras/{infraestructura}', [InfraestructuraController::class, 'show'])->name('infraestructuras.show');
 Route::get('/infraestructuras/{infraestructura}/editar', [InfraestructuraController::class, 'edit'])->name('infraestructuras.edit');
 Route::put('/infraestructuras/{infraestructura}', [InfraestructuraController::class, 'update'])->name('infraestructuras.update');
+Route::patch('/infraestructuras/{infraestructura}/baja', [InfraestructuraController::class, 'darDeBaja'])->name('infraestructuras.baja');
+Route::patch('/infraestructuras/{infraestructura}/reactivar', [InfraestructuraController::class, 'reactivar'])->name('infraestructuras.reactivar');
+Route::get('/infraestructuras/{infraestructura}/reportar-falla', [FallaInfraestructuraController::class, 'create'])->name('infraestructuras.falla.create');
+Route::post('/infraestructuras/{infraestructura}/reportar-falla', [FallaInfraestructuraController::class, 'store'])->middleware('throttle:seguimiento')->name('infraestructuras.falla.store');
 Route::post('/activos/{activo}/qr-publico', [RevisionReportePublicoController::class, 'generarToken'])->name('activos.qr-publico.generar');
 Route::delete('/activos/{activo}/qr-publico', [RevisionReportePublicoController::class, 'revocarToken'])->name('activos.qr-publico.revocar');
 
@@ -30,6 +35,8 @@ Route::get('/mantenimientos', [MantenimientoController::class, 'index'])->name('
 Route::get('/mantenimientos/crear', [MantenimientoController::class, 'create'])->name('mantenimientos.create');
 Route::post('/mantenimientos', [MantenimientoController::class, 'store'])->name('mantenimientos.store');
 Route::get('/mantenimientos/{mantenimiento}', [MantenimientoController::class, 'show'])->withTrashed()->name('mantenimientos.show');
+Route::get('/mantenimientos/{mantenimiento}/editar', [MantenimientoController::class, 'edit'])->name('mantenimientos.edit');
+Route::put('/mantenimientos/{mantenimiento}', [MantenimientoController::class, 'update'])->name('mantenimientos.update');
 Route::patch('/mantenimientos/{mantenimiento}/responsable', [MantenimientoController::class, 'asignar'])->name('mantenimientos.responsable');
 Route::patch('/mantenimientos/{mantenimiento}/estado', [MantenimientoController::class, 'estado'])->name('mantenimientos.estado');
 Route::delete('/mantenimientos/{mantenimiento}', [MantenimientoController::class, 'destroy'])->name('mantenimientos.destroy');
@@ -40,6 +47,11 @@ Route::get('/activos/{activo}/prediccion', PrediccionController::class)->name('p
 
 // Tareas de mantenimientos y proyectos.
 Route::get('/tareas-trabajo', [TareaTrabajoController::class, 'index'])->name('tareas-trabajo.index');
+Route::get('/tareas-trabajo/crear', [TareaTrabajoController::class, 'create'])->name('tareas-trabajo.create');
+Route::post('/tareas-trabajo', [TareaTrabajoController::class, 'store'])->middleware('throttle:seguimiento')->name('tareas-trabajo.store');
+Route::get('/tareas-trabajo/{tarea}', [TareaTrabajoController::class, 'show'])->whereNumber('tarea')->withTrashed()->name('tareas-trabajo.show');
+Route::get('/tareas-trabajo/{tarea}/editar', [TareaTrabajoController::class, 'edit'])->whereNumber('tarea')->name('tareas-trabajo.edit');
+Route::put('/tareas-trabajo/{tarea}', [TareaTrabajoController::class, 'update'])->whereNumber('tarea')->name('tareas-trabajo.update');
 Route::patch('/tareas-trabajo/{tarea}/avance', [TareaTrabajoController::class, 'avanzar'])->name('tareas-trabajo.avance');
 Route::patch('/tareas-trabajo/{tarea}/responsable', [TareaTrabajoController::class, 'reasignar'])->name('tareas-trabajo.responsable');
 Route::delete('/tareas-trabajo/{tarea}', [TareaTrabajoController::class, 'destroy'])->name('tareas-trabajo.destroy');

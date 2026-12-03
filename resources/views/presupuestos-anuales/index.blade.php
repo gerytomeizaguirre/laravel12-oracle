@@ -1,7 +1,7 @@
 <x-layouts.cuenta title="Presupuestos anuales" seccion="Presupuestos">
     <div class="mb-7 flex flex-wrap items-end justify-between gap-4">
-        <div><p class="mb-2 text-sm font-semibold text-blue-700">Finanzas · Organización → Presupuesto anual → Áreas → Proyectos y mantenimientos</p>
-            <h1 class="text-3xl font-bold tracking-tight">Presupuestos anuales</h1></div>
+        <div><p class="antetitulo">Finanzas · Organización → Presupuesto anual → Áreas → Proyectos y mantenimientos</p>
+            <h1 class="titulo-pagina">Presupuestos anuales</h1></div>
         @can('create', App\Models\PresupuestoAnual::class)<a class="boton" href="{{ route('presupuestos-anuales.create') }}">+ Crear presupuesto anual</a>@endcan
     </div>
     <x-avisos />

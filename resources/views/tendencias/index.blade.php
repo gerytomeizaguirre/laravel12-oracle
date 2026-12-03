@@ -8,7 +8,7 @@
     <div class="min-w-0 space-y-6">
         <header>
             <p class="text-sm font-semibold uppercase tracking-wide text-blue-700">Consulta</p>
-            <h1 class="mt-2 text-3xl font-bold tracking-tight">Tendencias e indicadores históricos</h1>
+            <h1 class="titulo-pagina mt-1">Tendencias e indicadores históricos</h1>
             <p class="mt-2 text-sm text-slate-600">Evolución por intervalo calculada solo con fechas que SIGO registra. Cada indicador indica si cuenta hechos ocurridos, fechas planificadas vigentes o el estado actual; ninguno reconstruye cómo estaba el sistema en el pasado. Consultar no modifica ningún registro.</p>
         </header>
 
@@ -59,7 +59,7 @@
                         @foreach($procesos as $opcion)<option value="{{ $opcion->id }}" @selected($filtros->proceso?->id === $opcion->id)>{{ $opcion->nombre }}</option>@endforeach
                     </select></div>
                 <div class="flex flex-wrap items-end gap-2 md:col-span-2 lg:col-span-5">
-                    <button type="submit" class="rounded-lg bg-blue-700 px-5 py-2 text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700">Aplicar filtros</button>
+                    <button type="submit" class="boton">Aplicar filtros</button>
                     <a href="{{ route('tendencias.index', ['grupo' => $grupo->clave()]) }}" class="rounded-lg px-5 py-2 text-blue-700 underline focus-visible:outline-2 focus-visible:outline-blue-700">Últimos 12 meses</a>
                 </div>
             </form>
@@ -115,7 +115,7 @@
                             <div class="mt-3"><x-tendencias.grafico :serie="$serie" :intervalos="$intervalos" :id="'g-'.$serie->clave" /></div>
                         @endif
                         <div class="relative mt-3 max-w-full overflow-x-auto" role="region" aria-labelledby="tabla-{{ $serie->clave }}" tabindex="0">
-                            <table class="min-w-full text-left text-sm">
+                            <table class="tabla">
                                 <caption id="tabla-{{ $serie->clave }}" class="py-2 text-left font-medium">{{ $serie->etiqueta }}</caption>
                                 <thead class="bg-slate-50 text-slate-700">
                                     <tr>

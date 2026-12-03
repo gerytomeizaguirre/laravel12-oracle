@@ -10,6 +10,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Areas\ActualizarAreaSolicitud;
 use App\Http\Requests\Areas\GuardarAreaSolicitud;
 use App\Http\Requests\Areas\ListarAreasSolicitud;
+use App\Models\Activo;
 use App\Models\Area;
 use App\Models\InfraestructuraCritica;
 use App\Models\Subarea;
@@ -93,6 +94,14 @@ class AreaController extends Controller
             'infraestructurasOrganizacion' => InfraestructuraCritica::query()->visiblePara($actor)
                 ->where('area_id', $area->id)->withCount(['activos' => fn ($q) => $q->visiblePara($actor)])
                 ->orderBy('nombre')->get(),
+            // Activos del área (por su proceso o por su infraestructura), con el mismo alcance que el listado de activos.
+            'activosOrganizacion' => Activo::query()->visiblePara($actor)
+                ->where(fn ($q) => $q->whereHas('proceso', fn ($p) => $p->where('area_id', $area->id))
+                    ->orWhereHas('infraestructura', fn ($i) => $i->where('area_id', $area->id)))
+                ->with('infraestructura:id,nombre')->orderBy('codigo')->limit(12)->get(['id', 'codigo', 'nombre', 'estado_tecnico', 'activo', 'infraestructura_id']),
+            'activosTotal' => Activo::query()->visiblePara($actor)
+                ->where(fn ($q) => $q->whereHas('proceso', fn ($p) => $p->where('area_id', $area->id))
+                    ->orWhereHas('infraestructura', fn ($i) => $i->where('area_id', $area->id)))->count(),
         ]);
     }
 

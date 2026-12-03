@@ -1,6 +1,6 @@
 <x-layouts.cuenta :title="'Predictivo · '.$activo->codigo" seccion="Mantenimientos">
-    <div class="mb-6"><p class="mb-2 text-sm font-semibold text-blue-700"><a class="enlace" href="{{ route('activos.show', $activo) }}">{{ $activo->codigo }} · {{ $activo->nombre }}</a></p>
-        <h1 class="text-3xl font-bold tracking-tight">Mantenimiento predictivo</h1>
+    <div class="mb-6"><p class="antetitulo"><a class="enlace" href="{{ route('activos.show', $activo) }}">{{ $activo->codigo }} · {{ $activo->nombre }}</a></p>
+        <h1 class="titulo-pagina">Mantenimiento predictivo</h1>
         <p class="mt-2 text-sm text-slate-600">Estimación basada solo en el historial de mantenimientos correctivos del activo (sin sensores).</p></div>
     @php($estado = $resultado['estado'])
     <section class="panel" data-prediccion="{{ $estado }}">

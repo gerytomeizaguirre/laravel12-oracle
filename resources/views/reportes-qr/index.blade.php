@@ -1,6 +1,6 @@
 <x-layouts.cuenta title="Reportes por QR" seccion="Tickets">
-    <div class="mb-6"><p class="mb-2 text-sm font-semibold text-blue-700">Operaciones · Tickets</p>
-        <h1 class="text-3xl font-bold tracking-tight">Reportes públicos por QR</h1>
+    <div class="mb-6"><p class="antetitulo">Operaciones · Tickets</p>
+        <h1 class="titulo-pagina">Reportes públicos por QR</h1>
         <p class="mt-2 text-sm text-slate-600">Fallas reportadas sin sesión desde el QR de los activos. Ningún reporte crea mantenimientos ni compromisos por sí solo.</p></div>
     @include('tickets.partials.bandeja-nav', ['actual' => 'qr', 'verQr' => true])
     <x-avisos />
@@ -10,7 +10,7 @@
         <button class="boton" type="submit">Filtrar</button>
     </form>
     <div class="panel overflow-x-auto p-0 sm:p-0">
-        <table class="w-full min-w-[760px] text-left text-sm">
+        <table class="tabla min-w-[760px]">
             <thead class="bg-slate-50 text-xs uppercase text-slate-500"><tr><th class="px-4 py-3">Código</th><th class="px-4 py-3">Activo</th><th class="px-4 py-3">Descripción</th><th class="px-4 py-3">Recibido</th><th class="px-4 py-3">Estado</th><th class="px-4 py-3">Correctivo</th></tr></thead>
             <tbody class="divide-y divide-slate-100">
             @forelse($reportes as $r)

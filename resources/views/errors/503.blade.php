@@ -1,0 +1,1 @@
+@include('errors.minimal-sigo', ['codigo' => 'Referencia 503', 'titulo' => 'SIGO está en mantenimiento', 'mensaje' => 'Estamos realizando tareas de mantenimiento. Vuelve a intentarlo en unos minutos.'])

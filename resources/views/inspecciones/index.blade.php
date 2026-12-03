@@ -2,7 +2,7 @@
     @php $zona = App\Models\Operacion::ZONA; @endphp
     <div class="mb-6 flex flex-wrap items-end justify-between gap-4">
         <div>
-            <h1 class="text-3xl font-bold tracking-tight">Inspecciones</h1>
+            <h1 class="titulo-pagina">Inspecciones</h1>
             <p class="mt-2 max-w-3xl text-sm text-slate-600">Registros confirmados e inmutables de tu alcance. Los hallazgos son informativos: no generan órdenes, tickets ni sanciones automáticamente.</p>
         </div>
         @can('create', App\Models\Inspeccion::class)<a class="boton" href="{{ route('inspecciones.create', array_filter(['activo' => $activoFiltrado?->id])) }}">Registrar inspección</a>@endcan
@@ -32,7 +32,7 @@
         <p class="panel text-sm text-slate-600" data-inspecciones-vacio>No hay inspecciones que coincidan con los filtros en tu alcance.</p>
     @else
         <div class="panel overflow-x-auto">
-            <table class="w-full text-left text-sm" data-inspecciones>
+            <table class="tabla" data-inspecciones>
                 <caption class="sr-only">Inspecciones registradas</caption>
                 <thead class="text-xs uppercase text-slate-500"><tr><th scope="col" class="py-2 pr-4">Código</th><th scope="col" class="py-2 pr-4">Fecha</th><th scope="col" class="py-2 pr-4">Plantilla</th><th scope="col" class="py-2 pr-4">Proceso / activo</th><th scope="col" class="py-2 pr-4">Inspector</th><th scope="col" class="py-2">Resultado</th></tr></thead>
                 <tbody class="divide-y divide-slate-100">

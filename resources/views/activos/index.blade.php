@@ -1,7 +1,7 @@
 <x-layouts.cuenta title="Activos y equipos" seccion="Activos y equipos">
     <div class="mb-7 flex flex-wrap items-end justify-between gap-4">
-        <div><p class="mb-2 text-sm font-semibold text-blue-700">M3 · Activos y equipos</p>
-            <h1 class="text-3xl font-bold tracking-tight">Inventario de activos</h1>
+        <div><p class="antetitulo">Organización · Activos y equipos</p>
+            <h1 class="titulo-pagina">Inventario de activos</h1>
             <p class="mt-2 text-sm text-slate-600">Equipos e instalaciones individuales de los procesos a los que tienes acceso.</p>
         </div>
         @can('create', App\Models\Activo::class)<a class="boton" href="{{ route('activos.create') }}">+ Registrar activo</a>@endcan
@@ -76,7 +76,7 @@
         <div class="panel border-dashed text-center"><h2 class="font-semibold">No hay activos para mostrar</h2><p class="mt-2 text-sm text-slate-600">Revisa los filtros. Solo ves activos de procesos con acceso explícito asignado por el administrador.</p></div>
     @else
         <div class="overflow-x-auto rounded-2xl border border-slate-200 bg-white" tabindex="0" role="region" aria-label="Listado de activos">
-            <table class="w-full text-left text-sm">
+            <table class="tabla">
                 <thead class="bg-blue-50 text-xs uppercase text-slate-600"><tr><th class="p-4" scope="col">Código / activo</th><th class="p-4" scope="col">Tipo</th><th class="p-4" scope="col">Proceso / subárea</th><th class="p-4" scope="col">Ubicación</th><th class="p-4" scope="col">Estado técnico</th><th class="p-4" scope="col">Catálogo</th><th class="p-4" scope="col">Acciones</th></tr></thead>
                 <tbody class="divide-y divide-slate-100">
                     @foreach($activos as $activo)

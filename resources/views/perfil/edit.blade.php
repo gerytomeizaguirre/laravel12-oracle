@@ -1,6 +1,6 @@
 <x-layouts.cuenta title="Mi perfil">
     <div class="mb-7 flex flex-wrap items-end justify-between gap-4">
-        <div><p class="mb-2 text-sm text-slate-500">Cuenta <span class="mx-1" aria-hidden="true">/</span> <span class="text-blue-700">Mi perfil</span></p><h1 class="text-3xl font-bold tracking-tight">Mi perfil</h1></div>
+        <div><p class="mb-2 text-sm text-slate-500">Cuenta <span class="mx-1" aria-hidden="true">/</span> <span class="text-blue-700">Mi perfil</span></p><h1 class="titulo-pagina">Mi perfil</h1></div>
         @if($usuario->ultimo_acceso_at)
             <p class="text-xs text-slate-500">Último acceso: {{ $usuario->ultimo_acceso_at->timezone('America/Tegucigalpa')->format('d/m/Y H:i') }} (Honduras)</p>
         @endif

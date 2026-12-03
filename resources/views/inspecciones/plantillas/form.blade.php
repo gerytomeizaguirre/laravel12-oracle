@@ -8,7 +8,7 @@
 <x-layouts.cuenta :title="$alta ? 'Nueva plantilla de inspección' : 'Nueva versión de '.$plantilla->codigo" seccion="Planificación">
     <p class="mb-4 text-sm text-slate-500"><a class="enlace" href="{{ route('plantillas-inspeccion.index') }}">Plantillas de inspección</a>
         @unless($alta)<span class="mx-1" aria-hidden="true">/</span><a class="enlace" href="{{ route('plantillas-inspeccion.show', $plantilla) }}">{{ $plantilla->codigo }}</a>@endunless</p>
-    <h1 class="text-3xl font-bold tracking-tight">{{ $alta ? 'Nueva plantilla de inspección' : 'Publicar versión '.($plantilla->version_actual + 1).' de '.$plantilla->codigo }}</h1>
+    <h1 class="titulo-pagina">{{ $alta ? 'Nueva plantilla de inspección' : 'Publicar versión '.($plantilla->version_actual + 1).' de '.$plantilla->codigo }}</h1>
     @unless($alta)<p class="mt-2 max-w-3xl text-sm text-slate-600">Parte de la versión {{ $version->numero }}. Las inspecciones ya registradas conservan su versión; la nueva solo se aplica a las que se registren después.</p>@endunless
 
     @if($errors->any())

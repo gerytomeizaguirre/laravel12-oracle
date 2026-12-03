@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Activos;
 
 use App\Actions\Activos\CambiarHabilitacion;
 use App\Actions\Activos\GuardarActivo;
+use App\Enums\EstadoInfraestructura;
 use App\Enums\EstadoTecnico;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Activos\GuardarActivoSolicitud;
@@ -11,6 +12,7 @@ use App\Http\Requests\Activos\ListarActivosSolicitud;
 use App\Models\Activo;
 use App\Models\InfraestructuraCritica;
 use App\Models\Mantenimiento;
+use App\Models\Ticket;
 use App\Queries\Activos\ListadoActivos;
 use App\Queries\Activos\OpcionesActivo;
 use App\Queries\Mantenimiento\HistorialTecnicoActivo;
@@ -21,10 +23,12 @@ use Illuminate\View\View;
 
 class ActivoController extends Controller
 {
-    private function infraestructuras(Request $request)
+    /** Infraestructuras elegibles: las vigentes y, al editar, la actual aunque esté dada de baja. */
+    private function infraestructuras(Request $request, ?int $actual = null)
     {
         return InfraestructuraCritica::query()->visiblePara($request->user())->with('area:id,nombre')
-            ->orderBy('codigo')->get(['id', 'codigo', 'nombre', 'area_id', 'subarea_id', 'ubicacion']);
+            ->where(fn ($q) => $q->where('estado', '!=', EstadoInfraestructura::DadaDeBaja->value)->when($actual, fn ($w) => $w->orWhere('id', $actual)))
+            ->orderBy('codigo')->get(['id', 'codigo', 'nombre', 'area_id', 'subarea_id', 'ubicacion', 'criticidad']);
     }
 
     public function index(ListarActivosSolicitud $request, ListadoActivos $listado): View
@@ -74,6 +78,11 @@ class ActivoController extends Controller
             // M6.3: historial técnico con las órdenes, evidencias y planes que la cuenta puede consultar.
             'tecnico' => $tecnico->consultar($activo, $request->user()),
             'historial' => $request->user()->can('verHistorial', $activo) ? $listado->historial($activo) : null,
+            // Fase 2: tickets del activo con el mismo alcance de la bandeja de tickets.
+            'tickets' => $request->user()->can('viewAny', Ticket::class)
+                ? Ticket::query()->where('activo_id', $activo->id)->visiblePara($request->user())
+                    ->orderByDesc('created_at')->orderByDesc('id')->limit(10)->get(['id', 'codigo', 'titulo', 'tipo', 'estado', 'created_at'])
+                : collect(),
         ]);
     }
 
@@ -82,7 +91,7 @@ class ActivoController extends Controller
         Gate::authorize('update', $activo);
 
         return view('activos.formulario', ['activo' => $activo, ...$opciones->consultar($request->user(), $activo),
-            'infraestructuras' => $this->infraestructuras($request)]);
+            'infraestructuras' => $this->infraestructuras($request, $activo->infraestructura_id)]);
     }
 
     public function update(GuardarActivoSolicitud $request, Activo $activo, GuardarActivo $guardar): RedirectResponse

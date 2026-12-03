@@ -1,6 +1,6 @@
 <x-layouts.cuenta title="Abrir ficha por código" seccion="Activos y equipos">
     <div class="mb-7 max-w-3xl">
-        <h1 class="text-3xl font-bold tracking-tight">Abrir ficha por código</h1>
+        <h1 class="titulo-pagina">Abrir ficha por código</h1>
         <p class="mt-2 text-sm text-slate-600">Escanea la etiqueta QR con la cámara del celular o, si la cámara no está disponible o la etiqueta está dañada, escribe aquí el código del equipo o recurso, o el identificador impreso bajo el QR. Se aplican las mismas comprobaciones de acceso que en la ficha.</p>
     </div>
 

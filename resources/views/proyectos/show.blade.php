@@ -1,15 +1,12 @@
 @php
     $zona = App\Models\Operacion::ZONA;
     $etiquetaEstado = fn ($estado) => App\Queries\Proyectos\PreparacionModalidadProyecto::etiqueta($estado);
-    $grupos = ['cronograma' => 'Operativa', 'contratos' => 'Contractual', 'personal_interno' => 'Ejecutores', 'ejecutores_externos' => 'Ejecutores'];
+    $grupos = ['justificacion_mixta' => 'Modalidad', 'cronograma' => 'Operativa', 'contratos' => 'Contractual', 'personal_interno' => 'Ejecutores', 'ejecutores_externos' => 'Ejecutores'];
     $listo = collect($preparacion)->every(fn ($r) => $r->cumplido());
-    $pendientes = [
-        ['titulo' => 'Seguimiento financiero', 'fase' => 'M10', 'texto' => 'Presupuesto, gastos y pagos reales cuando M10 aporte datos verificados.'],
-    ];
 @endphp
 <x-layouts.cuenta :title="$proyecto->codigo.' · '.$orden->nombre" seccion="Proyectos">
-    <p class="mb-4 text-sm text-slate-500">
-        <a href="{{ route('proyectos.index') }}" class="hover:underline">Proyectos</a> <span class="mx-1" aria-hidden="true">/</span>
+    <p class="mb-4 flex flex-wrap items-center gap-x-1 gap-y-2 text-sm text-slate-500">
+        <a href="{{ route('proyectos.index') }}" class="enlace">Proyectos</a> <span class="mx-1" aria-hidden="true">/</span>
         <span class="text-blue-700">{{ $proyecto->codigo }}</span>
         <span class="mx-1" aria-hidden="true">·</span> <a href="{{ route('gantt.proyecto', $proyecto) }}" class="enlace">Ver cronograma Gantt</a>
         <span class="mx-1" aria-hidden="true">·</span> <a href="{{ route('obra-proyecto.show', $proyecto) }}" class="enlace" data-enlace-obra>Obra: tareas, presupuesto e infraestructura</a>
@@ -20,11 +17,11 @@
         <div class="flex flex-wrap items-start justify-between gap-6">
             <div class="min-w-0 max-w-3xl">
                 <p class="font-mono text-sm font-semibold text-blue-700">{{ $proyecto->codigo }}</p>
-                <h1 id="proyecto-nombre" class="mt-1 break-words text-3xl font-bold tracking-tight">{{ $orden->nombre }}</h1>
+                <h1 id="proyecto-nombre" class="titulo-pagina mt-1 break-words">{{ $orden->nombre }}</h1>
                 <div class="mt-3 flex flex-wrap items-center gap-2">
                     <x-operaciones.estado :estado="$orden->estado" />
-                    <span class="rounded-full bg-violet-50 px-3 py-1 text-xs font-semibold text-violet-900 ring-1 ring-inset ring-violet-200" data-modalidad="{{ $proyecto->modalidad->value }}">Modalidad {{ mb_strtolower($proyecto->modalidad->etiqueta()) }}</span>
-                    <span class="rounded-md bg-slate-100 px-2 py-1 text-xs font-medium text-slate-700">Versión {{ $proyecto->version }}</span>
+                    <span class="etiqueta bg-violet-50 text-violet-900 ring-violet-200" data-modalidad="{{ $proyecto->modalidad->value }}">Modalidad {{ mb_strtolower($proyecto->modalidad->etiqueta()) }}</span>
+                    <span class="etiqueta etiqueta-neutra">Versión {{ $proyecto->version }}</span>
                 </div>
             </div>
             @can('update', $proyecto)
@@ -44,9 +41,17 @@
             <div><dt class="text-slate-500">Supervisor a cargo</dt><dd class="font-medium">{{ $orden->supervisor?->name ?? '—' }}</dd></div>
             <div><dt class="text-slate-500">Coordinador interno</dt><dd class="font-medium">{{ $proyecto->coordinador ? $proyecto->coordinador->name.($proyecto->coordinador->cargo ? ' · '.$proyecto->coordinador->cargo : '') : 'Sin coordinador' }}</dd></div>
             <div><dt class="text-slate-500">Fechas previstas</dt><dd class="font-medium">{{ $orden->fecha_inicio->format('d/m/Y') }} – {{ $orden->fecha_limite->format('d/m/Y') }}</dd></div>
+            <div class="sm:col-span-2" data-avance-proyecto><dt class="text-slate-500">Avance (entregables conformes)</dt>
+                <dd class="mt-1">@if($indicadorEntregables['porcentaje'] === null)<span class="font-medium">Sin entregables para medir</span>@else
+                    <div class="flex items-center gap-3"><div class="barra w-40 max-w-full" role="img" aria-label="{{ number_format($indicadorEntregables['porcentaje'], 1, ',', '.') }} % de entregables conformes"><div class="barra-relleno {{ $indicadorEntregables['porcentaje'] >= 100 ? 'bg-teal-600' : '' }}" style="width: {{ min(100, $indicadorEntregables['porcentaje']) }}%"></div></div>
+                    <span class="font-medium tabular-nums">{{ number_format($indicadorEntregables['porcentaje'], 1, ',', '.') }} %</span><span class="text-xs text-slate-500">({{ $indicadorEntregables['conforme'] }} de {{ $indicadorEntregables['total'] }})</span></div>@endif</dd></div>
             <div><dt class="text-slate-500">Registrado</dt><dd class="font-medium">{{ $proyecto->created_at->timezone($zona)->format('d/m/Y H:i') }} · {{ $proyecto->creadoPor?->name ?? '—' }}</dd></div>
         </dl>
     </section>
+
+    @if($proyecto->modalidad === App\Enums\ModalidadProyecto::Mixta)
+        @include('proyectos.partials.justificacion-ficha')
+    @endif
 
     @include('proyectos.partials.siguiente-paso')
 
@@ -88,6 +93,8 @@
             </ul>
         </section>
     </div>
+
+    @include('proyectos.partials.distribucion')
 
     @include('proyectos.partials.cronograma')
 
@@ -142,22 +149,24 @@
 
     @if($contratos !== null)
         <section class="panel mt-6" aria-labelledby="contratos-titulo">
-            <div class="flex flex-wrap items-center justify-between gap-3"><h2 id="contratos-titulo" class="text-lg font-semibold">Contratos y proveedores</h2>
-                @can('create', [App\Models\Contrato::class, $proyecto])<a class="boton" href="{{ route('contratos.create', $proyecto) }}">Registrar contrato</a>@endcan</div>
-            <ul class="mt-4 space-y-3 text-sm">@forelse($contratos as $contrato)<li class="rounded-xl border p-3"><a class="enlace font-semibold" href="{{ route('contratos.show', $contrato) }}">{{ $contrato->codigo }}</a> · {{ $contrato->objeto }}<br><span class="text-slate-600">{{ $contrato->proveedores->pluck('razon_social')->join(', ') }} · {{ $contrato->vigencia() }} · {{ $contrato->fecha_inicio->format('d/m/Y') }}–{{ $contrato->fecha_vencimiento->format('d/m/Y') }}</span>@can('verValores', App\Models\Contrato::class)<br><span class="text-xs text-slate-600">Valor contractual documental: {{ number_format((float) $contrato->valor, 2, ',', '.') }} {{ $contrato->moneda }}. No representa gasto ni pago.</span>@endcan
+            <div class="flex flex-wrap items-center justify-between gap-3"><h2 id="contratos-titulo" class="flex items-center gap-2 text-lg font-semibold"><x-icono nombre="contrato" class="text-marca-700" />Contratos y proveedores</h2>
+                @can('create', [App\Models\Contrato::class, $proyecto])<a class="boton" href="{{ route('contratos.create', $proyecto) }}"><x-icono nombre="mas" />Registrar contrato</a>@endcan</div>
+            <ul class="mt-4 space-y-3 text-sm">@forelse($contratos as $contrato)<li class="rounded-xl border p-3" data-contrato-proyecto="{{ $contrato->codigo }}"><a class="enlace font-semibold" href="{{ route('contratos.show', $contrato) }}">{{ $contrato->codigo }}</a> <span class="etiqueta etiqueta-info">{{ $contrato->estado->etiqueta() }}</span> · {{ $contrato->objeto }}<br><span class="text-slate-600">{{ $contrato->proveedores->pluck('razon_social')->join(', ') }} · {{ $contrato->vigencia() }} · {{ $contrato->fecha_inicio->format('d/m/Y') }}–{{ $contrato->fecha_vencimiento->format('d/m/Y') }}</span>@can('verValores', App\Models\Contrato::class)<br><span class="text-xs text-slate-600">Valor contractual documental: {{ number_format((float) $contrato->valor, 2, ',', '.') }} {{ $contrato->moneda }}. No representa gasto ni pago.</span>@endcan
                 @if($contrato->garantias->isNotEmpty())
                     <ul class="mt-2 space-y-1 text-xs">@foreach($contrato->garantias as $garantia)
                         @can('view', $garantia)<li>Garantía: <a class="enlace" href="{{ route('contratos.garantias.show', [$contrato, $garantia]) }}">{{ $garantia->codigo }}</a> · {{ $garantia->vigencia()->etiqueta() }}</li>@endcan
                     @endforeach</ul>
                 @endif
-            </li>@empty<li class="text-slate-500">Este proyecto no tiene contratos registrados.</li>@endforelse</ul>
+            </li>@empty<li class="vacio">{{ $proyecto->modalidad === App\Enums\ModalidadProyecto::Interna ? 'Proyecto interno: lo ejecuta personal de la organización y no requiere contratos.' : 'Este proyecto todavía no tiene contratos registrados. La parte externa no podrá iniciar sin un contrato formalizado.' }}</li>@endforelse</ul>
             <p class="mt-4 text-xs text-slate-500">La documentación contractual no acredita por sí sola ejecutores externos. Garantías y conformidad corresponden a M8.4.</p>
         </section>
     @endif
 
+    @include('proyectos.partials.costos')
+
     <section class="panel mt-6" aria-labelledby="pendientes-titulo">
-        <h2 id="pendientes-titulo" class="text-lg font-semibold">Seguimiento financiero pendiente</h2>
-        <p class="mt-1 text-sm text-slate-600">El presupuesto, los gastos reales y los pagos se consultan en la orden central. El cierre financiero sigue pendiente; el valor contractual no acredita gasto ni pago.</p>
+        <h2 id="pendientes-titulo" class="text-lg font-semibold">Gastos y pagos de la orden central</h2>
+        <p class="mt-1 text-sm text-slate-600">El presupuesto, los gastos reales y los pagos se gestionan en la orden central. El cierre financiero sigue pendiente; el valor contractual no acredita gasto ni pago.</p>
         @if($gastosProyecto !== null)
             <p class="mt-2 text-sm" data-monto="gasto-proyecto">Gasto real confirmado:
                 @forelse($gastosProyecto as $codigoMoneda => $importeGasto){{ $codigoMoneda }} {{ \App\Support\Presupuestos\Dinero::formatear($importeGasto) }}@if(! $loop->last) · @endif @empty sin gastos confirmados @endforelse
@@ -167,15 +176,7 @@
                 @forelse($pagosProyecto as $codigoMoneda => $importePago){{ $codigoMoneda }} {{ \App\Support\Presupuestos\Dinero::formatear($importePago) }}@if(! $loop->last) · @endif @empty sin pagos registrados @endforelse
                 <a class="enlace" href="{{ route('operaciones.presupuesto.pagos.index', $orden) }}">Consultar pagos de la orden</a></p>
         @endif
-        <ul class="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            @foreach($pendientes as $seccion)
-                <li class="rounded-xl border border-dashed border-slate-300 bg-slate-50 p-4 text-sm" data-pendiente>
-                    <p class="font-semibold">{{ $seccion['titulo'] }}</p>
-                    <p class="mt-1 text-xs font-medium uppercase tracking-wide text-slate-500">Pendiente · {{ $seccion['fase'] }}</p>
-                    <p class="mt-2 text-slate-600">{{ $seccion['texto'] }}</p>
-                </li>
-            @endforeach
-        </ul>
+        @if($gastosProyecto === null)<p class="mt-2 text-sm text-slate-600">Tu acceso no incluye los importes de la orden central.</p>@endif
     </section>
 
     @if($versiones !== null)

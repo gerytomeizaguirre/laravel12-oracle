@@ -1,4 +1,4 @@
-<table class="mt-4 w-full min-w-[640px] text-left text-sm">
+<div class="tabla-contenedor mt-4"><table class="tabla min-w-[640px]">
     <thead class="text-xs uppercase text-slate-500"><tr><th class="py-2">Código</th><th>Mantenimiento</th><th>Tipo</th><th>Fecha</th><th>Responsable</th><th>Estado</th></tr></thead>
     <tbody class="divide-y divide-slate-100">
     @forelse($mantenimientos as $m)
@@ -14,4 +14,4 @@
         <tr><td colspan="6" class="py-6 text-center text-slate-500">Sin mantenimientos registrados.</td></tr>
     @endforelse
     </tbody>
-</table>
+</table></div>

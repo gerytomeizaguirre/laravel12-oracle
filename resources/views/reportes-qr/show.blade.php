@@ -1,7 +1,7 @@
 @php($r = $reporte)
 <x-layouts.cuenta :title="'Reporte '.$r->codigo" seccion="Tickets">
-    <div class="mb-6"><p class="mb-2 text-sm font-semibold text-blue-700"><a class="enlace" href="{{ route('reportes-qr.index') }}">Reportes por QR</a> · {{ $r->codigo }}</p>
-        <h1 class="text-3xl font-bold tracking-tight">Reporte {{ $r->codigo }}</h1>
+    <div class="mb-6"><p class="antetitulo"><a class="enlace" href="{{ route('reportes-qr.index') }}">Reportes por QR</a> · {{ $r->codigo }}</p>
+        <h1 class="titulo-pagina">Reporte {{ $r->codigo }}</h1>
         <p class="mt-2 text-sm"><span class="rounded-full bg-blue-100 px-3 py-1 text-xs font-semibold text-blue-800" data-estado-reporte>{{ $r->estado->etiqueta() }}</span></p></div>
     <x-avisos />
     <x-errores-lista />

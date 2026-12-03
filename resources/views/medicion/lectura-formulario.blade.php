@@ -1,6 +1,6 @@
 <x-layouts.cuenta :title="'Registrar lectura · '.$medidor->nombre" seccion="Activos y equipos">
     <a class="enlace text-sm" href="{{ route('medicion.show', $medidor->activo_id) }}">Volver a la medición del activo</a>
-    <h1 class="mb-2 mt-5 text-3xl font-bold">Registrar lectura</h1>
+    <h1 class="titulo-pagina mb-2 mt-5">Registrar lectura</h1>
     <p class="mb-6 text-sm text-slate-600">{{ $medidor->activoMedido->codigo }} · {{ $medidor->nombre }} · {{ $medidor->variable->etiqueta() }}.
         @if($ultima) Última lectura válida: {{ \App\Support\Medicion\Medida::mostrar((string) $ultima->valor, $medidor->variable->decimales) }} {{ $medidor->variable->unidad }} el {{ $ultima->medido_at->setTimezone(\App\Models\Operacion::ZONA)->format('d/m/Y H:i') }}.@else Sin lecturas válidas previas.@endif</p>
     <x-avisos />

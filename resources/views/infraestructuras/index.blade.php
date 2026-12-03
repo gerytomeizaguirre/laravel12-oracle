@@ -1,7 +1,7 @@
 <x-layouts.cuenta title="Infraestructura crítica" seccion="Organización">
     <div class="mb-7 flex flex-wrap items-end justify-between gap-4">
-        <div><p class="mb-2 text-sm font-semibold text-blue-700">Organización · Área → Subárea → Infraestructura → Activos</p>
-            <h1 class="text-3xl font-bold tracking-tight">Infraestructura crítica</h1>
+        <div><p class="antetitulo">Organización · Área → Subárea → Infraestructura → Activos</p>
+            <h1 class="titulo-pagina">Infraestructura crítica</h1>
             <p class="mt-2 text-sm text-slate-600">Sistemas e instalaciones críticas que agrupan los activos individuales.</p>
         </div>
         @can('create', App\Models\InfraestructuraCritica::class)<a class="boton" href="{{ route('infraestructuras.create') }}">+ Registrar infraestructura</a>@endcan
@@ -12,7 +12,7 @@
         <button class="boton" type="submit">Buscar</button>
     </form>
     <div class="panel overflow-x-auto p-0 sm:p-0">
-        <table class="w-full min-w-[720px] text-left text-sm">
+        <table class="tabla min-w-[720px]">
             <thead class="bg-slate-50 text-xs uppercase text-slate-500"><tr>
                 <th class="px-4 py-3">Código</th><th class="px-4 py-3">Nombre</th><th class="px-4 py-3">Área / subárea</th>
                 <th class="px-4 py-3">Criticidad</th><th class="px-4 py-3">Estado</th><th class="px-4 py-3 text-right">Activos</th></tr></thead>

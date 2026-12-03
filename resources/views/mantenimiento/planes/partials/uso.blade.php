@@ -36,7 +36,7 @@
     @if($ciclos->isNotEmpty())
         <h3 class="mt-6 text-sm font-semibold">Historial de ciclos</h3>
         <div class="mt-2 overflow-x-auto">
-            <table class="w-full text-left text-sm">
+            <table class="tabla">
                 <thead class="text-xs uppercase text-slate-500"><tr><th class="py-2 pr-4">Ciclo</th><th class="py-2 pr-4">Origen</th><th class="py-2 pr-4">Referencia</th><th class="py-2 pr-4">Aprobada por</th><th class="py-2">Estado</th></tr></thead>
                 <tbody class="divide-y divide-slate-200">
                     @foreach($ciclos as $ciclo)

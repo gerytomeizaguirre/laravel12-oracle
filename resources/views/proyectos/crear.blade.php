@@ -7,7 +7,7 @@
         <p class="mb-2 text-sm text-slate-500">
             <a href="{{ route('proyectos.index') }}" class="hover:underline">Proyectos</a> <span class="mx-1" aria-hidden="true">/</span> <span class="text-blue-700">Registrar proyecto</span>
         </p>
-        <h1 class="text-3xl font-bold tracking-tight">Registrar proyecto</h1>
+        <h1 class="titulo-pagina">Registrar proyecto</h1>
         <p class="mt-2 max-w-3xl text-sm leading-6 text-slate-600">
             Se crea la ficha del proyecto y su orden central de trabajo en borrador. La orden sigue el flujo habitual de planificación,
             autorización técnica, ejecución y recepción. No se autoriza ni se inicia nada automáticamente.
@@ -128,6 +128,7 @@
                 </div>
                 @error('modalidad')<p id="modalidad-error" class="mt-2 text-sm text-red-700">{{ $message }}</p>@enderror
             </fieldset>
+            @include('proyectos.partials.justificacion-mixta', ['modalidadActual' => $valor('modalidad'), 'valorJustificacion' => $valor('justificacion_mixta')])
         </section>
 
         <section class="panel" aria-labelledby="seccion-responsables">

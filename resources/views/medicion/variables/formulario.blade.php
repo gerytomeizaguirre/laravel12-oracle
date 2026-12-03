@@ -1,7 +1,7 @@
 @php($editando = $variable->exists)
 <x-layouts.cuenta :title="$editando ? 'Editar variable' : 'Nueva variable'" seccion="Administración">
     <a class="enlace text-sm" href="{{ route('variables-medicion.index') }}">Volver al catálogo</a>
-    <h1 class="mb-6 mt-5 text-3xl font-bold">{{ $editando ? 'Editar '.$variable->nombre : 'Nueva variable de medición' }}</h1>
+    <h1 class="titulo-pagina mb-6 mt-5">{{ $editando ? 'Editar '.$variable->nombre : 'Nueva variable de medición' }}</h1>
     <x-avisos />
     <form method="POST" action="{{ $editando ? route('variables-medicion.update', $variable) : route('variables-medicion.store') }}" class="panel grid gap-4 sm:grid-cols-2">
         @csrf @if($editando) @method('PUT') @endif

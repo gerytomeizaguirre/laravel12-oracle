@@ -13,6 +13,7 @@ use App\Models\ReportePublico;
 use App\Models\TareaTrabajo;
 use App\Models\Ticket;
 use App\Queries\Dashboard\PanelOperativo;
+use App\Queries\Mantenimientos\GraficosPanel;
 use App\Queries\Mantenimientos\ResumenInfraestructura;
 use App\Queries\Tickets\BandejaTickets;
 use Illuminate\Http\Request;
@@ -29,7 +30,7 @@ class DashboardController extends Controller
      * activos, mantenimientos, tareas, atrasos e incidencias relevantes. Todo con el mismo alcance que sus listados
      * (visiblePara y Policies); no muestra tareas ni tickets ajenos para llenar la pantalla.
      */
-    public function index(Request $request, ResumenInfraestructura $resumen, BandejaTickets $bandeja): View
+    public function index(Request $request, ResumenInfraestructura $resumen, BandejaTickets $bandeja, GraficosPanel $graficos): View
     {
         $actor = $request->user();
         $hoy = now(Operacion::ZONA)->toDateString();
@@ -55,6 +56,7 @@ class DashboardController extends Controller
             'mantenimientosAtrasados' => $mantenimientosAtrasados,
             'incidencias' => $verTickets || $verQr ? $bandeja->paginar($actor, 'pendientes', null, $verTickets, $verQr, self::LIMITE_LISTAS) : null,
             'verTickets' => $verTickets,
+            'graficos' => $graficos->consultar($actor),
             'corte' => now(),
         ]);
     }

@@ -4,8 +4,8 @@
 <x-layouts.cuenta title="¿Qué va a trabajar hoy?" seccion="Inicio">
     <div class="mb-6 flex flex-wrap items-end justify-between gap-4">
         <div>
-            <p class="mb-2 text-sm font-semibold text-blue-700">Navegación operativa</p>
-            <h1 class="text-3xl font-bold tracking-tight">¿Qué va a trabajar hoy?</h1>
+            <p class="antetitulo">Navegación operativa</p>
+            <h1 class="titulo-pagina">¿Qué va a trabajar hoy?</h1>
             <p class="mt-2 max-w-3xl text-sm text-slate-600">Proceso → subárea (opcional) → activo (opcional) → actividad o descripción → acción. Solo se ofrecen procesos con acceso explícito vigente y elementos activos. Esta pantalla orienta el trabajo y no registra nada por sí misma: una orden de trabajo se crea solo al confirmar su formulario.</p>
         </div>
         @if($contexto['proceso'])

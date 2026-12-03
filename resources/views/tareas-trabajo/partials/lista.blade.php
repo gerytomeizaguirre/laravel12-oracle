@@ -1,26 +1,26 @@
 {{-- Tareas de un mantenimiento o proyecto con acciones cortas en modales. Requiere $tareas y $responsables. --}}
-<div class="overflow-x-auto">
-<table class="mt-4 w-full min-w-[760px] text-left text-sm" data-lista-tareas>
+<div class="tabla-contenedor md:overflow-x-auto">
+<table class="tabla-apilable mt-4 w-full text-left text-sm md:min-w-[760px]" data-lista-tareas>
     <thead class="text-xs uppercase text-slate-500"><tr><th class="py-2">Tarea</th><th>Responsable</th><th>Fecha prevista</th><th>Estado</th><th>Comentario / evidencia</th><th class="text-right">Acciones</th></tr></thead>
-    <tbody class="divide-y divide-slate-100">
+    <tbody class="md:divide-y md:divide-slate-100">
     @forelse($tareas as $t)
         <tr @class(['opacity-60' => $t->trashed()])>
-            <td class="py-2 pr-3">{{ $t->descripcion }}
+            <td class="py-2 pr-3 font-medium text-slate-900" data-etiqueta="Tarea">{{ $t->descripcion }}
                 @if($t->trashed())<div class="text-xs text-red-700">Eliminada: {{ $t->motivo_eliminacion }}</div>@endif</td>
-            <td>{{ $t->responsable?->name }}</td>
-            <td @class(['font-semibold text-red-700' => ! $t->trashed() && $t->atrasada()])>{{ $t->fecha_prevista->format('d/m/Y') }}{{ ! $t->trashed() && $t->atrasada() ? ' · atrasada' : '' }}</td>
-            <td><x-mantenimientos.estado :estado="$t->estado" /></td>
-            <td class="max-w-xs text-xs">{{ $t->comentario }}
+            <td class="py-2 pr-3" data-etiqueta="Responsable">{{ $t->responsable?->name }}</td>
+            <td data-etiqueta="Fecha prevista" @class(['py-2 pr-3 tabular-nums', 'font-semibold text-red-700' => ! $t->trashed() && $t->atrasada()])>{{ $t->fecha_prevista->format('d/m/Y') }}{{ ! $t->trashed() && $t->atrasada() ? ' · atrasada' : '' }}</td>
+            <td class="py-2 pr-3" data-etiqueta="Estado"><x-mantenimientos.estado :estado="$t->estado" /></td>
+            <td class="py-2 pr-3 text-xs md:max-w-xs" data-etiqueta="Comentario / evidencia">{{ $t->comentario }}
                 @if($t->evidencia_ruta)<a class="enlace block" href="{{ route('tareas-trabajo.evidencia', $t) }}">Evidencia: {{ $t->evidencia_nombre }}</a>@endif</td>
-            <td class="whitespace-nowrap py-2 text-right">
+            <td class="py-2 text-right"><div class="flex flex-wrap justify-start gap-2 md:justify-end">
                 @if($t->trashed())
-                    @can('restore', $t)<form method="POST" action="{{ route('tareas-trabajo.restore', $t) }}" class="inline">@csrf @method('PATCH')<button class="enlace text-sm" type="submit">Restaurar</button></form>@endcan
+                    @can('restore', $t)<form method="POST" action="{{ route('tareas-trabajo.restore', $t) }}" class="inline">@csrf @method('PATCH')<button class="boton-secundario boton-sm" type="submit">Restaurar</button></form>@endcan
                 @else
-                    @can('avanzar', $t)<button type="button" class="enlace text-sm" data-abrir-modal="avance-{{ $t->id }}">Actualizar</button>@endcan
-                    @can('gestionar', $t)<button type="button" class="enlace ml-3 text-sm" data-abrir-modal="reasignar-{{ $t->id }}">Reasignar</button>@endcan
-                    @can('delete', $t)<button type="button" class="enlace ml-3 text-sm text-red-700" data-abrir-modal="eliminar-tarea-{{ $t->id }}">Eliminar</button>@endcan
+                    @can('avanzar', $t)<button type="button" class="boton boton-sm" data-abrir-modal="avance-{{ $t->id }}">Registrar avance</button>@endcan
+                    @can('gestionar', $t)<button type="button" class="boton-secundario boton-sm" data-abrir-modal="reasignar-{{ $t->id }}">Reasignar</button>@endcan
+                    @can('delete', $t)<button type="button" class="boton-secundario boton-sm border-red-200 text-red-700 hover:bg-red-50" data-abrir-modal="eliminar-tarea-{{ $t->id }}">Eliminar</button>@endcan
                 @endif
-            </td>
+            </div></td>
         </tr>
     @empty
         <tr><td colspan="6" class="py-6 text-center text-slate-500">Sin tareas todavía.</td></tr>
@@ -32,7 +32,7 @@
     @continue($t->trashed())
     @can('avanzar', $t)
         @php($bag = $errors->getBag('avance'.$t->id))
-        <x-modal :id="'avance-'.$t->id" titulo="Actualizar tarea" :abrir="$bag->any()">
+        <x-modal :id="'avance-'.$t->id" titulo="Registrar avance de la tarea" :abrir="$bag->any()">
             <form method="POST" action="{{ route('tareas-trabajo.avance', $t) }}" enctype="multipart/form-data" class="space-y-4">
                 @csrf @method('PATCH')
                 <p class="text-sm text-slate-600">{{ $t->descripcion }}</p>

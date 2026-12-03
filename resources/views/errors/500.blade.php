@@ -1,0 +1,1 @@
+@include('errors.minimal-sigo', ['codigo' => 'Referencia 500', 'titulo' => 'Algo salió mal', 'mensaje' => 'No se pudo completar la operación por un problema del sistema. Tus datos no se modificaron si la acción no llegó a confirmarse. Inténtalo de nuevo en unos minutos; si se repite, avisa al administrador.'])

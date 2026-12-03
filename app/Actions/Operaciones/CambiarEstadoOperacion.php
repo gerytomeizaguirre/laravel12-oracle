@@ -84,6 +84,10 @@ class CambiarEstadoOperacion
             if ($impedimento === null && $origen === EstadoOperacion::Planificada && $destino === EstadoOperacion::EnEjecucion) {
                 $impedimento = $this->preparacionProyecto->impedimentoParaIniciar($operacion);
             }
+            // Fase 2: un proyecto mixto no se planifica sin la justificación de la ejecución mixta.
+            if ($impedimento === null && $origen === EstadoOperacion::Borrador && $destino === EstadoOperacion::Planificada) {
+                $impedimento = $this->preparacionProyecto->impedimentoParaPlanificar($operacion);
+            }
             if ($impedimento !== null) {
                 throw ValidationException::withMessages(['estado' => $impedimento]);
             }

@@ -1,12 +1,12 @@
 <x-layouts.cuenta title="Lecturas por revisar" seccion="Activos y equipos">
-    <h1 class="mb-2 text-3xl font-bold">Lecturas por revisar</h1>
+    <h1 class="titulo-pagina mb-2">Lecturas por revisar</h1>
     <p class="mb-6 text-sm text-slate-600">Lecturas pendientes de los procesos a tu cargo. No puedes revisar las que registraste tú. Mientras estén pendientes no producen efectos.</p>
     <x-avisos />
     @if($lecturas->isEmpty())
         <p class="panel text-sm text-slate-600">No hay lecturas pendientes de revisión.</p>
     @else
         <div class="panel overflow-x-auto">
-            <table class="w-full text-left text-sm">
+            <table class="tabla">
                 <thead class="text-xs uppercase text-slate-500"><tr><th class="py-2 pr-4">Activo</th><th class="py-2 pr-4">Medidor</th><th class="py-2 pr-4">Valor</th><th class="py-2 pr-4">Registrada por</th><th class="py-2">Motivos</th></tr></thead>
                 <tbody class="divide-y divide-slate-200">
                     @foreach($lecturas as $lectura)

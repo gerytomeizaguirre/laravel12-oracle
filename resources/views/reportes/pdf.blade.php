@@ -5,34 +5,45 @@
     <meta charset="UTF-8">
     <title>{{ $documento->reporte->titulo() }}</title>
     <style>
-        @page { margin: 28px 32px 44px 32px; }
+        /* Fase 2 (I): encabezado institucional solo con texto (no hay logotipo suministrado), metadatos en recuadro,
+           filas alternas y totales destacados. Mismos datos, columnas y orden que antes. */
+        @page { margin: 30px 32px 46px 32px; }
         body { font-family: Helvetica, Arial, sans-serif; font-size: 8px; color: #0f172a; }
+        .encabezado { border-bottom: 2px solid #1d4ed8; padding-bottom: 6px; margin-bottom: 8px; }
         .sistema { font-size: 9px; color: #1d4ed8; font-weight: bold; letter-spacing: 0.5px; }
-        h1 { font-size: 15px; margin: 2px 0 6px 0; }
-        .meta { margin: 0 0 8px 0; padding: 0; list-style: none; color: #334155; }
+        .identificador { float: right; font-size: 8px; color: #475569; }
+        h1 { font-size: 16px; margin: 3px 0 0 0; }
+        .meta { width: 100%; margin: 0 0 10px 0; border: 0.5px solid #cbd5e1; background: #f8fafc; }
+        .meta td { border: none; padding: 3px 6px; color: #334155; vertical-align: top; }
+        .meta .rotulo { font-weight: bold; color: #0f172a; width: 60px; }
         .meta li { margin: 1px 0; }
         table { width: 100%; border-collapse: collapse; }
         thead { display: table-header-group; }
         tr { page-break-inside: avoid; }
-        th { background: #e2e8f0; text-align: left; padding: 3px 4px; border: 0.5px solid #cbd5e1; font-size: 7.5px; }
-        td { padding: 3px 4px; border: 0.5px solid #e2e8f0; vertical-align: top; }
+        .datos th { background: #1e3a8a; color: #ffffff; text-align: left; padding: 4px; border: 0.5px solid #1e3a8a; font-size: 7.5px; }
+        .datos td { padding: 3px 4px; border: 0.5px solid #e2e8f0; vertical-align: top; }
+        .datos tbody tr:nth-child(even) td { background: #f1f5f9; }
         .num { text-align: right; white-space: nowrap; }
         .codigo { white-space: nowrap; }
         .vacio { padding: 16px; border: 1px dashed #94a3b8; text-align: center; font-size: 10px; }
-        h2 { font-size: 11px; margin: 12px 0 4px 0; }
-        .totales td { border: none; border-bottom: 0.5px solid #e2e8f0; }
+        h2 { font-size: 11px; margin: 14px 0 4px 0; color: #1e3a8a; }
+        .totales { width: 60%; }
+        .totales td { border: none; border-bottom: 0.5px solid #e2e8f0; padding: 3px 4px; }
+        .totales td.num { font-weight: bold; }
         .notas { color: #78350f; }
     </style>
 </head>
 <body>
-    <div class="sistema">{{ \App\Support\Reportes\DocumentoReporte::SISTEMA }}</div>
-    <h1>{{ $documento->reporte->titulo() }}</h1>
-    <ul class="meta">
-        <li>Generado: {{ $documento->generadoTexto() }}</li>
-        <li>Alcance: {{ $documento->alcance }}</li>
-        <li>Filtros: {{ implode(' · ', $documento->filtros) }}</li>
-        <li>Registros: {{ count($documento->filas) }}</li>
-    </ul>
+    <div class="encabezado">
+        <div class="identificador">Reporte {{ $documento->reporte->clave() }}</div>
+        <div class="sistema">{{ \App\Support\Reportes\DocumentoReporte::SISTEMA }}</div>
+        <h1>{{ $documento->reporte->titulo() }}</h1>
+    </div>
+    <table class="meta">
+        <tr><td>Generado: {{ $documento->generadoTexto() }}</td><td>Registros: {{ count($documento->filas) }}</td></tr>
+        <tr><td colspan="2">Alcance: {{ $documento->alcance }}</td></tr>
+        <tr><td colspan="2">Filtros: {{ implode(' · ', $documento->filtros) }}</td></tr>
+    </table>
 
     @if($documento->filas === [])
         <div class="vacio">No hay registros para los filtros seleccionados</div>
