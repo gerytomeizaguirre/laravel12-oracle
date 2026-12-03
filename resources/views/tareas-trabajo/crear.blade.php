@@ -24,7 +24,7 @@
         </fieldset>
         <div data-solo-contenedor="mantenimiento" @if($pertenece !== 'mantenimiento') hidden @endif>
             <label for="mantenimiento_id" class="mb-2 block text-sm font-medium">Mantenimiento</label>
-            <select id="mantenimiento_id" name="mantenimiento_id" class="campo" data-filtra-responsables @error('mantenimiento_id') aria-invalid="true" aria-describedby="mantenimiento_id-error" @enderror>
+            <select id="mantenimiento_id" name="mantenimiento_id" class="campo" data-tarea-contenedor @error('mantenimiento_id') aria-invalid="true" aria-describedby="mantenimiento_id-error" @enderror>
                 <option value="">Selecciona un mantenimiento</option>
                 @foreach($mantenimientos as $m)<option value="{{ $m->id }}" data-proceso="{{ $m->activo?->proceso_id }}" @selected((string) old('mantenimiento_id', $preseleccion['mantenimiento_id'] ?? '') === (string) $m->id)>{{ $m->codigo }} · {{ $m->nombre }} — {{ $m->activo?->nombre }}</option>@endforeach
             </select>
@@ -32,7 +32,7 @@
         </div>
         <div data-solo-contenedor="proyecto" @if($pertenece !== 'proyecto') hidden @endif>
             <label for="proyecto_id" class="mb-2 block text-sm font-medium">Proyecto</label>
-            <select id="proyecto_id" name="proyecto_id" class="campo" data-filtra-responsables @error('proyecto_id') aria-invalid="true" aria-describedby="proyecto_id-error" @enderror>
+            <select id="proyecto_id" name="proyecto_id" class="campo" data-tarea-contenedor @error('proyecto_id') aria-invalid="true" aria-describedby="proyecto_id-error" @enderror>
                 <option value="">Selecciona un proyecto</option>
                 @foreach($proyectos as $p)<option value="{{ $p->id }}" data-proceso="{{ $p->operacion?->proceso_id }}" @selected((string) old('proyecto_id', $preseleccion['proyecto_id'] ?? '') === (string) $p->id)>{{ $p->codigo }} · {{ $p->operacion?->nombre }}</option>@endforeach
             </select>

@@ -631,6 +631,6 @@ const filtrarResponsablesTarea = (formulario) => {
 document.querySelectorAll('[data-tarea-nueva]').forEach((formulario) => {
     filtrarResponsablesTarea(formulario);
     formulario.addEventListener('change', (evento) => {
-        if (evento.target.matches('[data-elige-contenedor], [data-filtra-responsables]')) filtrarResponsablesTarea(formulario);
+        if (evento.target.matches('[data-elige-contenedor], [data-tarea-contenedor]')) filtrarResponsablesTarea(formulario);
     });
 });
