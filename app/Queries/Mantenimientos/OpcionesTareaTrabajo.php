@@ -33,7 +33,7 @@ class OpcionesTareaTrabajo
     /** @return Collection<int, Proyecto> */
     public function proyectos(User $actor): Collection
     {
-        return Proyecto::query()->visiblePara($actor)->with('operacion:id,codigo,nombre,proceso_id,estado,supervisor_id')
+        return Proyecto::query()->visiblePara($actor)->with('operacion:id,codigo,nombre,area_id,proceso_id,estado,supervisor_id')
             ->orderBy('codigo')->get(['id', 'codigo', 'operacion_id'])
             ->filter(fn (Proyecto $p) => $actor->can('gestionarObra', $p))->values();
     }

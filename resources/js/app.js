@@ -466,7 +466,8 @@ document.querySelectorAll('select[data-filtra-subareas-area]').forEach((area) =>
         document.body.classList.remove('overflow-hidden');
         if (devolverFoco) abrir.focus();
     };
-    const actualizarInert = () => { menu.inert = !escritorio.matches && !menu.dataset.abierto; };
+    // data-abierto vale '' (falso en JS) cuando el menú está abierto: se comprueba su existencia, no su valor.
+    const actualizarInert = () => { menu.inert = !escritorio.matches && menu.dataset.abierto === undefined; };
     abrir.addEventListener('click', () => {
         menu.dataset.abierto = '';
         fondo?.removeAttribute('hidden');

@@ -71,7 +71,7 @@ class TareaTrabajoController extends Controller
         $mantenimientos = $this->opciones->mantenimientos($actor);
         $proyectos = $this->opciones->proyectos($actor);
         abort_if($mantenimientos->isEmpty() && $proyectos->isEmpty(), 403, 'No gestionas mantenimientos abiertos ni proyectos en los que puedas crear tareas.');
-        $procesos = $mantenimientos->map(fn ($m) => $m->activo?->proceso_id)->merge($proyectos->map(fn ($p) => $p->operacion?->proceso_id))
+        $procesos = $mantenimientos->toBase()->map(fn ($m) => $m->activo?->proceso_id)->merge($proyectos->map(fn ($p) => $p->operacion?->proceso_id))
             ->filter()->unique()->values()->all();
 
         return view('tareas-trabajo.crear', [

@@ -144,6 +144,9 @@ class CrudTareasFase2Test extends TestCase
     public function test_crea_tarea_en_un_proyecto(): void
     {
         $proyecto = $this->proyecto();
+        // El formulario debe ofrecer el proyecto gestionable (antes la consulta de opciones omitía el área de la orden).
+        $this->actingAs($this->supervisor)->get(route('tareas-trabajo.create'))->assertOk()
+            ->assertSee('value="'.$proyecto->id.'"', false)->assertDontSee('No tienes proyectos que gestionar.');
         $this->nueva($this->supervisor, ['pertenece_a' => 'proyecto', 'proyecto_id' => $proyecto->id])->assertSessionHasNoErrors();
         $tarea = TareaTrabajo::query()->sole();
         $this->assertSame([null, $proyecto->id], [$tarea->mantenimiento_id, (int) $tarea->proyecto_id]);
