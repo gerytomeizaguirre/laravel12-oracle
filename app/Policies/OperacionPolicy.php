@@ -60,13 +60,20 @@ class OperacionPolicy
 
     public function cambiarEstado(User $actor, Operacion $operacion): bool
     {
-        return ! $operacion->estado->terminal() && $this->gestiona($actor, $operacion);
+        return ! $operacion->estado->terminal() && ($this->gestiona($actor, $operacion) || $this->administraProyectoEnRevision($actor, $operacion));
     }
 
     /** M9.4: repetir la cancelación de una orden ya cancelada (sin efectos) solo para quien la gestiona. */
     public function confirmarCancelacion(User $actor, Operacion $operacion): bool
     {
-        return $operacion->estado === EstadoOperacion::Cancelada && $this->gestiona($actor, $operacion);
+        return $operacion->estado === EstadoOperacion::Cancelada
+            && ($this->gestiona($actor, $operacion) || $this->administraProyectoEnRevision($actor, $operacion));
+    }
+
+    /** Revisión del asesor (config/revision.php): solo la orden central de un proyecto, nunca otras órdenes. */
+    private function administraProyectoEnRevision(User $actor, Operacion $operacion): bool
+    {
+        return RevisionAsesor::administrador($actor, 'proyectos') && $operacion->proyecto()->exists();
     }
 
     /**

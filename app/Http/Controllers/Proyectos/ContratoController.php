@@ -36,7 +36,7 @@ class ContratoController extends Controller
             'desde' => ['nullable', 'date'], 'hasta' => ['nullable', 'date', 'after_or_equal:desde'],
         ]);
         $consulta = Contrato::query()->whereHas('proyecto', fn ($q) => $q->visiblePara($request->user()))
-            ->with(['proyecto.operacion:id,codigo,nombre', 'proveedores:id,codigo,razon_social']);
+            ->with(['proyecto.operacion:id,codigo,nombre,area_id,proceso_id,estado,supervisor_id', 'proveedores:id,codigo,razon_social']);
         if ($f['q'] ?? null) {
             $q = '%'.addcslashes($f['q'], '%_\\').'%';
             $consulta->where(fn ($b) => $b->where('codigo', 'like', $q)->orWhere('referencia', 'like', $q)->orWhere('objeto', 'like', $q));

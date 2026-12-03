@@ -69,6 +69,7 @@ Route::post('/presupuestos-anuales', [PresupuestoAnualController::class, 'store'
 Route::get('/presupuestos-anuales/{presupuesto}', [PresupuestoAnualController::class, 'show'])->name('presupuestos-anuales.show');
 Route::put('/presupuestos-anuales/{presupuesto}/distribucion', [PresupuestoAnualController::class, 'distribuir'])->name('presupuestos-anuales.distribuir');
 Route::post('/presupuestos-anuales/{presupuesto}/reasignaciones', [PresupuestoAnualController::class, 'reasignar'])->name('presupuestos-anuales.reasignar');
+Route::post('/presupuestos-anuales/{presupuesto}/retiros', [PresupuestoAnualController::class, 'retirar'])->name('presupuestos-anuales.retirar');
 
 // Proyectos de construcción: obra, tareas, presupuesto e infraestructura resultante.
 Route::get('/proyectos/{proyecto}/obra', [ObraProyectoController::class, 'show'])->name('obra-proyecto.show');

@@ -194,7 +194,9 @@ class GestionContratos
                     'verificada_at' => now(), 'sha256' => $sha256, 'resultado' => 'verificada',
                     'observaciones' => trim($observacionesFirma),
                 ])->save();
-            } elseif ($actual->estado !== EstadoContrato::Formalizado || ! in_array($destino, [EstadoContrato::Terminado, EstadoContrato::Cancelado], true)) {
+            } elseif (! ($actual->estado === EstadoContrato::Formalizado && in_array($destino, [EstadoContrato::Terminado, EstadoContrato::Cancelado], true))
+                // Un borrador que no llegará a formalizarse se cancela con motivo; conserva su historial y sus versiones.
+                && ! ($actual->estado === EstadoContrato::Borrador && $destino === EstadoContrato::Cancelado)) {
                 throw ValidationException::withMessages(['estado' => 'Esta transición contractual no está permitida.']);
             }
             $actual->estado = $destino;

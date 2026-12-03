@@ -351,6 +351,41 @@ class FlujoInfraestructuraMantenimientoTest extends TestCase
         $this->assertDatabaseHas('movimientos_presupuesto', ['id' => $gasto->id, 'monto' => '300000.00']);
     }
 
+    public function test_retiro_de_asignacion_solo_del_saldo_disponible_vuelve_al_saldo_institucional(): void
+    {
+        $p = $this->presupuesto(); // Área A: 400,000
+        $gasto = new MovimientoPresupuesto;
+        $gasto->forceFill(['presupuesto_anual_id' => $p->id, 'area_id' => $this->areaA->id, 'origen' => 'institucional', 'tipo' => 'gasto',
+            'descripcion' => 'Gasto ejecutado', 'fecha' => '2026-03-02', 'monto' => '250000.00', 'moneda_id' => $p->moneda_id,
+            'registrado_por_id' => $this->admin->id, 'referencia' => 'MP-2026-PRUEBA'])->save();
+        $ruta = route('presupuestos-anuales.retirar', $p);
+
+        $this->actingAs($this->admin)->get(route('presupuestos-anuales.show', $p))->assertOk()->assertSee('Reducir o retirar');
+        $this->actingAs($this->admin)->post($ruta, ['area_id' => $this->areaA->id, 'monto' => '150000.01', 'motivo' => 'Retiro excesivo'])
+            ->assertSessionHasErrorsIn('retiro', 'monto');
+        $this->actingAs($this->supervisor)->post($ruta, ['area_id' => $this->areaA->id, 'monto' => '10', 'motivo' => 'Sin permiso'])->assertForbidden();
+        $this->actingAs($this->admin)->post($ruta, ['area_id' => $this->areaA->id, 'monto' => '150000', 'motivo' => 'Retiro del saldo libre'])
+            ->assertSessionHasNoErrors();
+
+        $p = $p->fresh(['asignaciones', 'movimientos', 'historial']);
+        $this->assertSame(0, $p->balanceArea($this->areaA->id)['disponible']);
+        $this->assertSame(25000000, $p->balanceArea($this->areaA->id)['ejecutado']);
+        $this->assertTrue($p->historial->contains(fn ($h) => $h->accion === 'asignacion.retirada' && $h->motivo === 'Retiro del saldo libre'));
+        $this->assertDatabaseHas('movimientos_presupuesto', ['id' => $gasto->id, 'monto' => '250000.00']);
+        // El retiro vuelve al saldo institucional no distribuido.
+        $this->actingAs($this->admin)->get(route('presupuestos-anuales.show', $p))->assertOk()->assertSee('Sin saldo disponible')
+            ->assertSeeInOrder(['Saldo institucional no distribuido', 'L 150,000.00']);
+    }
+
+    public function test_editar_nombre_de_moneda_conserva_su_codigo(): void
+    {
+        $this->actingAs($this->admin)->put(route('catalogos-presupuestarios.monedas.update', $this->hnl), ['nombre' => 'Lempira hondureño', 'codigo' => 'XXX'])
+            ->assertRedirect(route('catalogos-presupuestarios.index'));
+        $this->assertSame(['HNL', 'Lempira hondureño'], [$this->hnl->fresh()->codigo, $this->hnl->fresh()->nombre]);
+        $this->actingAs($this->supervisor)->put(route('catalogos-presupuestarios.monedas.update', $this->hnl), ['nombre' => 'Otro'])->assertForbidden();
+        $this->actingAs($this->admin)->get(route('catalogos-presupuestarios.index'))->assertOk()->assertSee('Editar HNL');
+    }
+
     public function test_revision_del_asesor_habilita_al_administrador_en_mantenimientos(): void
     {
         $this->actingAs($this->admin)->get(route('mantenimientos.create'))->assertForbidden();

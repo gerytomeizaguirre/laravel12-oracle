@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Proyectos;
 
+use App\Actions\Operaciones\CambiarEstadoOperacion;
 use App\Actions\Proyectos\ActualizarProyecto;
 use App\Actions\Proyectos\CrearProyecto;
 use App\Actions\Proyectos\RegistrarJustificacionMixta;
@@ -247,5 +248,16 @@ class ProyectoController extends Controller
         }
 
         return redirect()->route('proyectos.show', $proyecto)->with('status', 'Justificación de la ejecución mixta registrada. Quedó guardada en el historial del proyecto.');
+    }
+
+    /** Cancelar el proyecto: cancela su orden central con motivo (conserva historial; libera reservas y actividades). */
+    public function cancelar(Request $request, Proyecto $proyecto, CambiarEstadoOperacion $cambiar): RedirectResponse
+    {
+        Gate::authorize('cancelar', $proyecto);
+        $datos = $request->validateWithBag('cancelar', ['motivo' => ['required', 'string', 'min:5', 'max:1000']],
+            ['motivo.required' => 'Indica el motivo de la cancelación.', 'motivo.min' => 'El motivo debe tener al menos 5 caracteres.']);
+        $cambiar->ejecutar($request->user(), $proyecto->operacion, EstadoOperacion::Cancelada, $datos['motivo']);
+
+        return redirect()->route('proyectos.index')->with('status', "Proyecto {$proyecto->codigo} cancelado. Conserva su historial.");
     }
 }

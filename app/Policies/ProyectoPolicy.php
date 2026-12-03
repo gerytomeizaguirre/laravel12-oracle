@@ -101,6 +101,14 @@ class ProyectoPolicy
             || $this->gestiona($actor, $proyecto);
     }
 
+    /** Cancelar el proyecto = cancelar su orden central (mismas reglas y efectos de CambiarEstadoOperacion). */
+    public function cancelar(User $actor, Proyecto $proyecto): bool
+    {
+        $orden = $proyecto->operacion;
+
+        return $orden !== null && $orden->estado->puedePasarA(EstadoOperacion::Cancelada) && $actor->can('cambiarEstado', $orden);
+    }
+
     private function gestiona(User $actor, Proyecto $proyecto): bool
     {
         $orden = $proyecto->operacion;

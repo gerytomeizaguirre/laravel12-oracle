@@ -40,9 +40,16 @@
                     <td class="px-4 py-3">@if($m->trashed())<span class="etiqueta etiqueta-peligro">Eliminado</span>@else<x-mantenimientos.estado :estado="$m->estado" />@endif</td>
                     <td class="px-4 py-3"><div class="flex flex-nowrap justify-end gap-2" data-acciones-mantenimiento>
                         <x-boton-icono icono="ver" :etiqueta="'Ver '.$m->codigo" :href="route('mantenimientos.show', $m)" />
-                        @can('editar', $m)<x-boton-icono icono="editar" :etiqueta="'Editar '.$m->codigo" :href="route('mantenimientos.edit', $m)" />@endcan
-                        @can('delete', $m)<x-boton-icono icono="papelera" tono="peligro" :etiqueta="'Eliminar '.$m->codigo" :href="route('mantenimientos.show', ['mantenimiento' => $m, 'accion' => 'eliminar'])" />@endcan
-                        @can('restore', $m)<form method="POST" action="{{ route('mantenimientos.restore', $m) }}">@csrf @method('PATCH')<x-boton-icono icono="restaurar" tipo="submit" :etiqueta="'Restaurar '.$m->codigo" /></form>@endcan
+                        @if($m->trashed())
+                            @can('restore', $m)<form method="POST" action="{{ route('mantenimientos.restore', $m) }}">@csrf @method('PATCH')<x-boton-icono icono="activar" tono="exito" tipo="submit" :etiqueta="'Activar '.$m->codigo" /></form>@endcan
+                        @else
+                            @can('update', $m)
+                                <x-boton-icono icono="editar" :etiqueta="'Editar '.$m->codigo" :href="route('mantenimientos.edit', $m)"
+                                    :deshabilitado="Gate::allows('editar', $m) ? null : 'solo se edita la programación de un mantenimiento programado'" />
+                                <x-boton-icono icono="desactivar" tono="peligro" :etiqueta="'Desactivar '.$m->codigo" :href="route('mantenimientos.show', ['mantenimiento' => $m, 'accion' => 'eliminar'])"
+                                    :deshabilitado="Gate::allows('delete', $m) ? null : 'un mantenimiento iniciado, finalizado o con costos conserva su trazabilidad'" />
+                            @endcan
+                        @endif
                     </div></td>
                 </tr>
             @empty

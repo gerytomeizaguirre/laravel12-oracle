@@ -65,7 +65,7 @@
             <div><dt class="font-semibold text-slate-800">Disponible</dt><dd>Asignado + ingresos − reservado − gastado. Es lo que el área aún puede usar.</dd></div>
         </dl>
         <div class="tabla-contenedor"><table class="mt-4 w-full min-w-[900px] text-left text-sm [&_td]:px-2 [&_th]:px-2 [&_th]:whitespace-nowrap" data-balances>
-            <thead class="text-xs uppercase text-slate-500"><tr><th class="py-2">Área</th><th class="text-right">%</th><th class="text-right">Asignado</th><th class="text-right">Reservado</th><th class="text-right">Gastado</th><th class="text-right">Ingresos</th><th class="text-right">Disponible</th><th class="w-40"></th></tr></thead>
+            <thead class="text-xs uppercase text-slate-500"><tr><th class="py-2">Área</th><th class="text-right">%</th><th class="text-right">Asignado</th><th class="text-right">Reservado</th><th class="text-right">Gastado</th><th class="text-right">Ingresos</th><th class="text-right">Disponible</th><th class="w-40"></th>@can('update', $p)<th class="text-right">Acciones</th>@endcan</tr></thead>
             <tbody class="divide-y divide-slate-100">
             @forelse($balances as $b)
                 @php($consumo = $b['asignado'] > 0 ? min(100, round(($b['comprometido'] + $b['ejecutado']) * 100 / $b['asignado'])) : 0)
@@ -78,9 +78,31 @@
                     <td class="whitespace-nowrap text-right">{{ $fmt($b['ingresos']) }}</td>
                     <td class="whitespace-nowrap text-right font-semibold" data-disponible>{{ $fmt($b['disponible']) }}</td>
                     <td class="pl-4"><div class="h-2 rounded bg-slate-100" title="Consumo {{ $consumo }} %"><div class="h-2 rounded bg-blue-600" style="width: {{ $consumo }}%"></div></div><span class="text-xs text-slate-500">{{ $consumo }} % consumido</span></td>
+                    @can('update', $p)
+                        @php($retirable = $p->retirableArea((int) $b['asignacion']->area_id))
+                        @php($bolsaRetiro = (string) old('area_id') === (string) $b['asignacion']->area_id && $errors->getBag('retiro')->any())
+                        <td class="text-right">
+                            @if($retirable > 0)
+                                <button type="button" class="boton-secundario boton-sm whitespace-nowrap" data-abrir-modal="retiro-{{ $b['asignacion']->area_id }}">Reducir o retirar</button>
+                                <x-modal :id="'retiro-'.$b['asignacion']->area_id" :titulo="'Reducir o retirar asignación · '.$b['asignacion']->area->nombre" :abrir="$bolsaRetiro">
+                                    <form method="POST" action="{{ route('presupuestos-anuales.retirar', $p) }}" class="space-y-4 text-left">
+                                        @csrf <input type="hidden" name="area_id" value="{{ $b['asignacion']->area_id }}">
+                                        <p class="text-sm text-slate-700">Disponible para retirar: <strong>{{ $fmt($retirable) }}</strong>. Solo sale el saldo libre: lo reservado ({{ $fmt($b['comprometido']) }}) y lo gastado ({{ $fmt($b['ejecutado']) }}) se conservan, igual que el historial del área. El monto vuelve al saldo institucional no distribuido.</p>
+                                        <div><label for="retiro-monto-{{ $b['asignacion']->area_id }}" class="mb-1 block text-sm font-medium">Monto a retirar</label>
+                                            <input id="retiro-monto-{{ $b['asignacion']->area_id }}" name="monto" type="number" step="0.01" min="0.01" max="{{ number_format($retirable / 100, 2, '.', '') }}" required class="campo" value="{{ $bolsaRetiro ? old('monto') : number_format($retirable / 100, 2, '.', '') }}">
+                                            <p class="mt-1 text-xs text-slate-500">Con el monto completo se retira todo el saldo disponible del área.</p></div>
+                                        <div><label for="retiro-motivo-{{ $b['asignacion']->area_id }}" class="mb-1 block text-sm font-medium">Motivo (obligatorio)</label>
+                                            <input id="retiro-motivo-{{ $b['asignacion']->area_id }}" name="motivo" required minlength="5" maxlength="300" class="campo" value="{{ $bolsaRetiro ? old('motivo') : '' }}"></div>
+                                        @if($bolsaRetiro)@foreach($errors->getBag('retiro')->all() as $error)<p class="text-sm text-red-700" role="alert">{{ $error }}</p>@endforeach @endif
+                                        <div class="flex justify-end gap-3"><button type="button" class="boton-secundario" data-cerrar-modal>Cancelar</button><button type="submit" class="boton">Retirar</button></div>
+                                    </form>
+                                </x-modal>
+                            @else<span class="text-xs text-slate-500" title="Todo lo asignado está comprometido o gastado">Sin saldo disponible</span>@endif
+                        </td>
+                    @endcan
                 </tr>
             @empty
-                <tr><td colspan="8" class="py-6 text-center text-slate-500">Aún no hay áreas con asignación{{ $todasLasAreas ? '' : ' visibles para tu cuenta' }}.</td></tr>
+                <tr><td colspan="9" class="py-6 text-center text-slate-500">Aún no hay áreas con asignación{{ $todasLasAreas ? '' : ' visibles para tu cuenta' }}.</td></tr>
             @endforelse
             </tbody>
         </table></div>

@@ -43,4 +43,22 @@ class CatalogoPresupuestarioController extends Controller
 
         return redirect()->route('catalogos-presupuestarios.index')->with('status', "Categoría {$categoria->codigo} ".($request->boolean('activo') ? 'activada.' : 'desactivada: las partidas existentes la conservan.'));
     }
+
+    public function monedaActualizar(Request $request, Moneda $moneda, GestionarCatalogoPresupuestario $gestionar): RedirectResponse
+    {
+        $datos = $request->validateWithBag('editar-moneda-'.$moneda->id, ['nombre' => ['required', 'string', 'min:2', 'max:100']]);
+        $gestionar->editar($request->user(), $moneda, $datos['nombre']);
+
+        return redirect()->route('catalogos-presupuestarios.index')->with('status', "Moneda {$moneda->codigo} actualizada.");
+    }
+
+    public function categoriaActualizar(Request $request, CategoriaPresupuestaria $categoria, GestionarCatalogoPresupuestario $gestionar): RedirectResponse
+    {
+        $datos = $request->validateWithBag('editar-categoria-'.$categoria->id, [
+            'nombre' => ['required', 'string', 'min:2', 'max:100'], 'descripcion' => ['nullable', 'string', 'max:255'],
+        ]);
+        $gestionar->editar($request->user(), $categoria, $datos['nombre'], $datos['descripcion'] ?? null);
+
+        return redirect()->route('catalogos-presupuestarios.index')->with('status', "Categoría {$categoria->codigo} actualizada.");
+    }
 }

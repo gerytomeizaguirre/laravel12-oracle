@@ -24,7 +24,7 @@
     </section>
 
     <div class="grid gap-6 lg:grid-cols-2">
-        @foreach(['monedas' => ['Monedas', $monedas, 'catalogos-presupuestarios.monedas.estado'], 'categorias' => ['Categorías', $categorias, 'catalogos-presupuestarios.categorias.estado']] as $clave => [$titulo, $fichas, $ruta])
+        @foreach(['monedas' => ['Monedas', $monedas, 'catalogos-presupuestarios.monedas.estado', 'catalogos-presupuestarios.monedas.update', 'moneda'], 'categorias' => ['Categorías', $categorias, 'catalogos-presupuestarios.categorias.estado', 'catalogos-presupuestarios.categorias.update', 'categoria']] as $clave => [$titulo, $fichas, $ruta, $rutaEditar, $tipoFicha])
             <section class="panel min-w-0" aria-labelledby="{{ $clave }}-titulo">
                 <h2 id="{{ $clave }}-titulo" class="text-lg font-semibold">{{ $titulo }}</h2>
                 <ul class="mt-4 divide-y text-sm">
@@ -32,11 +32,27 @@
                         <li class="flex flex-wrap items-center justify-between gap-3 py-3">
                             <span class="min-w-0 break-words"><span class="font-semibold">{{ $ficha->codigo }}</span> · {{ $ficha->nombre }}
                                 <span class="ml-1 text-xs {{ $ficha->activo ? 'text-teal-800' : 'text-slate-500' }}">{{ $ficha->activo ? 'Activa' : 'Inactiva' }}</span></span>
-                            <form method="POST" action="{{ route($ruta, $ficha) }}">
-                                @csrf @method('PATCH')
-                                <input type="hidden" name="activo" value="{{ $ficha->activo ? 0 : 1 }}">
-                                <x-boton-icono tipo="submit" :icono="$ficha->activo ? 'desactivar' : 'activar'" :tono="$ficha->activo ? 'peligro' : 'exito'" :etiqueta="($ficha->activo ? 'Desactivar ' : 'Activar ').$ficha->codigo" />
-                            </form>
+                            @php($bolsa = 'editar-'.$tipoFicha.'-'.$ficha->id)
+                            <div class="flex flex-nowrap gap-2">
+                                <x-boton-icono icono="editar" :etiqueta="'Editar '.$ficha->codigo" data-abrir-modal="{{ $bolsa }}" />
+                                <form method="POST" action="{{ route($ruta, $ficha) }}">
+                                    @csrf @method('PATCH')
+                                    <input type="hidden" name="activo" value="{{ $ficha->activo ? 0 : 1 }}">
+                                    <x-boton-icono tipo="submit" :icono="$ficha->activo ? 'desactivar' : 'activar'" :tono="$ficha->activo ? 'peligro' : 'exito'" :etiqueta="($ficha->activo ? 'Desactivar ' : 'Activar ').$ficha->codigo" />
+                                </form>
+                            </div>
+                            <x-modal :id="$bolsa" :titulo="'Editar '.$ficha->codigo" :abrir="$errors->getBag($bolsa)->any()">
+                                <form method="POST" action="{{ route($rutaEditar, $ficha) }}" class="space-y-4">
+                                    @csrf @method('PUT')
+                                    <p class="text-xs text-slate-500">El código {{ $ficha->codigo }} es permanente: lo usan los presupuestos y partidas registrados.</p>
+                                    <div><label for="{{ $bolsa }}-nombre" class="mb-1 block text-sm font-medium">Nombre</label>
+                                        <input id="{{ $bolsa }}-nombre" name="nombre" class="campo" required maxlength="100" value="{{ $errors->getBag($bolsa)->any() ? old('nombre') : $ficha->nombre }}"></div>
+                                    @if($tipoFicha === 'categoria')<div><label for="{{ $bolsa }}-descripcion" class="mb-1 block text-sm font-medium">Descripción</label>
+                                        <input id="{{ $bolsa }}-descripcion" name="descripcion" class="campo" maxlength="255" value="{{ $errors->getBag($bolsa)->any() ? old('descripcion') : $ficha->descripcion }}"></div>@endif
+                                    @foreach($errors->getBag($bolsa)->all() as $error)<p class="text-sm text-red-700" role="alert">{{ $error }}</p>@endforeach
+                                    <div class="flex justify-end gap-3"><button type="button" class="boton-secundario" data-cerrar-modal>Cancelar</button><button type="submit" class="boton">Guardar</button></div>
+                                </form>
+                            </x-modal>
                         </li>
                     @empty
                         <li class="py-3 text-slate-500">Sin registros.</li>

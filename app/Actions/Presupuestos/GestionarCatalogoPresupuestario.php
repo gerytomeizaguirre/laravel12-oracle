@@ -43,6 +43,26 @@ class GestionarCatalogoPresupuestario
         }
     }
 
+    /** Corrige el nombre (y la descripción de una categoría). El código no cambia: lo usan presupuestos y partidas. */
+    public function editar(User $actor, Moneda|CategoriaPresupuestaria $ficha, string $nombre, ?string $descripcion = null): void
+    {
+        Gate::forUser($actor)->authorize('presupuestos.administrar');
+        DB::transaction(function () use ($actor, $ficha, $nombre, $descripcion) {
+            $ficha = $ficha->newQuery()->lockForUpdate()->findOrFail($ficha->getKey());
+            $valores = ['nombre' => $nombre];
+            if ($ficha instanceof CategoriaPresupuestaria) {
+                $valores['descripcion'] = $descripcion;
+            }
+            $ficha->forceFill($valores);
+            if (! $ficha->isDirty()) {
+                return;
+            }
+            $campos = array_keys($ficha->getDirty());
+            $ficha->save();
+            $this->auditoria->registrarCatalogoPresupuestario('catalogo_presupuestario.editado', $ficha, $actor, $campos, ['codigo' => $ficha->codigo]);
+        });
+    }
+
     public function cambiarEstado(User $actor, Moneda|CategoriaPresupuestaria $ficha, bool $activo): void
     {
         Gate::forUser($actor)->authorize('presupuestos.administrar');

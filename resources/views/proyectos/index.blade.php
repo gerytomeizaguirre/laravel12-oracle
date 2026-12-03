@@ -53,7 +53,22 @@
                                 <div class="flex flex-nowrap gap-2" data-acciones-proyecto>
                                     <x-boton-icono icono="ver" :etiqueta="'Ver el proyecto '.$proyecto->codigo" :href="route('proyectos.show', $proyecto)" />
                                     @can('update', $proyecto)<x-boton-icono icono="editar" :etiqueta="'Editar el proyecto '.$proyecto->codigo" :href="route('proyectos.edit', $proyecto)" />@endcan
+                                    @can('cancelar', $proyecto)<x-boton-icono icono="desactivar" tono="peligro" :etiqueta="'Cancelar el proyecto '.$proyecto->codigo" data-abrir-modal="cancelar-proyecto-{{ $proyecto->id }}" />@endcan
                                 </div>
+                                @can('cancelar', $proyecto)
+                                    @php($abrirCancelar = (string) old('proyecto_cancelado') === (string) $proyecto->id && $errors->any())
+                                    <x-modal :id="'cancelar-proyecto-'.$proyecto->id" titulo="Cancelar proyecto" :abrir="$abrirCancelar">
+                                        <form method="POST" action="{{ route('proyectos.cancelar', $proyecto) }}" class="space-y-4">
+                                            @csrf @method('PATCH')
+                                            <input type="hidden" name="proyecto_cancelado" value="{{ $proyecto->id }}">
+                                            <p class="text-sm text-slate-700">Se cancelará <strong>{{ $proyecto->codigo }}</strong> y su orden central {{ $orden->codigo }}. Es definitivo: el proyecto conserva su historial, sus actividades pendientes se cancelan y sus reservas se liberan.</p>
+                                            <div><label for="motivo-cancelar-{{ $proyecto->id }}" class="mb-1 block text-sm font-medium">Motivo (obligatorio)</label>
+                                                <textarea id="motivo-cancelar-{{ $proyecto->id }}" name="motivo" rows="3" minlength="5" maxlength="1000" required class="campo">{{ $abrirCancelar ? old('motivo') : '' }}</textarea></div>
+                                            @if($abrirCancelar)@foreach(array_merge($errors->getBag('cancelar')->all(), $errors->getBag('default')->all()) as $error)<p class="text-sm text-red-700" role="alert">{{ $error }}</p>@endforeach @endif
+                                            <div class="flex justify-end gap-3"><button type="button" class="boton-secundario" data-cerrar-modal>Volver</button><button type="submit" class="boton bg-red-700 hover:bg-red-800">Cancelar proyecto</button></div>
+                                        </form>
+                                    </x-modal>
+                                @endcan
                             </div>
                         </div>
                         <dl class="mt-3 grid gap-x-6 gap-y-2 text-sm sm:grid-cols-2 xl:grid-cols-4">

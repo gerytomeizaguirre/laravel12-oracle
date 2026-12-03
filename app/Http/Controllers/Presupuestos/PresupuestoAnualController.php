@@ -14,6 +14,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
 /** Presupuesto anual: total, distribución porcentual por áreas, balances y estado de cuenta. */
@@ -93,7 +94,9 @@ class PresupuestoAnualController extends Controller
             'filtros' => $filtros,
             'areas' => Area::query()->where('activo', true)->orderBy('nombre')->get(['id', 'codigo', 'nombre']),
             'totalCentavos' => $totalCentavos,
-            'noDistribuido' => $totalCentavos - $distribuido,
+            // Los retiros de asignación (reasignaciones negativas sin contrapartida) vuelven al saldo institucional.
+            'noDistribuido' => $totalCentavos - $distribuido - (int) $presupuesto->movimientos->where('tipo', TipoMovimientoPresupuesto::Reasignacion)
+                ->sum(fn ($m) => PresupuestoAnual::centavos($m->monto)),
             'todasLasAreas' => $visibles === null,
             'mayoresMantenimientos' => $mayores('mantenimiento', fn ($m) => $m->codigo.' · '.$m->nombre, 'mantenimientos.show'),
             'mayoresProyectos' => $mayores('proyecto', fn ($p) => 'Proyecto '.$p->codigo, 'obra-proyecto.show'),
@@ -122,5 +125,21 @@ class PresupuestoAnualController extends Controller
         $this->gestion->reasignar($request->user(), $presupuesto, (int) $v['desde'], (int) $v['hacia'], (string) $v['monto'], $v['motivo']);
 
         return back()->with('status', 'Reasignación registrada.');
+    }
+
+    public function retirar(Request $request, PresupuestoAnual $presupuesto): RedirectResponse
+    {
+        Gate::authorize('update', $presupuesto);
+        $v = $request->validateWithBag('retiro', [
+            'area_id' => ['required', 'integer', 'min:1'], 'monto' => ['required', 'numeric', 'min:0.01'],
+            'motivo' => ['required', 'string', 'min:5', 'max:300'],
+        ]);
+        try {
+            $this->gestion->retirar($request->user(), $presupuesto, (int) $v['area_id'], (string) $v['monto'], $v['motivo']);
+        } catch (ValidationException $e) {
+            throw $e->errorBag('retiro'); // el aviso se muestra en la ventana del área
+        }
+
+        return back()->with('status', 'Asignación reducida. El monto vuelve al saldo institucional; gastos, compromisos e historial se conservan.');
     }
 }

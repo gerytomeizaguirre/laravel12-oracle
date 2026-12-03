@@ -190,6 +190,36 @@ class GestionPresupuestoAnual
         });
     }
 
+    /**
+     * Reducir o retirar la asignación de un área (Administrador): sale del área solo lo que tiene disponible y vuelve al
+     * saldo institucional no distribuido. Compromisos, gastos y movimientos anteriores no se tocan; queda en el historial.
+     */
+    public function retirar(User $actor, PresupuestoAnual $presupuesto, int $areaId, string $monto, string $motivo): void
+    {
+        Gate::forUser($actor)->authorize('update', $presupuesto);
+
+        DB::transaction(function () use ($actor, $presupuesto, $areaId, $monto, $motivo) {
+            $actual = PresupuestoAnual::query()->with(['asignaciones', 'movimientos', 'moneda'])->lockForUpdate()->findOrFail($presupuesto->id);
+            Gate::forUser($actor)->authorize('update', $actual);
+            if (! $actual->asignaciones->firstWhere('area_id', $areaId)) {
+                throw ValidationException::withMessages(['monto' => 'El área no tiene asignación en este presupuesto.']);
+            }
+            $centavos = PresupuestoAnual::centavos($monto);
+            $retirable = $actual->retirableArea($areaId);
+            if ($centavos <= 0) {
+                throw ValidationException::withMessages(['monto' => 'El monto debe ser mayor que cero.']);
+            }
+            if ($centavos > $retirable) {
+                throw ValidationException::withMessages(['monto' => 'Solo se puede retirar el saldo disponible del área ('
+                    .PresupuestoAnual::formato($retirable, $actual->moneda).'); lo comprometido y lo gastado se conservan.']);
+            }
+            $this->movimiento($actor, $actual, $areaId, 'institucional', null, null, TipoMovimientoPresupuesto::Reasignacion,
+                ($centavos === $retirable ? 'Retiro del saldo disponible' : 'Reducción de la asignación').' (vuelve al saldo institucional) — '.$motivo,
+                now()->toDateString(), -$centavos / 100);
+            $this->historial($actor, $actual, $areaId, 'asignacion.retirada', null, null, null, -$centavos, $motivo);
+        });
+    }
+
     private function movimiento(User $actor, PresupuestoAnual $p, ?int $areaId, string $origen, ?int $mantenimientoId, ?int $proyectoId,
         TipoMovimientoPresupuesto $tipo, string $descripcion, string $fecha, float $monto, ?int $compromisoId = null): MovimientoPresupuesto
     {
