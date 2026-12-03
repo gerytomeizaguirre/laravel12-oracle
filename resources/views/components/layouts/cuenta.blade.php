@@ -28,6 +28,8 @@
     ];
     $menu = collect($enlaces)->where('visible')->map(fn ($e) => $e + ['actual' => request()->routeIs(...(array) $e['activa'])]);
     $actual = $menu->firstWhere('actual');
+    // Si la vista declara como sección el nombre del grupo («Organización / Organización»), se muestra la opción activa.
+    $seccionVisible = $actual !== null && $seccion === $actual['grupo'] ? $actual['texto'] : $seccion;
     $sinLeer = $u->unreadNotifications()->count();
     // Fase 1 (J) / Fase 2 (E): campana con los últimos avisos propios (sin push ni WebSockets).
     $recientes = $u->notifications()->latest()->orderByDesc('id')->limit(6)->get();
@@ -79,7 +81,7 @@
                     <ol class="flex min-w-0 items-center gap-1.5 text-slate-500">
                         <li class="hidden sm:block">{{ $actual['grupo'] ?? 'SIGO' }}</li>
                         <li class="hidden sm:block" aria-hidden="true">/</li>
-                        <li class="truncate font-semibold text-slate-900" aria-current="page">{{ $seccion }}</li>
+                        <li class="truncate font-semibold text-slate-900" aria-current="page">{{ $seccionVisible }}</li>
                     </ol>
                 </nav>
             </div>

@@ -63,7 +63,7 @@
     </section>
     <section class="panel" aria-labelledby="mantenimientos-titulo">
         <h2 id="mantenimientos-titulo" class="text-lg font-semibold">Mantenimientos recientes de sus activos</h2>
-        <div class="tabla-contenedor">@include('mantenimientos.partials.tabla', ['mantenimientos' => $mantenimientos])</div>
+        <div>@include('mantenimientos.partials.tabla', ['mantenimientos' => $mantenimientos])</div>
     </section>
 
     @can('darDeBaja', $infraestructura)

@@ -101,6 +101,16 @@ class CrudOrganizacionFase2Test extends TestCase
 
     // ------------------------------------------------------------------ Áreas y subáreas
 
+    public function test_ubicacion_sin_grupo_repetido_y_mantenimientos_apilables_en_celular(): void
+    {
+        $infra = $this->infraestructura();
+        $this->actingAs($this->admin)->get(route('infraestructuras.show', $infra))->assertOk()
+            ->assertSee('aria-current="page">Infraestructuras críticas</li>', false)
+            ->assertDontSee('aria-current="page">Organización</li>', false)
+            ->assertSee('data-tabla-mantenimientos', false)->assertSee('tabla-apilable', false);
+        $this->actingAs($this->admin)->get(route('areas.index'))->assertOk()->assertSee('aria-current="page">Áreas</li>', false);
+    }
+
     public function test_ficha_del_area_presenta_subareas_infraestructuras_y_activos_por_secciones(): void
     {
         $subarea = $this->subarea($this->elec, ['codigo' => 'SUB-N', 'nombre' => 'Zona norte']);
