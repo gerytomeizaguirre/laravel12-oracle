@@ -104,6 +104,22 @@ class CrudMantenimientosFase2Test extends TestCase
         $this->actingAs($this->supervisor)->get(route('mantenimientos.show', $m))->assertOk()->assertDontSee('data-editar-mantenimiento', false);
     }
 
+    public function test_listado_muestra_editar_y_desactivar_con_motivo_cuando_no_aplican(): void
+    {
+        $m = $this->crear('preventivo');
+        $html = $this->actingAs($this->supervisor)->get(route('mantenimientos.index'))->assertOk()->getContent();
+        $this->assertStringContainsString('href="'.route('mantenimientos.edit', $m).'"', $html);
+        $this->assertStringContainsString('aria-label="Desactivar '.$m->codigo.'"', $html);
+
+        $this->actingAs($this->supervisor)->patch(route('mantenimientos.estado', $m), ['estado' => 'en_ejecucion'])->assertSessionHasNoErrors();
+        $html = $this->actingAs($this->supervisor)->get(route('mantenimientos.index'))->assertOk()->getContent();
+        $this->assertStringNotContainsString('href="'.route('mantenimientos.edit', $m).'"', $html);
+        $this->assertStringContainsString('aria-label="Editar '.$m->codigo.' (no disponible:', $html);
+        $this->assertStringContainsString('aria-label="Desactivar '.$m->codigo.' (no disponible:', $html);
+        // Sin facultad de gestión no aparecen.
+        $this->assertStringNotContainsString('Editar '.$m->codigo, $this->actingAs($this->operador)->get(route('mantenimientos.index'))->getContent());
+    }
+
     public function test_correctivo_editado_sigue_siendo_de_una_sola_vez(): void
     {
         $m = $this->crear('correctivo');

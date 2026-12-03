@@ -48,7 +48,7 @@ class MantenimientoController extends Controller
                 ->orWhereHas('activo', fn ($a) => $a->where('nombre', 'like', '%'.$v.'%')->orWhere('codigo', 'like', '%'.$v.'%'))));
 
         return view('mantenimientos.index', [
-            'mantenimientos' => $consulta->with(['activo:id,codigo,nombre,infraestructura_id', 'activo.infraestructura:id,codigo,nombre', 'responsable:id,name'])
+            'mantenimientos' => $consulta->with(['activo:id,codigo,nombre,infraestructura_id,proceso_id,activo', 'activo.proceso:id,area_id,activo', 'activo.infraestructura:id,codigo,nombre', 'responsable:id,name'])
                 ->withCount(['tareas', 'tareas as tareas_completadas_count' => fn ($q) => $q->where('estado', EstadoTareaTrabajo::Completada->value)])
                 ->orderByRaw("case estado when 'en_ejecucion' then 0 when 'programado' then 1 else 2 end")->orderBy('fecha_programada')
                 ->paginate(20)->withQueryString(),
