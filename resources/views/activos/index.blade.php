@@ -88,7 +88,14 @@
                             <td class="max-w-[12rem] break-words p-4">{{ $activo->ubicacion ?? 'Sin registrar' }}</td>
                             <td class="p-4">@include('activos.partials.estado-tecnico')</td>
                             <td class="p-4">@include('procesos.partials.estado', ['ficha' => $activo])</td>
-                            <td class="p-4"><x-boton-icono icono="ver" :etiqueta="'Ver ficha de '.$activo->nombre" :href="route('activos.show', $activo)" /></td>
+                            <td class="p-4"><div class="flex flex-nowrap gap-2" data-acciones-activo>
+                                <x-boton-icono icono="ver" :etiqueta="'Ver ficha de '.$activo->nombre" :href="route('activos.show', $activo)" />
+                                @can('update', $activo)<x-boton-icono icono="editar" :etiqueta="'Editar '.$activo->nombre" :href="route('activos.edit', $activo)" />
+                                    <form method="POST" action="{{ route($activo->activo ? 'activos.desactivar' : 'activos.activar', $activo) }}"
+                                        data-confirmar="¿{{ $activo->activo ? 'Desactivar' : 'Activar' }} {{ $activo->codigo }}? Se conservan su ficha, relaciones e historial. El estado técnico no cambia.">
+                                        @csrf @method('PATCH')<x-boton-icono :icono="$activo->activo ? 'desactivar' : 'activar'" :tono="$activo->activo ? 'peligro' : 'exito'" tipo="submit" :etiqueta="($activo->activo ? 'Desactivar ' : 'Activar ').$activo->nombre" />
+                                    </form>@endcan
+                            </div></td>
                         </tr>
                     @endforeach
                 </tbody>

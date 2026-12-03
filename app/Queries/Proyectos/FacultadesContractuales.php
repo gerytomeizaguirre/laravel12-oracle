@@ -6,6 +6,7 @@ use App\Enums\FacultadContractual;
 use App\Enums\Rol;
 use App\Models\DesignacionContractual;
 use App\Models\User;
+use App\Support\RevisionAsesor;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 
@@ -13,6 +14,9 @@ class FacultadesContractuales
 {
     public function tiene(User $actor, int $areaId, int $procesoId, FacultadContractual $facultad): bool
     {
+        if (RevisionAsesor::administrador($actor, 'contratacion')) {
+            return true;
+        }
         if (! $actor->activo || $actor->rolDefinido() !== Rol::Supervisor
             || ! $actor->supervisaArea($areaId) || ! $actor->tieneProcesoAsignado($procesoId)) {
             return false;
@@ -25,6 +29,9 @@ class FacultadesContractuales
 
     public function tieneAlguna(User $actor, FacultadContractual $facultad): bool
     {
+        if (RevisionAsesor::administrador($actor, 'contratacion')) {
+            return true;
+        }
         if (! $actor->activo || $actor->rolDefinido() !== Rol::Supervisor) {
             return false;
         }

@@ -50,6 +50,12 @@ abstract class TestCase extends BaseTestCase
                 'filesystems.disks.local.root' => $discos.'/local',
                 'filesystems.disks.privado.root' => $discos.'/privado',
                 'filesystems.disks.public.root' => $discos.'/public',
+                // Las pruebas validan las reglas aprobadas (B-23/B-30, facultades contractuales y símbolo de la moneda de
+                // cada registro); los ajustes de revisión del asesor se activan explícitamente en las pruebas que los cubren.
+                'revision.administrador_gestiona_mantenimientos' => false,
+                'revision.administrador_gestiona_proyectos' => false,
+                'revision.administrador_gestiona_contratacion' => false,
+                'moneda.simbolo_visible' => null,
             ]);
         });
         $app->make(Kernel::class)->bootstrap();

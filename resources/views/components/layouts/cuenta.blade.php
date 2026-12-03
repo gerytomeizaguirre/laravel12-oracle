@@ -56,16 +56,12 @@
             </button>
         </div>
         <nav aria-label="Navegación principal" data-menu-principal class="mt-4">
-            @foreach($menu->groupBy('grupo') as $grupo => $items)
+            {{-- «Mi perfil» y «Cerrar sesión» están en el menú del usuario (encabezado); no se repiten en la barra lateral. --}}
+            @foreach($menu->where('grupo', '!=', 'Perfil')->groupBy('grupo') as $grupo => $items)
                 <p class="menu-grupo">{{ $grupo }}</p>
                 @foreach($items as $item)
                     <a href="{{ route($item['ruta']) }}" @if($item['actual']) aria-current="page" @endif class="menu-enlace"><x-icono :nombre="$item['icono']" />{{ $item['texto'] }}</a>
                 @endforeach
-                @if($grupo === 'Perfil')
-                    <form method="POST" action="{{ route('logout') }}" data-menu-cerrar-sesion>@csrf
-                        <button type="submit" class="menu-enlace w-full text-left"><x-icono nombre="salir" />Cerrar sesión</button>
-                    </form>
-                @endif
             @endforeach
         </nav>
         <p class="mt-auto px-3 pt-8 text-xs leading-5 text-slate-400">Sistema Integral de<br>Gestión Operativa</p>

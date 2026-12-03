@@ -7,6 +7,7 @@ use App\Enums\Rol;
 use App\Models\Activo;
 use App\Models\Mantenimiento;
 use App\Models\User;
+use App\Support\RevisionAsesor;
 
 /**
  * Mantenimientos sobre activos:
@@ -29,13 +30,17 @@ class MantenimientoPolicy
 
     public function create(User $actor): bool
     {
-        return $actor->tienePermiso('mantenimiento.gestionar') && $actor->rolDefinido() === Rol::Supervisor;
+        return ($actor->tienePermiso('mantenimiento.gestionar') && $actor->rolDefinido() === Rol::Supervisor)
+            || RevisionAsesor::administrador($actor, 'mantenimientos');
     }
 
     /** Facultad sobre un activo concreto (también para elegirlo en el formulario). */
     public function gestionaActivo(User $actor, Activo $activo): bool
     {
         $proceso = $activo->proceso;
+        if (RevisionAsesor::administrador($actor, 'mantenimientos')) {
+            return $proceso !== null && $proceso->area_id !== null && $activo->activo;
+        }
 
         return $this->create($actor) && $proceso !== null && $proceso->area_id !== null && $activo->activo
             && $actor->tieneProcesoAsignado((int) $proceso->id) && $actor->supervisaArea((int) $proceso->area_id);

@@ -80,11 +80,16 @@ class GestionPresupuestoAnual
                 }
                 $montoAnterior = (int) round(PresupuestoAnual::centavos($actual->monto_total) * $anterior / 100);
                 $montoNuevo = (int) round(PresupuestoAnual::centavos($actual->monto_total) * $nuevo / 100);
-                // No se reduce un área por debajo de lo ya comprometido y ejecutado.
+                // Reducir o retirar solo sobre el saldo realmente disponible: compromisos, gastos e historial se conservan.
                 if ($montoNuevo < $montoAnterior) {
-                    $balance = $actual->balanceArea($areaId);
-                    if ($balance['disponible'] - ($montoAnterior - $montoNuevo) < 0) {
-                        throw ValidationException::withMessages(['porcentajes' => 'No se puede reducir un área por debajo de lo comprometido y ejecutado.']);
+                    $retirable = $actual->retirableArea($areaId);
+                    if ($montoAnterior - $montoNuevo > $retirable) {
+                        $total = PresupuestoAnual::centavos($actual->monto_total);
+                        $minimo = $total > 0 ? ceil(($montoAnterior - $retirable) * 10000 / $total) / 100 : 0;
+                        $area = Area::query()->whereKey($areaId)->value('nombre');
+                        throw ValidationException::withMessages(['porcentajes' => sprintf(
+                            '%s: solo se puede retirar su saldo disponible (%s). El porcentaje mínimo es %s %%; lo comprometido y lo gastado se conservan.',
+                            $area, PresupuestoAnual::formato($retirable, $actual->moneda), number_format($minimo, 2, '.', ''))]);
                     }
                 }
                 if ($asignacion) {

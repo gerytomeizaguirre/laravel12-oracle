@@ -5,6 +5,7 @@ namespace App\Actions\Operaciones;
 use App\Enums\Rol;
 use App\Models\Area;
 use App\Models\User;
+use App\Support\RevisionAsesor;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -20,7 +21,8 @@ class VerificarResponsablesOperacion
         $this->areaActiva($areaId);
 
         // B-30: sin excepción por rol. Solo un Supervisor activo que siga a cargo del área (filas bloqueadas) gestiona sus órdenes.
-        if (! $actor->activo || $actor->rolDefinido() !== Rol::Supervisor || ! $this->supervisa($actor->id, $areaId)) {
+        if (! RevisionAsesor::administrador($actor, 'proyectos')
+            && (! $actor->activo || $actor->rolDefinido() !== Rol::Supervisor || ! $this->supervisa($actor->id, $areaId))) {
             throw ValidationException::withMessages(['area_id' => 'Solo puedes gestionar operaciones de tus áreas a cargo.']);
         }
 

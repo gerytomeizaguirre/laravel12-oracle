@@ -28,9 +28,10 @@ class PresupuestoAnualPolicy
         return $actor->tienePermiso('presupuestos.administrar');
     }
 
+    /** Los presupuestos de años pasados son históricos: no se redistribuyen ni se reasignan. */
     public function update(User $actor, PresupuestoAnual $presupuesto): bool
     {
-        return $actor->tienePermiso('presupuestos.administrar');
+        return $actor->tienePermiso('presupuestos.administrar') && ! $presupuesto->esHistorico();
     }
 
     /** Áreas cuyo balance puede ver el actor (null = todas). @return list<int>|null */

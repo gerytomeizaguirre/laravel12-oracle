@@ -12,13 +12,13 @@
             <td class="py-2 pr-3" data-etiqueta="Estado"><x-mantenimientos.estado :estado="$t->estado" /></td>
             <td class="py-2 pr-3 text-xs md:max-w-xs" data-etiqueta="Comentario / evidencia">{{ $t->comentario }}
                 @if($t->evidencia_ruta)<a class="enlace block" href="{{ route('tareas-trabajo.evidencia', $t) }}">Evidencia: {{ $t->evidencia_nombre }}</a>@endif</td>
-            <td class="py-2 text-right"><div class="flex flex-wrap justify-start gap-2 md:justify-end">
+            <td class="py-2 text-right"><div class="flex flex-col items-start gap-2 md:items-end">
                 @if($t->trashed())
                     @can('restore', $t)<form method="POST" action="{{ route('tareas-trabajo.restore', $t) }}" class="inline">@csrf @method('PATCH')<x-boton-icono icono="restaurar" tipo="submit" :etiqueta="'Restaurar la tarea '.$t->descripcion" /></form>@endcan
                 @else
-                    @can('avanzar', $t)<button type="button" class="boton boton-sm" data-abrir-modal="avance-{{ $t->id }}">Registrar avance</button>@endcan
-                    @can('gestionar', $t)<button type="button" class="boton-secundario boton-sm" data-abrir-modal="reasignar-{{ $t->id }}">Reasignar</button>@endcan
-                    @can('delete', $t)<x-boton-icono icono="papelera" tono="peligro" :etiqueta="'Eliminar la tarea '.$t->descripcion" data-abrir-modal="eliminar-tarea-{{ $t->id }}" />@endcan
+                    @can('delete', $t)<div class="flex flex-nowrap gap-2"><x-boton-icono icono="papelera" tono="peligro" :etiqueta="'Eliminar la tarea '.$t->descripcion" data-abrir-modal="eliminar-tarea-{{ $t->id }}" /></div>@endcan
+                    <div class="flex flex-wrap gap-2 md:justify-end">@can('avanzar', $t)<button type="button" class="boton boton-sm" data-abrir-modal="avance-{{ $t->id }}">Registrar avance</button>@endcan
+                    @can('gestionar', $t)<button type="button" class="boton-secundario boton-sm" data-abrir-modal="reasignar-{{ $t->id }}">Reasignar</button>@endcan</div>
                 @endif
             </div></td>
         </tr>

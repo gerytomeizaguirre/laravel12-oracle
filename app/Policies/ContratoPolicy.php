@@ -10,6 +10,7 @@ use App\Models\Contrato;
 use App\Models\Proyecto;
 use App\Models\User;
 use App\Queries\Proyectos\FacultadesContractuales;
+use App\Support\RevisionAsesor;
 
 class ContratoPolicy
 {
@@ -34,7 +35,8 @@ class ContratoPolicy
      */
     public function verValores(User $actor): bool
     {
-        return $this->viewAny($actor) && in_array($actor->rolDefinido(), [Rol::Supervisor, Rol::Auditor], true);
+        return $this->viewAny($actor) && (in_array($actor->rolDefinido(), [Rol::Supervisor, Rol::Auditor], true)
+            || RevisionAsesor::administrador($actor, 'contratacion'));
     }
 
     public function verDetalle(User $actor, Contrato $contrato): bool

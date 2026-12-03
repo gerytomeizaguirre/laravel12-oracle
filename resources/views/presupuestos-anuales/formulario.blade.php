@@ -7,7 +7,7 @@
         <x-campo name="anio" type="number" label="Año" :value="now()->year" min="2000" max="2100" required />
         <div><label for="moneda_id" class="mb-2 block text-sm font-medium">Moneda</label>
             <select id="moneda_id" name="moneda_id" class="campo" required>
-                @foreach($monedas as $mo)<option value="{{ $mo->id }}" @selected((string) old('moneda_id', $monedas->firstWhere('codigo', config('moneda.predeterminada'))?->id) === (string) $mo->id)>{{ \App\Support\Presupuestos\Dinero::simbolo($mo->codigo) }} · {{ $mo->nombre }}</option>@endforeach
+                @foreach($monedas as $mo)<option value="{{ $mo->id }}" @selected((string) old('moneda_id', $monedas->firstWhere('codigo', config('moneda.predeterminada'))?->id) === (string) $mo->id)>{{ $mo->nombre }}</option>@endforeach
             </select></div>
         <x-campo name="monto_total" type="number" step="0.01" min="1" label="Monto total" required />
         <div class="md:col-span-3"><label for="descripcion" class="mb-2 block text-sm font-medium">Descripción</label>

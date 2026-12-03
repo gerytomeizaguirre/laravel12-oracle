@@ -406,7 +406,7 @@ class IntegridadReportesTest extends TestCase
         // Auditor: solo el proceso asignado (asignación del contexto común), incluida su economía, sin formularios de modificación.
         $this->assertSame(1, $this->datos('economico', $this->auditor, $this->hoy())['unidades']);
         $html = $this->actingAs($this->auditor)->get(route('reportes.index', ['reporte' => 'economico'] + $this->hoy()))->assertOk()->getContent();
-        $this->assertSame(2, substr_count($html, 'method="POST"'), 'Solo los formularios de cerrar sesión (menú lateral y menú de la cuenta).');
+        $this->assertSame(1, substr_count($html, 'method="POST"'), 'Solo el formulario de cerrar sesión del menú de la cuenta.');
         // B-01: el alcance informado coincide con el aplicado (procesos asignados, no todas las áreas).
         $this->assertStringContainsString('Auditor: consulta de los procesos asignados explícitamente', $html);
         $this->assertStringNotContainsString('todas las áreas y procesos', $html);

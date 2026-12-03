@@ -40,7 +40,7 @@
                             <td class="p-4"><div class="flex flex-wrap gap-2">
                                 <x-boton-icono icono="ver" :etiqueta="'Ver el proceso '.$proceso->nombre" :href="route('procesos.show', $proceso)" />
                                 @can('update', $proceso)<x-boton-icono icono="editar" :etiqueta="'Editar el proceso '.$proceso->nombre" :href="route('procesos.edit', $proceso)" />
-                                    @if($proceso->activo)<x-boton-icono icono="mas" :etiqueta="'Nueva subárea en '.$proceso->nombre" :href="route('procesos.subareas.create', $proceso)" />@endif@endcan
+                                    @if($proceso->activo)<x-boton-icono icono="mas" :etiqueta="'Nueva subárea en '.$proceso->nombre" :href="route('procesos.subareas.create', $proceso)" />@endif @endcan
                             </div></td>
                         </tr>
                     @endforeach

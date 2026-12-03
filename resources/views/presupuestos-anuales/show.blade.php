@@ -5,6 +5,7 @@
         <div><p class="antetitulo"><a class="enlace" href="{{ route('presupuestos-anuales.index') }}">Presupuestos</a> · {{ $p->anio }}</p>
             <h1 class="titulo-pagina">Presupuesto anual {{ $p->anio }}</h1>
             @if($p->demostrativo)<p class="etiqueta etiqueta-aviso mt-2">Datos demostrativos · sin valor institucional</p>@endif
+            @if($p->esHistorico())<p class="etiqueta mt-2" data-presupuesto-historico>Histórico · solo consulta</p>@endif
         </div>
         @can('update', $p)
             <div class="flex gap-3"><button type="button" class="boton" data-abrir-modal="modal-distribucion">Distribuir por áreas</button>
@@ -145,10 +146,12 @@
             <form method="POST" action="{{ route('presupuestos-anuales.distribuir', $p) }}" class="space-y-3">
                 @csrf @method('PUT')
                 <p class="text-xs text-slate-500">La suma no puede superar 100 %. El resto queda como saldo institucional no distribuido. Cada cambio queda en el historial.</p>
+                <p class="text-xs text-slate-500">Para reducir o retirar la asignación de un área solo se puede tomar su saldo disponible; sus compromisos, gastos e historial se conservan.</p>
                 @foreach($areas as $a)
                     @php($actual = $p->asignaciones->firstWhere('area_id', $a->id))
                     <div class="flex items-center gap-3"><label for="pct-{{ $a->id }}" class="flex-1 text-sm">{{ $a->nombre }}</label>
                         <input id="pct-{{ $a->id }}" name="porcentajes[{{ $a->id }}]" type="number" step="0.01" min="0" max="100" class="campo w-28" value="{{ $actual ? (float) $actual->porcentaje : '' }}"><span class="text-sm">%</span></div>
+                    @if($actual)<p class="-mt-2 text-xs text-slate-500" data-retirable="{{ $a->id }}">Disponible para retirar: {{ $fmt($p->retirableArea((int) $a->id)) }}</p>@endif
                 @endforeach
                 <x-campo name="motivo" label="Motivo del cambio (opcional)" maxlength="500" bag="distribucion" id="dist-motivo" />
                 @foreach($errors->getBag('distribucion')->all() as $error)<p class="text-sm text-red-700">{{ $error }}</p>@endforeach

@@ -50,7 +50,7 @@
                             <label for="moneda_id" class="mb-2 block text-sm font-medium">Moneda</label>
                             <select id="moneda_id" name="moneda_id" required class="campo" @if($error('moneda_id')) aria-invalid="true" aria-describedby="moneda_id-error" @endif>
                                 <option value="">Selecciona la moneda</option>
-                                @foreach($monedas as $m)<option value="{{ $m->id }}" @selected((string) old('moneda_id', $monedas->firstWhere('codigo', config('moneda.predeterminada'))?->id) === (string) $m->id)>{{ \App\Support\Presupuestos\Dinero::simbolo($m->codigo) }} · {{ $m->nombre }}</option>@endforeach
+                                @foreach($monedas as $m)<option value="{{ $m->id }}" @selected((string) old('moneda_id', $monedas->firstWhere('codigo', config('moneda.predeterminada'))?->id) === (string) $m->id)>{{ $m->nombre }}</option>@endforeach
                             </select>
                             @if($error('moneda_id'))<p id="moneda_id-error" class="mt-2 text-sm text-red-700">{{ $error('moneda_id') }}</p>@endif
                             <p class="mt-1 text-xs text-slate-600">Todas las partidas usan esta moneda; no se mezclan monedas ni se aplican tipos de cambio.</p>

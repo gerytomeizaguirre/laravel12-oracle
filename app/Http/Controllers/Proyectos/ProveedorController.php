@@ -13,6 +13,7 @@ use App\Models\DocumentoProveedor;
 use App\Models\Proceso;
 use App\Models\Proveedor;
 use App\Support\ArchivosPrivados;
+use App\Support\RevisionAsesor;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -27,7 +28,7 @@ class ProveedorController extends Controller
     {
         Gate::authorize('viewAny', Proveedor::class);
         $f = $request->validate(['q' => ['nullable', 'string', 'max:120'], 'activo' => ['nullable', Rule::in(['0', '1'])]]);
-        $soloAlcance = $request->user()->rolDefinido() === Rol::Administrador;
+        $soloAlcance = $request->user()->rolDefinido() === Rol::Administrador && ! RevisionAsesor::administrador($request->user(), 'contratacion');
         // B-23/B-31: el Administrador solo lista los históricos sin alcance completo, con datos mínimos para regularizarlos.
         $consulta = Proveedor::query()->when($soloAlcance, fn ($q) => $q->pendientesDeAlcance())
             ->when($request->user()->rolDefinido() === Rol::Auditor,
@@ -53,9 +54,12 @@ class ProveedorController extends Controller
         Gate::authorize('create', Proveedor::class);
 
         return view('proveedores.formulario', ['proveedor' => null, 'tokenEnvio' => (string) Str::uuid(),
-            'areas' => Area::query()->where('activo', true)->whereIn('id', request()->user()->idsAreasSupervisadas())
+            'areas' => Area::query()->where('activo', true)
+                ->when(! RevisionAsesor::administrador(request()->user(), 'contratacion'), fn ($q) => $q->whereIn('id', request()->user()->idsAreasSupervisadas()))
                 ->orderBy('nombre')->get(),
-            'procesos' => Proceso::query()->where('activo', true)->whereIn('id', request()->user()->consultaProcesosAsignados())->orderBy('nombre')->get()]);
+            'procesos' => Proceso::query()->where('activo', true)
+                ->when(! RevisionAsesor::administrador(request()->user(), 'contratacion'), fn ($q) => $q->whereIn('id', request()->user()->consultaProcesosAsignados()))
+                ->orderBy('nombre')->get()]);
     }
 
     public function store(Request $request, GestionProveedores $gestion): RedirectResponse

@@ -5,7 +5,6 @@
             <p class="subtitulo">Preventivos, correctivos y predictivos sobre activos existentes.</p>
         </div>
         <div class="flex flex-wrap gap-3">
-            <a class="boton-secundario" href="{{ route('matriz-mantenimiento.index') }}"><x-icono nombre="descargar" />Matriz anual (Excel)</a>
             @can('create', App\Models\Mantenimiento::class)<a class="boton" href="{{ route('mantenimientos.create') }}"><x-icono nombre="mas" />Nuevo mantenimiento</a>@endcan
         </div>
     </div>
@@ -27,7 +26,7 @@
         <table class="tabla min-w-[900px]">
             <thead class="bg-slate-50 text-xs uppercase text-slate-500"><tr>
                 <th class="px-4 py-3">Código</th><th class="px-4 py-3">Mantenimiento</th><th class="px-4 py-3">Activo / infraestructura</th>
-                <th class="px-4 py-3">Tipo · periodicidad</th><th class="px-4 py-3">Fecha</th><th class="px-4 py-3">Responsable</th><th class="px-4 py-3">Tareas</th><th class="px-4 py-3">Estado</th></tr></thead>
+                <th class="px-4 py-3">Tipo · periodicidad</th><th class="px-4 py-3">Fecha</th><th class="px-4 py-3">Responsable</th><th class="px-4 py-3">Tareas</th><th class="px-4 py-3">Estado</th><th class="px-4 py-3 text-right">Acciones</th></tr></thead>
             <tbody class="divide-y divide-slate-100">
             @forelse($mantenimientos as $m)
                 <tr @class(['opacity-60' => $m->trashed()])>
@@ -39,9 +38,15 @@
                     <td class="px-4 py-3">{{ $m->responsable?->name ?? 'Sin asignar' }}</td>
                     <td class="px-4 py-3">@if($m->tareas_count)@php($pct = (int) round($m->tareas_completadas_count * 100 / $m->tareas_count))<span class="whitespace-nowrap tabular-nums">{{ $m->tareas_completadas_count }}/{{ $m->tareas_count }} · {{ $pct }} %</span><span class="barra mt-1 block h-1.5 w-20" aria-hidden="true"><span class="barra-relleno block {{ $pct === 100 ? 'bg-emerald-600' : '' }}" style="width: {{ $pct }}%"></span></span>@else<span class="text-slate-500">Sin tareas</span>@endif</td>
                     <td class="px-4 py-3">@if($m->trashed())<span class="etiqueta etiqueta-peligro">Eliminado</span>@else<x-mantenimientos.estado :estado="$m->estado" />@endif</td>
+                    <td class="px-4 py-3"><div class="flex flex-nowrap justify-end gap-2" data-acciones-mantenimiento>
+                        <x-boton-icono icono="ver" :etiqueta="'Ver '.$m->codigo" :href="route('mantenimientos.show', $m)" />
+                        @can('editar', $m)<x-boton-icono icono="editar" :etiqueta="'Editar '.$m->codigo" :href="route('mantenimientos.edit', $m)" />@endcan
+                        @can('delete', $m)<x-boton-icono icono="papelera" tono="peligro" :etiqueta="'Eliminar '.$m->codigo" :href="route('mantenimientos.show', ['mantenimiento' => $m, 'accion' => 'eliminar'])" />@endcan
+                        @can('restore', $m)<form method="POST" action="{{ route('mantenimientos.restore', $m) }}">@csrf @method('PATCH')<x-boton-icono icono="restaurar" tipo="submit" :etiqueta="'Restaurar '.$m->codigo" /></form>@endcan
+                    </div></td>
                 </tr>
             @empty
-                <tr><td colspan="8" class="px-4 py-10 text-center text-slate-500"><p class="font-medium text-slate-700">No hay mantenimientos con estos filtros.</p><a class="enlace mt-1 inline-block text-sm" href="{{ route('mantenimientos.index') }}">Quitar filtros</a></td></tr>
+                <tr><td colspan="9" class="px-4 py-10 text-center text-slate-500"><p class="font-medium text-slate-700">No hay mantenimientos con estos filtros.</p><a class="enlace mt-1 inline-block text-sm" href="{{ route('mantenimientos.index') }}">Quitar filtros</a></td></tr>
             @endforelse
             </tbody>
         </table>

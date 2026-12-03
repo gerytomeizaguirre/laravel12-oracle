@@ -187,7 +187,7 @@
         </x-modal>
     @endcan
     @can('delete', $m)
-        <x-modal id="modal-eliminar" titulo="Eliminar mantenimiento" :abrir="$errors->getBag('eliminar')->any()">
+        <x-modal id="modal-eliminar" titulo="Eliminar mantenimiento" :abrir="$errors->getBag('eliminar')->any() || request('accion') === 'eliminar'">
             <form method="POST" action="{{ route('mantenimientos.destroy', $m) }}" class="space-y-4">
                 @csrf @method('DELETE')
                 <p class="text-sm text-slate-600">El mantenimiento se conserva en el historial con tu usuario, la fecha y el motivo, y puede restaurarse.</p>

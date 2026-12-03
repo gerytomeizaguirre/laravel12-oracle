@@ -46,12 +46,12 @@
                     <td @class(['whitespace-nowrap px-4 py-3 tabular-nums', 'font-semibold text-red-700' => $atrasada])>{{ $t->fecha_prevista->format('d/m/Y') }}
                         @if($atrasada)<span class="etiqueta etiqueta-peligro mt-1 flex w-fit">Atrasada</span>@elseif($esHoy)<span class="etiqueta etiqueta-info mt-1 flex w-fit">Hoy</span>@endif</td>
                     <td class="px-4 py-3"><x-mantenimientos.estado :estado="$t->estado" /></td>
-                    <td class="px-4 py-3 text-right"><div class="flex flex-wrap justify-end gap-2" data-acciones-tarea>
-                        <x-boton-icono icono="ver" :etiqueta="'Ver la tarea '.$t->descripcion" :href="route('tareas-trabajo.show', $t)" />
+                    <td class="px-4 py-3 text-right"><div class="flex flex-col items-end gap-2" data-acciones-tarea>
+                        <div class="flex flex-nowrap gap-2"><x-boton-icono icono="ver" :etiqueta="'Ver la tarea '.$t->descripcion" :href="route('tareas-trabajo.show', $t)" />
                         @can('update', $t)<x-boton-icono icono="editar" :etiqueta="'Editar la tarea '.$t->descripcion" :href="route('tareas-trabajo.edit', $t)" />@endcan
-                        @can('avanzar', $t)<button type="button" class="boton-secundario boton-sm whitespace-nowrap" data-abrir-modal="avance-{{ $t->id }}">Registrar avance</button>@endcan
                         @can('delete', $t)<x-boton-icono icono="papelera" tono="peligro" :etiqueta="'Eliminar la tarea '.$t->descripcion" :href="route('tareas-trabajo.show', ['tarea' => $t, 'eliminar' => $t->id])" />@endcan
-                        @can('restore', $t)<x-boton-icono icono="restaurar" :etiqueta="'Restaurar la tarea '.$t->descripcion" :href="route('tareas-trabajo.show', $t)" />@endcan
+                        @can('restore', $t)<x-boton-icono icono="restaurar" :etiqueta="'Restaurar la tarea '.$t->descripcion" :href="route('tareas-trabajo.show', $t)" />@endcan</div>
+                        @can('avanzar', $t)<button type="button" class="boton-secundario boton-sm whitespace-nowrap" data-abrir-modal="avance-{{ $t->id }}">Registrar avance</button>@endcan
                     </div></td>
                 </tr>
             @empty

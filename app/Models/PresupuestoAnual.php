@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\TipoMovimientoPresupuesto;
+use App\Support\Presupuestos\Dinero;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -62,6 +63,18 @@ class PresupuestoAnual extends Model
      *
      * @return array{asignado:int, comprometido:int, ejecutado:int, ingresos:int, disponible:int}
      */
+    /** Año anterior al actual (calendario de la organización): solo consulta. */
+    public function esHistorico(): bool
+    {
+        return (int) $this->anio < (int) now(Operacion::ZONA)->year;
+    }
+
+    /** Lo que se puede retirar de un área sin tocar compromisos, gastos ni historial: su saldo disponible (≥ 0). */
+    public function retirableArea(int $areaId): int
+    {
+        return max(0, $this->balanceArea($areaId)['disponible']);
+    }
+
     public function balanceArea(int $areaId): array
     {
         $asignacion = $this->asignaciones->firstWhere('area_id', $areaId);
@@ -82,7 +95,7 @@ class PresupuestoAnual extends Model
 
     public static function formato(int $centavos, ?Moneda $moneda = null): string
     {
-        $simbolo = \App\Support\Presupuestos\Dinero::simbolo($moneda?->codigo);
+        $simbolo = Dinero::simbolo($moneda?->codigo);
 
         return trim($simbolo.' '.number_format($centavos / 100, 2, '.', ','));
     }

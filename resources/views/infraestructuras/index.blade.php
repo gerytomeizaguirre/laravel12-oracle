@@ -25,7 +25,7 @@
                     <td class="px-4 py-3"><x-infraestructuras.criticidad :valor="$i->criticidad" /></td>
                     <td class="px-4 py-3">{{ $i->estado->etiqueta() }}</td>
                     <td class="px-4 py-3 text-right">{{ $i->activos_count }}</td>
-                    <td class="px-4 py-3"><div class="flex flex-wrap justify-end gap-2" data-acciones-infraestructura>
+                    <td class="px-4 py-3"><div class="flex flex-nowrap justify-end gap-2" data-acciones-infraestructura>
                         <x-boton-icono icono="ver" :etiqueta="'Ver '.$i->codigo" :href="route('infraestructuras.show', $i)" />
                         @can('update', $i)<x-boton-icono icono="editar" :etiqueta="'Editar '.$i->codigo" :href="route('infraestructuras.edit', $i)" />@endcan
                         @can('darDeBaja', $i)<x-boton-icono icono="desactivar" tono="peligro" :etiqueta="'Dar de baja '.$i->codigo" :href="route('infraestructuras.show', ['infraestructura' => $i, 'accion' => 'baja'])" />@endcan

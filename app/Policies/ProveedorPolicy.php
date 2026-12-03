@@ -7,6 +7,7 @@ use App\Enums\Rol;
 use App\Models\Proveedor;
 use App\Models\User;
 use App\Queries\Proyectos\FacultadesContractuales;
+use App\Support\RevisionAsesor;
 
 class ProveedorPolicy
 {
@@ -19,6 +20,9 @@ class ProveedorPolicy
     {
         if (! $this->viewAny($actor)) {
             return false;
+        }
+        if (RevisionAsesor::administrador($actor, 'contratacion')) {
+            return true;
         }
         if ($actor->rolDefinido() === Rol::Auditor) {
             return $proveedor->contratos()->whereHas('proyecto', fn ($q) => $q->visiblePara($actor))->exists();

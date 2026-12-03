@@ -12,6 +12,7 @@ use App\Models\SolicitudAutorizacion;
 use App\Models\User;
 use App\Queries\Presupuestos\FacultadesEconomicas;
 use App\Support\Presupuestos\DecisionesFinancieras;
+use App\Support\RevisionAsesor;
 
 /**
  * Matriz de ARQUITECTURA_SIGO.md con B-30 (D-02 §2.4, A-03): el Administrador consulta todas las órdenes y su historial,
@@ -45,8 +46,10 @@ class OperacionPolicy
     /** B-30: Supervisor con al menos un área activa a cargo (operaciones.gestionar ya no incluye al Administrador). */
     public function create(User $actor): bool
     {
-        return $actor->tienePermiso('operaciones.gestionar') && $actor->rolDefinido() === Rol::Supervisor
-            && $actor->areasSupervisadas()->where('areas.activo', true)->exists();
+        // Revisión del asesor: el Administrador crea la orden central de un proyecto (config/revision.php).
+        return ($actor->tienePermiso('operaciones.gestionar') && $actor->rolDefinido() === Rol::Supervisor
+            && $actor->areasSupervisadas()->where('areas.activo', true)->exists())
+            || RevisionAsesor::administrador($actor, 'proyectos');
     }
 
     /** Edición ordinaria: solo estados no terminales y solo quien gestiona el área de la operación. */

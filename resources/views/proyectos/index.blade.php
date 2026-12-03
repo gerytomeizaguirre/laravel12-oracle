@@ -4,7 +4,7 @@
             <h1 class="titulo-pagina">Proyectos</h1>
             <p class="mt-2 max-w-3xl text-sm text-slate-600">Proyectos de tu alcance con su orden central de trabajo. El estado mostrado es el estado operativo real de la orden.</p>
         </div>
-        @can('create', \App\Models\Proyecto::class)<a class="boton" href="{{ route('proyectos.create') }}">Registrar proyecto</a>@endcan
+        @can('create', \App\Models\Proyecto::class)<a class="boton" href="{{ route('proyectos.create') }}"><x-icono nombre="mas" />Nuevo proyecto</a>@endcan
     </div>
     <x-avisos />
     <form action="{{ route('proyectos.index') }}" method="GET" class="panel mb-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-5" aria-label="Filtros de proyectos">
@@ -50,6 +50,10 @@
                             </div>
                             <div class="flex flex-wrap items-center gap-2">
                                 <x-operaciones.estado :estado="$orden->estado" />
+                                <div class="flex flex-nowrap gap-2" data-acciones-proyecto>
+                                    <x-boton-icono icono="ver" :etiqueta="'Ver el proyecto '.$proyecto->codigo" :href="route('proyectos.show', $proyecto)" />
+                                    @can('update', $proyecto)<x-boton-icono icono="editar" :etiqueta="'Editar el proyecto '.$proyecto->codigo" :href="route('proyectos.edit', $proyecto)" />@endcan
+                                </div>
                             </div>
                         </div>
                         <dl class="mt-3 grid gap-x-6 gap-y-2 text-sm sm:grid-cols-2 xl:grid-cols-4">

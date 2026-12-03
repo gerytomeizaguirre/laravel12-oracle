@@ -30,7 +30,7 @@ class PresupuestosM101Test extends TestCase
     public function test_crear_presupuesto_con_moneda_explicita_y_version_uno_en_borrador(): void
     {
         $this->actingAs($this->laura)->get(route('operaciones.presupuesto.show', $this->operacion))->assertOk()
-            ->assertSee(['Esta orden no tiene presupuesto', 'Crear presupuesto', 'XTS · Moneda de prueba']);
+            ->assertSee(['Esta orden no tiene presupuesto', 'Crear presupuesto', 'Moneda de prueba']);
 
         $this->crear(null, ['justificacion' => 'Sustitución del tablero principal.'])
             ->assertRedirect(route('operaciones.presupuesto.show', $this->operacion))->assertSessionHasNoErrors();

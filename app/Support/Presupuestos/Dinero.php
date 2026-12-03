@@ -133,6 +133,10 @@ final class Dinero
      */
     public static function simbolo(?string $codigo): string
     {
+        $visible = config('moneda.simbolo_visible');
+        if (is_string($visible) && $visible !== '') {
+            return $visible;
+        }
         $codigo = strtoupper(trim((string) $codigo));
 
         return ['GTQ' => 'Q', 'HNL' => 'L', 'USD' => 'US$', 'EUR' => '€', 'MXN' => 'MX$', 'CRC' => '₡'][$codigo] ?? $codigo;

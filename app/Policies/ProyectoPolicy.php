@@ -8,6 +8,7 @@ use App\Enums\Rol;
 use App\Models\Operacion;
 use App\Models\Proyecto;
 use App\Models\User;
+use App\Support\RevisionAsesor;
 
 /**
  * M8.1:
@@ -46,7 +47,8 @@ class ProyectoPolicy
     /** Además debe poder crear la orden central (mismas reglas de área a cargo de M5). */
     public function create(User $actor): bool
     {
-        return $actor->tienePermiso('proyectos.gestionar') && $actor->can('create', Operacion::class);
+        return ($actor->tienePermiso('proyectos.gestionar') && $actor->can('create', Operacion::class))
+            || RevisionAsesor::administrador($actor, 'proyectos');
     }
 
     /**
@@ -102,6 +104,9 @@ class ProyectoPolicy
     private function gestiona(User $actor, Proyecto $proyecto): bool
     {
         $orden = $proyecto->operacion;
+        if (RevisionAsesor::administrador($actor, 'proyectos')) {
+            return $orden !== null;
+        }
 
         // B-30: solo el Supervisor del área con el proceso asignado gestiona el proyecto.
         return $actor->tienePermiso('proyectos.gestionar') && $actor->rolDefinido() === Rol::Supervisor
