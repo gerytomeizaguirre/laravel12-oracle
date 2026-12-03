@@ -13,7 +13,7 @@
                 <button class="boton" type="submit">Nuevo contrato</button>
             </form>
         @else
-            <p class="max-w-sm text-xs text-slate-500" data-sin-nuevo-contrato>Para registrar un contrato necesitas la facultad contractual de gestor en un proyecto externo o mixto vigente de tu alcance. El contrato nuevo queda en borrador hasta formalizarlo.</p>
+            <p class="max-w-sm text-xs text-slate-500" data-sin-nuevo-contrato>Tu cuenta no puede registrar contratos. Solo puede hacerlo quien el Administrador designó como <strong>gestor contractual</strong> del área y el proceso de un proyecto <strong>externo o mixto</strong> activo (los proyectos internos no llevan contrato). Todo contrato nuevo empieza como <strong>borrador</strong> y no tiene efecto hasta que se formaliza.</p>
         @endif
     </div>
     @include('contratos.partials.pestanas')

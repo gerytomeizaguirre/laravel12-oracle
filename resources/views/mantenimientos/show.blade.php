@@ -69,6 +69,7 @@
         @include('tareas-trabajo.partials.lista', ['tareas' => $tareas, 'responsables' => $responsables])
     </section>
 
+    @if($verCostos)
     <section class="panel mt-6" aria-labelledby="costos-titulo" data-costos-mantenimiento>
         <div class="flex flex-wrap items-center justify-between gap-3">
             <h2 id="costos-titulo" class="text-lg font-semibold">Costos y presupuesto del área</h2>
@@ -96,6 +97,7 @@
             </tbody>
         </table>
     </section>
+    @endif
 
     <section class="panel mt-6" aria-labelledby="historial-titulo">
         <h2 id="historial-titulo" class="text-lg font-semibold">Historial de ejecución</h2>

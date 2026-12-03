@@ -21,6 +21,7 @@ use App\Models\Ticket;
 use App\Models\User;
 use App\Support\Mantenimientos\PrediccionFallas;
 use Carbon\CarbonImmutable;
+use Database\Seeders\DemoAgendaSeeder;
 use Database\Seeders\DemoAmpliacionSeeder;
 use Database\Seeders\DemoCoberturaSeeder;
 use Database\Seeders\DemoInfraestructuraSeeder;
@@ -37,7 +38,8 @@ class DemoSeederTest extends TestCase
         config(['demo.seed_autorizado' => false]);
         foreach ([DemoInfraestructuraSeeder::class,
             DemoAmpliacionSeeder::class,
-            DemoCoberturaSeeder::class] as $seeder) {
+            DemoCoberturaSeeder::class,
+            DemoAgendaSeeder::class] as $seeder) {
             try {
                 $this->seed($seeder);
                 $this->fail('El seeder ejecutó sin autorización: '.$seeder);
@@ -124,5 +126,46 @@ class DemoSeederTest extends TestCase
         $avisos = DatabaseNotification::query()->count();
         $this->seed(DemoInfraestructuraSeeder::class);
         $this->assertSame($avisos, DatabaseNotification::query()->count());
+    }
+
+    public function test_agenda_movil_da_trabajo_hoy_a_todas_las_cuentas_y_solo_anade_semanas(): void
+    {
+        $this->withoutVite();
+        config(['demo.seed_autorizado' => true]);
+        $this->travelTo(CarbonImmutable::create(2026, 12, 2, 9, 0, 0, Operacion::ZONA));
+        $this->seed(DemoInfraestructuraSeeder::class);
+        $hoy = '2026-12-02';
+
+        // Quien ejecuta (Operadores y Supervisores) tiene tareas propias para hoy, en «¿Qué vas a trabajar hoy?» y en Tareas.
+        foreach (['operador@demo.sigo', 'operador2@demo.sigo', 'operador3@demo.sigo', 'supervisor@demo.sigo', 'supervisor2@demo.sigo'] as $correo) {
+            $u = User::query()->where('email', $correo)->firstOrFail();
+            $this->assertGreaterThan(0, TareaTrabajo::query()->where('responsable_id', $u->id)->whereDate('fecha_prevista', $hoy)->count(), $correo);
+            $this->flushSession();
+            $html = $this->actingAs($u)->get(route('trabajo-hoy'))->assertOk()->assertDontSee('data-sin-trabajo', false)->getContent();
+            $this->assertMatchesRegularExpression('/data-contador-hoy>[1-9]/', $html, $correo);
+            $this->assertGreaterThan(0, substr_count($this->actingAs($u)->get(route('tareas-trabajo.index'))->assertOk()->getContent(), url('/mantenimientos').'/'), $correo);
+        }
+        // Administrador y Auditores consultan el trabajo de su alcance (sin acciones); el segundo Auditor también tiene alcance.
+        foreach (['admin@demo.sigo', 'auditor@demo.sigo', 'auditor2@demo.sigo'] as $correo) {
+            $u = User::query()->where('email', $correo)->firstOrFail();
+            $this->flushSession();
+            $html = $this->actingAs($u)->get(route('trabajo-hoy'))->assertOk()->assertSee('data-trabajo-alcance', false)
+                ->assertDontSee('data-sin-trabajo', false)->getContent();
+            $this->assertMatchesRegularExpression('/data-contador-hoy>[1-9]/', $html, $correo);
+            $this->assertGreaterThan(0, substr_count($this->actingAs($u)->get(route('tareas-trabajo.index'))->assertOk()->getContent(), url('/mantenimientos').'/'), $correo);
+        }
+
+        // Tres semanas después, repetirlo solo añade las semanas que faltan: lo existente no cambia.
+        $antes = TareaTrabajo::query()->orderBy('id')->get(['id', 'estado', 'fecha_prevista', 'responsable_id'])->toArray();
+        $this->travelTo(CarbonImmutable::create(2026, 12, 23, 9, 0, 0, Operacion::ZONA));
+        $this->seed(DemoAgendaSeeder::class);
+        $despues = TareaTrabajo::query()->orderBy('id')->get(['id', 'estado', 'fecha_prevista', 'responsable_id'])->toArray();
+        $this->assertSame($antes, array_slice($despues, 0, count($antes)));
+        $this->assertGreaterThan(count($antes), count($despues));
+        $pedro = User::query()->where('email', 'operador@demo.sigo')->firstOrFail();
+        $this->assertGreaterThan(0, TareaTrabajo::query()->where('responsable_id', $pedro->id)->whereDate('fecha_prevista', '2027-03-01')->count());
+        $total = count($despues);
+        $this->seed(DemoAgendaSeeder::class);
+        $this->assertSame($total, TareaTrabajo::query()->count());
     }
 }

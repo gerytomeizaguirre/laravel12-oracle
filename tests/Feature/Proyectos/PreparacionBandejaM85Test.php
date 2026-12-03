@@ -182,7 +182,7 @@ class PreparacionBandejaM85Test extends TestCase
             $estado = $esperado[Str::after($clave, '_')];
             $this->assertSame($estado, PreparacionModalidadProyecto::resumen(app(PreparacionModalidadProyecto::class)->requisitos($proyecto->fresh()))['estado'], $clave);
             // Bandeja: la fila del proyecto muestra ese estado.
-            $fila = Str::betweenFirst(Str::after($html, route('proyectos.show', $proyecto).'"'), '</td>', '</tr>');
+            $fila = Str::before(Str::after($html, route('proyectos.show', $proyecto).'"'), '</li>');
             $this->assertStringContainsString('data-preparacion-proyecto="'.$estado->value.'"', $fila, $clave);
             // Ficha: mismo estado global.
             $this->get(route('proyectos.show', $proyecto))->assertOk()->assertSee('data-estado-preparacion="'.$estado->value.'"', false);
@@ -191,9 +191,9 @@ class PreparacionBandejaM85Test extends TestCase
             $this->assertSame(0, $proyecto->operacion->solicitudesAutorizacion()->count(), $clave);
         }
         // Explicación breve con los requisitos faltantes; sin porcentajes de preparación.
-        $fila = Str::betweenFirst(Str::after($html, route('proyectos.show', $proyectos['externa_bloqueado']).'"'), '</td>', '</tr>');
+        $fila = Str::before(Str::after($html, route('proyectos.show', $proyectos['externa_bloqueado']).'"'), '</li>');
         $this->assertStringContainsString('Contratistas y contratos vigentes (M8.2): bloqueado', $fila);
-        $this->assertStringNotContainsString('%', Str::betweenFirst($fila, 'data-preparacion-proyecto', '</td>'));
+        $this->assertStringNotContainsString('%', Str::betweenFirst($fila, 'data-preparacion-proyecto', '</dd>'));
     }
 
     public function test_lote_reutiliza_el_mismo_algoritmo_con_consultas_constantes_y_respeta_filtros_y_alcance(): void
@@ -230,6 +230,6 @@ class PreparacionBandejaM85Test extends TestCase
         // Alcance: el Operador solo ve los proyectos donde participa (no los demás ni su preparación).
         $operador = $this->actingAs($this->pedro)->get(route('proyectos.index'))->assertOk()->getContent();
         $this->assertStringNotContainsString(route('proyectos.show', $proyectos['externa_bloqueado']).'"', $operador);
-        $this->assertSame(substr_count($operador, 'data-preparacion-proyecto='), substr_count($operador, '<tr class="border-b align-top">'));
+        $this->assertSame(substr_count($operador, 'data-preparacion-proyecto='), substr_count($operador, 'data-proyecto-fila'));
     }
 }

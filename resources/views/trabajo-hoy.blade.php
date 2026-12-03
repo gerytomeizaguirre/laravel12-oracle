@@ -1,7 +1,12 @@
 <x-layouts.cuenta title="¿Qué vas a trabajar hoy?" seccion="¿Qué vas a trabajar hoy?">
     <div class="mb-7"><p class="mb-2 text-sm font-semibold text-blue-700">Inicio · {{ \Carbon\Carbon::parse($hoy)->locale('es')->isoFormat('dddd D [de] MMMM [de] YYYY') }}</p>
         <h1 class="text-3xl font-bold tracking-tight">¿Qué vas a trabajar hoy?</h1>
-        <p class="mt-2 text-sm text-slate-600">Tus tareas de hoy, las atrasadas y las de los próximos 7 días, con su mantenimiento o proyecto.</p></div>
+        @if($consulta)
+            <p class="mt-2 text-sm text-slate-600" data-trabajo-alcance>Consulta del trabajo de tu alcance: tareas atrasadas, de hoy y de los próximos 7 días de todos los responsables, con su mantenimiento o proyecto. Tu rol no ejecuta tareas.</p>
+        @else
+            <p class="mt-2 text-sm text-slate-600">Tus tareas de hoy, las atrasadas y las de los próximos 7 días, con su mantenimiento o proyecto.</p>
+        @endif
+    </div>
     <x-avisos />
     <dl class="mb-6 grid gap-4 sm:grid-cols-3">
         <div class="panel"><dt class="text-xs font-semibold uppercase text-slate-500">Atrasadas</dt><dd class="mt-2 text-3xl font-bold text-red-700" data-contador-atrasadas>{{ $atrasadas->count() }}</dd></div>
@@ -14,7 +19,7 @@
         @foreach(['Atrasadas' => $atrasadas, 'Para hoy' => $deHoy, 'Próximos 7 días' => $proximas] as $titulo => $lista)
             <section class="panel mb-6">
                 <h2 class="text-lg font-semibold">{{ $titulo }}</h2>
-                @include('partials.trabajo-hoy-lista', ['lista' => $lista, 'vacio' => 'Nada pendiente.'])
+                @include('partials.trabajo-hoy-lista', ['lista' => $lista, 'vacio' => 'Nada pendiente.', 'marcarAtraso' => $consulta])
             </section>
         @endforeach
         @if($esSupervisor)
@@ -26,7 +31,7 @@
         @endif
         @if($mantenimientos->isNotEmpty())
             <section class="panel">
-                <h2 class="text-lg font-semibold">Mantenimientos a tu cargo vencidos o de hoy</h2>
+                <h2 class="text-lg font-semibold">{{ $consulta ? 'Mantenimientos abiertos de tu alcance vencidos o de hoy' : 'Mantenimientos a tu cargo vencidos o de hoy' }}</h2>
                 @include('mantenimientos.partials.tabla', ['mantenimientos' => $mantenimientos])
             </section>
         @endif

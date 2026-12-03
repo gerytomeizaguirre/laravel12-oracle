@@ -148,13 +148,18 @@ class MantenimientosTareasFase1Test extends TestCase
         $this->assertStringNotContainsString('Inspección retirada del plan', $html);
         $this->assertStringNotContainsString('Revisión lejana', $html);
 
-        // Otro supervisor sin mantenimientos y el administrador: mensaje claro, sin tareas ajenas.
+        // Otro supervisor sin mantenimientos: mensaje claro, sin tareas ajenas.
         $otro = User::factory()->rol('supervisor')->create();
-        foreach ([$otro, $this->admin] as $u) {
-            $html = $this->contenidoPrincipal($this->actingAs($u)->get(route('trabajo-hoy'))->assertOk());
-            $this->assertStringContainsString('No tienes tareas ni mantenimientos asignados', $html);
-            $this->assertStringNotContainsString($deRosa->descripcion, $html);
-        }
+        $html = $this->contenidoPrincipal($this->actingAs($otro)->get(route('trabajo-hoy'))->assertOk());
+        $this->assertStringContainsString('No tienes tareas ni mantenimientos asignados', $html);
+        $this->assertStringNotContainsString($deRosa->descripcion, $html);
+        // Paso 2 (pedido del usuario): el Administrador no ejecuta tareas; consulta, sin acciones, el trabajo de su
+        // alcance (el mismo que ve en Tareas → «Todas en mi alcance»), en lugar de una página siempre vacía.
+        $html = $this->contenidoPrincipal($this->actingAs($this->admin)->get(route('trabajo-hoy'))->assertOk());
+        $this->assertStringContainsString('data-trabajo-alcance', $html);
+        $this->assertStringContainsString($deRosa->descripcion, $html);
+        $this->assertStringNotContainsString('data-abrir-modal', $html);
+        $this->assertStringNotContainsString('<form', $html);
 
         // Al ingresar se llega al Panel de control (el despacho F1.4 ya no se presenta como «trabajo de hoy»).
         auth()->logout();

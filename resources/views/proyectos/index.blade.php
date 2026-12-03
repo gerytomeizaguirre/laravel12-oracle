@@ -31,42 +31,48 @@
         </div>
     </form>
 
-    <div class="panel overflow-x-auto">
+    {{-- Paso 2: tarjetas en lugar de una tabla de 11 columnas (min-w 1100 px), para que el listado quepa en el
+         margen sin desplazamiento horizontal en escritorio, tableta y teléfono. Mismos datos, filtros y alcance. --}}
+    <div class="panel">
         @if($proyectos->isEmpty())
             <p class="py-8 text-sm text-slate-600">No hay proyectos para los filtros seleccionados.</p>
         @else
-            <table class="w-full min-w-[1100px] text-left text-sm">
-                <caption class="sr-only">Proyectos visibles, {{ $proyectos->total() }} en total</caption>
-                <thead><tr class="border-b text-slate-600">
-                    <th scope="col" class="p-3">Código</th><th scope="col" class="p-3">Nombre</th><th scope="col" class="p-3">Proceso</th>
-                    <th scope="col" class="p-3">Modalidad</th><th scope="col" class="p-3">Responsable interno</th><th scope="col" class="p-3">Fechas previstas</th>
-                    <th scope="col" class="p-3">Estado de la orden</th><th scope="col" class="p-3">Preparación (M8)</th><th scope="col" class="p-3">Entregables conformes</th><th scope="col" class="p-3">Incidencias pendientes visibles</th><th scope="col" class="p-3">Registrado</th>
-                </tr></thead>
-                <tbody>
-                    @foreach($proyectos as $proyecto)
-                        @php($orden = $proyecto->operacion)
-                        <tr class="border-b align-top">
-                            <td class="p-3"><a class="enlace font-medium" href="{{ route('proyectos.show', $proyecto) }}">{{ $proyecto->codigo }}</a></td>
-                            <td class="p-3">{{ $orden->nombre }}</td>
-                            <td class="p-3">{{ $orden->proceso?->codigo ?? '—' }}</td>
-                            <td class="p-3">{{ $proyecto->modalidad->etiqueta() }}</td>
-                            <td class="p-3">{{ $proyecto->coordinador?->name ?? 'Sin coordinador' }}<br><span class="text-xs text-slate-500">Supervisor: {{ $orden->supervisor?->name ?? '—' }}</span></td>
-                            <td class="p-3 whitespace-nowrap">{{ $orden->fecha_inicio->format('d/m/Y') }} – {{ $orden->fecha_limite->format('d/m/Y') }}</td>
-                            <td class="p-3"><x-operaciones.estado :estado="$orden->estado" /></td>
-                            @php($listo = $preparacion[$proyecto->id])
-                            <td class="p-3" data-preparacion-proyecto="{{ $listo['estado']->value }}">
-                                <span class="inline-flex whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-semibold ring-1 ring-inset {{ $listo['estado']->clases() }}"><span aria-hidden="true">{{ $listo['estado']->simbolo() }}</span>&nbsp;{{ ucfirst($listo['etiqueta']) }}</span>
-                                @if($listo['faltantes'] !== [])
-                                    <span class="mt-1 block max-w-[16rem] text-xs text-slate-600">{{ collect($listo['faltantes'])->map(fn ($r) => $r->etiqueta.': '.\App\Queries\Proyectos\PreparacionModalidadProyecto::etiqueta($r->estado))->join('; ') }}.</span>
-                                @endif
-                            </td>
-                            <td class="p-3">{{ $indicadores[$proyecto->id]['porcentaje'] === null ? 'No disponible' : number_format($indicadores[$proyecto->id]['porcentaje'], 1, ',', '.').' %' }}</td>
-                            <td class="p-3">{{ $incidenciasAbiertas[$proyecto->id] ?? 0 }}</td>
-                            <td class="p-3 whitespace-nowrap">{{ $proyecto->created_at->timezone(\App\Models\Operacion::ZONA)->format('d/m/Y H:i') }}</td>
-                        </tr>
-                    @endforeach
-                </tbody>
-            </table>
+            <h2 class="sr-only">Proyectos visibles, {{ $proyectos->total() }} en total</h2>
+            <ul class="divide-y divide-slate-200" data-lista-proyectos>
+                @foreach($proyectos as $proyecto)
+                    @php($orden = $proyecto->operacion)
+                    @php($listo = $preparacion[$proyecto->id])
+                    <li class="min-w-0 py-4 first:pt-0 last:pb-0" data-proyecto-fila>
+                        <div class="flex flex-wrap items-start justify-between gap-2">
+                            <div class="min-w-0">
+                                <a class="enlace font-medium" href="{{ route('proyectos.show', $proyecto) }}">{{ $proyecto->codigo }}</a>
+                                <p class="break-words font-semibold text-slate-900">{{ $orden->nombre }}</p>
+                            </div>
+                            <div class="flex flex-wrap items-center gap-2">
+                                <x-operaciones.estado :estado="$orden->estado" />
+                            </div>
+                        </div>
+                        <dl class="mt-3 grid gap-x-6 gap-y-2 text-sm sm:grid-cols-2 xl:grid-cols-4">
+                            <div class="min-w-0"><dt class="text-xs font-semibold uppercase text-slate-500">Proceso · Modalidad</dt>
+                                <dd>{{ $orden->proceso?->codigo ?? '—' }} · {{ $proyecto->modalidad->etiqueta() }}</dd></div>
+                            <div class="min-w-0"><dt class="text-xs font-semibold uppercase text-slate-500">Responsable interno</dt>
+                                <dd class="break-words">{{ $proyecto->coordinador?->name ?? 'Sin coordinador' }}<span class="block text-xs text-slate-500">Supervisor: {{ $orden->supervisor?->name ?? '—' }}</span></dd></div>
+                            <div class="min-w-0"><dt class="text-xs font-semibold uppercase text-slate-500">Fechas previstas</dt>
+                                <dd>{{ $orden->fecha_inicio->format('d/m/Y') }} – {{ $orden->fecha_limite->format('d/m/Y') }}</dd></div>
+                            <div class="min-w-0"><dt class="text-xs font-semibold uppercase text-slate-500">Entregables conformes · Incidencias pendientes visibles</dt>
+                                <dd>{{ $indicadores[$proyecto->id]['porcentaje'] === null ? 'No disponible' : number_format($indicadores[$proyecto->id]['porcentaje'], 1, ',', '.').' %' }} · <span data-incidencias-pendientes="{{ $incidenciasAbiertas[$proyecto->id] ?? 0 }}">{{ $incidenciasAbiertas[$proyecto->id] ?? 0 }}</span></dd></div>
+                            <div class="min-w-0 sm:col-span-2 xl:col-span-3" data-preparacion-proyecto="{{ $listo['estado']->value }}"><dt class="text-xs font-semibold uppercase text-slate-500">Preparación (M8)</dt>
+                                <dd><span class="inline-flex rounded-full px-2 py-0.5 text-xs font-semibold ring-1 ring-inset {{ $listo['estado']->clases() }}"><span aria-hidden="true">{{ $listo['estado']->simbolo() }}</span>&nbsp;{{ ucfirst($listo['etiqueta']) }}</span>
+                                    @if($listo['faltantes'] !== [])
+                                        <span class="mt-1 block break-words text-xs text-slate-600">{{ collect($listo['faltantes'])->map(fn ($r) => $r->etiqueta.': '.\App\Queries\Proyectos\PreparacionModalidadProyecto::etiqueta($r->estado))->join('; ') }}.</span>
+                                    @endif
+                                </dd></div>
+                            <div class="min-w-0"><dt class="text-xs font-semibold uppercase text-slate-500">Registrado</dt>
+                                <dd>{{ $proyecto->created_at->timezone(\App\Models\Operacion::ZONA)->format('d/m/Y H:i') }}</dd></div>
+                        </dl>
+                    </li>
+                @endforeach
+            </ul>
         @endif
     </div>
     <p class="mt-3 text-xs text-slate-500">La preparación (M8) usa los mismos requisitos que la ficha del proyecto según su modalidad: hitos y entregables, ejecutores y, si corresponde, contratos acreditados. Cumplirla no equivale a la autorización técnica M5 ni autoriza la ejecución.</p>

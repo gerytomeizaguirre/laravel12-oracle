@@ -253,6 +253,14 @@ class FlujoInfraestructuraMantenimientoTest extends TestCase
             ->assertSee('Orden de compra de filtros')->assertSee($m->codigo)->assertSee('HNL 387,500.00');
         $this->actingAs($this->supervisor)->get(route('presupuestos-anuales.show', $p))->assertOk()->assertDontSee('Área B');
         $this->actingAs($this->supervisor)->get(route('mantenimientos.show', $m))->assertOk()->assertSee('HNL 387,500.00');
+        // El Operador consulta y ejecuta el mantenimiento sin recibir importes: ni el bloque de costos ni los
+        // movimientos presupuestarios del historial (su detalle contiene montos).
+        $this->actingAs($this->operador)->get(route('mantenimientos.show', $m))->assertOk()->assertSee($m->codigo)
+            ->assertDontSee('data-costos-mantenimiento', false)->assertDontSee('Costos y presupuesto del área')
+            ->assertDontSee('HNL')->assertDontSee('12,500')->assertDontSee('Orden de compra de filtros');
+        $this->actingAs($this->auditor)->get(route('mantenimientos.show', $m))->assertOk()->assertSee('data-costos-mantenimiento', false)
+            ->assertSee('Orden de compra de filtros');
+        $this->actingAs($this->admin)->get(route('mantenimientos.show', $m))->assertOk()->assertSee('data-costos-mantenimiento', false);
         $this->assertGreaterThanOrEqual(6, EventoMantenimiento::query()->where('mantenimiento_id', $m->id)->count());
     }
 

@@ -335,7 +335,7 @@ class SeguimientoM85Test extends TestCase
         }
         $bandeja = $this->get(route('proyectos.index'))->assertOk();
         $bandeja->assertDontSee($this->ticket->codigo, false);
-        $this->assertStringContainsString('<td class="p-3">0</td>', $bandeja->getContent());
+        $this->assertStringContainsString('data-incidencias-pendientes="0"', $bandeja->getContent());
         $this->get(route('tickets.show', $this->ticket))->assertForbidden();
         $this->get($descarga)->assertForbidden();
         $this->get(route('tickets.index'))->assertOk()->assertDontSee($this->ticket->codigo, false);

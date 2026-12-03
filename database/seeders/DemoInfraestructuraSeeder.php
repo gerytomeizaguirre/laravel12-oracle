@@ -204,6 +204,8 @@ class DemoInfraestructuraSeeder extends Seeder
         // Ampliación: al menos cinco registros en cada pantalla del menú.
         $this->call(DemoAmpliacionSeeder::class);
         $this->call(DemoCoberturaSeeder::class);
+        // Agenda móvil: trabajo para hoy y las próximas semanas en las pantallas de ejecución.
+        $this->call(DemoAgendaSeeder::class);
     }
 
     private function usuario(string $email, string $nombre, string $rol): User

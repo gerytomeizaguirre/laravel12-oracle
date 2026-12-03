@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Mantenimientos;
 
 use App\Actions\Mantenimientos\GestionTareasTrabajo;
 use App\Enums\EstadoTareaTrabajo;
+use App\Enums\Rol;
 use App\Http\Controllers\Controller;
 use App\Models\Operacion;
 use App\Models\TareaTrabajo;
@@ -29,7 +30,8 @@ class TareaTrabajoController extends Controller
             'alcance' => ['nullable', Rule::in(['mias', 'todas', 'atrasadas'])],
             'eliminadas' => ['nullable', 'boolean'],
         ]);
-        $alcance = $filtros['alcance'] ?? 'mias';
+        // Administrador y Auditor nunca son responsables de tareas: su vista inicial es todo su alcance (visiblePara).
+        $alcance = $filtros['alcance'] ?? (in_array($actor->rolDefinido(), [Rol::Administrador, Rol::Auditor], true) ? 'todas' : 'mias');
         $hoy = now(Operacion::ZONA)->toDateString();
         $tareas = TareaTrabajo::query()->visiblePara($actor)
             ->when($filtros['eliminadas'] ?? false, fn ($q) => $q->onlyTrashed())

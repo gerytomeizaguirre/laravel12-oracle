@@ -28,8 +28,13 @@ class TrabajoHoyController extends Controller
         $limite = now(Operacion::ZONA)->addDays(7)->toDateString();
         $relaciones = ['responsable:id,name', 'mantenimiento:id,codigo,nombre,activo_id,estado', 'mantenimiento.activo:id,codigo,nombre',
             'proyecto:id,codigo,operacion_id', 'proyecto.operacion:id,nombre'];
-        $base = fn () => TareaTrabajo::query()->where('responsable_id', $actor->id)->where('estado', '!=', EstadoTareaTrabajo::Completada->value)->with($relaciones);
         $esSupervisor = $actor->rolDefinido() === Rol::Supervisor;
+        // Administrador y Auditor no ejecutan trabajo: en lugar de una página siempre vacía consultan, sin acciones, el
+        // trabajo del día de su alcance (mismo visiblePara que Tareas y Mantenimientos; no se amplía ningún acceso).
+        $consulta = in_array($actor->rolDefinido(), [Rol::Administrador, Rol::Auditor], true);
+        $base = fn () => TareaTrabajo::query()
+            ->when($consulta, fn ($q) => $q->visiblePara($actor), fn ($q) => $q->where('responsable_id', $actor->id))
+            ->where('estado', '!=', EstadoTareaTrabajo::Completada->value)->with($relaciones);
 
         return view('trabajo-hoy', [
             'hoy' => $hoy,
@@ -43,10 +48,12 @@ class TrabajoHoyController extends Controller
                     ->whereDate('fecha_prevista', '<=', $limite)->with($relaciones)->orderBy('fecha_prevista')->orderBy('id')->get()
                 : collect(),
             'mantenimientos' => Mantenimiento::query()
-                ->where(fn ($q) => $q->where('responsable_id', $actor->id)->when($esSupervisor, fn ($q) => $q->orWhere('supervisor_id', $actor->id)))
+                ->when($consulta, fn ($q) => $q->visiblePara($actor),
+                    fn ($q) => $q->where(fn ($q) => $q->where('responsable_id', $actor->id)->when($esSupervisor, fn ($q) => $q->orWhere('supervisor_id', $actor->id))))
                 ->whereIn('estado', [EstadoMantenimiento::Programado->value, EstadoMantenimiento::EnEjecucion->value])
                 ->whereDate('fecha_programada', '<=', $hoy)->with('activo:id,codigo,nombre')->orderBy('fecha_programada')->get(),
             'esSupervisor' => $esSupervisor,
+            'consulta' => $consulta,
         ]);
     }
 }

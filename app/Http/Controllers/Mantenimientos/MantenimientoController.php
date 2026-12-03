@@ -17,6 +17,7 @@ use App\Models\CatalogoActividad;
 use App\Models\Mantenimiento;
 use App\Models\PresupuestoAnual;
 use App\Models\User;
+use App\Policies\PresupuestoAnualPolicy;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -89,8 +90,17 @@ class MantenimientoController extends Controller
         $totalTareas = $tareasActivas->count();
         $completadas = $tareasActivas->where('estado', EstadoTareaTrabajo::Completada)->count();
         $anio = (int) $mantenimiento->fecha_programada->format('Y');
-        $presupuesto = PresupuestoAnual::query()->with(['asignaciones', 'movimientos', 'moneda'])->where('anio', $anio)->first();
         $areaId = $mantenimiento->areaId();
+        // Los importes (costos del mantenimiento y presupuesto del área) siguen la regla del presupuesto anual:
+        // Administrador, Auditor y Supervisor del área. El Operador no los recibe, ni siquiera en el HTML.
+        $areasPresupuesto = PresupuestoAnualPolicy::areasVisibles($actor);
+        $verCostos = $actor->can('viewAny', PresupuestoAnual::class)
+            && ($areasPresupuesto === null || ($areaId !== null && in_array((int) $areaId, $areasPresupuesto, true)));
+        $presupuesto = $verCostos ? PresupuestoAnual::query()->with(['asignaciones', 'movimientos', 'moneda'])->where('anio', $anio)->first() : null;
+        if (! $verCostos) {
+            // El historial tampoco expone los movimientos presupuestarios (su detalle incluye importes).
+            $mantenimiento->setRelation('eventos', $mantenimiento->eventos->reject(fn ($e) => str_starts_with((string) $e->accion, 'presupuesto.'))->values());
+        }
         $hasta = $mantenimiento->fecha_fin_programacion
             ? CarbonImmutable::parse($mantenimiento->fecha_fin_programacion) : CarbonImmutable::parse($mantenimiento->fecha_programada)->endOfYear();
 
@@ -101,7 +111,8 @@ class MantenimientoController extends Controller
             'completadas' => $completadas,
             'avanceTareas' => $totalTareas > 0 ? (int) round($completadas * 100 / $totalTareas) : null,
             'responsables' => $this->responsables([$mantenimiento->activo->proceso_id]),
-            'movimientos' => $mantenimiento->movimientos()->with('moneda')->orderBy('fecha')->orderBy('id')->get(),
+            'verCostos' => $verCostos,
+            'movimientos' => $verCostos ? $mantenimiento->movimientos()->with('moneda')->orderBy('fecha')->orderBy('id')->get() : collect(),
             'presupuesto' => $presupuesto,
             'balance' => $presupuesto && $areaId ? $presupuesto->balanceArea($areaId) : null,
             'proximas' => $mantenimiento->periodicidad->fechas(CarbonImmutable::parse($mantenimiento->fecha_programada), $hasta, 12),

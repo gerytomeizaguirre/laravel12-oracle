@@ -349,7 +349,7 @@ class ContratosM82Test extends TestCase
 
         // Administrador: sin facultad contractual no recibe el botón ni puede saltar al formulario.
         $this->actingAs($this->admin)->get(route('contratos.index'))->assertOk()->assertDontSee('data-nuevo-contrato', false)
-            ->assertSee('necesitas la facultad contractual de gestor');
+            ->assertSee('Tu cuenta no puede registrar contratos')->assertSee('designó como <strong>gestor contractual</strong>', false);
         $this->assertContains($this->get(route('contratos.nuevo', ['proyecto_id' => $this->proyecto->id]))->getStatusCode(), [403, 404]);
     }
 }
