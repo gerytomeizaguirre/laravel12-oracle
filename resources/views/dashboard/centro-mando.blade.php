@@ -160,7 +160,7 @@
         <section aria-labelledby="costos-titulo" class="mb-6" data-centro="costos">
             <h2 id="costos-titulo" class="mb-3 text-xl font-semibold">Costos operativos</h2>
             @forelse($datos['finanzas']['monedas'] as $moneda => $montos)
-                <div class="{{ $tarjeta }} mb-4 overflow-x-auto"><h3 class="font-semibold">{{ $moneda }}</h3>
+                <div class="{{ $tarjeta }} mb-4 overflow-x-auto"><h3 class="font-semibold">Importes en {{ \App\Support\Presupuestos\Dinero::simbolo($moneda) }}</h3>
                     <dl class="mt-2 grid min-w-72 gap-3 sm:grid-cols-2 lg:grid-cols-5">
                         @foreach(['estimado' => 'Estimado', 'autorizado' => 'Autorizado', 'comprometido' => 'Comprometido vigente', 'gastado' => 'Gastado real', 'pagado' => 'Pagado'] as $clave => $etiqueta)
                             <div><dt class="text-sm text-slate-600">{{ $etiqueta }}</dt><dd class="font-semibold tabular-nums">{{ $montos[$clave] ?? 'No disponible' }}</dd></div>

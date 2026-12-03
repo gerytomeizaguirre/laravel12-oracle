@@ -17,9 +17,9 @@
                         <td class="py-3 pr-4">{{ $variable->tipo->etiqueta() }}</td>
                         <td class="py-3 pr-4">{{ $variable->medidores_count }}</td>
                         <td class="py-3 pr-4">{{ $variable->activo ? 'Activa' : 'Inactiva' }}</td>
-                        <td class="py-3"><a class="enlace" href="{{ route('variables-medicion.edit', $variable) }}">Editar</a>
-                            <form method="POST" action="{{ route($variable->activo ? 'variables-medicion.desactivar' : 'variables-medicion.activar', $variable) }}" class="ml-3 inline">
-                                @csrf @method('PATCH')<button class="enlace" type="submit">{{ $variable->activo ? 'Desactivar' : 'Activar' }}</button></form></td>
+                        <td class="py-3"><div class="flex gap-2"><x-boton-icono icono="editar" :etiqueta="'Editar '.$variable->nombre" :href="route('variables-medicion.edit', $variable)" />
+                            <form method="POST" action="{{ route($variable->activo ? 'variables-medicion.desactivar' : 'variables-medicion.activar', $variable) }}" class="inline">
+                                @csrf @method('PATCH')<x-boton-icono tipo="submit" :icono="$variable->activo ? 'desactivar' : 'activar'" :tono="$variable->activo ? 'peligro' : 'exito'" :etiqueta="($variable->activo ? 'Desactivar ' : 'Activar ').$variable->nombre" /></form></div></td>
                     </tr>
                 @endforeach
             </tbody>

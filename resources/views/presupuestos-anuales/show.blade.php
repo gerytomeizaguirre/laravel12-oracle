@@ -15,7 +15,7 @@
     <x-errores-lista />
     @if($todasLasAreas)
     <dl class="mb-6 grid gap-4 sm:grid-cols-3">
-        <div class="panel"><dt class="text-xs font-semibold uppercase text-slate-500">Total {{ $p->moneda->codigo }}</dt><dd class="mt-2 text-2xl font-bold text-blue-900" data-total>{{ $fmt($totalCentavos) }}</dd></div>
+        <div class="panel"><dt class="text-xs font-semibold uppercase text-slate-500">Total {{ \App\Support\Presupuestos\Dinero::simbolo($p->moneda->codigo) }}</dt><dd class="mt-2 text-2xl font-bold text-blue-900" data-total>{{ $fmt($totalCentavos) }}</dd></div>
         <div class="panel"><dt class="text-xs font-semibold uppercase text-slate-500">Distribuido</dt><dd class="mt-2 text-2xl font-bold">{{ number_format($p->porcentajeAsignado(), 2) }} %</dd></div>
         <div class="panel"><dt class="text-xs font-semibold uppercase text-slate-500">Saldo institucional no distribuido</dt><dd class="mt-2 text-2xl font-bold" data-no-distribuido>{{ $fmt($noDistribuido) }}</dd></div>
     </dl>
@@ -114,7 +114,7 @@
                     <td>{{ $mov->tipo === App\Enums\TipoMovimientoPresupuesto::Compromiso ? 'Reserva (compromiso)' : $mov->tipo->etiqueta() }}</td>
                     <td class="whitespace-nowrap text-right text-teal-800">{{ $fila['entrada'] ? $fmt($fila['entrada']) : '—' }}</td>
                     <td class="whitespace-nowrap text-right text-red-800">{{ $fila['salida'] ? $fmt($fila['salida']) : '—' }}</td>
-                    <td class="whitespace-nowrap text-right">{{ App\Models\PresupuestoAnual::formato($fila['monto']) }} {{ $mov->moneda->codigo }}</td>
+                    <td class="whitespace-nowrap text-right">{{ App\Models\PresupuestoAnual::formato($fila['monto']) }} {{ \App\Support\Presupuestos\Dinero::simbolo($mov->moneda->codigo) }}</td>
                     <td class="whitespace-nowrap text-right font-semibold" data-saldo>{{ $fmt($fila['saldo']) }}</td>
                 </tr>
             @empty

@@ -2,7 +2,7 @@
      puede ver el detalle económico de la orden central; los demás ven la explicación sin importes. --}}
 @php
     $formato = fn (?array $importes) => $importes === null ? null
-        : collect($importes)->map(fn ($monto, $moneda) => $moneda.' '.\App\Support\Presupuestos\Dinero::formatear($monto))->join(' · ');
+        : collect($importes)->map(fn ($monto, $moneda) => \App\Support\Presupuestos\Dinero::conMoneda($moneda, $monto))->join(' · ');
     $sinDatos = 'No hay costos registrados para este concepto';
 @endphp
 <section class="panel mt-6" aria-labelledby="costos-titulo" data-costos-proyecto>

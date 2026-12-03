@@ -36,8 +36,8 @@
             <li class="panel"><div class="flex items-center justify-between gap-3"><span class="font-mono text-xs text-blue-800">{{ $subarea->codigo }}</span>@include('procesos.partials.estado', ['ficha' => $subarea])</div>
                 <h3 class="mt-3 break-words text-lg font-semibold"><a class="enlace" href="{{ route('procesos.subareas.show', [$proceso, $subarea]) }}">{{ $subarea->nombre }}</a></h3>
                 <p class="mt-2 text-sm text-slate-500">Responsable: {{ $subarea->responsable?->name ?? 'Sin responsable' }}</p>
-                @can('update', $subarea)<p class="mt-3 flex flex-wrap gap-3 text-sm"><a class="enlace" href="{{ route('procesos.subareas.edit', [$proceso, $subarea]) }}">Editar</a>
-                    <a class="enlace" href="{{ route('procesos.subareas.show', [$proceso, $subarea]) }}#motivo-estado-subarea-{{ $subarea->id }}">{{ $subarea->activo ? 'Desactivar' : 'Activar' }}</a></p>@endcan
+                @can('update', $subarea)<p class="mt-3 flex flex-wrap gap-2"><x-boton-icono icono="editar" :etiqueta="'Editar la subárea '.$subarea->nombre" :href="route('procesos.subareas.edit', [$proceso, $subarea])" />
+                    <x-boton-icono :icono="$subarea->activo ? 'desactivar' : 'activar'" :tono="$subarea->activo ? 'peligro' : 'exito'" :etiqueta="($subarea->activo ? 'Desactivar' : 'Activar').' la subárea '.$subarea->nombre" :href="route('procesos.subareas.show', [$proceso, $subarea]).'#motivo-estado-subarea-'.$subarea->id" /></p>@endcan
             </li>
         @empty
             <li class="panel md:col-span-2"><p class="font-semibold">No hay subáreas que mostrar</p><p class="mt-2 text-sm text-slate-600">Un proceso puede operar sin subáreas. Si aplicaste filtros, prueba a limpiarlos.</p></li>

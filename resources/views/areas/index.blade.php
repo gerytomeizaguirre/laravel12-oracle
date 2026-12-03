@@ -121,7 +121,7 @@
                             aria-label="Ver detalle del área {{ $area->nombre }}">Ver detalle de área</a>
                         <div class="flex items-center gap-1">
                             @can('update', $area)
-                                <a href="{{ route('areas.edit', $area) }}" class="enlace rounded px-2 py-1 text-sm" aria-label="Editar el área {{ $area->nombre }}">Editar</a>
+                                <x-boton-icono icono="editar" :etiqueta="'Editar el área '.$area->nombre" :href="route('areas.edit', $area)" />
                             @endcan
                             @can('cambiarEstado', $area)
                                 @include('areas.partials.boton-estado', ['compacto' => true])

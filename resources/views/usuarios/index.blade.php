@@ -121,9 +121,9 @@
                                 <td class="whitespace-nowrap px-5 py-4 text-slate-600">{{ $fila->created_at?->timezone('America/Tegucigalpa')->format('d/m/Y') }}</td>
                                 <td class="px-5 py-4">
                                     <div class="flex items-center justify-end gap-2 text-sm">
-                                        <a href="{{ route('usuarios.show', $fila) }}" class="enlace rounded px-2 py-1" aria-label="Ver detalle de {{ $fila->name }}">Ver</a>
+                                        <x-boton-icono icono="ver" :etiqueta="'Ver detalle de '.$fila->name" :href="route('usuarios.show', $fila)" />
                                         @can('administrar', $fila)
-                                            <a href="{{ route('usuarios.edit', $fila) }}" class="enlace rounded px-2 py-1" aria-label="Editar a {{ $fila->name }}">Editar</a>
+                                            <x-boton-icono icono="editar" :etiqueta="'Editar a '.$fila->name" :href="route('usuarios.edit', $fila)" />
                                         @endcan
                                         @can('cambiarEstado', $fila)
                                             @include('usuarios.partials.boton-estado', ['usuario' => $fila, 'compacto' => true])

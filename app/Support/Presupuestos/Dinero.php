@@ -126,6 +126,24 @@ final class Dinero
         return $decimales === '' ? $entero : "{$entero}.{$decimales}";
     }
 
+    /**
+     * Símbolo visible de una moneda del catálogo (GTQ → «Q»). El código ISO se conserva en la base y en los formularios;
+     * cada importe se presenta con el símbolo de su propia moneda (los registros en lempiras siguen mostrando «L»).
+     * Un código sin símbolo conocido se muestra tal cual.
+     */
+    public static function simbolo(?string $codigo): string
+    {
+        $codigo = strtoupper(trim((string) $codigo));
+
+        return ['GTQ' => 'Q', 'HNL' => 'L', 'USD' => 'US$', 'EUR' => '€', 'MXN' => 'MX$', 'CRC' => '₡'][$codigo] ?? $codigo;
+    }
+
+    /** «Q 1,000.00»: símbolo de la moneda y el importe formateado. */
+    public static function conMoneda(?string $codigo, string|int|float|null $valor): string
+    {
+        return trim(self::simbolo($codigo).' '.self::formatear($valor));
+    }
+
     /** Cantidad sin ceros decimales sobrantes («2», «2.5», «0.125»). */
     public static function formatearCantidad(string|int|float|null $valor): string
     {

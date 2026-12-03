@@ -4,12 +4,16 @@
 @php($accion = $area->activo ? 'desactivar' : 'activar')
 @php($modal = 'modal-'.$accion.'-area-'.$area->id)
 @php($conError = $errors->has('motivo') && (string) old('area_estado') === (string) $area->id)
+@if($compacto)
+<x-boton-icono :icono="$area->activo ? 'desactivar' : 'activar'" :tono="$area->activo ? 'peligro' : 'exito'" :etiqueta="($area->activo ? 'Desactivar' : 'Activar').' el área '.$area->nombre" data-abrir-modal="{{ $modal }}" />
+@else
 <button type="button" data-abrir-modal="{{ $modal }}" aria-label="{{ $area->activo ? 'Desactivar' : 'Activar' }} el área {{ $area->nombre }}" @class([
     'boton-secundario',
     'boton-sm' => $compacto,
     'border-red-200 text-red-700 hover:bg-red-50' => $area->activo,
     'border-teal-200 text-teal-800 hover:bg-teal-50' => ! $area->activo,
 ])>{{ $area->activo ? 'Desactivar' : 'Activar' }}{{ $compacto ? '' : ' área' }}</button>
+@endif
 <x-modal :id="$modal" :titulo="($area->activo ? 'Desactivar' : 'Activar').' el área '.$area->codigo" :abrir="$conError">
     <form method="POST" action="{{ route('areas.'.$accion, $area) }}" class="space-y-4">
         @csrf @method('PATCH')

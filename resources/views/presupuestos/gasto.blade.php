@@ -24,7 +24,7 @@
         </div>
         <p class="mt-2 text-sm text-slate-600">Un gasto es un costo incurrido: no modifica el compromiso, no es un pago y no cierra la orden financieramente.</p>
         <dl class="mt-4 grid gap-3 text-sm sm:grid-cols-2 lg:grid-cols-3">
-            <div><dt class="text-slate-500">Importe</dt><dd class="font-semibold tabular-nums" data-monto="importe-gasto">{{ $gasto->moneda->codigo }} {{ Dinero::formatear($gasto->importe) }}</dd></div>
+            <div><dt class="text-slate-500">Importe</dt><dd class="font-semibold tabular-nums" data-monto="importe-gasto">{{ \App\Support\Presupuestos\Dinero::simbolo($gasto->moneda->codigo) }} {{ Dinero::formatear($gasto->importe) }}</dd></div>
             <div><dt class="text-slate-500">Fecha del costo</dt><dd>{{ $gasto->fecha_incurrido->format('d/m/Y') }}</dd></div>
             <div><dt class="text-slate-500">Orden</dt><dd><a class="enlace" href="{{ route('operaciones.show', $operacion) }}">{{ $operacion->codigo }}</a></dd></div>
             <div><dt class="text-slate-500">Compromiso</dt><dd>{{ $gasto->compromiso?->codigo ?? 'Sin vínculo (requerido para confirmar)' }}</dd></div>
@@ -86,7 +86,7 @@
                     <div><label for="editar-fecha" class="font-medium">Fecha del costo</label>
                         <input class="campo mt-1" id="editar-fecha" type="date" name="fecha_incurrido" required max="{{ Operacion::hoy() }}" value="{{ old('fecha_incurrido', $gasto->fecha_incurrido->toDateString()) }}" @error('fecha_incurrido') aria-invalid="true" aria-describedby="editar-fecha-error" @enderror>
                         @error('fecha_incurrido')<p id="editar-fecha-error" class="text-sm text-red-700">{{ $message }}</p>@enderror</div>
-                    <div><label for="editar-importe" class="font-medium">Importe ({{ $gasto->moneda->codigo }})</label>
+                    <div><label for="editar-importe" class="font-medium">Importe ({{ \App\Support\Presupuestos\Dinero::simbolo($gasto->moneda->codigo) }})</label>
                         <input class="campo mt-1" id="editar-importe" name="importe" inputmode="decimal" required value="{{ old('importe', $gasto->importe) }}" @error('importe') aria-invalid="true" aria-describedby="editar-importe-error" @enderror>
                         @error('importe')<p id="editar-importe-error" class="text-sm text-red-700">{{ $message }}</p>@enderror</div>
                 </div>
@@ -122,13 +122,13 @@
         <h2 id="pagos-gasto-titulo" class="text-lg font-semibold">Pagos de este gasto</h2>
         <p class="mt-1 text-sm text-slate-600">Un pago liquida el gasto confirmado; no crea otro gasto ni reduce el compromiso. Solo cuentan los pagos registrados como efectuados.</p>
         <dl class="mt-3 grid gap-3 text-sm sm:grid-cols-3">
-            <div><dt class="text-slate-500">Gasto confirmado</dt><dd class="tabular-nums">{{ $gasto->moneda->codigo }} {{ Dinero::formatear($gasto->estado === EstadoGasto::Confirmado ? $gasto->importe : 0) }}</dd></div>
-            <div><dt class="text-slate-500">Pagado</dt><dd class="font-semibold tabular-nums" data-monto="pagado-gasto">{{ $gasto->moneda->codigo }} {{ Dinero::formatear($pagado) }}</dd></div>
-            <div><dt class="text-slate-500">Pendiente de pago</dt><dd class="font-semibold tabular-nums" data-monto="pendiente-gasto">{{ $gasto->moneda->codigo }} {{ Dinero::formatear($pendientePago) }}</dd></div>
+            <div><dt class="text-slate-500">Gasto confirmado</dt><dd class="tabular-nums">{{ \App\Support\Presupuestos\Dinero::simbolo($gasto->moneda->codigo) }} {{ Dinero::formatear($gasto->estado === EstadoGasto::Confirmado ? $gasto->importe : 0) }}</dd></div>
+            <div><dt class="text-slate-500">Pagado</dt><dd class="font-semibold tabular-nums" data-monto="pagado-gasto">{{ \App\Support\Presupuestos\Dinero::simbolo($gasto->moneda->codigo) }} {{ Dinero::formatear($pagado) }}</dd></div>
+            <div><dt class="text-slate-500">Pendiente de pago</dt><dd class="font-semibold tabular-nums" data-monto="pendiente-gasto">{{ \App\Support\Presupuestos\Dinero::simbolo($gasto->moneda->codigo) }} {{ Dinero::formatear($pendientePago) }}</dd></div>
         </dl>
         <ul class="mt-3 space-y-1 text-sm">
             @forelse($pagos as $p)
-                <li data-pago-gasto="{{ $p->codigo }}"><a class="enlace" href="{{ route('operaciones.presupuesto.pagos.show', [$operacion, $p]) }}">{{ $p->codigo }}</a> · {{ $p->fecha_pago->format('d/m/Y') }} · {{ $p->moneda->codigo }} {{ Dinero::formatear($p->importe) }} · {{ $p->estado->etiqueta() }}</li>
+                <li data-pago-gasto="{{ $p->codigo }}"><a class="enlace" href="{{ route('operaciones.presupuesto.pagos.show', [$operacion, $p]) }}">{{ $p->codigo }}</a> · {{ $p->fecha_pago->format('d/m/Y') }} · {{ \App\Support\Presupuestos\Dinero::simbolo($p->moneda->codigo) }} {{ Dinero::formatear($p->importe) }} · {{ $p->estado->etiqueta() }}</li>
             @empty
                 <li class="text-slate-600">Sin pagos.</li>
             @endforelse

@@ -107,8 +107,8 @@ class ServicioCompromisos
             ->when($excluir !== null, fn ($q) => $q->whereKeyNot($excluir))->lockForUpdate()->toBase()->pluck('importe_vigente'));
         $libre = Dinero::restar($contrato->valor, $asignado);
         if (Dinero::mayorQue($importe, $libre)) {
-            throw ValidationException::withMessages(['contrato_id' => "El contrato ya tiene {$contrato->moneda} ".Dinero::formatear($asignado).' asignados de un valor de '
-                ."{$contrato->moneda} ".Dinero::formatear($contrato->valor).'; el compromiso no puede superar el saldo contractual ('.Dinero::formatear($libre).').']);
+            throw ValidationException::withMessages(['contrato_id' => 'El contrato ya tiene '.Dinero::conMoneda($contrato->moneda, $asignado).' asignados de un valor de '
+                .Dinero::conMoneda($contrato->moneda, $contrato->valor).'; el compromiso no puede superar el saldo contractual ('.Dinero::formatear($libre).').']);
         }
 
         return $contrato;

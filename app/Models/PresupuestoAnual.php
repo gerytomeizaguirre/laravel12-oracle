@@ -82,7 +82,7 @@ class PresupuestoAnual extends Model
 
     public static function formato(int $centavos, ?Moneda $moneda = null): string
     {
-        $simbolo = $moneda?->simbolo ?? $moneda?->codigo ?? '';
+        $simbolo = \App\Support\Presupuestos\Dinero::simbolo($moneda?->codigo);
 
         return trim($simbolo.' '.number_format($centavos / 100, 2, '.', ','));
     }

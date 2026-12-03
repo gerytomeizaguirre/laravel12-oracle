@@ -50,7 +50,7 @@
                             <label for="moneda_id" class="mb-2 block text-sm font-medium">Moneda</label>
                             <select id="moneda_id" name="moneda_id" required class="campo" @if($error('moneda_id')) aria-invalid="true" aria-describedby="moneda_id-error" @endif>
                                 <option value="">Selecciona la moneda</option>
-                                @foreach($monedas as $m)<option value="{{ $m->id }}" @selected((string) old('moneda_id') === (string) $m->id)>{{ $m->codigo }} · {{ $m->nombre }}</option>@endforeach
+                                @foreach($monedas as $m)<option value="{{ $m->id }}" @selected((string) old('moneda_id', $monedas->firstWhere('codigo', config('moneda.predeterminada'))?->id) === (string) $m->id)>{{ \App\Support\Presupuestos\Dinero::simbolo($m->codigo) }} · {{ $m->nombre }}</option>@endforeach
                             </select>
                             @if($error('moneda_id'))<p id="moneda_id-error" class="mt-2 text-sm text-red-700">{{ $error('moneda_id') }}</p>@endif
                             <p class="mt-1 text-xs text-slate-600">Todas las partidas usan esta moneda; no se mezclan monedas ni se aplican tipos de cambio.</p>
@@ -69,18 +69,18 @@
         <section class="panel mb-6 min-w-0" aria-labelledby="resumen-titulo">
             <h2 id="resumen-titulo" class="text-lg font-semibold">Resumen</h2>
             <dl class="mt-4 grid gap-4 text-sm sm:grid-cols-2 xl:grid-cols-4">
-                <div><dt class="text-slate-500">Moneda</dt><dd class="font-semibold">{{ $moneda }} · {{ $presupuesto->moneda->nombre }}</dd></div>
-                <div><dt class="text-slate-500">Estimado (versión {{ $vigente->numero }})</dt><dd class="font-semibold" data-monto="estimado">{{ $moneda }} {{ Dinero::formatear($vigente->total_estimado) }}</dd></div>
+                <div><dt class="text-slate-500">Moneda</dt><dd class="font-semibold">{{ \App\Support\Presupuestos\Dinero::simbolo($moneda) }} · {{ $presupuesto->moneda->nombre }}</dd></div>
+                <div><dt class="text-slate-500">Estimado (versión {{ $vigente->numero }})</dt><dd class="font-semibold" data-monto="estimado">{{ \App\Support\Presupuestos\Dinero::simbolo($moneda) }} {{ Dinero::formatear($vigente->total_estimado) }}</dd></div>
                 <div><dt class="text-slate-500">Aprobado</dt><dd class="font-semibold" data-monto="aprobado">
-                    @if($autorizada){{ $moneda }} {{ Dinero::formatear($autorizada->total_estimado) }} <span class="font-normal text-slate-600">(versión {{ $autorizada->numero }})</span>@else Sin versión aprobada @endif</dd></div>
-                <div><dt class="text-slate-500">Comprometido activo</dt><dd class="font-semibold" data-monto="comprometido">{{ $moneda }} {{ Dinero::formatear($resumen['comprometido']) }}</dd></div>
+                    @if($autorizada){{ \App\Support\Presupuestos\Dinero::simbolo($moneda) }} {{ Dinero::formatear($autorizada->total_estimado) }} <span class="font-normal text-slate-600">(versión {{ $autorizada->numero }})</span>@else Sin versión aprobada @endif</dd></div>
+                <div><dt class="text-slate-500">Comprometido activo</dt><dd class="font-semibold" data-monto="comprometido">{{ \App\Support\Presupuestos\Dinero::simbolo($moneda) }} {{ Dinero::formatear($resumen['comprometido']) }}</dd></div>
                 <div><dt class="text-slate-500">Disponible para nuevos compromisos</dt><dd class="font-semibold" data-monto="disponible">
-                    @if($resumen['disponible'] !== null){{ $moneda }} {{ Dinero::formatear($resumen['disponible']) }}@else Sin límite autorizado <span class="block text-xs font-normal text-slate-600">Los compromisos pueden proponerse, pero no activarse.</span>@endif</dd></div>
+                    @if($resumen['disponible'] !== null){{ \App\Support\Presupuestos\Dinero::simbolo($moneda) }} {{ Dinero::formatear($resumen['disponible']) }}@else Sin límite autorizado <span class="block text-xs font-normal text-slate-600">Los compromisos pueden proponerse, pero no activarse.</span>@endif</dd></div>
                 {{-- D9/D4 (D-04 §2.4.2): gastos y pagos solo para quien ve el detalle económico de la orden. --}}
                 @can('verDetalleEconomico', $operacion)
-                <div><dt class="text-slate-500">Gasto real confirmado</dt><dd class="font-semibold" data-monto="gasto">{{ $moneda }} {{ Dinero::formatear($resumen['gastado']) }} <a class="enlace block text-xs font-normal" href="{{ route('operaciones.presupuesto.gastos.index', $operacion) }}">Ver gastos y comprobantes</a></dd></div>
-                <div><dt class="text-slate-500">Pagado</dt><dd class="font-semibold" data-monto="pagado">{{ $moneda }} {{ Dinero::formatear($resumen['pagado']) }} <a class="enlace block text-xs font-normal" href="{{ route('operaciones.presupuesto.pagos.index', $operacion) }}">Ver pagos</a></dd></div>
-                <div><dt class="text-slate-500">Pendiente de pago</dt><dd class="font-semibold" data-monto="pendiente-pago">{{ $moneda }} {{ Dinero::formatear($resumen['pendiente_pago']) }} <span class="block text-xs font-normal text-slate-600">Gasto confirmado menos pagado.</span></dd></div>
+                <div><dt class="text-slate-500">Gasto real confirmado</dt><dd class="font-semibold" data-monto="gasto">{{ \App\Support\Presupuestos\Dinero::simbolo($moneda) }} {{ Dinero::formatear($resumen['gastado']) }} <a class="enlace block text-xs font-normal" href="{{ route('operaciones.presupuesto.gastos.index', $operacion) }}">Ver gastos y comprobantes</a></dd></div>
+                <div><dt class="text-slate-500">Pagado</dt><dd class="font-semibold" data-monto="pagado">{{ \App\Support\Presupuestos\Dinero::simbolo($moneda) }} {{ Dinero::formatear($resumen['pagado']) }} <a class="enlace block text-xs font-normal" href="{{ route('operaciones.presupuesto.pagos.index', $operacion) }}">Ver pagos</a></dd></div>
+                <div><dt class="text-slate-500">Pendiente de pago</dt><dd class="font-semibold" data-monto="pendiente-pago">{{ \App\Support\Presupuestos\Dinero::simbolo($moneda) }} {{ Dinero::formatear($resumen['pendiente_pago']) }} <span class="block text-xs font-normal text-slate-600">Gasto confirmado menos pagado.</span></dd></div>
                 @endcan
                 <div><dt class="text-slate-500">Estado</dt><dd><span class="inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ring-1 {{ $vigente->estado->clases() }}">{{ $vigente->estado->etiqueta() }}</span></dd></div>
                 <div><dt class="text-slate-500">Versión vigente</dt><dd class="font-semibold">{{ $vigente->numero }}</dd></div>
@@ -109,7 +109,7 @@
             <p class="mt-4 text-xs text-slate-600 sm:hidden">Desliza la tabla horizontalmente para ver precios e importes.</p>
             <div class="mt-4 overflow-x-auto" tabindex="0" role="region" aria-label="Tabla de partidas desplazable">
                 <table class="tabla min-w-[44rem]">
-                    <caption class="sr-only">Partidas de la versión {{ $version->numero }}, importes en {{ $moneda }}</caption>
+                    <caption class="sr-only">Partidas de la versión {{ $version->numero }}, importes en {{ \App\Support\Presupuestos\Dinero::simbolo($moneda) }}</caption>
                     <thead><tr class="border-b text-slate-600">
                         <th scope="col" class="p-2">Categoría</th><th scope="col" class="p-2">Concepto</th><th scope="col" class="p-2 text-right">Cantidad</th>
                         <th scope="col" class="p-2">Unidad</th><th scope="col" class="p-2 text-right">Precio unitario</th><th scope="col" class="p-2 text-right">Importe</th>
@@ -126,10 +126,10 @@
                                 <td class="p-2 text-right font-medium tabular-nums">{{ Dinero::formatear($partida->importe) }}</td>
                                 @if($editable)
                                     <td class="p-2"><div class="flex flex-wrap justify-end gap-2">
-                                        <a class="enlace" href="{{ route('operaciones.presupuesto.show', [$operacion, 'version' => $version->numero, 'editar' => $partida->id]) }}#formulario-partida">Editar<span class="sr-only"> {{ $partida->concepto }}</span></a>
+                                        <x-boton-icono icono="editar" :etiqueta="'Editar la partida '.$partida->concepto" :href="route('operaciones.presupuesto.show', [$operacion, 'version' => $version->numero, 'editar' => $partida->id]).'#formulario-partida'" />
                                         <form method="POST" action="{{ route('operaciones.presupuesto.partidas.destroy', [$operacion, $version->id, $partida->id]) }}" onsubmit="return confirm('¿Eliminar esta partida del borrador?')">
                                             @csrf @method('DELETE')
-                                            <button type="submit" class="font-medium text-red-700 underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-red-600">Eliminar<span class="sr-only"> {{ $partida->concepto }}</span></button>
+                                            <x-boton-icono icono="papelera" tono="peligro" tipo="submit" :etiqueta="'Eliminar la partida '.$partida->concepto" />
                                         </form>
                                     </div></td>
                                 @endif
@@ -139,7 +139,7 @@
                         @endforelse
                     </tbody>
                     <tfoot><tr class="font-semibold">
-                        <th scope="row" colspan="5" class="p-2 text-right">Total ({{ $moneda }})</th>
+                        <th scope="row" colspan="5" class="p-2 text-right">Total ({{ \App\Support\Presupuestos\Dinero::simbolo($moneda) }})</th>
                         <td class="p-2 text-right tabular-nums" data-total>{{ Dinero::formatear($version->total_estimado) }}</td>
                         @if($editable)<td></td>@endif
                     </tr></tfoot>
@@ -166,7 +166,7 @@
                     <x-campo class="sm:col-span-1 lg:col-span-2" name="concepto" label="Concepto" :value="$p?->concepto" required maxlength="200" />
                     <x-campo name="cantidad" label="Cantidad" :value="$p ? (string) Dinero::normalizar($p->cantidad, 3) : null" inputmode="decimal" required maxlength="20" placeholder="Ej.: 2.5" />
                     <x-campo name="unidad" label="Unidad (opcional)" :value="$p?->unidad" maxlength="30" placeholder="Ej.: horas" />
-                    <x-campo name="precio_unitario" label="Precio unitario ({{ $moneda }})" :value="$p ? (string) Dinero::normalizar($p->precio_unitario, 4) : null" inputmode="decimal" required maxlength="20" placeholder="Ej.: 150.00" />
+                    <x-campo name="precio_unitario" label="Precio unitario ({{ \App\Support\Presupuestos\Dinero::simbolo($moneda) }})" :value="$p ? (string) Dinero::normalizar($p->precio_unitario, 4) : null" inputmode="decimal" required maxlength="20" placeholder="Ej.: 150.00" />
                     <p class="text-xs text-slate-600 sm:col-span-2 lg:col-span-3">Usa punto decimal y sin separadores de miles. Cantidad: hasta 3 decimales; precio: hasta 4.</p>
                     <div class="flex flex-wrap gap-3 sm:col-span-2 lg:col-span-3">
                         <button class="boton" type="submit">{{ $p ? 'Guardar partida' : 'Añadir partida' }}</button>
@@ -242,7 +242,7 @@
                         <div class="flex flex-wrap items-center gap-2">
                             <a class="enlace font-semibold" href="{{ route('operaciones.presupuesto.show', [$operacion, 'version' => $v->numero]) }}#partidas">Versión {{ $v->numero }}</a>
                             <span class="inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ring-1 {{ $v->estado->clases() }}">{{ $v->estado->etiqueta() }}</span>
-                            <span class="tabular-nums">{{ $moneda }} {{ Dinero::formatear($v->total_estimado) }}</span>
+                            <span class="tabular-nums">{{ \App\Support\Presupuestos\Dinero::simbolo($moneda) }} {{ Dinero::formatear($v->total_estimado) }}</span>
                             @if($autorizada?->id === $v->id)<span class="text-xs font-semibold text-teal-800">Monto autorizado</span>@endif
                         </div>
                         <p class="mt-1 text-slate-600">Creada por {{ $v->creadaPor?->name }} el {{ $fecha($v->created_at) }}@if($v->version_base_id) a partir de la versión {{ $versiones->firstWhere('id', $v->version_base_id)?->numero }}@endif.

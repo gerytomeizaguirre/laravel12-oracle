@@ -125,7 +125,7 @@
                                             <th scope="col" class="px-3 py-2 text-right font-semibold">Total</th>
                                         @elseif($serie->tipo === 'importe')
                                             <th scope="col" class="px-3 py-2 text-right font-semibold">Hechos</th>
-                                            @foreach(array_keys($serie->importes) as $moneda)<th scope="col" class="whitespace-nowrap px-3 py-2 text-right font-semibold">Importe {{ $moneda }}</th>@endforeach
+                                            @foreach(array_keys($serie->importes) as $moneda)<th scope="col" class="whitespace-nowrap px-3 py-2 text-right font-semibold">Importe {{ \App\Support\Presupuestos\Dinero::simbolo($moneda) }}</th>@endforeach
                                         @else
                                             <th scope="col" class="px-3 py-2 text-right font-semibold">{{ ucfirst($serie->unidad) }}</th>
                                         @endif
@@ -150,7 +150,7 @@
                                 @if($serie->tipo === 'importe')
                                     <tfoot class="border-t border-slate-300 font-semibold">
                                         <tr><th scope="row" class="px-3 py-2 text-left">Total del rango</th><td class="px-3 py-2 text-right">{{ $serie->total }}</td>
-                                            @foreach($serie->importes as $moneda => $importes)<td class="whitespace-nowrap px-3 py-2 text-right" data-total-moneda="{{ $moneda }}">{{ Dinero::formatear(Dinero::sumar($importes)) }} {{ $moneda }}</td>@endforeach</tr>
+                                            @foreach($serie->importes as $moneda => $importes)<td class="whitespace-nowrap px-3 py-2 text-right" data-total-moneda="{{ $moneda }}">{{ Dinero::formatear(Dinero::sumar($importes)) }} {{ \App\Support\Presupuestos\Dinero::simbolo($moneda) }}</td>@endforeach</tr>
                                     </tfoot>
                                 @endif
                             </table>

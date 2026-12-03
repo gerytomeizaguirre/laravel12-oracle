@@ -202,9 +202,9 @@
                                 <td class="px-5 py-4"><x-actividades.estado :estado="$fila->estado" /></td>
                                 <td class="px-5 py-4">
                                     <div class="flex items-center justify-end gap-2 text-sm">
-                                        <a href="{{ route('actividades.show', $fila) }}" class="enlace rounded px-2 py-1" aria-label="Ver la actividad {{ $fila->codigo }}">Ver</a>
+                                        <x-boton-icono icono="ver" :etiqueta="'Ver la actividad '.$fila->codigo" :href="route('actividades.show', $fila)" />
                                         @can('update', $fila)
-                                            <a href="{{ route('actividades.edit', $fila) }}" class="enlace rounded px-2 py-1" aria-label="Editar la actividad {{ $fila->codigo }}">Editar</a>
+                                            <x-boton-icono icono="editar" :etiqueta="'Editar la actividad '.$fila->codigo" :href="route('actividades.edit', $fila)" />
                                         @endcan
                                     </div>
                                 </td>

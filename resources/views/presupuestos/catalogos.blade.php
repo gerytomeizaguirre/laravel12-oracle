@@ -35,7 +35,7 @@
                             <form method="POST" action="{{ route($ruta, $ficha) }}">
                                 @csrf @method('PATCH')
                                 <input type="hidden" name="activo" value="{{ $ficha->activo ? 0 : 1 }}">
-                                <button type="submit" class="enlace">{{ $ficha->activo ? 'Desactivar' : 'Activar' }}<span class="sr-only"> {{ $ficha->codigo }}</span></button>
+                                <x-boton-icono tipo="submit" :icono="$ficha->activo ? 'desactivar' : 'activar'" :tono="$ficha->activo ? 'peligro' : 'exito'" :etiqueta="($ficha->activo ? 'Desactivar ' : 'Activar ').$ficha->codigo" />
                             </form>
                         </li>
                     @empty

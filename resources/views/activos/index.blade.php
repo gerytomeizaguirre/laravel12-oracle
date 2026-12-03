@@ -88,7 +88,7 @@
                             <td class="max-w-[12rem] break-words p-4">{{ $activo->ubicacion ?? 'Sin registrar' }}</td>
                             <td class="p-4">@include('activos.partials.estado-tecnico')</td>
                             <td class="p-4">@include('procesos.partials.estado', ['ficha' => $activo])</td>
-                            <td class="p-4"><a href="{{ route('activos.show', $activo) }}" class="enlace" aria-label="Ver ficha de {{ $activo->nombre }}">Ver ficha</a></td>
+                            <td class="p-4"><x-boton-icono icono="ver" :etiqueta="'Ver ficha de '.$activo->nombre" :href="route('activos.show', $activo)" /></td>
                         </tr>
                     @endforeach
                 </tbody>

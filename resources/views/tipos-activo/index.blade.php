@@ -26,7 +26,7 @@
                             <td class="p-4">{{ $tipo->procesos_habilitados_count ?: 'Ninguno' }}</td>
                             <td class="p-4">{{ $tipo->activos_count }}</td>
                             <td class="p-4">@include('procesos.partials.estado', ['ficha' => $tipo])</td>
-                            <td class="p-4"><a href="{{ route('tipos-activo.show', $tipo) }}" class="enlace" aria-label="Ver {{ $tipo->nombre }}">Ver detalle</a></td>
+                            <td class="p-4"><x-boton-icono icono="ver" :etiqueta="'Ver '.$tipo->nombre" :href="route('tipos-activo.show', $tipo)" /></td>
                         </tr>
                     @endforeach
                 </tbody>

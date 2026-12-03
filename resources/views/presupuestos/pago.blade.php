@@ -29,17 +29,17 @@
         </div>
         <p class="mt-2 text-sm text-slate-600">Declaración auditada de desembolso sobre el gasto {{ $pago->gasto->codigo }}. No es una verificación bancaria, no crea un gasto y no modifica el compromiso ni el contrato.</p>
         <dl class="mt-4 grid gap-3 text-sm sm:grid-cols-2 lg:grid-cols-3">
-            <div><dt class="text-slate-500">Importe</dt><dd class="font-semibold tabular-nums" data-monto="importe-pago">{{ $mon }} {{ Dinero::formatear($pago->importe) }}</dd></div>
+            <div><dt class="text-slate-500">Importe</dt><dd class="font-semibold tabular-nums" data-monto="importe-pago">{{ \App\Support\Presupuestos\Dinero::simbolo($mon) }} {{ Dinero::formatear($pago->importe) }}</dd></div>
             <div><dt class="text-slate-500">Fecha efectiva</dt><dd>{{ $pago->fecha_pago->format('d/m/Y') }}</dd></div>
             <div><dt class="text-slate-500">Método</dt><dd>{{ $pago->metodo->etiqueta() }}</dd></div>
             <div><dt class="text-slate-500">Referencia externa</dt><dd data-referencia>{{ $pago->referencia === null ? 'Sin referencia' : ($puedeGestionar ? $pago->referencia : $pago->referenciaEnmascarada()) }}</dd></div>
-            <div><dt class="text-slate-500">Gasto</dt><dd><a class="enlace" href="{{ route('operaciones.presupuesto.gastos.show', [$operacion, $pago->gasto]) }}">{{ $pago->gasto->codigo }}</a> · {{ $mon }} {{ Dinero::formatear($pago->gasto->importe) }}</dd></div>
+            <div><dt class="text-slate-500">Gasto</dt><dd><a class="enlace" href="{{ route('operaciones.presupuesto.gastos.show', [$operacion, $pago->gasto]) }}">{{ $pago->gasto->codigo }}</a> · {{ \App\Support\Presupuestos\Dinero::simbolo($mon) }} {{ Dinero::formatear($pago->gasto->importe) }}</dd></div>
             <div><dt class="text-slate-500">Orden</dt><dd><a class="enlace" href="{{ route('operaciones.show', $operacion) }}">{{ $operacion->codigo }}</a></dd></div>
             <div><dt class="text-slate-500">Compromiso</dt><dd>{{ $pago->compromiso?->codigo ?? 'No aplica' }}</dd></div>
             <div><dt class="text-slate-500">Contrato</dt><dd>{{ $pago->contrato?->codigo ?? 'No aplica' }}</dd></div>
             <div><dt class="text-slate-500">Beneficiario</dt><dd>{{ $pago->proveedor?->razon_social ?? 'No registrado (pago sin contrato)' }}</dd></div>
-            <div><dt class="text-slate-500">Pagado del gasto</dt><dd class="tabular-nums" data-monto="pagado-gasto">{{ $mon }} {{ Dinero::formatear($pagadoGasto) }}</dd></div>
-            <div><dt class="text-slate-500">Pendiente del gasto</dt><dd class="tabular-nums" data-monto="pendiente-gasto">{{ $mon }} {{ Dinero::formatear($pendienteGasto) }}</dd></div>
+            <div><dt class="text-slate-500">Pagado del gasto</dt><dd class="tabular-nums" data-monto="pagado-gasto">{{ \App\Support\Presupuestos\Dinero::simbolo($mon) }} {{ Dinero::formatear($pagadoGasto) }}</dd></div>
+            <div><dt class="text-slate-500">Pendiente del gasto</dt><dd class="tabular-nums" data-monto="pendiente-gasto">{{ \App\Support\Presupuestos\Dinero::simbolo($mon) }} {{ Dinero::formatear($pendienteGasto) }}</dd></div>
             <div><dt class="text-slate-500">Preparado por</dt><dd>{{ $pago->creadoPor?->name }} · {{ $instante($pago->created_at) }}</dd></div>
             @if($pago->registradoPor)<div><dt class="text-slate-500">Registrado por</dt><dd>{{ $pago->registradoPor->name }} · {{ $instante($pago->registrado_at) }}</dd></div>@endif
             @if($pago->canceladoPor)<div><dt class="text-slate-500">Cancelado por</dt><dd>{{ $pago->canceladoPor->name }} · {{ $instante($pago->cancelado_at) }}</dd></div>@endif
@@ -51,9 +51,9 @@
         </dl>
         @if(in_array($pago->estado, [EstadoPago::Registrado, EstadoPago::Anulado], true))
             <dl class="mt-4 grid gap-3 rounded-lg bg-slate-50 p-3 text-sm sm:grid-cols-3" aria-label="Desglose del pago">
-                <div><dt class="text-slate-500">Importe bruto registrado</dt><dd class="tabular-nums" data-monto="bruto-pago">{{ $mon }} {{ Dinero::formatear($resumenPago['bruto']) }}</dd></div>
-                <div><dt class="text-slate-500">Reintegrado (autorizado)</dt><dd class="tabular-nums" data-monto="reintegrado-pago">{{ $mon }} {{ Dinero::formatear($resumenPago['reintegrado']) }}</dd></div>
-                <div><dt class="text-slate-500">Pagado neto de este pago</dt><dd class="font-semibold tabular-nums" data-monto="neto-pago">{{ $mon }} {{ Dinero::formatear($resumenPago['neto']) }}</dd></div>
+                <div><dt class="text-slate-500">Importe bruto registrado</dt><dd class="tabular-nums" data-monto="bruto-pago">{{ \App\Support\Presupuestos\Dinero::simbolo($mon) }} {{ Dinero::formatear($resumenPago['bruto']) }}</dd></div>
+                <div><dt class="text-slate-500">Reintegrado (autorizado)</dt><dd class="tabular-nums" data-monto="reintegrado-pago">{{ \App\Support\Presupuestos\Dinero::simbolo($mon) }} {{ Dinero::formatear($resumenPago['reintegrado']) }}</dd></div>
+                <div><dt class="text-slate-500">Pagado neto de este pago</dt><dd class="font-semibold tabular-nums" data-monto="neto-pago">{{ \App\Support\Presupuestos\Dinero::simbolo($mon) }} {{ Dinero::formatear($resumenPago['neto']) }}</dd></div>
             </dl>
         @endif
         @if($pago->observacion)<p class="mt-3 whitespace-pre-line text-sm">{{ $pago->observacion }}</p>@endif
@@ -99,7 +99,7 @@
                 <input type="hidden" name="token_envio" value="{{ $token }}">
                 <input type="hidden" name="gasto_id" value="{{ $pago->gasto_id }}">
                 <div class="grid gap-4 sm:grid-cols-3">
-                    <div><label for="editar-importe" class="font-medium">Importe ({{ $mon }})</label>
+                    <div><label for="editar-importe" class="font-medium">Importe ({{ \App\Support\Presupuestos\Dinero::simbolo($mon) }})</label>
                         <input class="campo mt-1" id="editar-importe" name="importe" inputmode="decimal" required value="{{ old('importe', $pago->importe) }}" @error('importe') aria-invalid="true" aria-describedby="editar-importe-error" @enderror>
                         @error('importe')<p id="editar-importe-error" class="text-sm text-red-700">{{ $message }}</p>@enderror</div>
                     <div><label for="editar-fecha" class="font-medium">Fecha efectiva</label>
@@ -142,7 +142,7 @@
         <section class="panel mb-6" aria-labelledby="registrar-pago-titulo">
             <h2 id="registrar-pago-titulo" class="text-lg font-semibold">Registrar como efectuado</h2>
             <p class="mt-1 text-sm text-slate-600">Declaras, con tu usuario, que el desembolso ocurrió. Requiere gasto confirmado con saldo suficiente, evidencia adjunta, fecha ya ocurrida y referencia en transferencia o cheque. Después no se edita ni se revierte.</p>
-            <form method="POST" action="{{ route('operaciones.presupuesto.pagos.registrar', [$operacion, $pago]) }}" class="mt-3" onsubmit="return confirm('¿Registrar el pago {{ $pago->codigo }} por {{ $mon }} {{ Dinero::formatear($pago->importe) }} como efectuado? Es definitivo y no crea ningún gasto.')">
+            <form method="POST" action="{{ route('operaciones.presupuesto.pagos.registrar', [$operacion, $pago]) }}" class="mt-3" onsubmit="return confirm('¿Registrar el pago {{ $pago->codigo }} por {{ \App\Support\Presupuestos\Dinero::simbolo($mon) }} {{ Dinero::formatear($pago->importe) }} como efectuado? Es definitivo y no crea ningún gasto.')">
                 @csrf
                 <input type="hidden" name="token_envio" value="{{ $token }}">
                 <input type="hidden" name="version" value="{{ $pago->version }}">
@@ -202,7 +202,7 @@
 
             @if($reintegroAbierto)
                 <div class="mt-4 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm" data-reintegro-abierto>
-                    <p><strong>Reintegro solicitado</strong> por {{ $mon }} {{ Dinero::formatear($reintegroAbierto->importe) }} · ingreso del {{ $reintegroAbierto->fecha_ingreso->format('d/m/Y') }} · {{ $reintegroAbierto->solicitante?->name }}</p>
+                    <p><strong>Reintegro solicitado</strong> por {{ \App\Support\Presupuestos\Dinero::simbolo($mon) }} {{ Dinero::formatear($reintegroAbierto->importe) }} · ingreso del {{ $reintegroAbierto->fecha_ingreso->format('d/m/Y') }} · {{ $reintegroAbierto->solicitante?->name }}</p>
                     <p class="mt-1 whitespace-pre-line">{{ $reintegroAbierto->motivo }}</p>
                     @if($puedeCorregir && $reintegroAbierto->solicitado_por_id !== $yo && ! in_array($yo, $incompatiblesReintegro, true))
                         <form method="POST" action="{{ route('operaciones.presupuesto.pagos.reintegros.autorizar', [$operacion, $pago, $reintegroAbierto]) }}" class="mt-2 inline">
@@ -239,9 +239,9 @@
                         <form method="POST" enctype="multipart/form-data" action="{{ route('operaciones.presupuesto.pagos.reintegros.store', [$operacion, $pago]) }}" class="grid gap-3" data-form-reintegro>
                             @csrf <input type="hidden" name="token_envio" value="{{ $token }}">
                             <h3 class="font-semibold">Registrar reintegro recibido</h3>
-                            <p class="text-xs text-slate-600">El dinero salió y volvió total o parcialmente. Máximo reintegrable: {{ $mon }} {{ Dinero::formatear($resumenPago['neto']) }}. No modifica el gasto ni el compromiso.</p>
+                            <p class="text-xs text-slate-600">El dinero salió y volvió total o parcialmente. Máximo reintegrable: {{ \App\Support\Presupuestos\Dinero::simbolo($mon) }} {{ Dinero::formatear($resumenPago['neto']) }}. No modifica el gasto ni el compromiso.</p>
                             <div class="grid gap-3 sm:grid-cols-2">
-                                <div><label for="reintegro-importe" class="font-medium">Importe ({{ $mon }})</label>
+                                <div><label for="reintegro-importe" class="font-medium">Importe ({{ \App\Support\Presupuestos\Dinero::simbolo($mon) }})</label>
                                     <input class="campo mt-1" id="reintegro-importe" name="importe" inputmode="decimal" required value="{{ old('importe') }}" @error('importe') aria-invalid="true" aria-describedby="reintegro-importe-error" @enderror>
                                     @error('importe')<p id="reintegro-importe-error" class="text-sm text-red-700">{{ $message }}</p>@enderror</div>
                                 <div><label for="reintegro-fecha" class="font-medium">Fecha del ingreso</label>
@@ -274,7 +274,7 @@
                 <ul class="mt-2 space-y-2 text-sm" data-historial-correcciones>
                     @foreach($actos as $a)
                         <li>{{ $a['tipo'] }} #{{ $a['acto']->id }} · {{ $estadosCorreccion[$a['acto']->estado] ?? $a['acto']->estado }}
-                            @if($a['importe'] !== null) · {{ $mon }} {{ Dinero::formatear($a['importe']) }}@endif
+                            @if($a['importe'] !== null) · {{ \App\Support\Presupuestos\Dinero::simbolo($mon) }} {{ Dinero::formatear($a['importe']) }}@endif
                             · solicitó {{ $a['acto']->solicitante?->name }} {{ $instante($a['acto']->solicitado_at) }}
                             @if($a['acto']->autorizador) · autorizó {{ $a['acto']->autorizador->name }} {{ $instante($a['acto']->autorizado_at) }}@endif
                             @if($a['acto']->evidencia) · <a class="enlace" href="{{ route('operaciones.presupuesto.evidencias-correccion.download', [$operacion, $a['acto']->evidencia->id]) }}" data-evidencia-correccion>Evidencia: {{ $a['acto']->evidencia->nombre_original }}</a>@endif

@@ -51,6 +51,10 @@
     .boton-peligro { @apply inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-lg border border-transparent bg-red-700 px-5 py-2.5 text-sm font-semibold text-white shadow-xs transition hover:bg-red-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-600 disabled:cursor-not-allowed disabled:opacity-60; }
     .boton-fantasma { @apply inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-lg px-3 py-2 text-sm font-semibold text-marca-700 transition hover:bg-marca-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-marca-600; }
     .boton-sm { @apply min-h-9 px-3 py-1.5 text-xs; }
+    /* Acción con icono en filas y tarjetas (<x-boton-icono>): 44 px en celular, 36 px desde tableta. */
+    .boton-icono { @apply inline-flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 transition hover:border-slate-300 hover:bg-marca-50 hover:text-marca-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-marca-600 md:h-9 md:w-9; }
+    .boton-icono-peligro { @apply text-red-700 hover:border-red-200 hover:bg-red-50 hover:text-red-800 focus-visible:outline-red-600; }
+    .boton-icono-exito { @apply text-teal-700 hover:border-teal-200 hover:bg-teal-50 hover:text-teal-800 focus-visible:outline-teal-600; }
     .enlace { @apply font-medium text-marca-700 underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-marca-600; }
 
     /* Contenedores */

@@ -12,7 +12,7 @@
         <button class="boton" type="submit">Buscar</button>
     </form>
     <div class="panel overflow-x-auto p-0 sm:p-0">
-        <table class="tabla min-w-[900px]">
+        <table class="tabla min-w-[820px]">
             <thead class="bg-slate-50 text-xs uppercase text-slate-500"><tr>
                 <th class="px-4 py-3">Código</th><th class="px-4 py-3">Nombre</th><th class="px-4 py-3">Área / subárea</th>
                 <th class="px-4 py-3">Criticidad</th><th class="px-4 py-3">Estado</th><th class="px-4 py-3 text-right">Activos</th><th class="px-4 py-3 text-right">Acciones</th></tr></thead>
@@ -26,10 +26,10 @@
                     <td class="px-4 py-3">{{ $i->estado->etiqueta() }}</td>
                     <td class="px-4 py-3 text-right">{{ $i->activos_count }}</td>
                     <td class="px-4 py-3"><div class="flex flex-wrap justify-end gap-2" data-acciones-infraestructura>
-                        <a class="boton-secundario boton-sm" href="{{ route('infraestructuras.show', $i) }}">Ver</a>
-                        @can('update', $i)<a class="boton-secundario boton-sm" href="{{ route('infraestructuras.edit', $i) }}">Editar</a>@endcan
-                        @can('darDeBaja', $i)<a class="boton-secundario boton-sm border-red-200 text-red-700 hover:bg-red-50" href="{{ route('infraestructuras.show', ['infraestructura' => $i, 'accion' => 'baja']) }}">Dar de baja</a>@endcan
-                        @can('reactivar', $i)<a class="boton-secundario boton-sm" href="{{ route('infraestructuras.show', ['infraestructura' => $i, 'accion' => 'reactivar']) }}">Reactivar</a>@endcan
+                        <x-boton-icono icono="ver" :etiqueta="'Ver '.$i->codigo" :href="route('infraestructuras.show', $i)" />
+                        @can('update', $i)<x-boton-icono icono="editar" :etiqueta="'Editar '.$i->codigo" :href="route('infraestructuras.edit', $i)" />@endcan
+                        @can('darDeBaja', $i)<x-boton-icono icono="desactivar" tono="peligro" :etiqueta="'Dar de baja '.$i->codigo" :href="route('infraestructuras.show', ['infraestructura' => $i, 'accion' => 'baja'])" />@endcan
+                        @can('reactivar', $i)<x-boton-icono icono="activar" tono="exito" :etiqueta="'Reactivar '.$i->codigo" :href="route('infraestructuras.show', ['infraestructura' => $i, 'accion' => 'reactivar'])" />@endcan
                     </div></td>
                 </tr>
             @empty

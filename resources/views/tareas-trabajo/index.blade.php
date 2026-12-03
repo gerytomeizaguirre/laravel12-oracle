@@ -47,11 +47,11 @@
                         @if($atrasada)<span class="etiqueta etiqueta-peligro mt-1 flex w-fit">Atrasada</span>@elseif($esHoy)<span class="etiqueta etiqueta-info mt-1 flex w-fit">Hoy</span>@endif</td>
                     <td class="px-4 py-3"><x-mantenimientos.estado :estado="$t->estado" /></td>
                     <td class="px-4 py-3 text-right"><div class="flex flex-wrap justify-end gap-2" data-acciones-tarea>
-                        <a class="boton-secundario boton-sm" href="{{ route('tareas-trabajo.show', $t) }}">Ver</a>
-                        @can('update', $t)<a class="boton-secundario boton-sm" href="{{ route('tareas-trabajo.edit', $t) }}">Editar</a>@endcan
+                        <x-boton-icono icono="ver" :etiqueta="'Ver la tarea '.$t->descripcion" :href="route('tareas-trabajo.show', $t)" />
+                        @can('update', $t)<x-boton-icono icono="editar" :etiqueta="'Editar la tarea '.$t->descripcion" :href="route('tareas-trabajo.edit', $t)" />@endcan
                         @can('avanzar', $t)<button type="button" class="boton-secundario boton-sm whitespace-nowrap" data-abrir-modal="avance-{{ $t->id }}">Registrar avance</button>@endcan
-                        @can('delete', $t)<a class="boton-secundario boton-sm border-red-200 text-red-700 hover:bg-red-50" href="{{ route('tareas-trabajo.show', ['tarea' => $t, 'eliminar' => $t->id]) }}">Eliminar</a>@endcan
-                        @can('restore', $t)<a class="boton-secundario boton-sm" href="{{ route('tareas-trabajo.show', $t) }}">Restaurar</a>@endcan
+                        @can('delete', $t)<x-boton-icono icono="papelera" tono="peligro" :etiqueta="'Eliminar la tarea '.$t->descripcion" :href="route('tareas-trabajo.show', ['tarea' => $t, 'eliminar' => $t->id])" />@endcan
+                        @can('restore', $t)<x-boton-icono icono="restaurar" :etiqueta="'Restaurar la tarea '.$t->descripcion" :href="route('tareas-trabajo.show', $t)" />@endcan
                     </div></td>
                 </tr>
             @empty

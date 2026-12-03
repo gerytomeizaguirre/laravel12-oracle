@@ -14,11 +14,11 @@
                 @if($t->evidencia_ruta)<a class="enlace block" href="{{ route('tareas-trabajo.evidencia', $t) }}">Evidencia: {{ $t->evidencia_nombre }}</a>@endif</td>
             <td class="py-2 text-right"><div class="flex flex-wrap justify-start gap-2 md:justify-end">
                 @if($t->trashed())
-                    @can('restore', $t)<form method="POST" action="{{ route('tareas-trabajo.restore', $t) }}" class="inline">@csrf @method('PATCH')<button class="boton-secundario boton-sm" type="submit">Restaurar</button></form>@endcan
+                    @can('restore', $t)<form method="POST" action="{{ route('tareas-trabajo.restore', $t) }}" class="inline">@csrf @method('PATCH')<x-boton-icono icono="restaurar" tipo="submit" :etiqueta="'Restaurar la tarea '.$t->descripcion" /></form>@endcan
                 @else
                     @can('avanzar', $t)<button type="button" class="boton boton-sm" data-abrir-modal="avance-{{ $t->id }}">Registrar avance</button>@endcan
                     @can('gestionar', $t)<button type="button" class="boton-secundario boton-sm" data-abrir-modal="reasignar-{{ $t->id }}">Reasignar</button>@endcan
-                    @can('delete', $t)<button type="button" class="boton-secundario boton-sm border-red-200 text-red-700 hover:bg-red-50" data-abrir-modal="eliminar-tarea-{{ $t->id }}">Eliminar</button>@endcan
+                    @can('delete', $t)<x-boton-icono icono="papelera" tono="peligro" :etiqueta="'Eliminar la tarea '.$t->descripcion" data-abrir-modal="eliminar-tarea-{{ $t->id }}" />@endcan
                 @endif
             </div></td>
         </tr>

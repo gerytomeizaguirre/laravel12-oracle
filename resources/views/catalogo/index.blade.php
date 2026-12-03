@@ -103,7 +103,7 @@
                             <td class="p-4">{{ $version->evidencia_requerida ? 'Requerida' : 'No' }}</td>
                             <td class="p-4">{{ $version->criterios_count }}</td>
                             <td class="p-4">@include('procesos.partials.estado', ['ficha' => $plantilla, 'femenino' => true])</td>
-                            <td class="p-4"><a href="{{ route('catalogo.show', $plantilla) }}" class="enlace" aria-label="Ver plantilla {{ $version->nombre }}">Ver ficha</a></td>
+                            <td class="p-4"><x-boton-icono icono="ver" :etiqueta="'Ver plantilla '.$version->nombre" :href="route('catalogo.show', $plantilla)" /></td>
                         </tr>
                     @endforeach
                 </tbody>

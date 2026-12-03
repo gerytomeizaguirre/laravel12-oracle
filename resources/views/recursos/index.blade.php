@@ -197,9 +197,9 @@
                                         <span class="text-xs italic text-slate-500">Ninguna</span>
                                     @endforelse
                                 </td>
-                                <td class="whitespace-nowrap px-5 py-4 text-right">
-                                    <a href="{{ $porPeriodo && $rol !== App\Enums\Rol::Auditor ? route('recursos.show', [$fila, 'desde' => $desdeLocal, 'hasta' => $hastaLocal, 'cantidad_consulta' => 1]).'#consulta-disponibilidad' : route('recursos.show', $fila) }}" class="enlace text-sm" aria-label="Ver ficha de {{ $fila->codigo }}">Ver</a>
-                                    @can('update', $fila)<a href="{{ route('recursos.edit', $fila) }}" class="enlace ml-3 text-sm" aria-label="Editar {{ $fila->codigo }}">Editar</a>@endcan
+                                <td class="whitespace-nowrap px-5 py-4 text-right"><div class="flex justify-end gap-2">
+                                    <x-boton-icono icono="ver" :etiqueta="'Ver ficha de '.$fila->codigo" :href="$porPeriodo && $rol !== App\Enums\Rol::Auditor ? route('recursos.show', [$fila, 'desde' => $desdeLocal, 'hasta' => $hastaLocal, 'cantidad_consulta' => 1]).'#consulta-disponibilidad' : route('recursos.show', $fila)" />
+                                    @can('update', $fila)<x-boton-icono icono="editar" :etiqueta="'Editar '.$fila->codigo" :href="route('recursos.edit', $fila)" />@endcan</div>
                                 </td>
                             </tr>
                         @endforeach

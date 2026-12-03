@@ -4,7 +4,7 @@
     use App\Support\Presupuestos\Dinero;
     $mon = $evaluacion['moneda'] ?? '';
     $i = $evaluacion['importes'];
-    $monto = fn (?string $v) => $v === null ? 'No calculable' : trim($mon.' '.Dinero::formatear($v));
+    $monto = fn (?string $v) => $v === null ? 'No calculable' : Dinero::conMoneda($mon, $v);
     $incidencias = collect($evaluacion['comprobaciones'])->filter(fn ($c) => in_array($c['estado'], [EstadoComprobacion::Pendiente, EstadoComprobacion::Bloqueado], true));
     $enlaces = ['presupuesto' => route('operaciones.presupuesto.show', $operacion), 'compromisos' => route('operaciones.presupuesto.show', $operacion).'#compromisos',
         'gastos' => route('operaciones.presupuesto.gastos.index', $operacion), 'evidencias' => route('operaciones.presupuesto.gastos.index', $operacion),
@@ -18,7 +18,7 @@
     <section class="panel mb-6" aria-labelledby="conciliacion-titulo">
         <p class="text-sm font-semibold uppercase tracking-widest text-blue-700">M10 · Conciliación y cierre financiero</p>
         <h1 id="conciliacion-titulo" class="mt-1 text-3xl font-bold">Resumen económico de la orden</h1>
-        <p class="mt-2 text-sm text-slate-600">Orden {{ $operacion->codigo }} · {{ $operacion->estado->etiqueta() }}@if($mon) · {{ $mon }}@endif. Importes calculados en este momento a partir del presupuesto, los compromisos, los gastos y los pagos; no se convierten monedas.</p>
+        <p class="mt-2 text-sm text-slate-600">Orden {{ $operacion->codigo }} · {{ $operacion->estado->etiqueta() }}@if($mon) · {{ \App\Support\Presupuestos\Dinero::simbolo($mon) }}@endif. Importes calculados en este momento a partir del presupuesto, los compromisos, los gastos y los pagos; no se convierten monedas.</p>
         <p class="mt-3"><span class="inline-flex rounded-full px-3 py-1 text-sm font-semibold ring-1 {{ $evaluacion['resultado']->clases() }}" data-resultado="{{ $evaluacion['resultado']->value }}">{{ $evaluacion['resultado']->etiqueta() }}</span></p>
         @if($evaluacion['aplica'])
             <dl class="mt-4 grid gap-3 text-sm sm:grid-cols-2 lg:grid-cols-4">

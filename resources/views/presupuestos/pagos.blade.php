@@ -10,11 +10,11 @@
     <section class="panel mb-6" aria-labelledby="pagos-titulo">
         <p class="text-sm font-semibold uppercase tracking-widest text-blue-700">M10 · Pagos</p>
         <h1 id="pagos-titulo" class="mt-1 text-3xl font-bold">Pagos de gastos confirmados</h1>
-        <p class="mt-2 text-sm text-slate-600">Orden {{ $operacion->codigo }} · {{ $moneda }}. Registrar un pago es una declaración auditada de desembolso: no es una verificación bancaria, no crea gastos y no reduce compromisos. Los anticipos no están habilitados.</p>
+        <p class="mt-2 text-sm text-slate-600">Orden {{ $operacion->codigo }} · {{ \App\Support\Presupuestos\Dinero::simbolo($moneda) }}. Registrar un pago es una declaración auditada de desembolso: no es una verificación bancaria, no crea gastos y no reduce compromisos. Los anticipos no están habilitados.</p>
         <dl class="mt-4 grid gap-3 text-sm sm:grid-cols-3">
-            <div><dt class="text-slate-500">Gasto real confirmado</dt><dd class="font-semibold tabular-nums" data-monto="gastado">{{ $moneda }} {{ Dinero::formatear($resumen['gastado']) }}</dd></div>
-            <div><dt class="text-slate-500">Pagado neto (registrado menos reintegros; sin anulados)</dt><dd class="font-semibold tabular-nums" data-monto="pagado">{{ $moneda }} {{ Dinero::formatear($resumen['pagado']) }}</dd></div>
-            <div><dt class="text-slate-500">Pendiente de pago</dt><dd class="font-semibold tabular-nums" data-monto="pendiente">{{ $moneda }} {{ Dinero::formatear($resumen['pendiente']) }}</dd></div>
+            <div><dt class="text-slate-500">Gasto real confirmado</dt><dd class="font-semibold tabular-nums" data-monto="gastado">{{ \App\Support\Presupuestos\Dinero::simbolo($moneda) }} {{ Dinero::formatear($resumen['gastado']) }}</dd></div>
+            <div><dt class="text-slate-500">Pagado neto (registrado menos reintegros; sin anulados)</dt><dd class="font-semibold tabular-nums" data-monto="pagado">{{ \App\Support\Presupuestos\Dinero::simbolo($moneda) }} {{ Dinero::formatear($resumen['pagado']) }}</dd></div>
+            <div><dt class="text-slate-500">Pendiente de pago</dt><dd class="font-semibold tabular-nums" data-monto="pendiente">{{ \App\Support\Presupuestos\Dinero::simbolo($moneda) }} {{ Dinero::formatear($resumen['pendiente']) }}</dd></div>
         </dl>
     </section>
     <x-avisos />
@@ -77,12 +77,12 @@
                         <td class="p-2">{{ $operacion->codigo }}</td>
                         <td class="p-2">{{ $p->contrato?->codigo ?? 'No aplica' }}</td>
                         <td class="p-2 text-right tabular-nums">{{ Dinero::formatear($p->importe) }}</td>
-                        <td class="p-2">{{ $p->moneda->codigo }}</td>
+                        <td class="p-2">{{ \App\Support\Presupuestos\Dinero::simbolo($p->moneda->codigo) }}</td>
                         <td class="p-2">{{ $p->metodo->etiqueta() }}</td>
                         <td class="p-2"><span class="inline-flex rounded-full px-2 py-0.5 text-xs font-semibold ring-1 {{ $p->estado->clases() }}">{{ $p->estado->etiqueta() }}</span></td>
                         <td class="p-2">{{ $p->comprobantes_count > 0 ? $p->comprobantes_count.' archivo(s)' : 'Sin evidencia' }}</td>
                         <td class="p-2">{{ ($p->registradoPor ?? $p->creadoPor)?->name }}</td>
-                        <td class="p-2"><a class="enlace" href="{{ route('operaciones.presupuesto.pagos.show', [$operacion, $p]) }}">Ver<span class="sr-only"> el pago {{ $p->codigo }}</span></a></td>
+                        <td class="p-2"><x-boton-icono icono="ver" :etiqueta="'Ver el pago '.$p->codigo" :href="route('operaciones.presupuesto.pagos.show', [$operacion, $p])" /></td>
                     </tr>
                 @empty
                     <tr><td class="p-4 text-slate-600" colspan="12">No hay pagos para estos filtros.</td></tr>
@@ -102,7 +102,7 @@
                     <div><label for="elegir-gasto" class="font-medium">Gasto confirmado con saldo</label>
                         <select class="campo mt-1" id="elegir-gasto" name="gasto" required>
                             @foreach($saldos->reject(fn ($s) => $s['cubierto']) as $s)
-                                <option value="{{ $s['gasto']->id }}">{{ $s['gasto']->codigo }} · pendiente {{ $moneda }} {{ Dinero::formatear($s['pendiente']) }}</option>
+                                <option value="{{ $s['gasto']->id }}">{{ $s['gasto']->codigo }} · pendiente {{ \App\Support\Presupuestos\Dinero::simbolo($moneda) }} {{ Dinero::formatear($s['pendiente']) }}</option>
                             @endforeach
                         </select></div>
                     <button class="boton" type="submit" @disabled($saldos->reject(fn ($s) => $s['cubierto'])->isEmpty())>Continuar</button>
@@ -111,7 +111,7 @@
                 @php($g = $seleccionado['gasto'])
                 <dl class="mt-4 grid max-w-2xl gap-3 rounded-lg bg-slate-50 p-3 text-sm sm:grid-cols-3">
                     <div><dt class="text-slate-500">Gasto</dt><dd class="font-semibold">{{ $g->codigo }}</dd></div>
-                    <div><dt class="text-slate-500">Saldo pendiente</dt><dd class="font-semibold tabular-nums" data-monto="saldo-seleccionado">{{ $g->moneda->codigo }} {{ Dinero::formatear($seleccionado['pendiente']) }}</dd></div>
+                    <div><dt class="text-slate-500">Saldo pendiente</dt><dd class="font-semibold tabular-nums" data-monto="saldo-seleccionado">{{ \App\Support\Presupuestos\Dinero::simbolo($g->moneda->codigo) }} {{ Dinero::formatear($seleccionado['pendiente']) }}</dd></div>
                     <div><dt class="text-slate-500">Contrato</dt><dd>{{ $g->contrato?->codigo ?? 'No aplica' }}</dd></div>
                 </dl>
                 <form method="POST" action="{{ route('operaciones.presupuesto.pagos.store', $operacion) }}" class="mt-4 grid max-w-2xl gap-4">
@@ -120,7 +120,7 @@
                     <input type="hidden" name="gasto_id" value="{{ $g->id }}">
                     @if($corrige)
                         <input type="hidden" name="corrige_pago_id" value="{{ $corrige->id }}">
-                        <p class="rounded-lg bg-amber-50 p-3 text-sm" data-sustituye-a>Pago sustituto del pago anulado {{ $corrige->codigo }} ({{ $moneda }} {{ Dinero::formatear($corrige->importe) }}). Sigue el circuito ordinario: evidencia, solicitud y autorización independientes y registro.</p>
+                        <p class="rounded-lg bg-amber-50 p-3 text-sm" data-sustituye-a>Pago sustituto del pago anulado {{ $corrige->codigo }} ({{ \App\Support\Presupuestos\Dinero::simbolo($moneda) }} {{ Dinero::formatear($corrige->importe) }}). Sigue el circuito ordinario: evidencia, solicitud y autorización independientes y registro.</p>
                     @endif
                     @foreach(['gasto_id', 'token_envio', 'version', 'corrige_pago_id'] as $clave)
                         @error($clave)<p role="alert" class="text-sm text-red-700">{{ $message }}</p>@enderror

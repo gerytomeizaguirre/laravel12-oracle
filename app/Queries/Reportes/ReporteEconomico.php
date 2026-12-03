@@ -217,7 +217,7 @@ class ReporteEconomico extends ReporteConsulta
                 // Misma regla que ConciliacionEconomica: con importes en otra moneda la desviación no es comparable.
                 $desviacion = $autorizado !== null && $otras->isEmpty() ? Dinero::restar($gastado, $autorizado) : null;
                 $filas[] = $certificado($monedaId) + $comun + [
-                    'moneda' => $codigos[$monedaId] ?? null, 'version' => $aprobada ? 'v'.$aprobada->numero : 'Sin versión aprobada',
+                    'moneda' => isset($codigos[$monedaId]) ? Dinero::simbolo($codigos[$monedaId]) : null, 'version' => $aprobada ? 'v'.$aprobada->numero : 'Sin versión aprobada',
                     'estimado' => $lista->first() ? (string) Dinero::normalizar($lista->first()->total_estimado) : null,
                     'autorizado' => $autorizado, 'comprometido' => $comprometido,
                     'disponible' => $autorizado === null ? null : Dinero::restar($autorizado, $comprometido),
@@ -230,7 +230,7 @@ class ReporteEconomico extends ReporteConsulta
                 $gastado = Dinero::sumar($g->get($otra, collect())->pluck('importe'));
                 $pagado = $netos($p->get($otra, collect()));
                 $filas[] = $comun + [
-                    'moneda' => $codigos[$otra] ?? null, 'version' => $presupuesto ? 'Otra moneda (no comparable)' : 'Sin presupuesto',
+                    'moneda' => isset($codigos[$otra]) ? Dinero::simbolo($codigos[$otra]) : null, 'version' => $presupuesto ? 'Otra moneda (no comparable)' : 'Sin presupuesto',
                     'estimado' => null, 'autorizado' => null, 'comprometido' => null, 'disponible' => null,
                     'gastado' => $gastado, 'pagado' => $pagado, 'pagado_anulado' => Dinero::sumar($a->get($otra, collect())->pluck('importe')),
                     'reintegrado' => $reintegros($p->get($otra, collect())), 'pendiente' => self::pendiente($gastado, $pagado),
@@ -250,7 +250,7 @@ class ReporteEconomico extends ReporteConsulta
             foreach (['estimado' => 'Estimado vigente', 'autorizado' => 'Autorizado', 'comprometido' => 'Comprometido vigente',
                 'disponible' => 'Disponible para comprometer', 'gastado' => 'Gastado confirmado', 'pagado' => 'Pagado neto',
                 'pendiente' => 'Pendiente de pago', 'desviacion' => 'Desviación agregada (gastado - autorizado)'] as $campo => $etiqueta) {
-                $totales[] = self::total("{$etiqueta} · {$moneda}", $m[$campo], 'moneda', $moneda);
+                $totales[] = self::total($etiqueta.' · '.Dinero::simbolo($moneda), $m[$campo], 'moneda', Dinero::simbolo($moneda));
             }
         }
         $cierres = $this->vigencia->contarPendientes((clone $consulta)->reorder()->select('operaciones.id'));

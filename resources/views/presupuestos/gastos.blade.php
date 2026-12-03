@@ -11,14 +11,14 @@
     <section class="panel mb-6" aria-labelledby="gastos-titulo">
         <p class="text-sm font-semibold uppercase tracking-widest text-blue-700">M10 · Gastos reales</p>
         <h1 id="gastos-titulo" class="mt-1 text-3xl font-bold">Gastos y comprobantes</h1>
-        <p class="mt-2 text-sm text-slate-600">Orden {{ $operacion->codigo }} · {{ $moneda }}. Compromiso, gasto y pago son hechos distintos: un gasto confirmado no reduce el compromiso ni registra un pago.</p>
+        <p class="mt-2 text-sm text-slate-600">Orden {{ $operacion->codigo }} · {{ \App\Support\Presupuestos\Dinero::simbolo($moneda) }}. Compromiso, gasto y pago son hechos distintos: un gasto confirmado no reduce el compromiso ni registra un pago.</p>
         <p class="mt-2 text-sm"><a class="enlace" href="{{ route('operaciones.presupuesto.pagos.index', $operacion) }}">Ver pagos de la orden</a></p>
         <dl class="mt-4 grid gap-3 text-sm sm:grid-cols-2 lg:grid-cols-5">
-            <div><dt class="text-slate-500">Gasto real confirmado (neto)</dt><dd class="font-semibold tabular-nums" data-monto="gastado">{{ $moneda }} {{ Dinero::formatear($resumen['confirmado']) }}</dd></div>
-            <div><dt class="text-slate-500">Borradores (no son costo)</dt><dd class="tabular-nums" data-monto="borrador">{{ $resumen['cantidad']['borrador'] }} · {{ $moneda }} {{ Dinero::formatear($resumen['borrador']) }}</dd></div>
-            <div><dt class="text-slate-500">Anulados (historial, no cuentan)</dt><dd class="tabular-nums" data-monto="anulado">{{ $resumen['cantidad']['anulado'] }} · {{ $moneda }} {{ Dinero::formatear($resumen['anulado']) }}</dd></div>
-            <div><dt class="text-slate-500">Pagado (registrado como efectuado)</dt><dd class="tabular-nums" data-monto="pagado">{{ $moneda }} {{ Dinero::formatear($resumen['pagado']) }}</dd></div>
-            <div><dt class="text-slate-500">Pendiente de pago</dt><dd class="tabular-nums" data-monto="pendiente-pago">{{ $moneda }} {{ Dinero::formatear($resumen['pendiente_pago']) }}</dd></div>
+            <div><dt class="text-slate-500">Gasto real confirmado (neto)</dt><dd class="font-semibold tabular-nums" data-monto="gastado">{{ \App\Support\Presupuestos\Dinero::simbolo($moneda) }} {{ Dinero::formatear($resumen['confirmado']) }}</dd></div>
+            <div><dt class="text-slate-500">Borradores (no son costo)</dt><dd class="tabular-nums" data-monto="borrador">{{ $resumen['cantidad']['borrador'] }} · {{ \App\Support\Presupuestos\Dinero::simbolo($moneda) }} {{ Dinero::formatear($resumen['borrador']) }}</dd></div>
+            <div><dt class="text-slate-500">Anulados (historial, no cuentan)</dt><dd class="tabular-nums" data-monto="anulado">{{ $resumen['cantidad']['anulado'] }} · {{ \App\Support\Presupuestos\Dinero::simbolo($moneda) }} {{ Dinero::formatear($resumen['anulado']) }}</dd></div>
+            <div><dt class="text-slate-500">Pagado (registrado como efectuado)</dt><dd class="tabular-nums" data-monto="pagado">{{ \App\Support\Presupuestos\Dinero::simbolo($moneda) }} {{ Dinero::formatear($resumen['pagado']) }}</dd></div>
+            <div><dt class="text-slate-500">Pendiente de pago</dt><dd class="tabular-nums" data-monto="pendiente-pago">{{ \App\Support\Presupuestos\Dinero::simbolo($moneda) }} {{ Dinero::formatear($resumen['pendiente_pago']) }}</dd></div>
         </dl>
     </section>
     <x-avisos />
@@ -55,10 +55,10 @@
                         <td class="p-2">{{ $g->concepto }}</td>
                         <td class="p-2">{{ $g->compromiso?->codigo ?? 'Sin vínculo' }}@if($g->contrato)<span class="block text-xs text-slate-600">Contrato {{ $g->contrato->codigo }}</span>@endif</td>
                         <td class="p-2 text-right tabular-nums">{{ Dinero::formatear($g->importe) }}</td>
-                        <td class="p-2">{{ $g->moneda->codigo }}</td>
+                        <td class="p-2">{{ \App\Support\Presupuestos\Dinero::simbolo($g->moneda->codigo) }}</td>
                         <td class="p-2"><span class="inline-flex rounded-full px-2 py-0.5 text-xs font-semibold ring-1 {{ $clasesEstado[$g->estado->value] }}">{{ $g->estado->etiqueta() }}</span></td>
                         <td class="p-2">{{ $g->comprobantes_count }}</td>
-                        <td class="p-2"><a class="enlace" href="{{ route('operaciones.presupuesto.gastos.show', [$operacion, $g]) }}">Ver<span class="sr-only"> el gasto {{ $g->codigo }}</span></a></td>
+                        <td class="p-2"><x-boton-icono icono="ver" :etiqueta="'Ver el gasto '.$g->codigo" :href="route('operaciones.presupuesto.gastos.show', [$operacion, $g])" /></td>
                     </tr>
                 @empty
                     <tr><td class="p-4 text-slate-600" colspan="10">No hay gastos para estos filtros.</td></tr>
@@ -90,7 +90,7 @@
                     <div><label for="gasto-fecha" class="font-medium">Fecha del costo</label>
                         <input class="campo mt-1" id="gasto-fecha" name="fecha_incurrido" type="date" required max="{{ Operacion::hoy() }}" value="{{ old('fecha_incurrido') }}" {{ $error('fecha_incurrido') }}>
                         @error('fecha_incurrido')<p id="gasto-fecha_incurrido-error" class="text-sm text-red-700">{{ $message }}</p>@enderror</div>
-                    <div><label for="gasto-importe" class="font-medium">Importe ({{ $moneda }})</label>
+                    <div><label for="gasto-importe" class="font-medium">Importe ({{ \App\Support\Presupuestos\Dinero::simbolo($moneda) }})</label>
                         <input class="campo mt-1" id="gasto-importe" name="importe" inputmode="decimal" required value="{{ old('importe') }}" placeholder="0.00" {{ $error('importe') }}>
                         @error('importe')<p id="gasto-importe-error" class="text-sm text-red-700">{{ $message }}</p>@enderror</div>
                 </div>
