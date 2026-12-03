@@ -21,7 +21,8 @@ class ProcesoController extends Controller
     public function index(ListarProcesosSolicitud $request, ListadoProcesos $listado): View
     {
         $filtros = $request->validated();
-        $consulta = Proceso::query()->visiblePara($request->user())->with(['area:id,codigo,nombre,activo', 'responsable:id,name,activo'])
+        $consulta = Proceso::query()->visiblePara($request->user())->with(['area:id,codigo,nombre,activo', 'responsable:id,name,activo',
+            'subareas' => fn ($q) => $q->orderBy('nombre')->select(['id', 'proceso_id', 'codigo', 'nombre', 'activo'])])
             ->withCount('subareas');
         if ($area = $filtros['area_id'] ?? null) {
             $consulta->where('area_id', $area);

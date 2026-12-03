@@ -3,6 +3,10 @@
 namespace App\Policies;
 
 use App\Enums\EstadoTareaTrabajo;
+use App\Enums\EstadoOperacion;
+use App\Enums\Rol;
+use App\Models\Mantenimiento;
+use App\Models\Proyecto;
 use App\Models\TareaTrabajo;
 use App\Models\User;
 
@@ -22,13 +26,30 @@ class TareaTrabajoPolicy
     /** Gestión: crear, reasignar, eliminar y restaurar (Supervisor del mantenimiento o del proyecto). */
     public function gestionar(User $actor, TareaTrabajo $tarea): bool
     {
-        if ($tarea->mantenimiento_id !== null) {
-            $mantenimiento = $tarea->mantenimiento()->withTrashed()->first();
+        $contenedor = $tarea->mantenimiento_id !== null ? $tarea->mantenimiento()->withTrashed()->first() : $tarea->proyecto;
 
-            return $mantenimiento !== null && $actor->can('update', $mantenimiento);
+        return $contenedor !== null && $this->gestionarEn($actor, $contenedor);
+    }
+
+    /**
+     * Crear o gestionar tareas dentro de un mantenimiento o proyecto: quien gestiona el contenedor (B-30) y, mientras dure
+     * la revisión del asesor (config/revision.php), también el Administrador activo.
+     */
+    public function gestionarEn(User $actor, Mantenimiento|Proyecto $contenedor): bool
+    {
+        if (self::administradorEnRevision($actor)) {
+            return $contenedor instanceof Mantenimiento
+                ? ! $contenedor->trashed() && ! $contenedor->estado->cerrado()
+                : $contenedor->operacion !== null && $contenedor->operacion->estado !== EstadoOperacion::Cancelada;
         }
 
-        return $tarea->proyecto !== null && $actor->can('gestionarObra', $tarea->proyecto);
+        return $contenedor instanceof Mantenimiento ? $actor->can('update', $contenedor) : $actor->can('gestionarObra', $contenedor);
+    }
+
+    public static function administradorEnRevision(User $actor): bool
+    {
+        return config('revision.administrador_gestiona_tareas') === true && $actor->rolDefinido() === Rol::Administrador
+            && $actor->puedeAcceder();
     }
 
     /** Avance: el responsable de la tarea o quien la gestiona, mientras no esté eliminada. */

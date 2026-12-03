@@ -31,7 +31,7 @@
     </form>
     <div class="panel overflow-x-auto p-0 sm:p-0">
         <table class="tabla min-w-[860px]">
-            <thead class="bg-slate-50 text-xs uppercase text-slate-500"><tr><th class="px-4 py-3">Tarea</th><th class="px-4 py-3">Pertenece a</th><th class="px-4 py-3">Responsable</th><th class="px-4 py-3">Fecha prevista</th><th class="px-4 py-3">Estado</th><th class="px-4 py-3"><span class="sr-only">Acciones</span></th></tr></thead>
+            <thead class="bg-slate-50 text-xs uppercase text-slate-500"><tr><th class="px-4 py-3">Tarea</th><th class="px-4 py-3">Pertenece a</th><th class="px-4 py-3">Responsable</th><th class="px-4 py-3">Fecha prevista</th><th class="px-4 py-3">Estado</th><th class="px-4 py-3 text-right">Acciones</th></tr></thead>
             <tbody class="divide-y divide-slate-100">
             @forelse($tareas as $t)
                 <tr @class(['opacity-60' => $t->trashed()])>
@@ -46,7 +46,13 @@
                     <td @class(['whitespace-nowrap px-4 py-3 tabular-nums', 'font-semibold text-red-700' => $atrasada])>{{ $t->fecha_prevista->format('d/m/Y') }}
                         @if($atrasada)<span class="etiqueta etiqueta-peligro mt-1 flex w-fit">Atrasada</span>@elseif($esHoy)<span class="etiqueta etiqueta-info mt-1 flex w-fit">Hoy</span>@endif</td>
                     <td class="px-4 py-3"><x-mantenimientos.estado :estado="$t->estado" /></td>
-                    <td class="px-4 py-3 text-right">@can('avanzar', $t)<button type="button" class="boton-secundario boton-sm whitespace-nowrap" data-abrir-modal="avance-{{ $t->id }}">Registrar avance</button>@endcan</td>
+                    <td class="px-4 py-3 text-right"><div class="flex flex-wrap justify-end gap-2" data-acciones-tarea>
+                        <a class="boton-secundario boton-sm" href="{{ route('tareas-trabajo.show', $t) }}">Ver</a>
+                        @can('update', $t)<a class="boton-secundario boton-sm" href="{{ route('tareas-trabajo.edit', $t) }}">Editar</a>@endcan
+                        @can('avanzar', $t)<button type="button" class="boton-secundario boton-sm whitespace-nowrap" data-abrir-modal="avance-{{ $t->id }}">Registrar avance</button>@endcan
+                        @can('delete', $t)<a class="boton-secundario boton-sm border-red-200 text-red-700 hover:bg-red-50" href="{{ route('tareas-trabajo.show', ['tarea' => $t, 'eliminar' => $t->id]) }}">Eliminar</a>@endcan
+                        @can('restore', $t)<a class="boton-secundario boton-sm" href="{{ route('tareas-trabajo.show', $t) }}">Restaurar</a>@endcan
+                    </div></td>
                 </tr>
             @empty
                 <tr><td colspan="6" class="px-4 py-10 text-center text-slate-500"><p class="font-medium text-slate-700">No hay tareas con estos filtros.</p><p class="mt-1 text-sm">Prueba con «Todas en mi alcance» o quita el filtro de estado.</p></td></tr>

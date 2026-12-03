@@ -64,7 +64,7 @@
     @endcan
     @can('delete', $t)
         @php($bagE = $errors->getBag('eliminar'.$t->id))
-        <x-modal :id="'eliminar-tarea-'.$t->id" titulo="Eliminar tarea" :abrir="$bagE->any()">
+        <x-modal :id="'eliminar-tarea-'.$t->id" titulo="Eliminar tarea" :abrir="$bagE->any() || request()->integer('eliminar') === (int) $t->id">
             <form method="POST" action="{{ route('tareas-trabajo.destroy', $t) }}" class="space-y-4">
                 @csrf @method('DELETE')
                 <p class="text-sm text-slate-600">«{{ $t->descripcion }}» quedará en el historial con tu usuario, la fecha y el motivo. Podrá restaurarse.</p>

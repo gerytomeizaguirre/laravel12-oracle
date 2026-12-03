@@ -24,10 +24,24 @@
                         <tr>
                             <td class="max-w-xs break-words p-4"><span class="block font-mono text-xs text-blue-800">{{ $proceso->codigo }}</span><a href="{{ route('procesos.show', $proceso) }}" class="enlace mt-1 block">{{ $proceso->nombre }}</a></td>
                             <td class="p-4">{{ $proceso->area?->nombre ?? 'Sin área vinculada' }}</td>
-                            <td class="p-4">{{ $proceso->subareas_count ?: 'Sin subáreas' }}</td>
+                            <td class="p-4">@if($proceso->subareas->isEmpty())<span class="text-slate-500">Sin subáreas</span>@else
+                                <ul class="space-y-2" data-subareas-proceso>
+                                    @foreach($proceso->subareas as $subarea)
+                                        <li class="flex flex-wrap items-center gap-x-2 gap-y-1">
+                                            <a class="enlace" href="{{ route('procesos.subareas.show', [$proceso, $subarea]) }}">{{ $subarea->nombre }}</a>
+                                            @unless($subarea->activo)<span class="etiqueta">Inactiva</span>@endunless
+                                            @can('update', $subarea)<a class="enlace text-xs" href="{{ route('procesos.subareas.edit', [$proceso, $subarea]) }}">Editar</a>
+                                                <a class="enlace text-xs" href="{{ route('procesos.subareas.show', [$proceso, $subarea]) }}#motivo-estado-subarea-{{ $subarea->id }}">{{ $subarea->activo ? 'Desactivar' : 'Activar' }}</a>@endcan
+                                        </li>
+                                    @endforeach
+                                </ul>@endif</td>
                             <td class="p-4">{{ $proceso->responsable?->name ?? 'Sin responsable' }}</td>
                             <td class="p-4">@include('procesos.partials.estado', ['ficha' => $proceso])</td>
-                            <td class="p-4"><a href="{{ route('procesos.show', $proceso) }}" class="enlace" aria-label="Ver {{ $proceso->nombre }}">Ver detalle</a></td>
+                            <td class="p-4"><div class="flex flex-col gap-1">
+                                <a href="{{ route('procesos.show', $proceso) }}" class="enlace" aria-label="Ver {{ $proceso->nombre }}">Ver detalle</a>
+                                @can('update', $proceso)<a href="{{ route('procesos.edit', $proceso) }}" class="enlace">Editar proceso</a>
+                                    @if($proceso->activo)<a href="{{ route('procesos.subareas.create', $proceso) }}" class="enlace">+ Nueva subárea</a>@endif @endcan
+                            </div></td>
                         </tr>
                     @endforeach
                 </tbody>

@@ -3,11 +3,13 @@
 namespace App\Queries\Mantenimientos;
 
 use App\Enums\EstadoMantenimiento;
+use App\Enums\EstadoOperacion;
 use App\Enums\Rol;
 use App\Models\Mantenimiento;
 use App\Models\Proyecto;
 use App\Models\TareaTrabajo;
 use App\Models\User;
+use App\Policies\TareaTrabajoPolicy;
 use Illuminate\Support\Collection;
 
 /**
@@ -19,7 +21,7 @@ class OpcionesTareaTrabajo
     /** @return Collection<int, Mantenimiento> */
     public function mantenimientos(User $actor): Collection
     {
-        if (! $actor->can('create', Mantenimiento::class)) {
+        if (! $actor->can('create', Mantenimiento::class) && ! TareaTrabajoPolicy::administradorEnRevision($actor)) {
             return collect();
         }
 
@@ -27,7 +29,7 @@ class OpcionesTareaTrabajo
             ->whereNotIn('estado', [EstadoMantenimiento::Finalizado->value, EstadoMantenimiento::Cancelado->value])
             ->with(['activo:id,codigo,nombre,proceso_id,activo', 'activo.proceso:id,area_id'])->orderBy('codigo')
             ->get(['id', 'codigo', 'nombre', 'activo_id', 'estado', 'deleted_at'])
-            ->filter(fn (Mantenimiento $m) => $actor->can('update', $m))->values();
+            ->filter(fn (Mantenimiento $m) => $actor->can('gestionarEn', [TareaTrabajo::class, $m]))->values();
     }
 
     /** @return Collection<int, Proyecto> */
@@ -35,7 +37,8 @@ class OpcionesTareaTrabajo
     {
         return Proyecto::query()->visiblePara($actor)->with('operacion:id,codigo,nombre,area_id,proceso_id,estado,supervisor_id')
             ->orderBy('codigo')->get(['id', 'codigo', 'operacion_id'])
-            ->filter(fn (Proyecto $p) => $actor->can('gestionarObra', $p))->values();
+            ->filter(fn (Proyecto $p) => $p->operacion?->estado !== EstadoOperacion::Cancelada
+                && $actor->can('gestionarEn', [TareaTrabajo::class, $p]))->values();
     }
 
     public function puedeCrear(User $actor): bool

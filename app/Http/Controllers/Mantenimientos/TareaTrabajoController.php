@@ -90,13 +90,13 @@ class TareaTrabajoController extends Controller
         if ($v['pertenece_a'] === 'mantenimiento') {
             // Un ID ajeno o inexistente no revela nada: se trata como una selección no válida.
             $mantenimiento = Mantenimiento::query()->visiblePara($actor)->find($v['mantenimiento_id']);
-            if (! $mantenimiento || $mantenimiento->estado->cerrado() || $actor->cannot('update', $mantenimiento)) {
+            if (! $mantenimiento || $mantenimiento->estado->cerrado() || $actor->cannot('gestionarEn', [TareaTrabajo::class, $mantenimiento])) {
                 return back()->withInput()->withErrors(['mantenimiento_id' => 'Selecciona un mantenimiento abierto que gestiones.']);
             }
             $tarea = $this->gestion->crearEnMantenimiento($actor, $mantenimiento, $datos);
         } else {
             $proyecto = Proyecto::query()->visiblePara($actor)->find($v['proyecto_id']);
-            if (! $proyecto || $actor->cannot('gestionarObra', $proyecto)) {
+            if (! $proyecto || $actor->cannot('gestionarEn', [TareaTrabajo::class, $proyecto])) {
                 return back()->withInput()->withErrors(['proyecto_id' => 'Selecciona un proyecto que gestiones.']);
             }
             $tarea = $this->gestion->crearEnProyecto($actor, $proyecto, $datos);

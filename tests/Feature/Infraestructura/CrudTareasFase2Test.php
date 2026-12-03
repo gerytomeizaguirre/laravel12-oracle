@@ -113,6 +113,8 @@ class CrudTareasFase2Test extends TestCase
 
     public function test_boton_nueva_tarea_solo_para_quien_gestiona_un_trabajo(): void
     {
+        // Regla B-30 sin la habilitación temporal del Administrador para la revisión del asesor.
+        config(['revision.administrador_gestiona_tareas' => false]);
         $this->mantenimiento($this->supervisor, $this->activo);
         $this->actingAs($this->supervisor)->get(route('tareas-trabajo.index'))->assertOk()->assertSee('data-nueva-tarea', false)->assertSee('Nueva tarea');
         $this->actingAs($this->supervisor)->get(route('tareas-trabajo.create'))->assertOk()
@@ -124,6 +126,41 @@ class CrudTareasFase2Test extends TestCase
         // Supervisor de otra área: no ve el mantenimiento ajeno en el formulario.
         $this->mantenimiento($this->ajeno, $this->activoAjeno);
         $this->actingAs($this->supervisor)->get(route('tareas-trabajo.create'))->assertOk()->assertDontSee('Preventivo BMB-1');
+    }
+
+    public function test_administrador_en_revision_gestiona_tareas_desde_la_interfaz(): void
+    {
+        config(['revision.administrador_gestiona_tareas' => true]);
+        $m = $this->mantenimiento($this->supervisor, $this->activo);
+        $proyecto = $this->proyecto();
+        $this->actingAs($this->admin)->get(route('tareas-trabajo.index'))->assertOk()->assertSee('data-nueva-tarea', false);
+        $this->actingAs($this->admin)->get(route('tareas-trabajo.create'))->assertOk()
+            ->assertSee('Preventivo PLT-1')->assertSee('value="'.$proyecto->id.'"', false)->assertSee('Pedro Operador');
+        $this->nueva($this->admin, ['pertenece_a' => 'mantenimiento', 'mantenimiento_id' => $m->id])->assertSessionHasNoErrors();
+        $tarea = TareaTrabajo::query()->sole();
+        $this->assertSame($this->admin->id, (int) $tarea->creado_por_id);
+        // El listado ofrece Ver, Editar y Eliminar en la fila; «Eliminar» abre el modal de la ficha.
+        $this->actingAs($this->admin)->get(route('tareas-trabajo.index', ['vista' => 'todas']))->assertOk()
+            ->assertSee(route('tareas-trabajo.edit', $tarea))->assertSee(route('tareas-trabajo.show', ['tarea' => $tarea, 'eliminar' => $tarea->id]));
+        $this->actingAs($this->admin)->get(route('tareas-trabajo.show', ['tarea' => $tarea, 'eliminar' => $tarea->id]))->assertOk()
+            ->assertSee('id="eliminar-tarea-'.$tarea->id.'" aria-labelledby="eliminar-tarea-'.$tarea->id.'-titulo"  data-abrir-al-cargar', false);
+        $this->actingAs($this->admin)->put(route('tareas-trabajo.update', $tarea), ['descripcion' => 'Revisar aislamiento (asesor)', 'fecha_prevista' => '2026-03-06'])
+            ->assertSessionHasNoErrors();
+        $this->actingAs($this->admin)->delete(route('tareas-trabajo.destroy', $tarea), ['motivo' => 'Prueba del asesor', 'confirmacion' => '1'])->assertSessionHasNoErrors();
+        $this->assertSoftDeleted($tarea);
+        $this->actingAs($this->admin)->patch(route('tareas-trabajo.restore', $tarea))->assertSessionHasNoErrors();
+        $this->assertSame('Revisar aislamiento (asesor)', $tarea->fresh()->descripcion);
+        $proyecto->operacion->forceFill(['estado' => 'cancelada'])->saveQuietly();
+        $this->actingAs($this->admin)->get(route('tareas-trabajo.create'))->assertOk()->assertDontSee('Ampliación de red');
+        $this->nueva($this->admin, ['pertenece_a' => 'proyecto', 'proyecto_id' => $proyecto->id])->assertSessionHasErrors('proyecto_id');
+        $this->assertSame(1, TareaTrabajo::query()->count());
+        // Los demás roles conservan su alcance: el Operador y el Auditor siguen sin alta.
+        foreach ([$this->operador, $this->auditor] as $actor) {
+            $this->actingAs($actor)->get(route('tareas-trabajo.create'))->assertForbidden();
+        }
+        // Un Administrador desactivado no gestiona nada.
+        $this->admin->forceFill(['activo' => false])->save();
+        $this->assertFalse($this->admin->fresh()->can('gestionar', $tarea->fresh()));
     }
 
     public function test_crea_tarea_en_un_mantenimiento_y_la_ficha_muestra_todo(): void
@@ -152,6 +189,28 @@ class CrudTareasFase2Test extends TestCase
         $this->assertSame([null, $proyecto->id], [$tarea->mantenimiento_id, (int) $tarea->proyecto_id]);
     }
 
+    public function test_formulario_combina_opciones_autorizadas_y_excluye_proyectos_ajenos_o_cancelados(): void
+    {
+        $this->mantenimiento($this->supervisor, $this->activo);
+        $this->actingAs($this->supervisor)->get(route('tareas-trabajo.create'))->assertOk()
+            ->assertSee('Preventivo PLT-1')->assertDontSee('Ampliación de red');
+
+        $proyecto = $this->proyecto();
+        $this->actingAs($this->ajeno)->post(route('proyectos.store'), [
+            'nombre' => 'Proyecto ajeno', 'objetivo' => 'Construir infraestructura hidráulica.', 'alcance' => 'Obra y pruebas.',
+            'modalidad' => 'interna', 'proceso_id' => $this->activoAjeno->proceso_id, 'subarea_id' => '', 'activo_id' => '',
+            'supervisor_id' => $this->ajeno->id, 'coordinador_id' => '', 'prioridad' => 'media',
+            'fecha_inicio' => '2026-03-10', 'fecha_limite' => '2026-05-30', 'token_envio' => (string) Str::uuid(),
+        ])->assertSessionHasNoErrors();
+
+        $this->actingAs($this->supervisor)->get(route('tareas-trabajo.create'))->assertOk()
+            ->assertSee('Preventivo PLT-1')->assertSee('Ampliación de red')->assertDontSee('Proyecto ajeno');
+
+        $proyecto->operacion->forceFill(['estado' => 'cancelada'])->saveQuietly();
+        $this->actingAs($this->supervisor)->get(route('tareas-trabajo.create'))->assertOk()
+            ->assertSee('Preventivo PLT-1')->assertDontSee('Ampliación de red')->assertDontSee('Proyecto ajeno');
+    }
+
     public function test_validaciones_y_contenedores_ajenos_o_cerrados(): void
     {
         $m = $this->mantenimiento($this->supervisor, $this->activo);
@@ -176,6 +235,7 @@ class CrudTareasFase2Test extends TestCase
 
     public function test_editar_nombre_y_fecha_con_restricciones_de_estado(): void
     {
+        config(['revision.administrador_gestiona_tareas' => false]);
         $m = $this->mantenimiento($this->supervisor, $this->activo);
         $this->nueva($this->supervisor, ['pertenece_a' => 'mantenimiento', 'mantenimiento_id' => $m->id]);
         $tarea = TareaTrabajo::query()->sole();

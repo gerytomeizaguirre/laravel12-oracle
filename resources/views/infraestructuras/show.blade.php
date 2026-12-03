@@ -67,7 +67,7 @@
     </section>
 
     @can('darDeBaja', $infraestructura)
-        <x-modal id="modal-baja-infraestructura" titulo="Dar de baja la infraestructura" :abrir="$errors->baja->any()">
+        <x-modal id="modal-baja-infraestructura" titulo="Dar de baja la infraestructura" :abrir="$errors->baja->any() || request('accion') === 'baja'">
             <form method="POST" action="{{ route('infraestructuras.baja', $infraestructura) }}" class="space-y-4" data-envio-unico novalidate>@csrf @method('PATCH')
                 <p class="text-sm text-slate-600">La infraestructura no se elimina: se conserva con su historial y puede reactivarse. Solo se da de baja si no tiene activos habilitados ni mantenimientos sin finalizar.</p>
                 <div><label for="baja-motivo" class="mb-2 block text-sm font-medium">Motivo</label>
@@ -80,7 +80,7 @@
         </x-modal>
     @endcan
     @can('reactivar', $infraestructura)
-        <x-modal id="modal-reactivar-infraestructura" titulo="Reactivar la infraestructura" :abrir="$errors->reactivacion->any()">
+        <x-modal id="modal-reactivar-infraestructura" titulo="Reactivar la infraestructura" :abrir="$errors->reactivacion->any() || request('accion') === 'reactivar'">
             <form method="POST" action="{{ route('infraestructuras.reactivar', $infraestructura) }}" class="space-y-4" data-envio-unico novalidate>@csrf @method('PATCH')
                 <div><label for="reactivar-motivo" class="mb-2 block text-sm font-medium">Motivo</label>
                     <textarea id="reactivar-motivo" name="motivo" rows="3" maxlength="500" class="campo" required @if($errors->reactivacion->has('motivo')) aria-invalid="true" aria-describedby="reactivar-motivo-error" @endif>{{ old('motivo') }}</textarea>

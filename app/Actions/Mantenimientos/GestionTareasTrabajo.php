@@ -21,7 +21,7 @@ class GestionTareasTrabajo
 
     public function crearEnMantenimiento(User $actor, Mantenimiento $mantenimiento, array $datos): TareaTrabajo
     {
-        Gate::forUser($actor)->authorize('update', $mantenimiento);
+        Gate::forUser($actor)->authorize('gestionarEn', [TareaTrabajo::class, $mantenimiento]);
 
         return DB::transaction(function () use ($actor, $mantenimiento, $datos) {
             $actual = Mantenimiento::query()->with('activo')->lockForUpdate()->findOrFail($mantenimiento->id);
@@ -36,7 +36,7 @@ class GestionTareasTrabajo
 
     public function crearEnProyecto(User $actor, Proyecto $proyecto, array $datos): TareaTrabajo
     {
-        Gate::forUser($actor)->authorize('gestionarObra', $proyecto);
+        Gate::forUser($actor)->authorize('gestionarEn', [TareaTrabajo::class, $proyecto]);
 
         return DB::transaction(function () use ($actor, $proyecto, $datos) {
             $orden = $proyecto->operacion;
