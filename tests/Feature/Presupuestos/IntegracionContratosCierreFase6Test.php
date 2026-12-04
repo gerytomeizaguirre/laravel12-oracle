@@ -262,8 +262,15 @@ class IntegracionContratosCierreFase6Test extends TestCase
         $proyectoId = $contrato->proyecto_id;
         $proveedorId = $contrato->proveedores()->sole()->id;
         $fecha = now()->toDateTimeString();
+        // Como GestionContratos::cambiarEstado: la firma se verifica sobre la versión preparada y el contrato queda en la siguiente.
+        if (! $contrato->versiones()->where('version', $contrato->version - 1)->exists()) {
+            $contrato->versiones()->forceCreate([
+                'version' => $contrato->version - 1, 'datos' => ['estado' => 'borrador'],
+                'registrada_por_id' => $this->laura->id, 'created_at' => $fecha,
+            ]);
+        }
         DB::table('verificaciones_firma_contrato')->insert([
-            'contrato_id' => $contrato->id, 'version_contrato' => $contrato->version, 'documento_contrato_id' => $documento->id,
+            'contrato_id' => $contrato->id, 'version_contrato' => $contrato->version - 1, 'documento_contrato_id' => $documento->id,
             'verificada_por_id' => $this->sofia->id, 'verificada_at' => $fecha, 'sha256' => str_repeat('a', 64),
             'resultado' => 'verificado', 'observaciones' => 'Contrato de prueba acreditado.', 'created_at' => $fecha, 'updated_at' => $fecha,
         ]);

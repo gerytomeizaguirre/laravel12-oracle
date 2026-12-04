@@ -31,6 +31,7 @@ use App\Models\User;
 use App\Queries\Operaciones\AutorizacionOrden;
 use App\Queries\Operaciones\RequisitosOrden;
 use App\Queries\Proyectos\ConformidadEntregablesProyecto;
+use App\Queries\Proyectos\ObligacionesContractuales;
 use App\Support\Operaciones\RequisitoCierre;
 use Carbon\CarbonImmutable;
 use Illuminate\Auth\Access\AuthorizationException;
@@ -1077,5 +1078,29 @@ class RecepcionGarantiasM84Test extends TestCase
 
         $this->assertFalse($this->ana->can('view', $proyecto));
         $this->assertFalse($this->ana->can('view', $contrato));
+    }
+
+    /**
+     * D-26 (consulta informativa): la formalización verifica la firma sobre la versión preparada y deja el contrato en la
+     * siguiente. Una conformidad M8 sobre la versión formalizada vigente debe reconocerse; una presentación posterior la invalida.
+     */
+    public function test_d26_reconoce_conformidad_m8_sobre_la_version_formalizada_por_el_flujo_real(): void
+    {
+        [$proyecto, $entregable, $asignacion, $orden, $contrato] = $this->externo();
+        $verificada = (int) DB::table('verificaciones_firma_contrato')->where('contrato_id', $contrato->id)->value('version_contrato');
+        $this->assertSame($verificada + 1, (int) $contrato->version);
+
+        $this->presentarExterno($this->laura, $proyecto, $entregable, $asignacion)->assertSessionHasNoErrors();
+        $presentacion = PresentacionEntregable::query()->sole();
+        $this->assertSame((int) $contrato->version, (int) $presentacion->contrato_version);
+        $this->conforme($this->rita, $proyecto, $entregable, $presentacion)->assertSessionHasNoErrors();
+        $decision = DecisionEntregable::query()->sole();
+
+        $consulta = app(ObligacionesContractuales::class);
+        $evaluacion = $consulta->evaluar($orden->fresh())['contratos'][0];
+        $this->assertSame([(int) $decision->id], $evaluacion['decisiones_m8']);
+        $this->assertNotContains('D-17: no hay conformidad M8 inequívoca de entregables para este contrato y versión.', $evaluacion['motivos']);
+        // Informativa: reconocer la conformidad no acredita obligaciones extinguidas ni desbloquea el cierre (D-17/D-26 sin ratificar).
+        $this->assertNotSame('correcto', $consulta->evaluar($orden->fresh())['estado']);
     }
 }

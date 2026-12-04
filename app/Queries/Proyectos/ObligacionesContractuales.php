@@ -97,10 +97,13 @@ class ObligacionesContractuales
     /** @return list<int> Decisiones conformes de la última presentación de cada entregable, solo como evidencia M8. */
     private function conformidadesM8(Operacion $orden, Contrato $contrato): array
     {
-        $ultimaFormalizada = $contrato->verificacionesFirma()->max('version_contrato');
-        if ($ultimaFormalizada === null) {
+        // GestionContratos::cambiarEstado verifica la firma sobre la versión preparada (N) y deja el contrato formalizado en N + 1,
+        // la misma convención que Contrato::acreditado (documento de la versión anterior). La evidencia es de la versión N + 1.
+        $verificada = $contrato->verificacionesFirma()->max('version_contrato');
+        if ($verificada === null) {
             return [];
         }
+        $ultimaFormalizada = (int) $verificada + 1;
         $presentaciones = PresentacionEntregable::query()->whereHas('entregable',
             fn ($q) => $q->where('proyecto_id', $contrato->proyecto_id))
             ->with(['entregable', 'decision'])->orderByDesc('numero')->orderByDesc('id')->get();
