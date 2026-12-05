@@ -6,6 +6,7 @@ use App\Enums\TipoMovimientoMaterial;
 use App\Support\Inventario\Cantidades;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use LogicException;
 
 /**
@@ -50,6 +51,24 @@ class MovimientoMaterial extends Model
     public function mantenimiento(): BelongsTo
     {
         return $this->belongsTo(Mantenimiento::class, 'mantenimiento_id');
+    }
+
+    /** @return BelongsTo<TrasladoMaterial, $this> */
+    public function traslado(): BelongsTo
+    {
+        return $this->belongsTo(TrasladoMaterial::class, 'traslado_material_id');
+    }
+
+    /** @return BelongsTo<ConteoInventario, $this> */
+    public function conteo(): BelongsTo
+    {
+        return $this->belongsTo(ConteoInventario::class, 'conteo_inventario_id');
+    }
+
+    /** Reparto entre lotes (materiales con control de lotes). @return BelongsToMany<LoteMaterial, $this> */
+    public function lotes(): BelongsToMany
+    {
+        return $this->belongsToMany(LoteMaterial::class, 'movimiento_lote', 'movimiento_material_id', 'lote_material_id')->withPivot('cantidad');
     }
 
     /** @return BelongsTo<User, $this> */

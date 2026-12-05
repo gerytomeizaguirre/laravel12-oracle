@@ -37,6 +37,11 @@ class AvisoInterno extends Notification
         // Adquisiciones: solicitud por aprobar (Supervisores del área) y decisión (solicitante).
         'compra.solicitada' => 'Solicitud de compra por aprobar',
         'compra.decidida' => 'Decisión sobre tu solicitud de compra',
+        // Adquisiciones, etapa 2: factura registrada, por pagar (otros Supervisores del área).
+        'compra.factura' => 'Factura de compra por pagar',
+        // Inventario, etapa 2: traslado por recibir (área de destino) y conteo físico por aprobar.
+        'traslado.enviado' => 'Traslado de material por recibir',
+        'conteo.presentado' => 'Conteo físico por aprobar',
     ];
 
     public function __construct(

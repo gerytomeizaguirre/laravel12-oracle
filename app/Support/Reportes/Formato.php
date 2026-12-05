@@ -35,6 +35,7 @@ final class Formato
             'entero' => number_format((int) $valor, 0, '.', ','),
             'porcentaje' => Dinero::formatear($valor).' %',
             'moneda' => Dinero::formatear($valor),
+            'cantidad' => Dinero::formatearCantidad($valor),
             default => (string) $valor,
         };
     }

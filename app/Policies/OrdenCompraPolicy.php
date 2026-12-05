@@ -46,6 +46,13 @@ class OrdenCompraPolicy
             && SolicitudCompra::supervisa($actor, (int) $orden->area_id, (int) $orden->proceso_id);
     }
 
+    /** Etapa 2: factura del proveedor, cuando ya hay algo recibido (no se factura lo no recibido). */
+    public function facturar(User $actor, OrdenCompra $orden): bool
+    {
+        return in_array($orden->estado, [EstadoOrdenCompra::RecibidaParcial, EstadoOrdenCompra::Recibida, EstadoOrdenCompra::Cerrada], true)
+            && SolicitudCompra::supervisa($actor, (int) $orden->area_id, (int) $orden->proceso_id);
+    }
+
     public function verCostos(User $actor, OrdenCompra $orden): bool
     {
         return SolicitudCompraPolicy::veCostos($actor, (int) $orden->area_id, (int) $orden->proceso_id);

@@ -12,6 +12,7 @@
         @can('update', $material)<a href="{{ route('materiales.edit', $material) }}" class="boton-secundario">Editar datos</a>@endcan
     </div>
 
+    @include('materiales.partials.pestanas', ['activa' => 'materiales'])
     <x-avisos />
 
     <dl class="mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
@@ -28,7 +29,8 @@
         <div class="rounded-2xl border border-slate-100 bg-white p-5 shadow-sm">
             <dt class="text-xs font-semibold uppercase tracking-widest text-slate-500">Custodia</dt>
             <dd class="mt-2 font-semibold">{{ $material->area?->nombre }}</dd>
-            <dd class="mt-1 text-xs text-slate-500">{{ $material->proceso?->nombre ?? 'Todo el área' }}{{ $material->ubicacion ? ' · '.$material->ubicacion : '' }}</dd>
+            <dd class="mt-1 text-xs text-slate-500">{{ $material->proceso?->nombre ?? 'Todo el área' }}{{ $material->almacen ? ' · '.$material->almacen->codigo.' '.$material->almacen->nombre : '' }}{{ $material->ubicacion ? ' · '.$material->ubicacion : '' }}</dd>
+            @if($material->controla_lotes)<dd class="mt-1 text-xs font-semibold text-sky-800">Controla lotes y vencimientos</dd>@endif
         </div>
         @if($verCostos)
             <div class="rounded-2xl border border-slate-100 bg-white p-5 shadow-sm">
@@ -51,6 +53,10 @@
                     @error('token_envio', 'entrada')<p class="error-campo sm:col-span-2" role="alert">{{ $message }}</p>@enderror
                     <x-campo name="cantidad" id="entrada-cantidad" bag="entrada" :label="'Cantidad ('.$material->unidad.')'" inputmode="decimal" required />
                     @if($verCostos)<x-campo name="costo_unitario" id="entrada-costo" bag="entrada" :label="'Costo unitario ('.$simbolo.', opcional)'" inputmode="decimal" />@endif
+                    @if($material->controla_lotes)
+                        <x-campo name="lote" id="entrada-lote" bag="entrada" label="Lote" maxlength="40" required />
+                        <x-campo name="vence" id="entrada-vence" bag="entrada" type="date" label="Vence (opcional)" />
+                    @endif
                     <x-campo name="referencia" id="entrada-referencia" bag="entrada" label="Referencia (factura, guía; opcional)" maxlength="100" class="sm:col-span-2" />
                     <div class="sm:col-span-2"><button type="submit" class="boton">Registrar entrada</button></div>
                 </form>
@@ -69,6 +75,10 @@
                         @error('sentido', 'ajuste')<p class="error-campo">{{ $message }}</p>@enderror
                     </div>
                     <x-campo name="cantidad" id="ajuste-cantidad" bag="ajuste" :label="'Cantidad ('.$material->unidad.')'" inputmode="decimal" required />
+                    @if($material->controla_lotes)
+                        <x-campo name="lote" id="ajuste-lote" bag="ajuste" label="Lote (solo al sumar; al restar sale por FEFO)" maxlength="40" />
+                        <x-campo name="vence" id="ajuste-vence" bag="ajuste" type="date" label="Vence (al sumar, opcional)" />
+                    @endif
                     <div class="sm:col-span-2">
                         <label for="ajuste-motivo" class="mb-2 block text-sm font-medium">Motivo</label>
                         <textarea id="ajuste-motivo" name="motivo" rows="2" maxlength="1000" class="campo" required @error('motivo', 'ajuste') aria-invalid="true" aria-describedby="ajuste-motivo-error" @enderror>{{ old('motivo') }}</textarea>
@@ -79,6 +89,58 @@
             </section>
         </div>
     @endcan
+
+    @if($material->controla_lotes)
+        <section class="panel mb-6 overflow-x-auto" aria-labelledby="lotes-titulo">
+            <h2 id="lotes-titulo" class="text-lg font-semibold">Lotes con existencia</h2>
+            <p class="ayuda">Las salidas toman primero el lote que vence antes (FEFO). El consumo no usa lotes vencidos.</p>
+            <table class="tabla mt-3">
+                <thead class="text-xs uppercase text-slate-500"><tr><th scope="col" class="py-2">Lote</th><th scope="col">Vence</th><th scope="col" class="text-right">Existencia</th></tr></thead>
+                <tbody class="divide-y divide-slate-100">
+                @forelse($material->lotes as $lote)
+                    <tr><td class="py-2 font-mono text-sm">{{ $lote->lote }}</td>
+                        <td class="text-sm">{{ $lote->vence?->format('d/m/Y') ?? 'Sin fecha' }}@if($lote->vencido())<span class="ml-2 rounded-full bg-red-100 px-2 py-0.5 text-xs font-semibold text-red-800">Vencido</span>@elseif($lote->porVencer())<span class="ml-2 rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-900">Por vencer</span>@endif</td>
+                        <td class="text-right">{{ $material->cantidadConUnidad($lote->existencia) }}</td></tr>
+                @empty
+                    <tr><td colspan="3" class="py-4 text-center text-slate-500">Sin lotes con existencia.</td></tr>
+                @endforelse
+                </tbody>
+            </table>
+        </section>
+    @endif
+
+    @can('registrarMovimiento', $material)
+        <section class="panel mb-6" aria-labelledby="traslado-titulo">
+            <h2 id="traslado-titulo" class="text-lg font-semibold">Trasladar a otra área o almacén</h2>
+            <p class="ayuda">La existencia sale ahora y queda en tránsito; entra al destino cuando lo recibe una persona a cargo de esa área, distinta de ti.</p>
+            <form method="POST" action="{{ route('traslados-material.store', $material) }}" class="mt-4 grid gap-4 md:grid-cols-3" novalidate>
+                @csrf <input type="hidden" name="token_envio" value="{{ (string) Illuminate\Support\Str::uuid() }}">
+                @error('token_envio', 'traslado')<p class="error-campo md:col-span-3" role="alert">{{ $message }}</p>@enderror
+                <div>
+                    <label for="traslado-area" class="mb-2 block text-sm font-medium">Área de destino</label>
+                    <select id="traslado-area" name="area_destino_id" class="campo" required @error('area_destino_id', 'traslado') aria-invalid="true" aria-describedby="traslado-area-error" @enderror>
+                        @foreach($areasDestino as $a)<option value="{{ $a->id }}" @selected((string) old('area_destino_id', $material->area_id) === (string) $a->id)>{{ $a->nombre }}</option>@endforeach
+                    </select>
+                    @error('area_destino_id', 'traslado')<p id="traslado-area-error" class="error-campo">{{ $message }}</p>@enderror
+                </div>
+                <x-campo name="cantidad" id="traslado-cantidad" bag="traslado" :label="'Cantidad ('.$material->unidad.')'" inputmode="decimal" required />
+                <x-campo name="motivo" id="traslado-motivo" bag="traslado" label="Motivo" maxlength="1000" required />
+                <div class="md:col-span-3"><button type="submit" class="boton-secundario">Enviar traslado</button></div>
+            </form>
+        </section>
+    @endcan
+
+    @if($traslados->isNotEmpty())
+        <section class="panel mb-6" aria-labelledby="traslados-titulo">
+            <h2 id="traslados-titulo" class="text-lg font-semibold">Traslados recientes</h2>
+            <ul class="mt-3 divide-y divide-slate-100 text-sm">
+                @foreach($traslados as $t)
+                    <li class="flex flex-wrap items-center justify-between gap-2 py-2"><span><a class="enlace font-mono" href="{{ route('traslados-material.show', $t) }}">{{ $t->codigo }}</a> · {{ (int) $t->material_origen_id === (int) $material->id ? 'Hacia '.$t->areaDestino?->nombre : 'Recibido aquí' }} · {{ $material->cantidadConUnidad($t->cantidad) }}</span>
+                        <span class="rounded-full px-2 py-0.5 text-xs font-semibold {{ $t->estado->clase() }}">{{ $t->estado->etiqueta() }}</span></li>
+                @endforeach
+            </ul>
+        </section>
+    @endif
 
     <section class="panel overflow-x-auto" aria-labelledby="libro-titulo">
         <h2 id="libro-titulo" class="text-lg font-semibold">Libro de movimientos</h2>
@@ -96,7 +158,10 @@
                     <td class="text-sm">
                         @if($mov->actividad)@can('view', $mov->actividad)<a class="enlace" href="{{ route('actividades.show', $mov->actividad) }}">{{ $mov->actividad->codigo }}</a>@else{{ $mov->actividad->codigo }}@endcan
                         @elseif($mov->mantenimiento)@can('view', $mov->mantenimiento)<a class="enlace" href="{{ route('mantenimientos.show', $mov->mantenimiento) }}">{{ $mov->mantenimiento->codigo }}</a>@else{{ $mov->mantenimiento->codigo }}@endcan
+                        @elseif($mov->traslado)<a class="enlace" href="{{ route('traslados-material.show', $mov->traslado) }}">{{ $mov->traslado->codigo }}</a>
+                        @elseif($mov->conteo)@can('view', $mov->conteo)<a class="enlace" href="{{ route('conteos-inventario.show', $mov->conteo) }}">{{ $mov->conteo->codigo }}</a>@else{{ $mov->conteo->codigo }}@endcan
                         @else{{ $mov->referencia ?? '—' }}@endif
+                        @if($mov->lotes->isNotEmpty())<span class="block text-xs text-slate-500">Lotes: {{ $mov->lotes->map(fn ($l) => $l->lote.' ('.$C::formatearCantidad($l->pivot->cantidad).')')->implode(', ') }}</span>@endif
                     </td>
                     <td class="text-sm">{{ $mov->actor?->name }}</td>
                     <td class="text-right font-semibold {{ $mov->tipo->suma() ? 'text-teal-800' : 'text-red-700' }}">{{ $mov->tipo->suma() ? '+' : '−' }}{{ $C::formatearCantidad($mov->cantidad) }}</td>

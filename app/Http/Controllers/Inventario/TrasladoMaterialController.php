@@ -1,0 +1,82 @@
+<?php
+
+namespace App\Http\Controllers\Inventario;
+
+use App\Actions\Inventario\GestionTraslados;
+use App\Enums\EstadoTraslado;
+use App\Http\Controllers\Controller;
+use App\Models\Material;
+use App\Models\TrasladoMaterial;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Gate;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
+use Illuminate\View\View;
+
+/** Inventario, etapa 2: traslados de material entre áreas o almacenes. */
+class TrasladoMaterialController extends Controller
+{
+    public function index(Request $request): View
+    {
+        Gate::authorize('viewAny', TrasladoMaterial::class);
+        $filtros = $request->validate(['estado' => ['nullable', Rule::in(EstadoTraslado::valores())]]);
+        $actor = $request->user();
+        $traslados = TrasladoMaterial::query()->visiblePara($actor)
+            ->with(['origen:id,codigo,nombre,unidad,area_id', 'origen.area:id,nombre', 'destino:id,codigo,nombre', 'areaDestino:id,nombre', 'enviadoPor:id,name'])
+            ->when($filtros['estado'] ?? null, fn (Builder $q, string $e) => $q->where('estado', $e))
+            ->latest('id')->paginate(20)->withQueryString();
+
+        return view('traslados-material.index', [
+            'traslados' => $traslados, 'filtros' => $filtros,
+            'porRecibir' => TrasladoMaterial::query()->visiblePara($actor)->where('estado', EstadoTraslado::EnTransito)->get()
+                ->filter(fn ($t) => $actor->can('recibir', $t))->count(),
+        ]);
+    }
+
+    public function store(Request $request, Material $material, GestionTraslados $traslados): RedirectResponse
+    {
+        try {
+            $traslado = $traslados->enviar($request->user(), $material, $request->only(['area_destino_id', 'cantidad', 'motivo', 'token_envio']));
+        } catch (ValidationException $e) {
+            throw $e->errorBag('traslado');
+        }
+
+        return redirect()->route('traslados-material.show', $traslado)->with('status', "Traslado {$traslado->codigo} enviado: queda en tránsito hasta que lo reciban.");
+    }
+
+    public function show(Request $request, TrasladoMaterial $traslado): View
+    {
+        $traslado->load(['origen.area:id,nombre', 'origen.moneda:id,codigo', 'destino.area:id,nombre', 'areaDestino:id,nombre', 'enviadoPor:id,name',
+            'recibidoPor:id,name', 'canceladoPor:id,name', 'movimientos.lotes']);
+        Gate::authorize('view', $traslado);
+        $actor = $request->user();
+        $destinos = $actor->can('recibir', $traslado)
+            ? Material::query()->where('area_id', $traslado->area_destino_id)->where('activo', true)->whereKeyNot($traslado->material_origen_id)
+                ->where('moneda_id', $traslado->origen->moneda_id)->where('controla_lotes', $traslado->origen->controla_lotes)->orderBy('codigo')->get()
+                ->filter(fn (Material $m) => mb_strtolower(trim($m->unidad)) === mb_strtolower(trim($traslado->origen->unidad)) && $actor->can('registrarMovimiento', $m))->values()
+            : collect();
+
+        return view('traslados-material.show', [
+            'traslado' => $traslado, 'destinos' => $destinos,
+            'verCostos' => $actor->can('verCostos', $traslado->origen),
+        ]);
+    }
+
+    public function recibir(Request $request, TrasladoMaterial $traslado, GestionTraslados $traslados): RedirectResponse
+    {
+        Gate::authorize('recibir', $traslado);
+        $traslados->recibir($request->user(), $traslado, $request->input('material_destino_id'));
+
+        return redirect()->route('traslados-material.show', $traslado)->with('status', 'Traslado recibido: la existencia entró al material de destino.');
+    }
+
+    public function cancelar(Request $request, TrasladoMaterial $traslado, GestionTraslados $traslados): RedirectResponse
+    {
+        Gate::authorize('cancelar', $traslado);
+        $traslados->cancelar($request->user(), $traslado, $request->input('motivo_cancelacion'));
+
+        return redirect()->route('traslados-material.show', $traslado)->with('status', 'Traslado cancelado: la existencia volvió al origen.');
+    }
+}

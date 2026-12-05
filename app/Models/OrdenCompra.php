@@ -84,6 +84,18 @@ class OrdenCompra extends Model
         return $this->hasMany(MovimientoPresupuesto::class)->orderBy('id');
     }
 
+    /** @return BelongsTo<CotizacionCompra, $this> */
+    public function cotizacion(): BelongsTo
+    {
+        return $this->belongsTo(CotizacionCompra::class, 'cotizacion_compra_id');
+    }
+
+    /** @return HasMany<FacturaCompra, $this> */
+    public function facturas(): HasMany
+    {
+        return $this->hasMany(FacturaCompra::class)->orderBy('id');
+    }
+
     public function compromiso(): ?MovimientoPresupuesto
     {
         return $this->movimientosPresupuesto->firstWhere('tipo', TipoMovimientoPresupuesto::Compromiso);

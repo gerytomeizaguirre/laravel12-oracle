@@ -65,7 +65,8 @@ class SeguridadReportesTest extends TestCase
         $operador = $this->actingAs($this->pedro)->get(route('reportes.index'))->assertOk()->assertDontSee('Situación económica y presupuestaria');
         $operador->assertSee('Órdenes de trabajo')->assertSee('href="'.route('reportes.index').'"', false);
         $this->assertSame(array_keys(app(CatalogoReportes::class)->disponiblesPara($this->pedro)),
-            ['operaciones', 'actividades', 'mantenimiento', 'tickets', 'proyectos', 'reservas']);
+            // Inventario y compras: el Operador consulta materiales y las órdenes de sus solicitudes, sin costos.
+            ['operaciones', 'actividades', 'mantenimiento', 'tickets', 'proyectos', 'reservas', 'inventario', 'compras']);
         $this->actingAs($this->pedro)->get(route('panel.indicadores'))->assertOk()->assertSee('Reportes institucionales')->assertDontSee('Situación económica');
         $this->actingAs($this->admin)->get(route('panel.indicadores'))->assertOk()->assertDontSee(route('reportes.index', ['reporte' => 'economico']), false);
     }

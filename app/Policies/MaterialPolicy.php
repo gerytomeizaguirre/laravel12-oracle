@@ -52,6 +52,13 @@ class MaterialPolicy
                 && $actor->supervisaArea((int) $material->area_id) && $material->procesoAlAlcance($actor));
     }
 
+    /** Custodio de un área (almacenes, traslados y conteos): Supervisor con gestión de recursos, o el ajuste del asesor. */
+    public static function gestionaArea(User $actor, int $areaId): bool
+    {
+        return RevisionAsesor::administrador($actor, 'inventario')
+            || ($actor->tienePermiso('recursos.gestionar') && $actor->rolDefinido() === Rol::Supervisor && $actor->supervisaArea($areaId));
+    }
+
     public function update(User $actor, Material $material): bool
     {
         return $material->activo && $this->gestiona($actor, $material);

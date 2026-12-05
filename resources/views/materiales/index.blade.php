@@ -7,6 +7,9 @@
                 @if($enReorden > 0)
                     <a href="{{ route('materiales.index', ['alerta' => 'reorden']) }}" class="rounded-full bg-amber-100 px-3 py-1 text-xs font-semibold uppercase tracking-wide text-amber-900">{{ $enReorden }} por reponer</a>
                 @endif
+                @if($porVencer > 0)
+                    <a href="{{ route('materiales.index', ['alerta' => 'vence']) }}" class="rounded-full bg-red-100 px-3 py-1 text-xs font-semibold uppercase tracking-wide text-red-900">{{ $porVencer }} con lotes por vencer</a>
+                @endif
             </h1>
             <p class="mt-2 text-sm text-slate-500">Consumibles que se gastan al trabajar (repuestos, filtros, lubricantes, cable). La existencia cambia solo con entradas, consumos, devoluciones y ajustes registrados.</p>
         </div>
@@ -15,9 +18,10 @@
         @endcan
     </div>
 
+    @include('materiales.partials.pestanas', ['activa' => 'materiales'])
     <x-avisos />
 
-    <form method="GET" action="{{ route('materiales.index') }}" class="panel mb-6 grid gap-4 md:grid-cols-5" role="search" aria-label="Filtrar materiales">
+    <form method="GET" action="{{ route('materiales.index') }}" class="panel mb-6 grid gap-4 md:grid-cols-6" role="search" aria-label="Filtrar materiales">
         <div class="md:col-span-2">
             <label for="q" class="mb-2 block text-sm font-medium">Buscar</label>
             <input id="q" name="q" type="search" class="campo" value="{{ $filtros['q'] ?? '' }}" maxlength="100" placeholder="Código o nombre">
@@ -35,6 +39,14 @@
                 <option value="">Cualquiera</option>
                 <option value="reorden" @selected(($filtros['alerta'] ?? '') === 'reorden')>En punto de reorden</option>
                 <option value="minimo" @selected(($filtros['alerta'] ?? '') === 'minimo')>Bajo el mínimo</option>
+                <option value="vence" @selected(($filtros['alerta'] ?? '') === 'vence')>Lotes por vencer (30 días) o vencidos</option>
+            </select>
+        </div>
+        <div>
+            <label for="almacen_id" class="mb-2 block text-sm font-medium">Almacén</label>
+            <select id="almacen_id" name="almacen_id" class="campo">
+                <option value="">Todos</option>
+                @foreach($almacenes as $alm)<option value="{{ $alm->id }}" @selected((string) ($filtros['almacen_id'] ?? '') === (string) $alm->id)>{{ $alm->codigo }} · {{ $alm->nombre }}</option>@endforeach
             </select>
         </div>
         <div>
@@ -45,7 +57,7 @@
                 @endforeach
             </select>
         </div>
-        <div class="flex gap-3 md:col-span-5">
+        <div class="flex gap-3 md:col-span-6">
             <button type="submit" class="boton">Filtrar</button>
             <a href="{{ route('materiales.index') }}" class="enlace self-center">Limpiar</a>
         </div>
@@ -62,7 +74,7 @@
             @forelse($materiales as $m)
                 <tr>
                     <td class="py-2 font-mono text-xs"><a class="enlace" href="{{ route('materiales.show', $m) }}">{{ $m->codigo }}</a></td>
-                    <td>{{ $m->nombre }}@if($m->ubicacion)<span class="block text-xs text-slate-500">{{ $m->ubicacion }}</span>@endif</td>
+                    <td>{{ $m->nombre }}@if($m->almacen || $m->ubicacion)<span class="block text-xs text-slate-500">{{ collect([$m->almacen?->codigo, $m->ubicacion])->filter()->implode(' · ') }}</span>@endif</td>
                     <td class="text-sm">{{ $m->area?->nombre }}@if($m->proceso)<span class="block text-xs text-slate-500">{{ $m->proceso->nombre }}</span>@endif</td>
                     <td class="text-right font-semibold">{{ $m->cantidadConUnidad($m->existencia) }}</td>
                     <td class="text-right text-sm text-slate-600">{{ $m->punto_reorden !== null ? $C::formatearCantidad($m->punto_reorden) : '—' }}</td>

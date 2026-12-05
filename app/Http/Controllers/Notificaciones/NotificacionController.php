@@ -5,14 +5,17 @@ namespace App\Http\Controllers\Notificaciones;
 use App\Http\Controllers\Controller;
 use App\Models\Actividad;
 use App\Models\AlertaCondicion;
+use App\Models\ConteoInventario;
 use App\Models\LecturaMedidor;
 use App\Models\Mantenimiento;
 use App\Models\Material;
 use App\Models\Operacion;
+use App\Models\OrdenCompra;
 use App\Models\PresupuestoAnual;
 use App\Models\Proyecto;
 use App\Models\SolicitudCompra;
 use App\Models\Ticket;
+use App\Models\TrasladoMaterial;
 use App\Notifications\AvisoInterno;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -42,6 +45,9 @@ class NotificacionController extends Controller
         'presupuesto_anual' => [PresupuestoAnual::class, 'presupuestos-anuales.show'],
         'material' => [Material::class, 'materiales.show'],
         'solicitud_compra' => [SolicitudCompra::class, 'solicitudes-compra.show'],
+        'orden_compra' => [OrdenCompra::class, 'ordenes-compra.show'],
+        'traslado_material' => [TrasladoMaterial::class, 'traslados-material.show'],
+        'conteo_inventario' => [ConteoInventario::class, 'conteos-inventario.show'],
     ];
 
     public function index(Request $request): View

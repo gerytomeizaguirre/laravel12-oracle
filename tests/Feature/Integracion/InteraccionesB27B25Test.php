@@ -311,7 +311,8 @@ class InteraccionesB27B25Test extends TestCase
             '2028_07_01_000002_rectificaciones_verificacion_ticket_b28', '2028_08_01_000001_crear_periodos_indisponibilidad_b25',
             '2028_09_01_000001_vincular_intervenciones_periodo_b26', '2028_10_01_000001_crear_infraestructura_mantenimientos_presupuesto_anual',
             '2028_11_01_000001_agregar_responsable_externo_activos', '2028_12_01_000001_agregar_justificacion_mixta_proyectos', '2028_12_02_000001_agregar_infraestructura_tickets',
-            '2028_12_05_000001_crear_inventario_materiales', '2028_12_06_000001_crear_adquisiciones'],
+            '2028_12_05_000001_crear_inventario_materiales', '2028_12_06_000001_crear_adquisiciones',
+            '2028_12_07_000001_ampliar_inventario_etapa2', '2028_12_07_000002_ampliar_adquisiciones_etapa2'],
             DB::table('migrations')->where('migration', '>=', '2028_07_01')->orderBy('id')->pluck('migration')->all());
         // Historial existente de tickets (con ciclos B-19/B-28) y activos, sin períodos: B-25 se revierte y se reaplica
         // sin tocarlo.

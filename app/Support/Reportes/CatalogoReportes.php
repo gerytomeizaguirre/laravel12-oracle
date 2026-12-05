@@ -5,7 +5,9 @@ namespace App\Support\Reportes;
 use App\Enums\Rol;
 use App\Models\User;
 use App\Queries\Reportes\ReporteActividades;
+use App\Queries\Reportes\ReporteCompras;
 use App\Queries\Reportes\ReporteEconomico;
+use App\Queries\Reportes\ReporteInventario;
 use App\Queries\Reportes\ReporteMantenimiento;
 use App\Queries\Reportes\ReporteOperaciones;
 use App\Queries\Reportes\ReporteProyectos;
@@ -39,6 +41,8 @@ class CatalogoReportes
         'proyectos' => ReporteProyectos::class,
         'reservas' => ReporteReservas::class,
         'economico' => ReporteEconomico::class,
+        'inventario' => ReporteInventario::class,
+        'compras' => ReporteCompras::class,
     ];
 
     public function obtener(string $clave): ?DefinicionReporte

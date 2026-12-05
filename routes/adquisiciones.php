@@ -1,11 +1,13 @@
 <?php
 
+use App\Http\Controllers\Adquisiciones\CotizacionCompraController;
+use App\Http\Controllers\Adquisiciones\FacturaCompraController;
 use App\Http\Controllers\Adquisiciones\OrdenCompraController;
 use App\Http\Controllers\Adquisiciones\SolicitudCompraController;
 use Illuminate\Support\Facades\Route;
 
 // Adquisiciones (etapa 1). Incluido dentro del grupo auth + cuenta.activa + auth.session de routes/web.php.
-Route::middleware('can:viewAny,App\Models\SolicitudCompra')->whereNumber(['solicitud', 'orden'])->group(function () {
+Route::middleware('can:viewAny,App\Models\SolicitudCompra')->whereNumber(['solicitud', 'orden', 'cotizacion', 'factura'])->group(function () {
     Route::get('/solicitudes-compra', [SolicitudCompraController::class, 'index'])->name('solicitudes-compra.index');
     Route::get('/solicitudes-compra/crear', [SolicitudCompraController::class, 'create'])->name('solicitudes-compra.create');
     Route::post('/solicitudes-compra', [SolicitudCompraController::class, 'store'])->name('solicitudes-compra.store');
@@ -22,4 +24,13 @@ Route::middleware('can:viewAny,App\Models\SolicitudCompra')->whereNumber(['solic
     Route::post('/ordenes-compra/{orden}/recepciones', [OrdenCompraController::class, 'recibir'])->name('ordenes-compra.recibir');
     Route::post('/ordenes-compra/{orden}/{accion}', [OrdenCompraController::class, 'finalizar'])->whereIn('accion', ['cerrar', 'anular'])
         ->name('ordenes-compra.finalizar');
+
+    // Etapa 2: cotizaciones, facturas y pagos.
+    Route::post('/solicitudes-compra/{solicitud}/cotizaciones', [CotizacionCompraController::class, 'store'])->name('cotizaciones-compra.store');
+    Route::post('/cotizaciones-compra/{cotizacion}/descartar', [CotizacionCompraController::class, 'descartar'])->name('cotizaciones-compra.descartar');
+    Route::get('/cotizaciones-compra/{cotizacion}/documento', [CotizacionCompraController::class, 'documento'])->name('cotizaciones-compra.documento');
+    Route::post('/ordenes-compra/{orden}/facturas', [FacturaCompraController::class, 'store'])->name('facturas-compra.store');
+    Route::post('/facturas-compra/{factura}/pagos', [FacturaCompraController::class, 'pagar'])->name('facturas-compra.pagar');
+    Route::post('/facturas-compra/{factura}/anular', [FacturaCompraController::class, 'anular'])->name('facturas-compra.anular');
+    Route::get('/facturas-compra/{factura}/documento', [FacturaCompraController::class, 'documento'])->name('facturas-compra.documento');
 });

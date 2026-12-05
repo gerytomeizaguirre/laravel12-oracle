@@ -66,6 +66,12 @@ class SolicitudCompra extends Model
     }
 
     /** Alcance compartido con OrdenCompra (columnas area_id y proceso_id). */
+    /** @return HasMany<CotizacionCompra, $this> */
+    public function cotizaciones(): HasMany
+    {
+        return $this->hasMany(CotizacionCompra::class)->orderBy('id');
+    }
+
     public static function alcance(Builder $consulta, User $usuario, Model $modelo, callable $operador): void
     {
         $procesos = $usuario->consultaProcesosAsignados();

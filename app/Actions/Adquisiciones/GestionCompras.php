@@ -7,9 +7,11 @@ use App\Actions\Inventario\RegistrarMovimientoMaterial;
 use App\Actions\Notificaciones\NotificarEvento;
 use App\Actions\Proyectos\GestionHomologaciones;
 use App\Actions\Seguridad\RegistrarAuditoria;
+use App\Enums\EstadoCotizacion;
 use App\Enums\EstadoOrdenCompra;
 use App\Enums\EstadoSolicitudCompra;
 use App\Enums\TipoMovimientoPresupuesto;
+use App\Models\CotizacionCompra;
 use App\Models\LineaOrdenCompra;
 use App\Models\LineaRecepcionCompra;
 use App\Models\LineaSolicitudCompra;
@@ -175,6 +177,17 @@ class GestionCompras
             $areaId = (int) $solicitud->area_id;
             $procesoId = (int) $solicitud->proceso_id;
 
+            // Etapa 2: adjudicar a una cotización fija el proveedor y los precios de la cotización.
+            $cotizacion = null;
+            if (($cotizacionId = $this->id($datos['cotizacion_id'] ?? null)) !== null) {
+                $cotizacion = CotizacionCompra::query()->with('lineas')->where('solicitud_compra_id', $solicitud->id)->find($cotizacionId);
+                if ($cotizacion === null || ! $cotizacion->adjudicable()) {
+                    throw ValidationException::withMessages(['cotizacion_id' => 'Elige una cotización vigente (dentro de su validez) de esta solicitud.']);
+                }
+                $datos['proveedor_id'] = $cotizacion->proveedor_id;
+                $datos['precios'] = $cotizacion->lineas->mapWithKeys(fn ($l) => [$l->linea_solicitud_compra_id => (string) $l->precio_unitario])->all();
+            }
+
             $proveedor = ($id = $this->id($datos['proveedor_id'] ?? null)) === null ? null : Proveedor::query()->find($id);
             if ($proveedor === null || ! GestionHomologaciones::homologadoPara($proveedor, $areaId, $procesoId)) {
                 throw ValidationException::withMessages(['proveedor_id' => 'Selecciona un proveedor activo homologado para el área y el proceso de la solicitud.']);
@@ -214,10 +227,12 @@ class GestionCompras
                 throw ValidationException::withMessages(['precios' => 'El total ('.PresupuestoAnual::formato($centavos, $presupuesto->moneda)
                     .') supera el saldo disponible del área ('.PresupuestoAnual::formato($disponible, $presupuesto->moneda).').']);
             }
+            $motivoAdjudicacion = $this->adjudicacion($solicitud, $cotizacion, $presupuesto, (string) $total, $datos);
 
             $orden = (new OrdenCompra)->forceFill([
                 'solicitud_compra_id' => $solicitud->id, 'area_id' => $areaId, 'proceso_id' => $procesoId, 'proveedor_id' => $proveedor->id,
                 'presupuesto_anual_id' => $presupuesto->id, 'moneda_id' => $presupuesto->moneda_id, 'fecha_entrega' => $entrega,
+                'cotizacion_compra_id' => $cotizacion?->id, 'motivo_adjudicacion' => $motivoAdjudicacion,
                 'condiciones' => $condiciones, 'total' => (string) $total, 'estado' => EstadoOrdenCompra::Emitida,
                 'emitida_por_id' => $actor->id, 'emitida_at' => now(), 'version' => 1, 'token_envio' => $token,
             ]);
@@ -233,12 +248,14 @@ class GestionCompras
             $compromiso = $this->movimiento($actor, $presupuesto, $orden, TipoMovimientoPresupuesto::Compromiso, $centavos, null,
                 "Orden de compra {$orden->codigo} · {$proveedor->razon_social}");
             $solicitud->forceFill(['estado' => EstadoSolicitudCompra::Atendida, 'version' => $solicitud->version + 1])->save();
-            $this->auditoria->registrarCompra('compra.orden_emitida', $orden, $actor,
-                ['codigo', 'solicitud_id', 'proveedor_id', 'fecha_entrega', 'condiciones', 'lineas', 'total', 'estado', 'movimiento'], [
-                    'codigo' => ['antes' => null, 'despues' => $orden->codigo], 'solicitud_id' => ['antes' => null, 'despues' => $solicitud->id],
-                    'proveedor_id' => ['antes' => null, 'despues' => $proveedor->id], 'estado' => ['antes' => null, 'despues' => 'emitida'],
-                    'movimiento_id' => ['antes' => null, 'despues' => $compromiso->id],
-                ]);
+            $this->auditoria->registrarCompra('compra.orden_emitida', $orden, $actor, array_values(array_filter(
+                ['codigo', 'solicitud_id', 'proveedor_id', 'fecha_entrega', 'condiciones', 'lineas', 'total', 'estado', 'movimiento',
+                    $cotizacion ? 'cotizacion' : null, $motivoAdjudicacion !== null ? 'adjudicacion' : null])), array_filter([
+                        'codigo' => ['antes' => null, 'despues' => $orden->codigo], 'solicitud_id' => ['antes' => null, 'despues' => $solicitud->id],
+                        'proveedor_id' => ['antes' => null, 'despues' => $proveedor->id], 'estado' => ['antes' => null, 'despues' => 'emitida'],
+                        'movimiento_id' => ['antes' => null, 'despues' => $compromiso->id],
+                        'cotizacion_id' => $cotizacion ? ['antes' => null, 'despues' => $cotizacion->id] : null,
+                    ]));
             $this->auditoria->registrarCompra('compra.atendida', $solicitud, $actor, ['estado'], ['estado' => ['antes' => 'aprobada', 'despues' => 'atendida']]);
 
             return $orden;
@@ -286,7 +303,7 @@ class GestionCompras
                     ?? throw ValidationException::withMessages(["cantidades.{$linea->id}" => 'Usa una cantidad con punto decimal y hasta 3 decimales.']);
                 if (Cantidades::mayorQue($cantidad, $linea->pendiente())) {
                     throw ValidationException::withMessages(["cantidades.{$linea->id}" => "No puedes recibir más de lo pendiente de «{$linea->descripcion}» ("
-                        .Dinero::formatearCantidad($linea->pendiente())." {$linea->unidad})."]);
+                            .Dinero::formatearCantidad($linea->pendiente())." {$linea->unidad})."]);
                 }
                 $recibir[] = [$linea, $cantidad];
             }
@@ -327,10 +344,17 @@ class GestionCompras
                         throw ValidationException::withMessages(["cantidades.{$linea->id}" => 'El material de esta línea está inactivo: reactívalo antes de recibirlo.']);
                     }
                     $mismaMoneda = (int) $material->moneda_id === (int) $orden->moneda_id;
-                    $movimientoMaterial = $this->inventario->entrada($actor, $material, [
-                        'cantidad' => $cantidad, 'costo_unitario' => $mismaMoneda ? (string) Cantidades::costo($linea->precio_unitario) : null,
-                        'referencia' => "{$orden->codigo} · {$recepcion->codigo}", 'token_envio' => (string) Str::uuid(),
-                    ]);
+                    // Etapa 2: los materiales con control de lotes indican lote (y vencimiento) en cada línea recibida.
+                    $lote = $material->controla_lotes ? ['lote' => $datos['lotes'][$linea->id] ?? null, 'vence' => $datos['vences'][$linea->id] ?? null] : [];
+                    try {
+                        $movimientoMaterial = $this->inventario->entrada($actor, $material, [
+                            'cantidad' => $cantidad, 'costo_unitario' => $mismaMoneda ? (string) Cantidades::costo($linea->precio_unitario) : null,
+                            'referencia' => "{$orden->codigo} · {$recepcion->codigo}", 'token_envio' => (string) Str::uuid(),
+                        ] + $lote);
+                    } catch (ValidationException $e) {
+                        $campo = array_key_first($e->errors());
+                        throw ValidationException::withMessages([(in_array($campo, ['lote', 'vence'], true) ? "lotes.{$linea->id}" : "cantidades.{$linea->id}") => (string) collect($e->errors())->flatten()->first()]);
+                    }
                 }
                 (new LineaRecepcionCompra)->forceFill(['recepcion_compra_id' => $recepcion->id, 'linea_orden_compra_id' => $linea->id,
                     'cantidad' => $cantidad, 'movimiento_material_id' => $movimientoMaterial?->id])->save();
@@ -403,6 +427,40 @@ class GestionCompras
         $this->avisoPresupuesto($resultado->relationLoaded('liberacion') ? $resultado->getRelation('liberacion') : null);
 
         return $resultado;
+    }
+
+    /**
+     * D-33 (provisional, config/compras.php): desde el umbral, la orden se adjudica a una cotización y la solicitud debe
+     * tener al menos el mínimo de cotizaciones vigentes en la moneda del presupuesto. Adjudicar una que no es la de menor
+     * total exige un motivo. Devuelve ese motivo (o null).
+     *
+     * @param  array<string, mixed>  $datos
+     */
+    private function adjudicacion(SolicitudCompra $solicitud, ?CotizacionCompra $cotizacion, PresupuestoAnual $presupuesto, string $total, array $datos): ?string
+    {
+        $vigentes = CotizacionCompra::query()->where('solicitud_compra_id', $solicitud->id)->where('estado', EstadoCotizacion::Vigente)
+            ->where('moneda_id', $presupuesto->moneda_id)->whereDate('validez', '>=', now(Operacion::ZONA)->toDateString())->get(['id', 'total']);
+        if ($cotizacion !== null && (int) $cotizacion->moneda_id !== (int) $presupuesto->moneda_id) {
+            throw ValidationException::withMessages(['cotizacion_id' => 'La cotización está en otra moneda que el presupuesto anual: no se puede adjudicar.']);
+        }
+        $umbral = Dinero::monto((string) config('compras.umbral_cotizaciones')) ?? '0.01';
+        $minimo = max(1, (int) config('compras.minimo_cotizaciones'));
+        if (! BigDecimal::of($total)->isLessThan($umbral)) {
+            $desde = PresupuestoAnual::formato(PresupuestoAnual::centavos($umbral), $presupuesto->moneda);
+            if ($cotizacion === null) {
+                throw ValidationException::withMessages(['cotizacion_id' => "Desde {$desde} la orden se adjudica a una de las cotizaciones registradas."]);
+            }
+            if ($vigentes->count() < $minimo) {
+                throw ValidationException::withMessages(['cotizacion_id' => "Desde {$desde} se necesitan al menos {$minimo} cotizaciones vigentes; la solicitud tiene {$vigentes->count()}."]);
+            }
+        }
+        if ($cotizacion === null) {
+            return null;
+        }
+        $menor = $vigentes->contains(fn (CotizacionCompra $c) => BigDecimal::of((string) $c->total)->isLessThan((string) $cotizacion->total));
+
+        return $menor ? $this->motivo(is_string($datos['motivo_adjudicacion'] ?? null) ? $datos['motivo_adjudicacion'] : null, 'motivo_adjudicacion',
+            'No es la cotización de menor total: explica por qué se adjudica (de 10 a 1000 caracteres).') : null;
     }
 
     private function movimiento(User $actor, PresupuestoAnual $p, OrdenCompra $orden, TipoMovimientoPresupuesto $tipo, int $centavos,

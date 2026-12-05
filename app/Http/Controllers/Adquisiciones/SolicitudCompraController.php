@@ -3,9 +3,11 @@
 namespace App\Http\Controllers\Adquisiciones;
 
 use App\Actions\Adquisiciones\GestionCompras;
+use App\Actions\Proyectos\GestionHomologaciones;
 use App\Enums\EstadoSolicitudCompra;
 use App\Http\Controllers\Controller;
 use App\Models\Material;
+use App\Models\Proveedor;
 use App\Models\SolicitudCompra;
 use App\Models\User;
 use App\Policies\SolicitudCompraPolicy;
@@ -60,11 +62,16 @@ class SolicitudCompraController extends Controller
     {
         Gate::authorize('view', $solicitud);
         $solicitud->load(['area:id,nombre', 'proceso:id,codigo,nombre', 'solicitante:id,name', 'decididaPor:id,name',
-            'lineas.material:id,codigo,nombre,existencia,unidad', 'ordenes.proveedor:id,codigo,razon_social']);
+            'lineas.material:id,codigo,nombre,existencia,unidad', 'ordenes.proveedor:id,codigo,razon_social', 'cotizaciones.proveedor:id,codigo,razon_social',
+            'cotizaciones.lineas', 'cotizaciones.registradaPor:id,name']);
+        $puedeCotizar = $request->user()->can('cotizar', $solicitud);
 
         return view('solicitudes-compra.show', [
             'solicitud' => $solicitud,
             'verCostos' => SolicitudCompraPolicy::veCostos($request->user(), (int) $solicitud->area_id, (int) $solicitud->proceso_id),
+            'proveedores' => $puedeCotizar ? Proveedor::query()->where('activo', true)->orderBy('razon_social')->get()
+                ->filter(fn (Proveedor $p) => GestionHomologaciones::homologadoPara($p, (int) $solicitud->area_id, (int) $solicitud->proceso_id))->values() : collect(),
+            'token' => (string) Str::uuid(),
         ]);
     }
 

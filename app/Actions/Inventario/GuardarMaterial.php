@@ -4,6 +4,7 @@ namespace App\Actions\Inventario;
 
 use App\Actions\Seguridad\RegistrarAuditoria;
 use App\Enums\Rol;
+use App\Models\Almacen;
 use App\Models\Area;
 use App\Models\Material;
 use App\Models\Moneda;
@@ -29,7 +30,7 @@ class GuardarMaterial
     /** Letras (con tildes), espacios y puntos: «unidades», «litros», «m», «kg». */
     public const PATRON_UNIDAD = '/^\p{L}[\p{L} .]{0,19}$/u';
 
-    private const CAMPOS = ['nombre', 'unidad', 'area_id', 'proceso_id', 'ubicacion', 'descripcion', 'stock_minimo', 'punto_reorden'];
+    private const CAMPOS = ['nombre', 'unidad', 'area_id', 'proceso_id', 'almacen_id', 'controla_lotes', 'ubicacion', 'descripcion', 'stock_minimo', 'punto_reorden'];
 
     public function __construct(private RegistrarAuditoria $auditoria) {}
 
@@ -59,6 +60,7 @@ class GuardarMaterial
                     throw ValidationException::withMessages(['codigo' => 'Ya existe un material con ese código. Usa otro identificador.']);
                 }
                 $this->validarContexto($actor, $atributos['area_id'], $atributos['proceso_id']);
+                $this->validarAlmacen($atributos['almacen_id'], $atributos['area_id']);
                 $material = (new Material)->forceFill($atributos + [
                     'codigo' => $codigo, 'existencia' => '0.000', 'moneda_id' => $moneda->id, 'activo' => true, 'version' => 1,
                     'token_envio' => $token, 'creado_por_id' => $actor->id,
@@ -91,11 +93,18 @@ class GuardarMaterial
             if ($atributos['area_id'] !== (int) $material->area_id || $atributos['proceso_id'] !== ($material->proceso_id === null ? null : (int) $material->proceso_id)) {
                 $this->validarContexto($actor, $atributos['area_id'], $atributos['proceso_id']);
             }
-            $cambios = array_keys(array_filter($atributos, fn ($valor, $campo) => (string) $valor !== (string) $material->getRawOriginal($campo), ARRAY_FILTER_USE_BOTH));
+            if ($atributos['almacen_id'] !== ($material->almacen_id === null ? null : (int) $material->almacen_id) || $atributos['area_id'] !== (int) $material->area_id) {
+                $this->validarAlmacen($atributos['almacen_id'], $atributos['area_id']);
+            }
+            if ($atributos['controla_lotes'] !== (bool) $material->controla_lotes && Cantidades::mayorQue($material->existencia, 0)) {
+                throw ValidationException::withMessages(['controla_lotes' => 'El control de lotes solo se cambia con existencia cero: así la existencia coincide siempre con la suma de sus lotes.']);
+            }
+            $cambios = array_keys(array_filter($atributos, fn ($valor, $campo) => (string) (is_bool($valor) ? (int) $valor : $valor) !== (string) $material->getRawOriginal($campo), ARRAY_FILTER_USE_BOTH));
             if ($cambios === []) {
                 return $material;
             }
-            $antes = $material->only(['area_id', 'proceso_id', 'stock_minimo', 'punto_reorden', 'version']);
+            $antes = collect(['area_id', 'proceso_id', 'almacen_id', 'controla_lotes', 'stock_minimo', 'punto_reorden', 'version'])
+                ->mapWithKeys(fn (string $campo) => [$campo => $material->getRawOriginal($campo)])->all();
             $material->forceFill($atributos + ['version' => $material->version + 1])->save();
             $valores = [];
             foreach ($antes as $campo => $valor) {
@@ -142,7 +151,7 @@ class GuardarMaterial
 
     /**
      * @param  array<string, mixed>  $datos
-     * @return array{nombre: string, unidad: string, area_id: int, proceso_id: ?int, ubicacion: ?string, descripcion: ?string, stock_minimo: ?string, punto_reorden: ?string}
+     * @return array{nombre: string, unidad: string, area_id: int, proceso_id: ?int, almacen_id: ?int, controla_lotes: bool, ubicacion: ?string, descripcion: ?string, stock_minimo: ?string, punto_reorden: ?string}
      */
     private function normalizar(array $datos): array
     {
@@ -184,11 +193,21 @@ class GuardarMaterial
             'unidad' => $unidad,
             'area_id' => $id('area_id') ?? throw ValidationException::withMessages(['area_id' => 'Selecciona el área que custodia el material.']),
             'proceso_id' => $id('proceso_id'),
+            'almacen_id' => $id('almacen_id'),
+            'controla_lotes' => filter_var($datos['controla_lotes'] ?? false, FILTER_VALIDATE_BOOL),
             'ubicacion' => $texto('ubicacion'),
             'descripcion' => $texto('descripcion'),
             'stock_minimo' => $minimo,
             'punto_reorden' => $reorden,
         ];
+    }
+
+    /** Almacén opcional: activo y de la misma área custodia. */
+    private function validarAlmacen(?int $almacenId, int $areaId): void
+    {
+        if ($almacenId !== null && ! Almacen::query()->whereKey($almacenId)->where('area_id', $areaId)->where('activo', true)->exists()) {
+            throw ValidationException::withMessages(['almacen_id' => 'Selecciona un almacén activo del área custodia, o deja el material sin almacén.']);
+        }
     }
 
     /** Área activa a cargo del Supervisor (o cualquiera para el Administrador en revisión); proceso activo de esa área. */

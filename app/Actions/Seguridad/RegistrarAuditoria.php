@@ -4,11 +4,13 @@ namespace App\Actions\Seguridad;
 
 use App\Models\Actividad;
 use App\Models\Activo;
+use App\Models\Almacen;
 use App\Models\Area;
 use App\Models\CatalogoActividad;
 use App\Models\CategoriaPresupuestaria;
 use App\Models\CierreFinanciero;
 use App\Models\CompromisoPresupuestario;
+use App\Models\ConteoInventario;
 use App\Models\Contrato;
 use App\Models\GarantiaContrato;
 use App\Models\Gasto;
@@ -28,6 +30,7 @@ use App\Models\SolicitudCompra;
 use App\Models\Subarea;
 use App\Models\Ticket;
 use App\Models\TipoActivo;
+use App\Models\TrasladoMaterial;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
 
@@ -38,12 +41,18 @@ class RegistrarAuditoria
         // Fase 2: baja y reactivación de una infraestructura crítica (estado y motivo).
         'infraestructura' => ['estado', 'motivo'],
         // Adquisiciones: solicitud y orden de compra (nombres de campo; justificaciones, motivos y precios nunca se copian).
-        'solicitud_compra' => ['codigo', 'area_id', 'proceso_id', 'justificacion', 'lineas', 'estado', 'motivo', 'version'],
+        'solicitud_compra' => ['codigo', 'area_id', 'proceso_id', 'justificacion', 'lineas', 'estado', 'motivo', 'version',
+            'cotizacion', 'proveedor_id', 'validez', 'documento'],
         'orden_compra' => ['codigo', 'solicitud_id', 'proveedor_id', 'fecha_entrega', 'condiciones', 'lineas', 'total', 'estado',
-            'recepcion', 'movimiento', 'motivo', 'version'],
+            'recepcion', 'movimiento', 'motivo', 'version', 'cotizacion', 'adjudicacion', 'factura', 'pago', 'documento'],
+        // Inventario, etapa 2: almacenes, traslados y conteos físicos.
+        'almacen' => ['codigo', 'nombre', 'area_id', 'ubicacion', 'activo', 'version'],
+        'traslado_material' => ['codigo', 'material_origen_id', 'area_destino_id', 'material_destino_id', 'cantidad', 'estado', 'motivo', 'movimiento'],
+        'conteo_inventario' => ['codigo', 'area_id', 'almacen_id', 'lineas', 'cantidades', 'estado', 'motivo', 'ajustes', 'version'],
         // Inventario de consumo: material y movimientos de su libro (nombres de campo; motivos y referencias nunca se copian).
         'material' => ['codigo', 'nombre', 'unidad', 'area_id', 'proceso_id', 'ubicacion', 'descripcion', 'stock_minimo', 'punto_reorden',
-            'activo', 'version', 'movimiento', 'tipo', 'cantidad', 'costo_unitario', 'actividad_id', 'mantenimiento_id', 'referencia', 'motivo'],
+            'activo', 'version', 'movimiento', 'tipo', 'cantidad', 'costo_unitario', 'actividad_id', 'mantenimiento_id', 'referencia', 'motivo',
+            'almacen_id', 'controla_lotes', 'lotes', 'traslado', 'conteo'],
         'proceso' => ['codigo', 'nombre', 'descripcion', 'area_id', 'responsable_id', 'activo', 'accesos', 'motivo'],
         'subarea' => ['codigo', 'nombre', 'descripcion', 'proceso_id', 'responsable_id', 'activo', 'motivo'],
         'tipo_activo' => ['codigo', 'nombre', 'descripcion', 'activo', 'aplicabilidad'],
@@ -129,11 +138,15 @@ class RegistrarAuditoria
     private const VALORES = [
         'infraestructura' => ['estado', 'motivo'],
         // Adquisiciones: identificadores y estados; nunca importes (B-23), justificaciones ni motivos.
-        'solicitud_compra' => ['codigo', 'area_id', 'proceso_id', 'estado', 'version'],
-        'orden_compra' => ['codigo', 'solicitud_id', 'proveedor_id', 'estado', 'recepcion_id', 'movimiento_id', 'version'],
+        'solicitud_compra' => ['codigo', 'area_id', 'proceso_id', 'estado', 'version', 'cotizacion_id', 'proveedor_id'],
+        'orden_compra' => ['codigo', 'solicitud_id', 'proveedor_id', 'estado', 'recepcion_id', 'movimiento_id', 'version',
+            'cotizacion_id', 'factura_id', 'pago_id'],
+        'almacen' => ['codigo', 'area_id', 'activo', 'version'],
+        'traslado_material' => ['codigo', 'material_origen_id', 'area_destino_id', 'material_destino_id', 'cantidad', 'estado', 'movimiento_id'],
+        'conteo_inventario' => ['codigo', 'area_id', 'almacen_id', 'estado', 'lineas', 'ajustes', 'version'],
         // Identificadores, cantidades y existencias; nunca costos (B-23), motivos ni referencias.
         'material' => ['codigo', 'area_id', 'proceso_id', 'activo', 'stock_minimo', 'punto_reorden', 'version', 'movimiento_id', 'tipo',
-            'cantidad', 'existencia_resultante', 'actividad_id', 'mantenimiento_id'],
+            'cantidad', 'existencia_resultante', 'actividad_id', 'mantenimiento_id', 'almacen_id', 'controla_lotes', 'traslado_id', 'conteo_id'],
         'proceso' => ['codigo', 'area_id', 'responsable_id', 'activo', 'usuario_id', 'acceso_activo', 'motivo'],
         'subarea' => ['codigo', 'proceso_id', 'responsable_id', 'activo', 'motivo'],
         'tipo_activo' => ['codigo', 'activo', 'proceso_id', 'aplicable'],
@@ -292,6 +305,17 @@ class RegistrarAuditoria
     public function registrarMaterial(string $accion, Material $material, User $actor, array $campos = [], array $valores = []): void
     {
         $this->insertar($accion, 'material', $material->id, null, $actor->id, $campos, $valores);
+    }
+
+    /** Inventario, etapa 2: almacén, traslado o conteo físico. */
+    public function registrarInventario(string $accion, Almacen|TrasladoMaterial|ConteoInventario $registro, User $actor, array $campos = [], array $valores = []): void
+    {
+        $entidad = match (true) {
+            $registro instanceof Almacen => 'almacen',
+            $registro instanceof TrasladoMaterial => 'traslado_material',
+            default => 'conteo_inventario',
+        };
+        $this->insertar($accion, $entidad, $registro->id, null, $actor->id, $campos, $valores);
     }
 
     /** Evento sobre un recurso o una de sus reservas (alta, cambio, reserva, entrega, liberación, cancelación). */

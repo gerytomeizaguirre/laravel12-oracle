@@ -64,6 +64,13 @@ class SolicitudCompraPolicy
             && SolicitudCompra::supervisa($actor, (int) $solicitud->area_id, (int) $solicitud->proceso_id);
     }
 
+    /** Etapa 2: registrar cotizaciones mientras la solicitud está aprobada (sin orden vigente). */
+    public function cotizar(User $actor, SolicitudCompra $solicitud): bool
+    {
+        return $solicitud->estado === EstadoSolicitudCompra::Aprobada
+            && SolicitudCompra::supervisa($actor, (int) $solicitud->area_id, (int) $solicitud->proceso_id);
+    }
+
     /** Importes: Supervisor del área y Auditor del proceso. Nunca el Administrador (B-23) ni el Operador. */
     public static function veCostos(User $actor, int $areaId, int $procesoId): bool
     {

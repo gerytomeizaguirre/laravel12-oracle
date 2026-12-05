@@ -25,6 +25,7 @@
         @endif
     </dl>
     @if($orden->condiciones)<section class="panel mb-6"><h2 class="text-lg font-semibold">Condiciones</h2><p class="mt-2 whitespace-pre-line text-sm">{{ $orden->condiciones }}</p></section>@endif
+    @if($verCostos && $orden->cotizacion)<p class="mb-6 rounded-lg bg-slate-50 p-3 text-sm">Adjudicada a la cotización <span class="font-mono">{{ $orden->cotizacion->codigo }}</span>.@if($orden->motivo_adjudicacion) No era la de menor total: {{ $orden->motivo_adjudicacion }}@endif</p>@endif
     @if($orden->motivo_finalizacion)<p class="mb-6 rounded-lg bg-slate-50 p-3 text-sm">{{ $orden->estado->etiqueta() }} por {{ $orden->finalizadaPor?->name }}: {{ $orden->motivo_finalizacion }}</p>@endif
 
     <section class="panel overflow-x-auto" aria-labelledby="lineas-titulo">
@@ -46,6 +47,15 @@
                             <label for="recibir-{{ $l->id }}" class="sr-only">Cantidad recibida de {{ $l->descripcion }}</label>
                             <input id="recibir-{{ $l->id }}" name="cantidades[{{ $l->id }}]" class="campo w-28" inputmode="decimal" value="{{ old('cantidades.'.$l->id, $C::formatearCantidad($l->pendiente())) }}" @error('cantidades.'.$l->id, 'recepcion') aria-invalid="true" aria-describedby="recibir-{{ $l->id }}-error" @enderror>
                             @error('cantidades.'.$l->id, 'recepcion')<p id="recibir-{{ $l->id }}-error" class="error-campo">{{ $message }}</p>@enderror
+                            @if($l->material?->controla_lotes)
+                                <div class="mt-2 grid gap-1">
+                                    <label for="lote-{{ $l->id }}" class="text-xs font-medium">Lote</label>
+                                    <input id="lote-{{ $l->id }}" name="lotes[{{ $l->id }}]" class="campo w-28" maxlength="40" value="{{ old('lotes.'.$l->id) }}" @error('lotes.'.$l->id, 'recepcion') aria-invalid="true" aria-describedby="lote-{{ $l->id }}-error" @enderror>
+                                    <label for="vence-{{ $l->id }}" class="text-xs font-medium">Vence (opcional)</label>
+                                    <input id="vence-{{ $l->id }}" name="vences[{{ $l->id }}]" type="date" class="campo w-40" value="{{ old('vences.'.$l->id) }}">
+                                    @error('lotes.'.$l->id, 'recepcion')<p id="lote-{{ $l->id }}-error" class="error-campo">{{ $message }}</p>@enderror
+                                </div>
+                            @endif
                         @else<span class="text-xs text-teal-800">Completa</span>@endif</td>
                     @endcan
                 </tr>
@@ -95,6 +105,73 @@
                 @endforeach
                 </tbody>
             </table>
+        </section>
+    @endif
+
+    @if($verCostos && ($orden->facturas->isNotEmpty() || auth()->user()->can('facturar', $orden)))
+        @php($recibido = $C::sumar($orden->recepciones->map(fn ($r) => (string) $r->importe)))
+        @php($facturado = $C::sumar($orden->facturas->where('estado', '!=', App\Enums\EstadoFacturaCompra::Anulada)->map(fn ($f) => (string) $f->importe)))
+        @php($pagado = $C::sumar($orden->facturas->where('estado', '!=', App\Enums\EstadoFacturaCompra::Anulada)->map(fn ($f) => $f->pagado())))
+        <section class="panel mt-6" aria-labelledby="facturas-titulo">
+            <h2 id="facturas-titulo" class="text-lg font-semibold">Facturas y pagos</h2>
+            <p class="ayuda">El gasto del presupuesto se registró al recibir. Facturas y pagos documentan la obligación con el proveedor y no crean un segundo gasto.</p>
+            <dl class="mt-3 grid gap-3 text-sm sm:grid-cols-4">
+                <div><dt class="text-xs uppercase text-slate-500">Recibido (gasto)</dt><dd class="font-semibold">{{ $fmt($recibido) }}</dd></div>
+                <div><dt class="text-xs uppercase text-slate-500">Facturado</dt><dd class="font-semibold">{{ $fmt($facturado) }}</dd></div>
+                <div><dt class="text-xs uppercase text-slate-500">Pagado</dt><dd class="font-semibold">{{ $fmt($pagado) }}</dd></div>
+                <div><dt class="text-xs uppercase text-slate-500">Por pagar</dt><dd class="font-semibold">{{ $fmt($C::restar($facturado, $pagado)) }}</dd></div>
+            </dl>
+            @foreach($orden->facturas as $f)
+                <article class="mt-4 rounded-xl border border-slate-100 p-4" aria-labelledby="factura-{{ $f->id }}">
+                    <h3 id="factura-{{ $f->id }}" class="flex flex-wrap items-center gap-2 font-semibold">Factura {{ $f->numero }} <span class="font-mono text-xs text-slate-500">{{ $f->codigo }}</span>
+                        <span class="rounded-full px-2 py-0.5 text-xs font-semibold {{ $f->estado->clase() }}">{{ $f->estado->etiqueta() }}</span></h3>
+                    <p class="text-sm text-slate-600">Emitida el {{ $f->fecha_emision->format('d/m/Y') }} · {{ $fmt($f->importe) }} · registró {{ $f->registradaPor?->name }}
+                        @if($f->documento_ruta) · <a class="enlace" href="{{ route('facturas-compra.documento', $f) }}">Documento</a>@endif
+                        @if($f->estado !== App\Enums\EstadoFacturaCompra::Anulada) · saldo {{ $fmt($f->saldo()) }}@endif</p>
+                    @if($f->motivo_anulacion)<p class="text-xs text-slate-500">Anulada: {{ $f->motivo_anulacion }}</p>@endif
+                    @if($f->pagos->isNotEmpty())
+                        <ul class="mt-2 text-sm">@foreach($f->pagos as $p)<li><span class="font-mono text-xs">{{ $p->codigo }}</span> · {{ $p->fecha->format('d/m/Y') }} · {{ $fmt($p->importe) }} · {{ $p->referencia }} · {{ $p->registradoPor?->name }}</li>@endforeach</ul>
+                    @endif
+                    @can('pagar', $f)
+                        @php($bolsa = 'pago-'.$f->id)
+                        <form method="POST" action="{{ route('facturas-compra.pagar', $f) }}" class="mt-3 grid gap-3 md:grid-cols-4" novalidate>
+                            @csrf <input type="hidden" name="token_envio" value="{{ (string) Illuminate\Support\Str::uuid() }}">
+                            @error('token_envio', $bolsa)<p class="error-campo md:col-span-4" role="alert">{{ $message }}</p>@enderror
+                            <x-campo name="fecha" :id="'pago-fecha-'.$f->id" :bag="$bolsa" type="date" label="Fecha del pago" :value="now(App\Models\Operacion::ZONA)->toDateString()" required />
+                            <x-campo name="importe" :id="'pago-importe-'.$f->id" :bag="$bolsa" label="Importe" inputmode="decimal" :value="$f->saldo()" required />
+                            <x-campo name="referencia" :id="'pago-referencia-'.$f->id" :bag="$bolsa" label="Referencia" maxlength="100" required />
+                            <div class="self-end"><button type="submit" class="boton">Registrar pago</button></div>
+                        </form>
+                    @elseif($f->estado === App\Enums\EstadoFacturaCompra::Registrada)
+                        <p class="ayuda mt-2">La paga un supervisor del área distinto de quien la registró.</p>
+                    @endif
+                    @can('anular', $f)
+                        <form method="POST" action="{{ route('facturas-compra.anular', $f) }}" class="mt-3 flex flex-wrap items-end gap-2" novalidate>@csrf
+                            <div><label for="anular-factura-{{ $f->id }}" class="mb-1 block text-xs font-medium">Motivo para anular</label>
+                                <input id="anular-factura-{{ $f->id }}" name="motivo_anulacion" class="campo" maxlength="1000" @error('motivo_anulacion', 'anular-'.$f->id) aria-invalid="true" aria-describedby="anular-factura-{{ $f->id }}-error" @enderror>
+                                @error('motivo_anulacion', 'anular-'.$f->id)<p id="anular-factura-{{ $f->id }}-error" class="error-campo">{{ $message }}</p>@enderror</div>
+                            <button type="submit" class="boton-peligro">Anular factura</button></form>
+                    @endcan
+                </article>
+            @endforeach
+
+            @can('facturar', $orden)
+                <form method="POST" action="{{ route('facturas-compra.store', $orden) }}" enctype="multipart/form-data" class="mt-6 grid gap-4 border-t border-slate-100 pt-4 md:grid-cols-4" novalidate>
+                    @csrf <input type="hidden" name="token_envio" value="{{ (string) Illuminate\Support\Str::uuid() }}">
+                    <h3 class="text-base font-semibold md:col-span-4">Registrar factura del proveedor</h3>
+                    @error('token_envio', 'factura')<p class="error-campo md:col-span-4" role="alert">{{ $message }}</p>@enderror
+                    <x-campo name="numero" id="factura-numero" bag="factura" label="Número de factura" maxlength="60" required />
+                    <x-campo name="fecha_emision" id="factura-fecha" bag="factura" type="date" label="Fecha de emisión" required />
+                    <x-campo name="importe" id="factura-importe" bag="factura" label="Importe" inputmode="decimal" :value="$C::restar($recibido, $facturado)" required />
+                    <div>
+                        <label for="factura-documento" class="mb-2 block text-sm font-medium">Documento (opcional)</label>
+                        <input id="factura-documento" name="documento" type="file" accept=".pdf,.jpg,.jpeg,.png" class="campo" @error('documento', 'factura') aria-invalid="true" aria-describedby="factura-documento-error" @enderror>
+                        @error('documento', 'factura')<p id="factura-documento-error" class="error-campo">{{ $message }}</p>@enderror
+                    </div>
+                    <div class="md:col-span-4"><button type="submit" class="boton-secundario">Registrar factura</button>
+                        <p class="ayuda">No puede superar lo recibido pendiente de facturar. El número no se repite por proveedor.</p></div>
+                </form>
+            @endcan
         </section>
     @endif
 

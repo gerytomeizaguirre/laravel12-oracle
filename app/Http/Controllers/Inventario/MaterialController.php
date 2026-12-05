@@ -6,9 +6,12 @@ use App\Actions\Inventario\GuardarMaterial;
 use App\Actions\Inventario\RegistrarMovimientoMaterial;
 use App\Enums\Rol;
 use App\Http\Controllers\Controller;
+use App\Models\Almacen;
 use App\Models\Area;
 use App\Models\Material;
+use App\Models\Operacion;
 use App\Models\Proceso;
+use App\Models\TrasladoMaterial;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
@@ -33,15 +36,21 @@ class MaterialController extends Controller
             'q' => ['nullable', 'string', 'max:100'],
             'area_id' => ['nullable', 'integer'],
             'estado' => ['nullable', Rule::in(['activos', 'inactivos', 'todos'])],
-            'alerta' => ['nullable', Rule::in(['reorden', 'minimo'])],
+            'alerta' => ['nullable', Rule::in(['reorden', 'minimo', 'vence'])],
+            'almacen_id' => ['nullable', 'integer'],
         ]);
+        $limiteVence = now(Operacion::ZONA)->addDays(30)->toDateString();
         $estado = $filtros['estado'] ?? 'activos';
         $base = fn () => Material::query()->visiblePara($actor);
-        $materiales = $base()->with(['area:id,codigo,nombre', 'proceso:id,codigo,nombre'])
+        $materiales = $base()->with(['area:id,codigo,nombre', 'proceso:id,codigo,nombre', 'almacen:id,codigo,nombre'])
             ->when($filtros['q'] ?? null, fn (Builder $q, string $texto) => $q->where(fn (Builder $b) => $b
                 ->where('codigo', 'like', '%'.addcslashes(mb_strtoupper($texto), '%_\\').'%')
                 ->orWhere('nombre', 'like', '%'.addcslashes($texto, '%_\\').'%')))
             ->when($filtros['area_id'] ?? null, fn (Builder $q, $area) => $q->where('area_id', (int) $area))
+            ->when($filtros['almacen_id'] ?? null, fn (Builder $q, $almacen) => $q->where('almacen_id', (int) $almacen))
+            // Lotes con existencia que vencen en 30 días o ya vencieron.
+            ->when(($filtros['alerta'] ?? null) === 'vence', fn (Builder $q) => $q->whereHas('lotes', fn (Builder $l) => $l->where('existencia', '>', 0)
+                ->whereNotNull('vence')->where('vence', '<=', $limiteVence)))
             ->when($estado !== 'todos', fn (Builder $q) => $q->where('activo', $estado === 'activos'))
             ->when(($filtros['alerta'] ?? null) === 'reorden', fn (Builder $q) => $q->whereNotNull('punto_reorden')->whereColumn('existencia', '<=', 'punto_reorden'))
             ->when(($filtros['alerta'] ?? null) === 'minimo', fn (Builder $q) => $q->whereNotNull('stock_minimo')->whereColumn('existencia', '<', 'stock_minimo'))
@@ -51,6 +60,8 @@ class MaterialController extends Controller
             'materiales' => $materiales,
             'filtros' => $filtros + ['estado' => $estado],
             'areas' => Area::query()->whereIn('id', $base()->select('area_id'))->orderBy('nombre')->get(['id', 'nombre']),
+            'almacenes' => Almacen::query()->visiblePara($actor)->where('activo', true)->orderBy('codigo')->get(['id', 'codigo', 'nombre']),
+            'porVencer' => $base()->where('activo', true)->whereHas('lotes', fn (Builder $l) => $l->where('existencia', '>', 0)->whereNotNull('vence')->where('vence', '<=', $limiteVence))->count(),
             'enReorden' => $base()->where('activo', true)->whereNotNull('punto_reorden')->whereColumn('existencia', '<=', 'punto_reorden')->count(),
         ]);
     }
@@ -65,7 +76,7 @@ class MaterialController extends Controller
     public function store(Request $request, GuardarMaterial $guardar): RedirectResponse
     {
         $material = $guardar->crear($request->user(), $request->only(['codigo', 'nombre', 'unidad', 'area_id', 'proceso_id', 'ubicacion',
-            'descripcion', 'stock_minimo', 'punto_reorden', 'token_envio']));
+            'descripcion', 'stock_minimo', 'punto_reorden', 'almacen_id', 'controla_lotes', 'token_envio']));
 
         return redirect()->route('materiales.show', $material)->with('status', "Material {$material->codigo} registrado.");
     }
@@ -73,11 +84,15 @@ class MaterialController extends Controller
     public function show(Request $request, Material $material): View
     {
         Gate::authorize('view', $material);
-        $material->load(['area:id,codigo,nombre', 'proceso:id,codigo,nombre', 'moneda:id,codigo', 'creadoPor:id,name']);
+        $material->load(['area:id,codigo,nombre', 'proceso:id,codigo,nombre', 'moneda:id,codigo', 'creadoPor:id,name', 'almacen:id,codigo,nombre',
+            'lotes' => fn ($q) => $q->where('existencia', '>', 0)]);
 
         return view('materiales.show', [
             'material' => $material,
-            'movimientos' => $material->movimientos()->with(['actor:id,name', 'actividad:id,codigo,nombre', 'mantenimiento:id,codigo,nombre'])
+            'areasDestino' => $request->user()->can('registrarMovimiento', $material) ? Area::query()->where('activo', true)->orderBy('nombre')->get(['id', 'nombre']) : collect(),
+            'traslados' => TrasladoMaterial::query()->where(fn ($q) => $q->where('material_origen_id', $material->id)->orWhere('material_destino_id', $material->id))
+                ->with('areaDestino:id,nombre')->latest('id')->limit(10)->get(),
+            'movimientos' => $material->movimientos()->with(['actor:id,name', 'actividad:id,codigo,nombre', 'mantenimiento:id,codigo,nombre', 'lotes:lotes_material.id,lotes_material.lote', 'traslado:id,codigo', 'conteo:id,codigo'])
                 ->orderByDesc('id')->paginate(25)->withQueryString(),
             'verCostos' => $request->user()->can('verCostos', $material),
             'token' => (string) Str::uuid(),
@@ -94,7 +109,7 @@ class MaterialController extends Controller
     public function update(Request $request, Material $material, GuardarMaterial $guardar): RedirectResponse
     {
         $guardar->actualizar($request->user(), $material, $request->only(['nombre', 'unidad', 'area_id', 'proceso_id', 'ubicacion',
-            'descripcion', 'stock_minimo', 'punto_reorden', 'version']));
+            'descripcion', 'stock_minimo', 'punto_reorden', 'almacen_id', 'controla_lotes', 'version']));
 
         return redirect()->route('materiales.show', $material)->with('status', 'Material actualizado.');
     }
@@ -110,7 +125,7 @@ class MaterialController extends Controller
     public function entrada(Request $request, Material $material, RegistrarMovimientoMaterial $movimientos): RedirectResponse
     {
         try {
-            $movimientos->entrada($request->user(), $material, $request->only(['cantidad', 'costo_unitario', 'referencia', 'token_envio']));
+            $movimientos->entrada($request->user(), $material, $request->only(['cantidad', 'costo_unitario', 'referencia', 'lote', 'vence', 'token_envio']));
         } catch (ValidationException $e) {
             throw $e->errorBag('entrada');
         }
@@ -121,7 +136,7 @@ class MaterialController extends Controller
     public function ajuste(Request $request, Material $material, RegistrarMovimientoMaterial $movimientos): RedirectResponse
     {
         try {
-            $movimientos->ajuste($request->user(), $material, $request->only(['sentido', 'cantidad', 'motivo', 'token_envio']));
+            $movimientos->ajuste($request->user(), $material, $request->only(['sentido', 'cantidad', 'motivo', 'lote', 'vence', 'token_envio']));
         } catch (ValidationException $e) {
             throw $e->errorBag('ajuste');
         }
@@ -141,6 +156,7 @@ class MaterialController extends Controller
             'areas' => $areas,
             'procesos' => Proceso::query()->seleccionablesPara($actor)->whereIn('area_id', $areas->pluck('id'))
                 ->orderBy('nombre')->get(['id', 'codigo', 'nombre', 'area_id']),
+            'almacenes' => Almacen::query()->whereIn('area_id', $areas->pluck('id'))->where('activo', true)->orderBy('codigo')->get(['id', 'codigo', 'nombre', 'area_id']),
             'token' => (string) Str::uuid(),
         ];
     }

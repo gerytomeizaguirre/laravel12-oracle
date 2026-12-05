@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Adquisiciones;
 
 use App\Actions\Adquisiciones\GestionCompras;
 use App\Actions\Proyectos\GestionHomologaciones;
+use App\Enums\EstadoCotizacion;
 use App\Enums\EstadoOrdenCompra;
 use App\Http\Controllers\Controller;
 use App\Models\Operacion;
@@ -48,6 +49,10 @@ class OrdenCompraController extends Controller
             'proveedores' => Proveedor::query()->where('activo', true)->orderBy('razon_social')->get()
                 ->filter(fn (Proveedor $p) => GestionHomologaciones::homologadoPara($p, (int) $solicitud->area_id, (int) $solicitud->proceso_id))->values(),
             'presupuesto' => $presupuesto,
+            'cotizaciones' => $solicitud->cotizaciones()->with('proveedor:id,codigo,razon_social')->where('estado', EstadoCotizacion::Vigente)
+                ->whereDate('validez', '>=', now(Operacion::ZONA)->toDateString())->orderBy('total')->get(),
+            'umbral' => (string) config('compras.umbral_cotizaciones'),
+            'minimoCotizaciones' => (int) config('compras.minimo_cotizaciones'),
             'disponible' => $presupuesto?->asignaciones->firstWhere('area_id', $solicitud->area_id) ? $presupuesto->balanceArea((int) $solicitud->area_id)['disponible'] : null,
             'token' => (string) Str::uuid(),
         ]);
@@ -56,7 +61,7 @@ class OrdenCompraController extends Controller
     public function store(Request $request, SolicitudCompra $solicitud, GestionCompras $compras): RedirectResponse
     {
         // GestionCompras reautoriza con la fila bloqueada; sin autorización previa, un reenvío devuelve la orden ya emitida.
-        $orden = $compras->emitirOrden($request->user(), $solicitud, $request->only(['proveedor_id', 'fecha_entrega', 'condiciones', 'precios', 'token_envio']));
+        $orden = $compras->emitirOrden($request->user(), $solicitud, $request->only(['proveedor_id', 'cotizacion_id', 'motivo_adjudicacion', 'fecha_entrega', 'condiciones', 'precios', 'token_envio']));
 
         return redirect()->route('ordenes-compra.show', $orden)->with('status', "Orden de compra {$orden->codigo} emitida y comprometida en el presupuesto del área.");
     }
@@ -65,8 +70,8 @@ class OrdenCompraController extends Controller
     {
         Gate::authorize('view', $orden);
         $orden->load(['area:id,nombre', 'proceso:id,nombre', 'proveedor:id,codigo,razon_social', 'moneda:id,codigo', 'solicitud:id,codigo,solicitante_id',
-            'emitidaPor:id,name', 'finalizadaPor:id,name', 'lineas.material:id,codigo,nombre', 'recepciones.recibidaPor:id,name',
-            'recepciones.lineas', 'movimientosPresupuesto']);
+            'emitidaPor:id,name', 'finalizadaPor:id,name', 'lineas.material:id,codigo,nombre,controla_lotes', 'recepciones.recibidaPor:id,name',
+            'recepciones.lineas', 'movimientosPresupuesto', 'cotizacion:id,codigo,total', 'facturas.pagos.registradoPor:id,name', 'facturas.registradaPor:id,name']);
 
         return view('ordenes-compra.show', [
             'orden' => $orden,
@@ -79,7 +84,7 @@ class OrdenCompraController extends Controller
     {
         Gate::authorize('recibir', $orden);
         try {
-            $recepcion = $compras->recibir($request->user(), $orden, $request->only(['cantidades', 'conforme', 'observaciones', 'token_envio']));
+            $recepcion = $compras->recibir($request->user(), $orden, $request->only(['cantidades', 'lotes', 'vences', 'conforme', 'observaciones', 'token_envio']));
         } catch (ValidationException $e) {
             throw $e->errorBag('recepcion');
         }

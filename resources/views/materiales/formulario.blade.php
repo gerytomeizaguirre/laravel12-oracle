@@ -33,6 +33,20 @@
             <p id="proceso_id-ayuda" class="ayuda">Sin proceso, cualquier trabajo del área puede consumirlo.</p>
             @error('proceso_id')<p id="proceso_id-error" class="error-campo">{{ $message }}</p>@enderror
         </div>
+        <div>
+            <label for="almacen_id" class="mb-2 block text-sm font-medium">Almacén (opcional)</label>
+            <select id="almacen_id" name="almacen_id" class="campo" @error('almacen_id') aria-invalid="true" aria-describedby="almacen_id-error" @enderror>
+                <option value="">Sin almacén</option>
+                @foreach($almacenes as $alm)<option value="{{ $alm->id }}" data-area="{{ $alm->area_id }}" @selected((string) old('almacen_id', $material->almacen_id) === (string) $alm->id)>{{ $alm->codigo }} · {{ $alm->nombre }}</option>@endforeach
+            </select>
+            @error('almacen_id')<p id="almacen_id-error" class="error-campo">{{ $message }}</p>@enderror
+        </div>
+        <div>
+            <span class="mb-2 block text-sm font-medium">Lotes y vencimientos</span>
+            <label class="flex items-center gap-2 text-sm"><input type="hidden" name="controla_lotes" value="0"><input type="checkbox" name="controla_lotes" value="1" @checked(old('controla_lotes', $material->controla_lotes)) aria-describedby="controla_lotes-ayuda"> Controlar lotes (fecha de vencimiento)</label>
+            <p id="controla_lotes-ayuda" class="ayuda">Cada entrada indica su lote; las salidas toman primero lo que vence antes. Solo se cambia con existencia cero.</p>
+            @error('controla_lotes')<p class="error-campo">{{ $message }}</p>@enderror
+        </div>
         <x-campo name="stock_minimo" label="Existencia mínima (opcional)" :value="$material->stock_minimo === null ? null : App\Support\Presupuestos\Dinero::formatearCantidad($material->stock_minimo)" inputmode="decimal" />
         <x-campo name="punto_reorden" label="Punto de reorden (opcional)" :value="$material->punto_reorden === null ? null : App\Support\Presupuestos\Dinero::formatearCantidad($material->punto_reorden)" inputmode="decimal" ayuda="Al llegar aquí se avisa a los supervisores del área. Debe ser igual o mayor que el mínimo." />
         <div class="md:col-span-2">

@@ -82,4 +82,71 @@
             </ul>
         </section>
     @endif
+    @if($verCostos && ($solicitud->cotizaciones->isNotEmpty() || auth()->user()->can('cotizar', $solicitud)))
+        <section class="panel mt-6 overflow-x-auto" aria-labelledby="cotizaciones-titulo">
+            <h2 id="cotizaciones-titulo" class="text-lg font-semibold">Cotizaciones</h2>
+            <p class="ayuda">Desde {{ App\Support\Presupuestos\Dinero::formatear(config('compras.umbral_cotizaciones')) }} (moneda del presupuesto) la orden se adjudica a una cotización y se piden al menos {{ (int) config('compras.minimo_cotizaciones') }} vigentes (D-33, provisional).</p>
+            @if($solicitud->cotizaciones->isNotEmpty())
+                <table class="tabla mt-3">
+                    <thead class="text-xs uppercase text-slate-500"><tr><th scope="col" class="py-2">Código</th><th scope="col">Proveedor</th><th scope="col">Validez</th><th scope="col" class="text-right">Plazo</th><th scope="col" class="text-right">Total</th><th scope="col">Estado</th><th scope="col"><span class="sr-only">Acciones</span></th></tr></thead>
+                    <tbody class="divide-y divide-slate-100">
+                    @foreach($solicitud->cotizaciones as $c)
+                        @php($vigente = $c->adjudicable())
+                        <tr>
+                            <td class="py-2 font-mono text-xs">{{ $c->codigo }}@if($c->documento_ruta)<a class="enlace ml-2" href="{{ route('cotizaciones-compra.documento', $c) }}">Documento</a>@endif</td>
+                            <td class="text-sm">{{ $c->proveedor?->razon_social }}<span class="block text-xs text-slate-500">Registró {{ $c->registradaPor?->name }}</span></td>
+                            <td class="text-sm">{{ $c->validez->format('d/m/Y') }}</td>
+                            <td class="text-right text-sm">{{ $c->plazo_entrega_dias }} días</td>
+                            <td class="text-right font-semibold">{{ $C::conMoneda($c->moneda?->codigo, $c->total) }}</td>
+                            <td class="text-sm">{{ $c->estado === App\Enums\EstadoCotizacion::Descartada ? 'Descartada' : ($vigente ? 'Vigente' : 'Vencida') }}
+                                @if($c->motivo_descarte)<span class="block text-xs text-slate-500">{{ $c->motivo_descarte }}</span>@endif</td>
+                            <td>@can('descartar', $c)
+                                <form method="POST" action="{{ route('cotizaciones-compra.descartar', $c) }}" class="flex items-end gap-2" novalidate>@csrf
+                                    <label for="descarte-{{ $c->id }}" class="sr-only">Motivo para descartar {{ $c->codigo }}</label>
+                                    <input id="descarte-{{ $c->id }}" name="motivo_descarte" class="campo w-48" maxlength="1000" placeholder="Motivo">
+                                    <button type="submit" class="enlace text-sm">Descartar</button></form>
+                            @endcan</td>
+                        </tr>
+                    @endforeach
+                    </tbody>
+                </table>
+                @error('motivo_descarte', 'descarte')<p class="error-campo mt-2" role="alert">{{ $message }}</p>@enderror
+            @endif
+
+            @can('cotizar', $solicitud)
+                <form method="POST" action="{{ route('cotizaciones-compra.store', $solicitud) }}" enctype="multipart/form-data" class="mt-6 grid gap-4 border-t border-slate-100 pt-4 md:grid-cols-3" novalidate>
+                    @csrf <input type="hidden" name="token_envio" value="{{ $token }}">
+                    <h3 class="text-base font-semibold md:col-span-3">Registrar cotización</h3>
+                    @foreach(['token_envio', 'precios'] as $campo)@error($campo, 'cotizacion')<p class="error-campo md:col-span-3" role="alert">{{ $message }}</p>@enderror @endforeach
+                    <div>
+                        <label for="cot-proveedor" class="mb-2 block text-sm font-medium">Proveedor homologado</label>
+                        <select id="cot-proveedor" name="proveedor_id" class="campo" required @error('proveedor_id', 'cotizacion') aria-invalid="true" aria-describedby="cot-proveedor-error" @enderror>
+                            <option value="">Selecciona un proveedor</option>
+                            @foreach($proveedores as $p)<option value="{{ $p->id }}" @selected((string) old('proveedor_id') === (string) $p->id)>{{ $p->codigo }} · {{ $p->razon_social }}</option>@endforeach
+                        </select>
+                        @error('proveedor_id', 'cotizacion')<p id="cot-proveedor-error" class="error-campo">{{ $message }}</p>@enderror
+                    </div>
+                    <x-campo name="validez" id="cot-validez" bag="cotizacion" type="date" label="Válida hasta" required />
+                    <x-campo name="plazo_entrega_dias" id="cot-plazo" bag="cotizacion" label="Plazo de entrega (días)" inputmode="numeric" required />
+                    @foreach($solicitud->lineas as $l)
+                        <div>
+                            <label for="cot-precio-{{ $l->id }}" class="mb-2 block text-sm font-medium">Precio unitario: {{ $l->descripcion }} ({{ $C::formatearCantidad($l->cantidad) }} {{ $l->unidad }})</label>
+                            <input id="cot-precio-{{ $l->id }}" name="precios[{{ $l->id }}]" class="campo" inputmode="decimal" required value="{{ old('precios.'.$l->id) }}" @error('precios.'.$l->id, 'cotizacion') aria-invalid="true" aria-describedby="cot-precio-{{ $l->id }}-error" @enderror>
+                            @error('precios.'.$l->id, 'cotizacion')<p id="cot-precio-{{ $l->id }}-error" class="error-campo">{{ $message }}</p>@enderror
+                        </div>
+                    @endforeach
+                    <div class="md:col-span-2">
+                        <label for="cot-observaciones" class="mb-2 block text-sm font-medium">Observaciones (opcional)</label>
+                        <textarea id="cot-observaciones" name="observaciones" rows="2" maxlength="2000" class="campo">{{ old('observaciones') }}</textarea>
+                    </div>
+                    <div>
+                        <label for="cot-documento" class="mb-2 block text-sm font-medium">Documento (PDF, JPG o PNG; opcional)</label>
+                        <input id="cot-documento" name="documento" type="file" accept=".pdf,.jpg,.jpeg,.png" class="campo" @error('documento', 'cotizacion') aria-invalid="true" aria-describedby="cot-documento-error" @enderror>
+                        @error('documento', 'cotizacion')<p id="cot-documento-error" class="error-campo">{{ $message }}</p>@enderror
+                    </div>
+                    <div class="md:col-span-3"><button type="submit" class="boton-secundario">Registrar cotización</button></div>
+                </form>
+            @endcan
+        </section>
+    @endif
 </x-layouts.cuenta>

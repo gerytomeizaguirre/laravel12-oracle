@@ -126,6 +126,8 @@ class GeneradorXlsx
             'entero' => new NumericCell((int) $valor),
             'moneda' => self::importe((string) $valor),
             'porcentaje' => new NumericCell((float) $valor, (new Style)->withFormat('0.00')),
+            // Cantidad de inventario: DECIMAL(12,3) cabe exacto en un double (menos de 15 cifras significativas).
+            'cantidad' => new NumericCell((float) $valor, (new Style)->withFormat('#,##0.000')),
             'fecha' => new DateTimeCell(CarbonImmutable::createFromFormat('!Y-m-d', $valor), (new Style)->withFormat('dd/mm/yyyy')),
             'fecha_hora' => new DateTimeCell(CarbonImmutable::createFromFormat('!Y-m-d H:i', $valor), (new Style)->withFormat('dd/mm/yyyy hh:mm')),
             // XML normaliza CR a LF; se hace explícito para que el valor leído sea predecible. Sigue siendo texto literal.

@@ -26,6 +26,7 @@ class Material extends Model
     {
         return [
             'activo' => 'boolean',
+            'controla_lotes' => 'boolean',
             'version' => 'integer',
             'inactivado_at' => 'datetime',
         ];
@@ -41,6 +42,18 @@ class Material extends Model
     public function proceso(): BelongsTo
     {
         return $this->belongsTo(Proceso::class, 'proceso_id');
+    }
+
+    /** @return BelongsTo<Almacen, $this> */
+    public function almacen(): BelongsTo
+    {
+        return $this->belongsTo(Almacen::class, 'almacen_id');
+    }
+
+    /** Lotes con existencia, en orden FEFO (vence primero lo que vence antes; sin fecha al final). @return HasMany<LoteMaterial, $this> */
+    public function lotes(): HasMany
+    {
+        return $this->hasMany(LoteMaterial::class, 'material_id')->orderByRaw('vence is null')->orderBy('vence')->orderBy('id');
     }
 
     /** @return BelongsTo<Moneda, $this> */
