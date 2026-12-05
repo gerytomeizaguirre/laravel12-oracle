@@ -15,6 +15,7 @@ use App\Models\ConteoInventario;
 use App\Models\Contrato;
 use App\Models\Cuadrilla;
 use App\Models\DocumentoActivo;
+use App\Models\Especialidad;
 use App\Models\GarantiaContrato;
 use App\Models\Gasto;
 use App\Models\InfraestructuraCritica;
@@ -63,6 +64,7 @@ class RegistrarAuditoria
         'politica_sla' => ['prioridad', 'horas_respuesta', 'horas_resolucion', 'vigente_desde', 'motivo'],
         // Documentos del activo: metadatos; nunca el contenido, la ruta ni el motivo.
         'documento_activo' => ['activo_id', 'tipo', 'titulo', 'vence', 'documento', 'estado', 'motivo'],
+        'especialidad' => ['codigo', 'nombre', 'activo'],
         // Inventario de consumo: material y movimientos de su libro (nombres de campo; motivos y referencias nunca se copian).
         'material' => ['codigo', 'nombre', 'unidad', 'area_id', 'proceso_id', 'ubicacion', 'descripcion', 'stock_minimo', 'punto_reorden',
             'activo', 'version', 'movimiento', 'tipo', 'cantidad', 'costo_unitario', 'actividad_id', 'mantenimiento_id', 'referencia', 'motivo',
@@ -77,7 +79,7 @@ class RegistrarAuditoria
         'catalogo_actividad' => ['codigo', 'nombre', 'descripcion', 'objetivo', 'indicaciones', 'evidencia_requerida', 'evidencia_detalle',
             'periodicidad', 'criterios', 'activo', 'aplicabilidad'],
         'usuario' => ['name', 'email', 'telefono', 'cargo', 'rol', 'activo', 'area_id', 'designacion_economica', 'designacion_contractual',
-            'dos_pasos', 'motivo'],
+            'dos_pasos', 'motivo', 'especialidades'],
         'area' => ['codigo', 'nombre', 'descripcion', 'responsable_id', 'activo', 'supervisores', 'aprobadores', 'motivo'],
         'operacion' => ['codigo', 'nombre', 'objetivo', 'descripcion', 'area_id', 'supervisor_id', 'prioridad', 'fecha_inicio', 'fecha_limite', 'estado',
             'proceso_id', 'subarea_id', 'activo_id', 'autorizacion', 'recepcion',
@@ -164,6 +166,7 @@ class RegistrarAuditoria
         'ausencia' => ['user_id', 'desde', 'hasta', 'estado'],
         'politica_sla' => ['prioridad', 'horas_respuesta', 'horas_resolucion'],
         'documento_activo' => ['activo_id', 'tipo', 'estado'],
+        'especialidad' => ['codigo', 'activo'],
         // Identificadores, cantidades y existencias; nunca costos (B-23), motivos ni referencias.
         'material' => ['codigo', 'area_id', 'proceso_id', 'activo', 'stock_minimo', 'punto_reorden', 'version', 'movimiento_id', 'tipo',
             'cantidad', 'existencia_resultante', 'actividad_id', 'mantenimiento_id', 'almacen_id', 'controla_lotes', 'traslado_id', 'conteo_id'],
@@ -348,6 +351,12 @@ class RegistrarAuditoria
     public function registrarCampo(string $accion, Cuadrilla|Ausencia $registro, User $actor, array $campos = [], array $valores = []): void
     {
         $this->insertar($accion, $registro instanceof Cuadrilla ? 'cuadrilla' : 'ausencia', $registro->id, null, $actor->id, $campos, $valores);
+    }
+
+    /** Especialidades técnicas: alta o cambio de estado del catálogo. */
+    public function registrarEspecialidad(string $accion, Especialidad $especialidad, User $actor, array $campos = [], array $valores = []): void
+    {
+        $this->insertar($accion, 'especialidad', $especialidad->id, null, $actor->id, $campos, $valores);
     }
 
     /** Documentos del activo: alta o retiro. */

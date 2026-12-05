@@ -9,14 +9,18 @@
         <p class="mt-2 text-sm text-slate-500">Trabajos planificados por día (tareas y mantenimientos de los que cada persona es responsable), horas registradas con el cronómetro y ausencias. Se avisa con más de {{ $umbral }} trabajos en un día o con trabajo en un día de ausencia. Jornada de referencia: {{ $jornada }} h.</p>
     </div>
     @include('campo.partials.pestanas', ['activa' => 'carga'])
+    <p class="-mt-3 mb-4 text-sm"><a class="enlace" href="{{ route('planificador') }}">Ver el detalle de un día en el planificador</a></p>
     <form method="GET" action="{{ route('carga-trabajo') }}" class="panel mb-6 flex flex-wrap items-end gap-4" aria-label="Elegir semana y cuadrilla">
         <x-campo name="semana" type="date" label="Semana que contiene el día" :value="$dias[0]" />
         <div><label for="cuadrilla_id" class="mb-2 block text-sm font-medium">Cuadrilla</label>
             <select id="cuadrilla_id" name="cuadrilla_id" class="campo"><option value="">Todo el personal de tu alcance</option>
                 @foreach($opcionesCuadrilla as $c)<option value="{{ $c->id }}" @selected($cuadrilla?->id === $c->id)>{{ $c->codigo }} · {{ $c->nombre }}</option>@endforeach</select></div>
+        <div><label for="especialidad_id" class="mb-2 block text-sm font-medium">Especialidad</label>
+            <select id="especialidad_id" name="especialidad_id" class="campo"><option value="">Todas</option>
+                @foreach($opcionesEspecialidad as $e)<option value="{{ $e->id }}" @selected($especialidad?->id === $e->id)>{{ $e->nombre }}</option>@endforeach</select></div>
         <button type="submit" class="boton">Ver</button>
-        <a class="enlace" href="{{ route('carga-trabajo', array_filter(['semana' => $lunes->subWeek()->toDateString(), 'cuadrilla_id' => $cuadrilla?->id])) }}">← Semana anterior</a>
-        <a class="enlace" href="{{ route('carga-trabajo', array_filter(['semana' => $lunes->addWeek()->toDateString(), 'cuadrilla_id' => $cuadrilla?->id])) }}">Semana siguiente →</a>
+        <a class="enlace" href="{{ route('carga-trabajo', array_filter(['semana' => $lunes->subWeek()->toDateString(), 'cuadrilla_id' => $cuadrilla?->id, 'especialidad_id' => $especialidad?->id])) }}">← Semana anterior</a>
+        <a class="enlace" href="{{ route('carga-trabajo', array_filter(['semana' => $lunes->addWeek()->toDateString(), 'cuadrilla_id' => $cuadrilla?->id, 'especialidad_id' => $especialidad?->id])) }}">Semana siguiente →</a>
     </form>
     @if($cuadrillas->isNotEmpty() && ! $cuadrilla)
         <section class="mb-6 grid gap-3 sm:grid-cols-2 xl:grid-cols-4" aria-label="Resumen por cuadrilla">

@@ -80,6 +80,12 @@ class User extends Authenticatable
     }
 
     /** @return BelongsToMany<Area, $this> */
+    /** Especialidades técnicas del personal de campo. */
+    public function especialidades(): BelongsToMany
+    {
+        return $this->belongsToMany(Especialidad::class, 'especialidad_usuario');
+    }
+
     public function areasSupervisadas(): BelongsToMany
     {
         return $this->belongsToMany(Area::class, 'area_supervisor')->withTimestamps();

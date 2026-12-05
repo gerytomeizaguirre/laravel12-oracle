@@ -80,5 +80,41 @@ function iniciarEscaner() {
     panel.querySelector('[data-escaner-cerrar]')?.addEventListener('click', detener);
 }
 
+// Planificador del día: arrastrar una tarjeta a otra persona envía la misma reasignación que el selector de la tarjeta
+// (formulario PATCH con CSRF a la ruta existente). Sin JavaScript o sin ratón, el selector sigue funcionando.
+function iniciarPlanificador() {
+    const formulario = document.querySelector('[data-form-reasignar]');
+    if (!formulario) return;
+    let url = null;
+    document.querySelectorAll('[data-arrastrable]').forEach((tarjeta) => {
+        tarjeta.addEventListener('dragstart', (evento) => {
+            url = tarjeta.dataset.url;
+            evento.dataTransfer.effectAllowed = 'move';
+            evento.dataTransfer.setData('text/plain', tarjeta.dataset.titulo || '');
+            tarjeta.classList.add('opacity-50');
+        });
+        tarjeta.addEventListener('dragend', () => tarjeta.classList.remove('opacity-50'));
+    });
+    document.querySelectorAll('[data-zona-persona]').forEach((zona) => {
+        zona.addEventListener('dragover', (evento) => {
+            if (url) {
+                evento.preventDefault();
+                zona.classList.add('ring-2', 'ring-marca-400');
+            }
+        });
+        zona.addEventListener('dragleave', () => zona.classList.remove('ring-2', 'ring-marca-400'));
+        zona.addEventListener('drop', (evento) => {
+            evento.preventDefault();
+            zona.classList.remove('ring-2', 'ring-marca-400');
+            if (!url) return;
+            formulario.action = url;
+            formulario.querySelector('input[name="responsable_id"]').value = zona.dataset.zonaPersona;
+            url = null;
+            formulario.submit();
+        });
+    });
+}
+
 iniciarCronometros();
 iniciarEscaner();
+iniciarPlanificador();

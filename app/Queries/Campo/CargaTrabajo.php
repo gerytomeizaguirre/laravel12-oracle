@@ -29,7 +29,7 @@ class CargaTrabajo
     /**
      * @return array{dias: list<string>, filas: Collection<int, array<string, mixed>>, cuadrillas: Collection<int, array<string, mixed>>, umbral: int, jornada: int, truncado: bool}
      */
-    public function semana(User $actor, string $lunes, ?int $cuadrillaId = null): array
+    public function semana(User $actor, string $lunes, ?int $cuadrillaId = null, ?int $especialidadId = null): array
     {
         $inicio = CarbonImmutable::createFromFormat('!Y-m-d', $lunes, Operacion::ZONA)->startOfWeek();
         $dias = collect(range(0, 6))->map(fn (int $i) => $inicio->addDays($i)->toDateString())->all();
@@ -37,9 +37,7 @@ class CargaTrabajo
         $hoy = now(Operacion::ZONA)->toDateString();
         $umbral = max(1, (int) config('campo.trabajos_por_dia', 4));
 
-        $consulta = PersonalCampo::visiblePara($actor)
-            ->when($cuadrillaId, fn ($q, int $id) => $q->whereIn('users.id', CuadrillaIntegrante::query()->whereNull('hasta')->where('cuadrilla_id', $id)->select('user_id')))
-            ->orderBy('users.name');
+        $consulta = PlanificadorDiario::personas($actor, $cuadrillaId, $especialidadId);
         $personas = (clone $consulta)->limit(self::MAX_PERSONAS + 1)->get(['users.id', 'users.name', 'users.rol']);
         $truncado = $personas->count() > self::MAX_PERSONAS;
         $personas = $personas->take(self::MAX_PERSONAS);
