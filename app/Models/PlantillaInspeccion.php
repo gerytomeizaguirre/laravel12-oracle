@@ -20,7 +20,7 @@ class PlantillaInspeccion extends Model
 
     protected function casts(): array
     {
-        return ['activa' => 'boolean', 'version_actual' => 'integer'];
+        return ['activa' => 'boolean', 'version_actual' => 'integer', 'permiso_trabajo' => 'boolean'];
     }
 
     protected static function booted(): void

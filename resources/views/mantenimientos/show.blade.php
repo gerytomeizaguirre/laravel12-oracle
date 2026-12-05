@@ -76,6 +76,21 @@
         </section>
     </div>
 
+    @if($permiso['requerido'])
+        <section class="panel mt-6" aria-labelledby="permiso-titulo" data-permiso-trabajo="{{ $permiso['cumple'] ? 'conforme' : ($permiso['inspeccion'] ? 'no_conforme' : 'pendiente') }}">
+            <h2 id="permiso-titulo" class="flex flex-wrap items-center gap-2 text-lg font-semibold">Permiso de trabajo
+                <span @class(['rounded-full px-2 py-0.5 text-xs font-semibold', 'bg-teal-100 text-teal-900' => $permiso['cumple'], 'bg-red-100 text-red-900' => ! $permiso['cumple'] && $permiso['inspeccion'], 'bg-amber-100 text-amber-900' => ! $permiso['inspeccion']])>{{ $permiso['cumple'] ? 'Conforme' : ($permiso['inspeccion'] ? 'No conforme' : 'Pendiente') }}</span></h2>
+            <p class="mt-1 text-sm text-slate-600">Los mantenimientos de este tipo de activo exigen la lista de seguridad «{{ $permiso['plantilla']->codigo }}» con resultado conforme antes de pasar a «en ejecución» o de registrar tiempo.</p>
+            @if($permiso['inspeccion'])
+                <p class="mt-2 text-sm">Último permiso: @can('view', $permiso['inspeccion'])<a class="enlace font-mono" href="{{ route('inspecciones.show', $permiso['inspeccion']) }}">{{ $permiso['inspeccion']->codigo }}</a>@else<span class="font-mono">{{ $permiso['inspeccion']->codigo }}</span>@endcan
+                    · {{ $permiso['inspeccion']->inspector?->name }} · {{ $permiso['inspeccion']->firmada_at?->timezone(App\Models\Operacion::ZONA)->format('d/m/Y H:i') }}</p>
+            @endif
+            @if(! $m->estado->cerrado() && ! $permiso['cumple'] && auth()->user()->can('ejecutar', $m) && auth()->user()->can('create', App\Models\Inspeccion::class))
+                <a class="boton mt-3" href="{{ route('inspecciones.create', ['activo' => $m->activo_id, 'plantilla' => $permiso['plantilla']->id, 'mantenimiento' => $m->id]) }}"><x-icono nombre="exito" />Registrar permiso de trabajo</a>
+            @endif
+        </section>
+    @endif
+
     <section class="panel mt-6" aria-labelledby="tareas-titulo">
         <div class="flex flex-wrap items-center justify-between gap-3">
             <h2 id="tareas-titulo" class="text-lg font-semibold">Tareas</h2>

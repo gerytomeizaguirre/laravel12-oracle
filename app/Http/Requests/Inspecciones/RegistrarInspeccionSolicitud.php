@@ -42,6 +42,7 @@ class RegistrarInspeccionSolicitud extends FormRequest
             'activo_id' => ['nullable', 'integer', 'min:1'],
             'operacion_id' => ['nullable', 'integer', 'min:1'],
             'actividad_id' => ['nullable', 'integer', 'min:1'],
+            'mantenimiento_id' => ['nullable', 'integer', 'min:1'],
             'respuestas' => ['nullable', 'array'],
             'respuestas.*' => ['array:valor,comentario'],
             'respuestas.*.valor' => ['nullable', 'string', 'max:2000'],

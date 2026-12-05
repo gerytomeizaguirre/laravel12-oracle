@@ -87,6 +87,16 @@ class PlantillaInspeccionController extends Controller
             ->with('status', "Versión {$version->numero} publicada. Las inspecciones anteriores conservan la versión con la que se registraron.");
     }
 
+    /** Permiso de trabajo (D-36): marca o quita la plantilla como lista obligatoria antes de iniciar mantenimientos. */
+    public function permisoTrabajo(Request $request, PlantillaInspeccion $plantilla, GestionPlantillasInspeccion $gestion): RedirectResponse
+    {
+        $permiso = $request->boolean('permiso_trabajo');
+        $gestion->cambiarPermisoTrabajo($request->user(), $plantilla, $permiso);
+
+        return back()->with('status', $permiso ? 'La plantilla es ahora el permiso de trabajo de su tipo de activo: se exigirá antes de iniciar sus mantenimientos.'
+            : 'La plantilla dejó de ser permiso de trabajo.');
+    }
+
     public function estado(Request $request, PlantillaInspeccion $plantilla, GestionPlantillasInspeccion $gestion): RedirectResponse
     {
         $datos = $request->validate(['activa' => ['required', 'boolean']]);

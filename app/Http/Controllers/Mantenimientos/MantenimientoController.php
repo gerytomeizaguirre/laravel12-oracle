@@ -20,6 +20,7 @@ use App\Models\PresupuestoAnual;
 use App\Models\RegistroTiempo;
 use App\Models\User;
 use App\Policies\PresupuestoAnualPolicy;
+use App\Queries\Inspecciones\PermisoTrabajo;
 use App\Queries\Inventario\MaterialesDelTrabajo;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
@@ -145,6 +146,8 @@ class MantenimientoController extends Controller
             'proximas' => $mantenimiento->periodicidad->fechas(CarbonImmutable::parse($mantenimiento->fecha_programada), $hasta, 12),
             'tiposMovimiento' => TipoMovimientoPresupuesto::operativos(),
             // Equipos de campo: horas-persona vigentes registradas con el cronómetro (no es dato económico).
+            // Permiso de trabajo (D-36).
+            'permiso' => PermisoTrabajo::estado($mantenimiento),
             'minutosTrabajados' => RegistroTiempo::query()->vigentes()->where('mantenimiento_id', $mantenimiento->id)->get(['id', 'inicio', 'fin'])
                 ->sum(fn (RegistroTiempo $r) => $r->minutos()),
         ]);

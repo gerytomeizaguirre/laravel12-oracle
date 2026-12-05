@@ -141,7 +141,7 @@ class RegistrarAuditoria
         // M11.3: una exportación no modifica campos.
         'reporte' => [],
         // Fase 5 (mejora 2): inspecciones dinámicas. Enunciados, respuestas, observaciones y fotos no se copian.
-        'plantilla_inspeccion' => ['codigo', 'nombre', 'tipo_activo_id', 'activa', 'version', 'preguntas'],
+        'plantilla_inspeccion' => ['codigo', 'nombre', 'tipo_activo_id', 'activa', 'version', 'preguntas', 'permiso_trabajo'],
         'inspeccion' => ['codigo', 'plantilla_inspeccion_id', 'version', 'proceso_id', 'subarea_id', 'activo_id', 'operacion_id',
             'actividad_id', 'resultado', 'respuestas', 'hallazgos', 'fotos', 'firma'],
     ];
@@ -275,7 +275,7 @@ class RegistrarAuditoria
         'garantia' => ['contrato_id', 'version', 'documento_id'],
         // M11.3: metadatos de una exportación; nunca su contenido, filtros con datos ni rutas temporales.
         'reporte' => ['reporte', 'formato', 'filas', 'resultado', 'alcance'],
-        'plantilla_inspeccion' => ['codigo', 'tipo_activo_id', 'activa', 'version', 'version_plantilla_id', 'preguntas'],
+        'plantilla_inspeccion' => ['codigo', 'tipo_activo_id', 'activa', 'version', 'version_plantilla_id', 'preguntas', 'permiso_trabajo'],
         // La huella SHA-256 identifica el contenido confirmado sin copiarlo.
         'inspeccion' => ['codigo', 'plantilla_inspeccion_id', 'version_plantilla_id', 'version', 'proceso_id', 'subarea_id', 'activo_id',
             'operacion_id', 'actividad_id', 'resultado', 'respuestas', 'no_conformes', 'hallazgos', 'fotos', 'firma_hash'],

@@ -6,10 +6,15 @@
             <p class="font-mono text-sm text-blue-800">{{ $plantilla->codigo }} · {{ $plantilla->activa ? 'Activa' : 'Inactiva' }}</p>
             <h1 class="titulo-pagina mt-1">{{ $version->nombre }}</h1>
             <p class="mt-1 text-sm text-slate-600">Versión {{ $version->numero }}{{ $version->numero === $plantilla->version_actual ? ' (vigente)' : ' (histórica; vigente: '.$plantilla->version_actual.')' }} · Tipo de activo: {{ $plantilla->tipoActivo ? $plantilla->tipoActivo->codigo.' · '.$plantilla->tipoActivo->nombre : 'cualquiera' }}</p>
+            @if($plantilla->permiso_trabajo)<p class="mt-2 inline-block rounded-full bg-amber-100 px-3 py-1 text-xs font-semibold text-amber-900" data-es-permiso-trabajo>Permiso de trabajo: se exige conforme antes de iniciar los mantenimientos de este tipo de activo</p>@endif
         </div>
         @can('update', $plantilla)
             <div class="flex flex-wrap items-center gap-3">
                 <a class="boton" href="{{ route('plantillas-inspeccion.edit', $plantilla) }}">Publicar nueva versión</a>
+                @if($plantilla->tipo_activo_id)
+                    <form method="POST" action="{{ route('plantillas-inspeccion.permiso-trabajo', $plantilla) }}">@csrf @method('PATCH')<input type="hidden" name="permiso_trabajo" value="{{ $plantilla->permiso_trabajo ? 0 : 1 }}">
+                        <button type="submit" class="boton-secundario">{{ $plantilla->permiso_trabajo ? 'Quitar como permiso de trabajo' : 'Usar como permiso de trabajo' }}</button></form>
+                @endif
                 <form method="POST" action="{{ route('plantillas-inspeccion.estado', $plantilla) }}" data-confirmar="¿{{ $plantilla->activa ? 'Desactivar' : 'Activar' }} {{ $plantilla->codigo }}? Las inspecciones registradas se conservan.">
                     @csrf @method('PATCH')<input type="hidden" name="activa" value="{{ $plantilla->activa ? 0 : 1 }}">
                     <button type="submit" class="enlace py-2 text-sm">{{ $plantilla->activa ? 'Desactivar' : 'Activar' }}</button>

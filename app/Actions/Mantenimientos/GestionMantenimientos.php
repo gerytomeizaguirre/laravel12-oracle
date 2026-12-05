@@ -13,6 +13,7 @@ use App\Models\EventoMantenimiento;
 use App\Models\Mantenimiento;
 use App\Models\TareaTrabajo;
 use App\Models\User;
+use App\Queries\Inspecciones\PermisoTrabajo;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
@@ -138,6 +139,10 @@ class GestionMantenimientos
             }
             if (! $nuevo || ! in_array($nuevo, $actual->estado->siguientes(), true)) {
                 throw ValidationException::withMessages(['estado' => 'Transición no permitida desde «'.$actual->estado->etiqueta().'».']);
+            }
+            // Permiso de trabajo (D-36): sin inspección conforme vinculada, el mantenimiento no se inicia.
+            if ($nuevo === EstadoMantenimiento::EnEjecucion) {
+                PermisoTrabajo::exigir($actual);
             }
             if ($nuevo === EstadoMantenimiento::Cancelado && ! Gate::forUser($actor)->allows('update', $actual)) {
                 throw ValidationException::withMessages(['estado' => 'Solo el Supervisor del mantenimiento lo cancela.']);

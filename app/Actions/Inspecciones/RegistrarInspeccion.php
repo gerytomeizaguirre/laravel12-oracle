@@ -12,6 +12,7 @@ use App\Models\Activo;
 use App\Models\FotoInspeccion;
 use App\Models\HallazgoInspeccion;
 use App\Models\Inspeccion;
+use App\Models\Mantenimiento;
 use App\Models\Operacion;
 use App\Models\PlantillaInspeccion;
 use App\Models\PreguntaInspeccion;
@@ -66,6 +67,7 @@ class RegistrarInspeccion
         [$proceso, $subarea, $activo] = $this->ubicacion($actor, $datos);
         [$operacion, $actividad] = $this->trabajo($actor, $datos, $proceso);
         $version = $this->version($datos, $activo);
+        $mantenimiento = $this->mantenimiento($actor, $datos, $activo);
         $preguntas = $version->preguntas->keyBy('id');
 
         $respuestas = $this->respuestas($datos['respuestas'] ?? [], $preguntas, $fotos);
@@ -95,6 +97,10 @@ class RegistrarInspeccion
             'firmada_at' => $firmadaAt,
         ]);
         $inspeccion->forceFill(['firma_hash' => self::huella($inspeccion, $respuestas, $hallazgos, $guardadas)])->save();
+        if ($mantenimiento !== null) {
+            // Permiso de trabajo (D-36): vínculo en tabla aparte; `inspecciones` es inmutable.
+            DB::table('inspecciones_mantenimiento')->insert(['inspeccion_id' => $inspeccion->id, 'mantenimiento_id' => $mantenimiento->id, 'created_at' => now()]);
+        }
 
         $idsRespuesta = [];
         foreach ($respuestas as $preguntaId => $respuesta) {
@@ -179,6 +185,24 @@ class RegistrarInspeccion
         }
 
         return [$operacion, $actividad];
+    }
+
+    /**
+     * Permiso de trabajo (D-36): la inspección puede vincularse a un mantenimiento abierto del mismo activo que el actor
+     * puede ejecutar. El vínculo no forma parte de la huella de integridad.
+     */
+    private function mantenimiento(User $actor, array $datos, ?Activo $activo): ?Mantenimiento
+    {
+        if (($datos['mantenimiento_id'] ?? null) === null) {
+            return null;
+        }
+        $mantenimiento = Mantenimiento::query()->lockForUpdate()->find($datos['mantenimiento_id']);
+        if (! $mantenimiento || $activo === null || (int) $mantenimiento->activo_id !== (int) $activo->id
+            || $mantenimiento->estado->cerrado() || ! Gate::forUser($actor)->allows('ejecutar', $mantenimiento)) {
+            throw ValidationException::withMessages(['mantenimiento_id' => 'El mantenimiento no está disponible para tu cuenta, ya cerró o no corresponde al activo inspeccionado.']);
+        }
+
+        return $mantenimiento;
     }
 
     private function version(array $datos, ?Activo $activo): VersionPlantillaInspeccion

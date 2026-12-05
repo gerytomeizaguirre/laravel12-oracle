@@ -10,6 +10,7 @@ use App\Models\Actividad;
 use App\Models\Activo;
 use App\Models\FotoInspeccion;
 use App\Models\Inspeccion;
+use App\Models\Mantenimiento;
 use App\Models\PlantillaInspeccion;
 use App\Models\Proceso;
 use App\Models\Subarea;
@@ -17,6 +18,7 @@ use App\Models\VersionPlantillaInspeccion;
 use App\Support\ArchivosPrivados;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
@@ -76,11 +78,16 @@ class InspeccionController extends Controller
         $nombres = VersionPlantillaInspeccion::query()->whereIn('plantilla_inspeccion_id', $plantillas->modelKeys())
             ->get(['plantilla_inspeccion_id', 'numero', 'nombre'])->keyBy(fn ($v) => $v->plantilla_inspeccion_id.':'.$v->numero);
         $plantilla = $proceso ? $plantillas->firstWhere('id', $entero('plantilla')) : null;
+        // Permiso de trabajo (D-36): mantenimiento abierto del mismo activo que la cuenta puede ejecutar.
+        $mantenimiento = ($id = $entero('mantenimiento')) && $activo ? Mantenimiento::query()->where('activo_id', $activo->id)->find($id) : null;
+        if ($mantenimiento && ($mantenimiento->estado->cerrado() || ! $actor->can('ejecutar', $mantenimiento))) {
+            $mantenimiento = null;
+        }
 
         return view('inspecciones.create', [
             'procesos' => $procesos, 'proceso' => $proceso, 'plantillas' => $plantillas, 'nombres' => $nombres, 'plantilla' => $plantilla,
             'version' => $plantilla?->versionVigente()->load('preguntas'),
-            'activo' => $activo, 'actividad' => $actividad,
+            'activo' => $activo, 'actividad' => $actividad, 'mantenimiento' => $mantenimiento,
             'subareas' => $proceso ? Subarea::query()->seleccionablesPara($actor, $proceso)->orderBy('nombre')->get(['id', 'codigo', 'nombre']) : collect(),
             'activos' => $proceso ? Activo::query()->seleccionablesPara($actor, $proceso)
                 ->when($plantilla?->tipo_activo_id, fn ($q, $tipo) => $q->where('tipo_activo_id', $tipo))
@@ -95,6 +102,11 @@ class InspeccionController extends Controller
     public function store(RegistrarInspeccionSolicitud $request, RegistrarInspeccion $registrar): RedirectResponse
     {
         $inspeccion = $registrar->ejecutar($request->user(), $request->validated(), (array) $request->file('fotos', []));
+
+        $mantenimientoId = DB::table('inspecciones_mantenimiento')->where('inspeccion_id', $inspeccion->id)->value('mantenimiento_id');
+        if ($mantenimientoId !== null) {
+            return redirect()->route('mantenimientos.show', $mantenimientoId)->with('status', "Permiso de trabajo {$inspeccion->codigo} registrado: ".$inspeccion->resultado->etiqueta().'.');
+        }
 
         return redirect()->route('inspecciones.show', $inspeccion)->with('status', $inspeccion->wasRecentlyCreated
             ? "Inspección {$inspeccion->codigo} registrada y confirmada."

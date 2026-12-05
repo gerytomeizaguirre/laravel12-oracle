@@ -10,6 +10,7 @@
     <form method="GET" action="{{ route('inspecciones.create') }}" class="panel mt-6 grid gap-4 md:grid-cols-3" aria-label="Proceso y plantilla">
         @if($activo)<input type="hidden" name="activo" value="{{ $activo->id }}">@endif
         @if($actividad)<input type="hidden" name="actividad" value="{{ $actividad->id }}">@endif
+        @if($mantenimiento)<input type="hidden" name="mantenimiento" value="{{ $mantenimiento->id }}">@endif
         <div>
             <label for="sel-proceso" class="mb-2 block text-sm font-medium">1. Proceso</label>
             <select id="sel-proceso" name="proceso" class="campo" required><option value="">Selecciona…</option>
@@ -26,6 +27,7 @@
         @if($procesos->isEmpty())<p class="text-sm text-amber-800 md:col-span-3">No tienes procesos activos asignados: solicita acceso al Administrador.</p>@endif
         @if($plantillas->isEmpty())<p class="text-sm text-slate-600 md:col-span-3" data-sin-plantillas>No hay plantillas activas{{ $activo ? ' para el tipo de este activo' : '' }}.</p>@endif
         @if($activo)<p class="text-sm text-slate-600 md:col-span-3">Activo de origen: {{ $activo->codigo }} · {{ $activo->nombre }}</p>@endif
+        @if($mantenimiento)<p class="rounded-lg bg-amber-50 p-3 text-sm text-amber-900 md:col-span-3" data-permiso-de>Permiso de trabajo de {{ $mantenimiento->codigo }} · {{ $mantenimiento->nombre }}: con resultado conforme, habilita su inicio.</p>@endif
         @if($actividad)<p class="text-sm text-slate-600 md:col-span-3">Actividad de origen: {{ $actividad->codigo }} · {{ $actividad->nombre }} ({{ $actividad->operacion->codigo }})</p>@endif
     </form>
 
@@ -44,6 +46,8 @@
             <input type="hidden" name="token_envio" value="{{ old('token_envio', $token) }}">
             <input type="hidden" name="version_plantilla_id" value="{{ $version->id }}">
             <input type="hidden" name="proceso_id" value="{{ $proceso->id }}">
+            @if($mantenimiento)<input type="hidden" name="mantenimiento_id" value="{{ $mantenimiento->id }}">@endif
+            @if($error('mantenimiento_id'))<p class="text-sm text-red-700" role="alert">{{ $error('mantenimiento_id') }}</p>@endif
 
             <section class="panel grid gap-4 md:grid-cols-3" aria-labelledby="contexto-titulo">
                 <h2 id="contexto-titulo" class="text-lg font-semibold md:col-span-3">3. Dónde y en qué trabajo · {{ $plantilla->codigo }} v{{ $version->numero }}</h2>

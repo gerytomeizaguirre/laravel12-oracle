@@ -72,6 +72,27 @@ class GestionPlantillasInspeccion
         });
     }
 
+    /**
+     * Permiso de trabajo (D-36): la plantilla se exige, como inspección conforme vinculada, antes de iniciar los
+     * mantenimientos de activos de su tipo. Solo para plantillas con tipo de activo.
+     */
+    public function cambiarPermisoTrabajo(User $actor, PlantillaInspeccion $plantilla, bool $permiso): void
+    {
+        DB::transaction(function () use ($actor, $plantilla, $permiso) {
+            $plantilla = PlantillaInspeccion::query()->lockForUpdate()->findOrFail($plantilla->id);
+            Gate::forUser($actor)->authorize('update', $plantilla);
+            if ($permiso && $plantilla->tipo_activo_id === null) {
+                throw ValidationException::withMessages(['permiso_trabajo' => 'Solo una plantilla de un tipo de activo puede ser permiso de trabajo.']);
+            }
+            if ($plantilla->permiso_trabajo === $permiso) {
+                return;
+            }
+            $plantilla->forceFill(['permiso_trabajo' => $permiso])->save();
+            $this->auditoria->registrarInspeccion($permiso ? 'plantilla_inspeccion.permiso_trabajo_activado' : 'plantilla_inspeccion.permiso_trabajo_retirado',
+                'plantilla_inspeccion', $plantilla->id, $actor, ['permiso_trabajo'], ['permiso_trabajo' => $permiso]);
+        });
+    }
+
     private function publicar(User $actor, PlantillaInspeccion $plantilla, int $numero, ?int $base, array $datos): VersionPlantillaInspeccion
     {
         $version = (new VersionPlantillaInspeccion)->forceFill([

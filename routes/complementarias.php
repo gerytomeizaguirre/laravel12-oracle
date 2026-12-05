@@ -43,6 +43,8 @@ Route::controller(PlantillaInspeccionController::class)->prefix('plantillas-insp
         Route::get('/{plantilla}/nueva-version', 'edit')->name('edit');
         Route::put('/{plantilla}', 'update')->name('update');
         Route::patch('/{plantilla}/estado', 'estado')->name('estado');
+        // Permiso de trabajo (D-36).
+        Route::patch('/{plantilla}/permiso-trabajo', 'permisoTrabajo')->name('permiso-trabajo');
     });
 Route::controller(InspeccionController::class)->prefix('inspecciones')->name('inspecciones.')
     ->whereNumber(['inspeccion', 'foto'])->group(function () {
