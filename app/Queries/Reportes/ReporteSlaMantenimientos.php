@@ -24,7 +24,7 @@ class ReporteSlaMantenimientos extends ReporteConsulta
 
     public function clave(): string
     {
-        return 'sla_mantenimientos';
+        return 'slamantenimientos';
     }
 
     public function titulo(): string

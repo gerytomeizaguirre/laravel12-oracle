@@ -107,13 +107,29 @@ class SlaMantenimientosTest extends TestCase
         $this->assertSame('incumplido', $e['resolucion']['estado']->value);
         $this->actingAs($this->supervisor)->get(route('mantenimientos.show', $m))->assertSee('data-sla-mantenimiento="incumplido"', false);
 
-        $reporte = app(CatalogoReportes::class)->obtener('sla_mantenimientos');
+        $reporte = app(CatalogoReportes::class)->obtener('slamantenimientos');
         $filtros = new FiltrosReporte('registro', '2027-05-01', '2027-05-31');
         $this->assertCount(1, $reporte->filas($this->supervisor, $filtros, 0, 10));
         $totales = collect($reporte->totales($this->supervisor, $filtros))->pluck('valor', 'etiqueta');
         $this->assertSame('100.00', $totales['Inicio cumplido']);
         $this->assertSame('0.00', $totales['Finalización cumplida']);
         $this->assertSame([], $reporte->filas($this->ajeno, $filtros, 0, 10));
+
+        // Por la página real: abrir y exportar (la clave debe cumplir el formato de la ruta y de la validación).
+        $consulta = ['fecha' => 'registro', 'desde' => '2027-05-01', 'hasta' => '2027-05-31'];
+        $this->actingAs($this->supervisor)->get(route('reportes.index', ['reporte' => 'slamantenimientos'] + $consulta))->assertOk()
+            ->assertSee('Cumplimiento de plazos de mantenimientos')->assertSee($m->codigo);
+        $pdf = $this->actingAs($this->supervisor)->get(route('reportes.exportar', ['reporte' => 'slamantenimientos', 'formato' => 'pdf'] + $consulta))->assertOk();
+        $this->assertStringStartsWith('%PDF', (string) $pdf->getContent());
+        $this->actingAs($this->supervisor)->get(route('reportes.exportar', ['reporte' => 'slamantenimientos', 'formato' => 'xlsx'] + $consulta))->assertOk();
+        // Todo reporte disponible para la cuenta aparece en el catálogo de la página.
+        $catalogo = $this->actingAs($this->supervisor)->get(route('reportes.index'))->assertOk();
+        foreach (array_keys(app(CatalogoReportes::class)->disponiblesPara($this->supervisor)) as $clave) {
+            $catalogo->assertSee('data-reporte="'.$clave.'"', false);
+        }
+        foreach (array_keys((new \ReflectionClassConstant(CatalogoReportes::class, 'REPORTES'))->getValue()) as $clave) {
+            $this->assertMatchesRegularExpression('/^[a-z]{1,40}$/', $clave, "La clave {$clave} no cumple el formato de la ruta de informes.");
+        }
     }
 
     public function test_prioridad_solo_en_correctivos_y_version_vigente_al_fijarla(): void

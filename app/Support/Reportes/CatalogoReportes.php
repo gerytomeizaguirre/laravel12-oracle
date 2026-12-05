@@ -52,7 +52,7 @@ class CatalogoReportes
         'confiabilidad' => ReporteConfiabilidad::class,
         'sla' => ReporteSla::class,
         'satisfaccion' => ReporteSatisfaccion::class,
-        'sla_mantenimientos' => ReporteSlaMantenimientos::class,
+        'slamantenimientos' => ReporteSlaMantenimientos::class,
     ];
 
     public function obtener(string $clave): ?DefinicionReporte

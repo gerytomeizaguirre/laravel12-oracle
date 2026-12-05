@@ -42,9 +42,11 @@ Son columnas nulas o con valor por defecto, sin claves foráneas, así que no re
   - `sla.mantenimiento_riesgo` y `sla.mantenimiento_vencido`, para el responsable y para el Supervisor dentro de su
     alcance (`Mantenimiento::visiblePara`);
   - una sola vez por mantenimiento, meta, situación y persona.
-- **Informe M11 «Cumplimiento de plazos de mantenimientos (SLA)»** (`sla_mantenimientos`), en PDF y XLSX:
+- **Informe M11 «Cumplimiento de plazos de mantenimientos (SLA)»** (`slamantenimientos`), en PDF y XLSX:
   - filas por correctivo con prioridad registrado en el período;
   - totales: correctivos con plazo, porcentaje de inicio y de finalización cumplidos, abiertos vencidos y en riesgo.
+- **Catálogo de reportes**: la página `/reportes` muestra todos los reportes disponibles para la cuenta. Los que no tienen categoría
+  asignada aparecen en «Otros reportes», así ninguno queda oculto.
 
 ## 5. Fuera de esta etapa
 

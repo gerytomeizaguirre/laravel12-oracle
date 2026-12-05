@@ -21,11 +21,17 @@
              filtros y formatos. Solo aparecen los que la cuenta puede generar (se vuelven a autorizar al consultar y descargar). --}}
         @php
             $categorias = [
-                'Operación y mantenimiento' => ['operaciones', 'actividades', 'mantenimiento'],
-                'Tickets e incidencias' => ['tickets'],
+                'Operación y mantenimiento' => ['operaciones', 'actividades', 'mantenimiento', 'slamantenimientos', 'tiempo', 'confiabilidad'],
+                'Tickets e incidencias' => ['tickets', 'sla', 'satisfaccion'],
                 'Proyectos y recursos' => ['proyectos', 'reservas'],
+                'Inventario y compras' => ['inventario', 'compras'],
                 'Finanzas' => ['economico'],
             ];
+            // Un reporte del catálogo sin categoría asignada nunca queda oculto: se muestra en «Otros reportes».
+            $sinCategoria = array_values(array_diff(array_keys($disponibles), array_merge(...array_values($categorias))));
+            if ($sinCategoria !== []) {
+                $categorias['Otros reportes'] = $sinCategoria;
+            }
             $nombresFiltros = ['area' => 'área', 'proceso' => 'proceso', 'proyecto' => 'proyecto', 'estado' => 'estado', 'tipo' => 'tipo'];
             $verMatriz = auth()->user()->can('viewAny', App\Models\Mantenimiento::class);
             $verTendencias = app(App\Support\Tendencias\CatalogoTendencias::class)->disponiblesPara(auth()->user()) !== [];
