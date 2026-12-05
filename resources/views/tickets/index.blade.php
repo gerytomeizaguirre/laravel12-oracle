@@ -3,7 +3,8 @@
         <div><p class="antetitulo">Operaciones · Tickets</p>
             <h1 class="titulo-pagina">Bandeja de tickets</h1>
             <p class="mt-2 text-sm text-slate-600">Tickets internos y fallas reportadas desde el QR de los activos, dentro de tu alcance. Ningún reporte crea mantenimientos por sí solo.</p></div>
-        @can('create', \App\Models\Ticket::class)<a class="boton" href="{{ route('tickets.create') }}"><x-icono nombre="mas" />Registrar ticket</a>@endcan
+        <div class="flex flex-wrap gap-2">@can('viewAny', \App\Models\PoliticaSla::class)<a class="boton-secundario" href="{{ route('politicas-sla.index') }}"><x-icono nombre="reloj" />Plazos (SLA)</a>@endcan
+            @can('create', \App\Models\Ticket::class)<a class="boton" href="{{ route('tickets.create') }}"><x-icono nombre="mas" />Registrar ticket</a>@endcan</div>
     </div>
     @include('tickets.partials.bandeja-nav', ['actual' => $bandeja])
     <x-avisos />
@@ -26,6 +27,7 @@
                                 <p class="flex flex-wrap items-center gap-2">
                                     <span class="etiqueta {{ $esQr ? 'etiqueta-aviso' : 'etiqueta-neutra' }}">@if($esQr)<x-icono nombre="qr" class="h-3.5 w-3.5" />@endif{{ $esQr ? 'Reportado por QR' : 'Interno' }}</span>
                                     <a class="enlace font-mono" href="{{ $esQr ? route('reportes-qr.show', $m) : route('tickets.show', $m) }}">{{ $m->codigo }}</a>
+                                    @if(! $esQr && ($s = $slas[$m->id] ?? null) && $s['politica'])<span class="rounded-full px-2 py-0.5 text-xs font-semibold {{ $s['estado']->clase() }}" data-sla-ticket="{{ $s['estado']->value }}">SLA: {{ $s['estado']->etiqueta() }}</span>@endif
                                 </p>
                                 <p class="mt-1 font-medium break-words">{{ $esQr ? \Illuminate\Support\Str::limit($m->descripcion, 120) : $m->tipo->etiqueta().' · '.$m->titulo }}</p>
                                 <p class="mt-1 text-slate-500">
@@ -61,8 +63,8 @@
         </form>
         <div class="panel overflow-x-auto">
             @if($tickets->isEmpty())<p class="py-8 text-sm text-slate-600">No hay tickets para los filtros seleccionados.</p>@else
-            <table class="tabla min-w-[900px]"><thead><tr class="border-b text-slate-600"><th class="p-3">Código</th><th class="p-3">Tipo y título</th><th class="p-3">Proceso / activo</th><th class="p-3">Prioridad / estado</th><th class="p-3">Solicitante</th><th class="p-3">Responsable</th><th class="p-3">Creado</th></tr></thead><tbody>
-                @foreach($tickets as $ticket)<tr class="border-b"><td class="p-3"><a class="enlace" href="{{ route('tickets.show', $ticket) }}">{{ $ticket->codigo }}</a></td><td class="p-3">{{ $ticket->tipo->etiqueta() }} · {{ $ticket->titulo }}</td><td class="p-3">{{ $ticket->proceso->codigo }}<br>{{ $ticket->activo?->codigo ?? 'Sin activo' }}</td><td class="p-3">{{ $ticket->prioridad?->etiqueta() ?? 'Por clasificar' }}<br>{{ $ticket->estado->etiqueta() }}</td><td class="p-3">{{ $ticket->creadoPor->name }}</td><td class="p-3">{{ $ticket->responsable?->name ?? 'Sin asignar' }}</td><td class="p-3">{{ $ticket->created_at->timezone(\App\Models\Operacion::ZONA)->format('d/m/Y H:i') }}</td></tr>@endforeach
+            <table class="tabla min-w-[900px]"><thead><tr class="border-b text-slate-600"><th class="p-3">Código</th><th class="p-3">Tipo y título</th><th class="p-3">Proceso / activo</th><th class="p-3">Prioridad / estado</th><th class="p-3">SLA</th><th class="p-3">Solicitante</th><th class="p-3">Responsable</th><th class="p-3">Creado</th></tr></thead><tbody>
+                @foreach($tickets as $ticket)<tr class="border-b"><td class="p-3"><a class="enlace" href="{{ route('tickets.show', $ticket) }}">{{ $ticket->codigo }}</a></td><td class="p-3">{{ $ticket->tipo->etiqueta() }} · {{ $ticket->titulo }}</td><td class="p-3">{{ $ticket->proceso->codigo }}<br>{{ $ticket->activo?->codigo ?? 'Sin activo' }}</td><td class="p-3">{{ $ticket->prioridad?->etiqueta() ?? 'Por clasificar' }}<br>{{ $ticket->estado->etiqueta() }}</td><td class="p-3">@php($s = $slas[$ticket->id] ?? null)@if($s)<span class="rounded-full px-2 py-0.5 text-xs font-semibold {{ $s['estado']->clase() }}" data-sla-ticket="{{ $s['estado']->value }}">{{ $s['estado']->etiqueta() }}</span>@if($s['politica'] && ! $s['resolucion']['real'] && in_array($s['estado'], [App\Enums\EstadoSla::EnPlazo, App\Enums\EstadoSla::EnRiesgo], true))<span class="block text-xs text-slate-500">vence {{ $s['resolucion']['vence']->timezone(\App\Models\Operacion::ZONA)->format('d/m H:i') }}</span>@endif @endif</td><td class="p-3">{{ $ticket->creadoPor->name }}</td><td class="p-3">{{ $ticket->responsable?->name ?? 'Sin asignar' }}</td><td class="p-3">{{ $ticket->created_at->timezone(\App\Models\Operacion::ZONA)->format('d/m/Y H:i') }}</td></tr>@endforeach
             </tbody></table>@endif
         </div>
         <div class="mt-5">{{ $tickets->links() }}</div>

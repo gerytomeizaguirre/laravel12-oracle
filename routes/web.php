@@ -655,6 +655,9 @@ Route::middleware('cuenta.privada')->group(function () {
 
         // Equipos de campo (etapa 1): Mi jornada, cronómetro de trabajo y tiempos registrados.
         require __DIR__.'/campo.php';
+
+        // Plazos de atención de tickets (SLA, D-34 provisional).
+        require __DIR__.'/sla.php';
     });
 });
 

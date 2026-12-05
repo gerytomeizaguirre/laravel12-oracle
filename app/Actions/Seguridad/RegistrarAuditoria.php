@@ -23,6 +23,7 @@ use App\Models\Operacion;
 use App\Models\OrdenCompra;
 use App\Models\Pago;
 use App\Models\PlanMantenimiento;
+use App\Models\PoliticaSla;
 use App\Models\Presupuesto;
 use App\Models\Proceso;
 use App\Models\Proveedor;
@@ -57,6 +58,8 @@ class RegistrarAuditoria
         // Equipos de campo, etapa 2. El tipo de ausencia y su nota no se copian (dato personal).
         'cuadrilla' => ['codigo', 'nombre', 'area_id', 'proceso_id', 'activo', 'version', 'integrante', 'lider', 'user_id'],
         'ausencia' => ['user_id', 'tipo', 'desde', 'hasta', 'nota', 'estado', 'motivo'],
+        // Plazos de atención (SLA, D-34 provisional).
+        'politica_sla' => ['prioridad', 'horas_respuesta', 'horas_resolucion', 'vigente_desde', 'motivo'],
         // Inventario de consumo: material y movimientos de su libro (nombres de campo; motivos y referencias nunca se copian).
         'material' => ['codigo', 'nombre', 'unidad', 'area_id', 'proceso_id', 'ubicacion', 'descripcion', 'stock_minimo', 'punto_reorden',
             'activo', 'version', 'movimiento', 'tipo', 'cantidad', 'costo_unitario', 'actividad_id', 'mantenimiento_id', 'referencia', 'motivo',
@@ -155,6 +158,7 @@ class RegistrarAuditoria
         'registro_tiempo' => ['user_id', 'tarea_trabajo_id', 'mantenimiento_id', 'proyecto_id', 'estado'],
         'cuadrilla' => ['codigo', 'area_id', 'proceso_id', 'activo', 'version', 'user_id', 'lider'],
         'ausencia' => ['user_id', 'desde', 'hasta', 'estado'],
+        'politica_sla' => ['prioridad', 'horas_respuesta', 'horas_resolucion'],
         // Identificadores, cantidades y existencias; nunca costos (B-23), motivos ni referencias.
         'material' => ['codigo', 'area_id', 'proceso_id', 'activo', 'stock_minimo', 'punto_reorden', 'version', 'movimiento_id', 'tipo',
             'cantidad', 'existencia_resultante', 'actividad_id', 'mantenimiento_id', 'almacen_id', 'controla_lotes', 'traslado_id', 'conteo_id'],
@@ -339,6 +343,12 @@ class RegistrarAuditoria
     public function registrarCampo(string $accion, Cuadrilla|Ausencia $registro, User $actor, array $campos = [], array $valores = []): void
     {
         $this->insertar($accion, $registro instanceof Cuadrilla ? 'cuadrilla' : 'ausencia', $registro->id, null, $actor->id, $campos, $valores);
+    }
+
+    /** Plazos de atención (SLA): versión registrada de la política de una prioridad. */
+    public function registrarSla(string $accion, PoliticaSla $politica, User $actor, array $campos = [], array $valores = []): void
+    {
+        $this->insertar($accion, 'politica_sla', $politica->id, null, $actor->id, $campos, $valores);
     }
 
     /** Evento sobre un recurso o una de sus reservas (alta, cambio, reserva, entrega, liberación, cancelación). */

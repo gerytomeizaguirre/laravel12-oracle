@@ -66,7 +66,7 @@ class SeguridadReportesTest extends TestCase
         $operador->assertSee('Órdenes de trabajo')->assertSee('href="'.route('reportes.index').'"', false);
         $this->assertSame(array_keys(app(CatalogoReportes::class)->disponiblesPara($this->pedro)),
             // Inventario y compras (sin costos), su propio tiempo trabajado y la confiabilidad de los activos de su alcance.
-            ['operaciones', 'actividades', 'mantenimiento', 'tickets', 'proyectos', 'reservas', 'inventario', 'compras', 'tiempo', 'confiabilidad']);
+            ['operaciones', 'actividades', 'mantenimiento', 'tickets', 'proyectos', 'reservas', 'inventario', 'compras', 'tiempo', 'confiabilidad', 'sla']);
         $this->actingAs($this->pedro)->get(route('panel.indicadores'))->assertOk()->assertSee('Reportes institucionales')->assertDontSee('Situación económica');
         $this->actingAs($this->admin)->get(route('panel.indicadores'))->assertOk()->assertDontSee(route('reportes.index', ['reporte' => 'economico']), false);
     }

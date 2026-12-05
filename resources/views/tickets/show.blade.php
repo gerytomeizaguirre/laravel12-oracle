@@ -301,7 +301,7 @@
         </div>
         @if($ticket->cerrado_at)<p class="mt-4 text-sm font-semibold">Cierre verificado: {{ $ticket->cerrado_at->timezone(\App\Models\Operacion::ZONA)->format('d/m/Y H:i') }}</p>@endif
         <div class="mt-4 border-t pt-4" data-indicadores>
-            <h3 class="font-semibold">Tiempos registrados <span class="text-sm font-normal text-slate-600">({{ $tiempos['abierto'] ? 'ticket abierto' : 'ticket cerrado' }}; desde el registro, sin metas institucionales)</span></h3>
+            <h3 class="font-semibold">Tiempos registrados <span class="text-sm font-normal text-slate-600">({{ $tiempos['abierto'] ? 'ticket abierto' : 'ticket cerrado' }}; desde el registro; las metas provisionales están en «Plazos de atención (SLA)»)</span></h3>
             <dl class="mt-2 grid gap-2 text-sm text-slate-700 sm:grid-cols-3">
                 <div><dt class="text-slate-500">Hasta la primera atención</dt><dd>{{ $tiempos['atencion'] === null ? 'Sin atención iniciada' : $tiempos['atencion'].' min' }}</dd></div>
                 <div><dt class="text-slate-500">Hasta la resolución verificada</dt><dd>{{ $tiempos['resolucion'] === null ? 'Sin resolución verificada' : $tiempos['resolucion'].' min' }}</dd></div>
@@ -334,6 +334,7 @@
             @endif
         </div>
     </section>
+    @include('tickets.partials.sla', ['sla' => $sla])
     @include('tickets.partials.ciclo')
 
     @can('agregarSeguimiento', $ticket)
@@ -395,5 +396,5 @@
             </article>
         @endforeach
     </section>
-    <p class="mt-5 text-sm text-slate-600">La derivación a proyectos y las metas de tiempos institucionales siguen pendientes. Una orden correctiva continúa el flujo M5 y M10 mantiene bloqueada su finalización.</p>
+    <p class="mt-5 text-sm text-slate-600">La derivación a proyectos sigue pendiente; las metas de tiempos son provisionales (D-34) hasta su ratificación. Una orden correctiva continúa el flujo M5 y M10 mantiene bloqueada su finalización.</p>
 </x-layouts.cuenta>

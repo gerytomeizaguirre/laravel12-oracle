@@ -15,6 +15,7 @@ use App\Queries\Proyectos\ConformidadEntregablesProyecto;
 use App\Queries\Proyectos\FinanzasProyectoNoDisponibles;
 use App\Queries\Proyectos\PreparacionModalidadProyecto;
 use App\Support\Mantenimientos\AvisosTareas;
+use App\Support\Tickets\AvisosSla;
 use Illuminate\Auth\Events\Login;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
@@ -61,6 +62,12 @@ class AppServiceProvider extends ServiceProvider
             if ($evento->user instanceof User) {
                 try {
                     app(AvisosTareas::class)->sincronizar($evento->user);
+                } catch (\Throwable $e) {
+                    report($e);
+                }
+                // Plazos de atención (SLA, D-34 provisional): tickets propios o supervisados por vencer o vencidos.
+                try {
+                    app(AvisosSla::class)->sincronizar($evento->user);
                 } catch (\Throwable $e) {
                     report($e);
                 }

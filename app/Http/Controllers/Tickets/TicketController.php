@@ -32,6 +32,7 @@ use App\Queries\Tickets\BandejaTickets;
 use App\Queries\Tickets\CiclosTicket;
 use App\Queries\Tickets\ContinuidadTicket;
 use App\Queries\Tickets\IndicadoresTicket;
+use App\Queries\Tickets\SlaTicket;
 use App\Queries\Tickets\VigenciaResolucionTicket;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -55,9 +56,16 @@ class TicketController extends Controller
             abort(403);
         }
         if ($bandeja !== 'internos') {
+            $elementos = app(BandejaTickets::class)->paginar($actor, $bandeja, $f['q'] ?? null, true, $verQr);
+            // Plazos de atención (SLA, D-34 provisional) de los tickets internos de la página.
+            $internos = collect($elementos->items())->where('origen', '!=', 'qr')->pluck('modelo')->filter(fn ($m) => $m instanceof Ticket);
+            $internos->each(fn (Ticket $t) => $t->loadMissing(CiclosTicket::RELACIONES));
+            $politicas = SlaTicket::politicas();
+            $evaluador = app(SlaTicket::class);
+
             return view('tickets.index', [
-                'bandeja' => $bandeja, 'verQr' => $verQr, 'filtros' => $f,
-                'elementos' => app(BandejaTickets::class)->paginar($actor, $bandeja, $f['q'] ?? null, true, $verQr),
+                'bandeja' => $bandeja, 'verQr' => $verQr, 'filtros' => $f, 'elementos' => $elementos,
+                'slas' => $internos->mapWithKeys(fn (Ticket $t) => [$t->id => $evaluador->evaluar($t, $politicas)]),
             ]);
         }
         $consulta = Ticket::query()->visiblePara($actor)->with(['proceso:id,codigo,nombre', 'activo:id,codigo,nombre',
@@ -79,8 +87,15 @@ class TicketController extends Controller
             $consulta->where('responsable_id', $actor->id);
         }
 
+        $tickets = $consulta->orderByDesc('id')->paginate(15)->withQueryString();
+        // Plazos de atención (SLA, D-34 provisional): semáforo por ticket con las versiones de política cargadas una vez.
+        $tickets->getCollection()->load(CiclosTicket::RELACIONES);
+        $politicas = SlaTicket::politicas();
+        $evaluador = app(SlaTicket::class);
+
         return view('tickets.index', [
-            'tickets' => $consulta->orderByDesc('id')->paginate(15)->withQueryString(),
+            'tickets' => $tickets,
+            'slas' => $tickets->getCollection()->mapWithKeys(fn (Ticket $t) => [$t->id => $evaluador->evaluar($t, $politicas)]),
             'procesos' => Proceso::query()->visiblePara($actor)->orderBy('nombre')->get(['id', 'codigo', 'nombre']),
             'filtros' => $f, 'tipos' => TipoTicket::cases(), 'prioridades' => Prioridad::cases(),
             'estados' => EstadoTicket::cases(), 'bandeja' => $bandeja, 'verQr' => $verQr,
@@ -270,6 +285,8 @@ class TicketController extends Controller
             'vigenciaCierre' => $ticket->estado === EstadoTicket::Cerrado ? $vigencia->cierreVigente($ticket) : null,
             'vigenciaTecnica' => ($ticket->ordenCorrectiva || $vinculoProyecto || $vinculoOrdenVigente) ? $vigencia->requisitoTecnico($ticket) : null,
             'tiempos' => $indicadores->calcular($ticket), 'ciclosResolucion' => $ciclos->ciclos($ticket),
+            // Plazos de atención (SLA, D-34 provisional).
+            'sla' => app(SlaTicket::class)->evaluar($ticket),
             'vinculoProyecto' => $vinculoProyectoVisible, 'puedeVincularProyecto' => $puedeVincularProyecto,
             'historialProyectos' => $historialProyectos,
             'proyectosCandidatos' => $proyectosCandidatos, 'busquedaProyecto' => $busquedaProyecto,

@@ -42,6 +42,9 @@ class AvisoInterno extends Notification
         // Inventario, etapa 2: traslado por recibir (área de destino) y conteo físico por aprobar.
         'traslado.enviado' => 'Traslado de material por recibir',
         'conteo.presentado' => 'Conteo físico por aprobar',
+        // Plazos de atención (SLA, D-34 provisional): ticket con la respuesta o la resolución por vencer o vencida.
+        'sla.riesgo' => 'Plazo de ticket por vencer',
+        'sla.vencido' => 'Plazo de ticket vencido',
     ];
 
     public function __construct(
