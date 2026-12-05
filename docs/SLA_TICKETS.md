@@ -59,7 +59,7 @@ naturales (24×7) desde el **registro** del ticket.
 
 - **Horario hábil y feriados**: el reloj usa horas naturales. Un calendario institucional queda pendiente.
 - **Metas por tipo de ticket o por proceso**: la política es solo por prioridad.
-- **SLA en órdenes de trabajo y planes preventivos**: las órdenes ya tienen fecha límite propia.
+- **SLA en órdenes de trabajo y planes preventivos**: las órdenes ya tienen fecha límite propia. Los mantenimientos correctivos tienen plazos desde `docs/SLA_MANTENIMIENTOS.md`.
 - **Escalamiento automático y avisos sin inicio de sesión**: requieren tareas programadas, que hoy no están activas
   en ningún entorno.
 

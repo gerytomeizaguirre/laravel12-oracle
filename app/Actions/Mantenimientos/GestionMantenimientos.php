@@ -5,6 +5,7 @@ namespace App\Actions\Mantenimientos;
 use App\Enums\EstadoMantenimiento;
 use App\Enums\EstadoTareaTrabajo;
 use App\Enums\PeriodicidadMantenimiento;
+use App\Enums\Prioridad;
 use App\Enums\Rol;
 use App\Enums\TipoMantenimiento;
 use App\Models\Activo;
@@ -54,6 +55,8 @@ class GestionMantenimientos
                 'supervisor_id' => $actor->id, 'responsable_id' => $responsable?->id, 'estado' => EstadoMantenimiento::Programado,
                 'recursos_utilizados' => $datos['recursos_utilizados'] ?? null, 'reporte_publico_id' => $datos['reporte_publico_id'] ?? null,
                 'creado_por_id' => $actor->id,
+                // SLA (docs/SLA_MANTENIMIENTOS.md): prioridad opcional, solo en correctivos.
+                'prioridad' => $prioridad = $this->prioridad($tipo, $datos), 'prioridad_fijada_at' => $prioridad ? now() : null,
             ])->save();
             $mantenimiento->forceFill(['codigo' => sprintf('MNT-%06d', $mantenimiento->id)])->save();
             EventoMantenimiento::registrar($actor, 'mantenimiento.programado',
@@ -72,6 +75,12 @@ class GestionMantenimientos
 
             return $mantenimiento;
         });
+    }
+
+    /** Prioridad del SLA: solo para correctivos; vacía o de otro tipo, ninguna. */
+    private function prioridad(TipoMantenimiento $tipo, array $datos): ?Prioridad
+    {
+        return $tipo === TipoMantenimiento::Correctivo ? Prioridad::tryFrom((string) ($datos['prioridad'] ?? '')) : null;
     }
 
     public function asignarResponsable(User $actor, Mantenimiento $mantenimiento, int $responsableId): Mantenimiento
@@ -110,17 +119,21 @@ class GestionMantenimientos
                 'fecha_programada' => $datos['fecha_programada'],
                 'fecha_fin_programacion' => $periodicidad === PeriodicidadMantenimiento::Unica ? null : ($datos['fecha_fin_programacion'] ?? null),
                 'recursos_utilizados' => $datos['recursos_utilizados'] ?? null,
+                'prioridad' => $this->prioridad($actual->tipo, $datos),
             ];
             $actual->forceFill($nuevos);
+            if ($actual->isDirty('prioridad')) {
+                $actual->forceFill(['prioridad_fijada_at' => $actual->prioridad ? now() : null]);
+            }
             $cambiados = array_keys($actual->getDirty());
             if ($cambiados === []) {
                 return $actual;
             }
             $actual->save();
             $etiquetas = ['nombre' => 'nombre', 'descripcion' => 'descripción', 'periodicidad' => 'periodicidad', 'fecha_programada' => 'fecha programada',
-                'fecha_fin_programacion' => 'fin de la programación', 'recursos_utilizados' => 'recursos previstos'];
+                'fecha_fin_programacion' => 'fin de la programación', 'recursos_utilizados' => 'recursos previstos', 'prioridad' => 'prioridad', 'prioridad_fijada_at' => null];
             EventoMantenimiento::registrar($actor, 'mantenimiento.actualizado',
-                'Cambios: '.implode(', ', array_map(fn ($c) => $etiquetas[$c] ?? $c, $cambiados)).' · '.$actual->periodicidad->etiqueta()
+                'Cambios: '.implode(', ', array_filter(array_map(fn ($c) => array_key_exists($c, $etiquetas) ? $etiquetas[$c] : $c, $cambiados))).' · '.$actual->periodicidad->etiqueta()
                 .' desde '.$actual->fecha_programada->format('d/m/Y'), ['mantenimiento_id' => $actual->id]);
 
             return $actual;

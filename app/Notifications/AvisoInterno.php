@@ -45,6 +45,8 @@ class AvisoInterno extends Notification
         // Plazos de atención (SLA, D-34 provisional): ticket con la respuesta o la resolución por vencer o vencida.
         'sla.riesgo' => 'Plazo de ticket por vencer',
         'sla.vencido' => 'Plazo de ticket vencido',
+        'sla.mantenimiento_riesgo' => 'Plazo de mantenimiento por vencer',
+        'sla.mantenimiento_vencido' => 'Plazo de mantenimiento vencido',
     ];
 
     public function __construct(

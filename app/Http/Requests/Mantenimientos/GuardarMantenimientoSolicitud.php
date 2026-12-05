@@ -3,6 +3,7 @@
 namespace App\Http\Requests\Mantenimientos;
 
 use App\Enums\PeriodicidadMantenimiento;
+use App\Enums\Prioridad;
 use App\Enums\TipoMantenimiento;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -27,6 +28,7 @@ class GuardarMantenimientoSolicitud extends FormRequest
             'fecha_fin_programacion' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:fecha_programada'],
             'responsable_id' => ['nullable', 'integer', 'min:1'],
             'recursos_utilizados' => ['nullable', 'string', 'max:1000'],
+            'prioridad' => ['nullable', Rule::enum(Prioridad::class)],
         ];
     }
 

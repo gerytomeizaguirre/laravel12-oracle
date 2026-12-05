@@ -62,7 +62,7 @@ class RegistrarAuditoria
         'cuadrilla' => ['codigo', 'nombre', 'area_id', 'proceso_id', 'activo', 'version', 'integrante', 'lider', 'user_id'],
         'ausencia' => ['user_id', 'tipo', 'desde', 'hasta', 'nota', 'estado', 'motivo'],
         // Plazos de atención (SLA, D-34 provisional).
-        'politica_sla' => ['prioridad', 'horas_respuesta', 'horas_resolucion', 'vigente_desde', 'motivo'],
+        'politica_sla' => ['ambito', 'prioridad', 'horas_respuesta', 'horas_resolucion', 'vigente_desde', 'motivo'],
         // Documentos del activo: metadatos; nunca el contenido, la ruta ni el motivo.
         'documento_activo' => ['activo_id', 'tipo', 'titulo', 'vence', 'documento', 'estado', 'motivo'],
         'especialidad' => ['codigo', 'nombre', 'activo'],
@@ -167,7 +167,7 @@ class RegistrarAuditoria
         'registro_tiempo' => ['user_id', 'tarea_trabajo_id', 'mantenimiento_id', 'proyecto_id', 'estado'],
         'cuadrilla' => ['codigo', 'area_id', 'proceso_id', 'activo', 'version', 'user_id', 'lider'],
         'ausencia' => ['user_id', 'desde', 'hasta', 'estado'],
-        'politica_sla' => ['prioridad', 'horas_respuesta', 'horas_resolucion'],
+        'politica_sla' => ['ambito', 'prioridad', 'horas_respuesta', 'horas_resolucion'],
         'documento_activo' => ['activo_id', 'tipo', 'estado'],
         'especialidad' => ['codigo', 'activo'],
         'encuesta_ticket' => ['ticket_id', 'calificacion'],

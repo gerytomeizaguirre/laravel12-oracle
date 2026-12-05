@@ -50,6 +50,13 @@
                 </div>
                 <x-campo name="fecha_programada" type="date" :label="$tipo === App\Enums\TipoMantenimiento::Preventivo ? 'Primera fecha programada' : 'Fecha programada'" required />
                 @if($tipo === App\Enums\TipoMantenimiento::Preventivo)<x-campo name="fecha_fin_programacion" type="date" label="Fin de la programación (opcional)" />@endif
+                @if($tipo === App\Enums\TipoMantenimiento::Correctivo)
+                <div><label for="prioridad" class="mb-2 block text-sm font-medium">Prioridad (para los plazos de atención)</label>
+                    <select id="prioridad" name="prioridad" class="campo"><option value="">Sin prioridad</option>
+                        @foreach(App\Enums\Prioridad::cases() as $pr)<option value="{{ $pr->value }}" @selected((string) old('prioridad', '') === $pr->value)>{{ $pr->etiqueta() }}</option>@endforeach
+                    </select>
+                    @error('prioridad')<p class="mt-2 text-sm text-red-700">{{ $message }}</p>@enderror</div>
+                @endif
             </div>
             <p class="mt-3 text-xs text-slate-500">{{ $tipo === App\Enums\TipoMantenimiento::Preventivo ? 'Si la fecha cae en día 29–31, los meses cortos usan su último día.' : 'Los mantenimientos '.mb_strtolower($tipo->etiqueta()).'s se programan una sola vez.' }}</p>
         </fieldset>

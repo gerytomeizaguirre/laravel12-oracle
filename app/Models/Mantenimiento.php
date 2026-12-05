@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Enums\EstadoMantenimiento;
 use App\Enums\PeriodicidadMantenimiento;
+use App\Enums\Prioridad;
 use App\Enums\Rol;
 use App\Enums\TipoMantenimiento;
 use Illuminate\Database\Eloquent\Builder;
@@ -27,6 +28,7 @@ class Mantenimiento extends Model
             'tipo' => TipoMantenimiento::class, 'estado' => EstadoMantenimiento::class,
             'periodicidad' => PeriodicidadMantenimiento::class, 'fecha_programada' => 'date', 'fecha_fin_programacion' => 'date',
             'iniciado_at' => 'datetime', 'finalizado_at' => 'datetime',
+            'prioridad' => Prioridad::class, 'prioridad_fijada_at' => 'datetime',
         ];
     }
 

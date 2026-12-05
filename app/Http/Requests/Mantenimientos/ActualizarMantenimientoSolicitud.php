@@ -3,6 +3,7 @@
 namespace App\Http\Requests\Mantenimientos;
 
 use App\Enums\PeriodicidadMantenimiento;
+use App\Enums\Prioridad;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -23,6 +24,7 @@ class ActualizarMantenimientoSolicitud extends FormRequest
             'fecha_programada' => ['required', 'date_format:Y-m-d', 'after_or_equal:2000-01-01'],
             'fecha_fin_programacion' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:fecha_programada'],
             'recursos_utilizados' => ['nullable', 'string', 'max:1000'],
+            'prioridad' => ['nullable', Rule::enum(Prioridad::class)],
             'activo_id' => ['prohibited'], 'tipo' => ['prohibited'], 'catalogo_actividad_id' => ['prohibited'], 'responsable_id' => ['prohibited'],
         ];
     }

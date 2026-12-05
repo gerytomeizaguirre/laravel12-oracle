@@ -28,7 +28,7 @@ class SlaTicket
     /** @return Collection<int, PoliticaSla> todas las versiones, para evaluar varios tickets sin repetir consultas. */
     public static function politicas(): Collection
     {
-        return PoliticaSla::query()->orderBy('vigente_desde')->orderBy('id')->get();
+        return PoliticaSla::query()->where('ambito', 'ticket')->orderBy('vigente_desde')->orderBy('id')->get();
     }
 
     public static function politicaPara(Ticket $ticket, Collection $politicas): ?PoliticaSla
@@ -78,8 +78,11 @@ class SlaTicket
         return ['politica' => $politica, 'estado' => $peor, 'respuesta' => $respuesta, 'resolucion' => $resolucionFase];
     }
 
-    /** $concluido: el ticket ya no puede marcar esta meta (sin marca: no aplica en vez de vencer para siempre). */
-    private static function fase(CarbonInterface $inicio, CarbonInterface $vence, mixed $real, bool $concluido): EstadoSla
+    /**
+     * $concluido: el trabajo ya no puede marcar esta meta (sin marca: no aplica en vez de vencer para siempre).
+     * Compartido con SlaMantenimiento.
+     */
+    public static function fase(CarbonInterface $inicio, CarbonInterface $vence, mixed $real, bool $concluido): EstadoSla
     {
         if ($real !== null) {
             return $real->lte($vence) ? EstadoSla::Cumplido : EstadoSla::Incumplido;

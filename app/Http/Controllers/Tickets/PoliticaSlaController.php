@@ -21,7 +21,9 @@ class PoliticaSlaController extends Controller
         $versiones = PoliticaSla::query()->with('registradaPor:id,name')->orderByDesc('vigente_desde')->orderByDesc('id')->get();
 
         return view('tickets.sla', [
-            'vigentes' => collect(Prioridad::cases())->mapWithKeys(fn (Prioridad $p) => [$p->value => $versiones->first(fn ($v) => $v->prioridad === $p)]),
+            // Vigente por ámbito (tickets, mantenimientos correctivos) y prioridad.
+            'vigentes' => collect(RegistrarPoliticaSla::AMBITOS)->map(fn (string $e, string $ambito) => collect(Prioridad::cases())
+                ->mapWithKeys(fn (Prioridad $p) => [$p->value => $versiones->first(fn ($v) => $v->ambito === $ambito && $v->prioridad === $p)])),
             'versiones' => $versiones,
             'token' => (string) Str::uuid(),
         ]);
@@ -30,8 +32,8 @@ class PoliticaSlaController extends Controller
     public function store(Request $request, RegistrarPoliticaSla $registrar): RedirectResponse
     {
         Gate::authorize('create', PoliticaSla::class);
-        $politica = $registrar->ejecutar($request->user(), $request->only(['prioridad', 'horas_respuesta', 'horas_resolucion', 'motivo', 'token_envio']));
+        $politica = $registrar->ejecutar($request->user(), $request->only(['ambito', 'prioridad', 'horas_respuesta', 'horas_resolucion', 'motivo', 'token_envio']));
 
-        return redirect()->route('politicas-sla.index')->with('status', "Plazos de prioridad {$politica->prioridad->etiqueta()} vigentes desde ahora. Los tickets ya clasificados conservan los anteriores.");
+        return redirect()->route('politicas-sla.index')->with('status', 'Plazos de '.mb_strtolower(RegistrarPoliticaSla::AMBITOS[$politica->ambito])." con prioridad {$politica->prioridad->etiqueta()} vigentes desde ahora. Lo que ya tenía prioridad conserva los anteriores.");
     }
 }
