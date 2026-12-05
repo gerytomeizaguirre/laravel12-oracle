@@ -55,6 +55,7 @@ abstract class TestCase extends BaseTestCase
                 'revision.administrador_gestiona_mantenimientos' => false,
                 'revision.administrador_gestiona_proyectos' => false,
                 'revision.administrador_gestiona_contratacion' => false,
+                'revision.administrador_gestiona_inventario' => false,
                 'moneda.simbolo_visible' => null,
             ]);
         });

@@ -22,6 +22,7 @@ use App\Models\User;
 use App\Queries\Actividades\HistorialAuditoriaActividad;
 use App\Queries\Actividades\ListadoActividades;
 use App\Queries\Catalogo\ActividadesAplicables;
+use App\Queries\Inventario\MaterialesDelTrabajo;
 use App\Queries\Recursos\ImpactoCancelacion;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -97,7 +98,8 @@ class ActividadController extends Controller
             : "La actividad {$actividad->codigo} ya se había registrado con este formulario; no se creó un duplicado.");
     }
 
-    public function show(Request $request, Actividad $actividad, HistorialAuditoriaActividad $historial, CambiarEstadoActividad $estados, ImpactoCancelacion $impacto): View
+    public function show(Request $request, Actividad $actividad, HistorialAuditoriaActividad $historial, CambiarEstadoActividad $estados, ImpactoCancelacion $impacto,
+        MaterialesDelTrabajo $materiales): View
     {
         Gate::authorize('view', $actividad);
         $actor = $request->user();
@@ -122,6 +124,9 @@ class ActividadController extends Controller
             'impedimentosInicio' => $actor->can('iniciar', $actividad) ? $estados->impedimentosParaIniciar($actividad) : [],
             'impedimentosCierre' => $actor->can('completar', $actividad) ? $estados->impedimentosParaCompletar($actividad) : [],
             'historial' => $actor->can('verHistorial', $actividad) ? $historial->recientes($actividad) : null,
+            // Inventario de consumo: lo usado en la actividad y, para quien la ejecuta o gestiona, lo que puede consumir.
+            'puedeRegistrarMateriales' => $puede = $actor->can('agregarSeguimiento', $actividad),
+            'materiales' => $materiales->de($actividad, $actor, $puede),
         ]);
     }
 

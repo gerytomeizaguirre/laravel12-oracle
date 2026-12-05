@@ -7,6 +7,7 @@ use App\Models\Actividad;
 use App\Models\AlertaCondicion;
 use App\Models\LecturaMedidor;
 use App\Models\Mantenimiento;
+use App\Models\Material;
 use App\Models\Operacion;
 use App\Models\PresupuestoAnual;
 use App\Models\Proyecto;
@@ -38,6 +39,7 @@ class NotificacionController extends Controller
         'mantenimiento' => [Mantenimiento::class, 'mantenimientos.show'],
         'proyecto' => [Proyecto::class, 'obra-proyecto.show'],
         'presupuesto_anual' => [PresupuestoAnual::class, 'presupuestos-anuales.show'],
+        'material' => [Material::class, 'materiales.show'],
     ];
 
     public function index(Request $request): View

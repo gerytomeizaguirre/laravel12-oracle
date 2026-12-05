@@ -95,6 +95,8 @@
         @include('tareas-trabajo.partials.lista', ['tareas' => $tareas, 'responsables' => $responsables])
     </section>
 
+    @include('materiales.partials.usados', ['contexto' => $m, 'ruta' => 'mantenimientos.materiales', 'puedeRegistrar' => $puedeRegistrarMateriales, 'clase' => 'mt-6'])
+
     @if($verCostos)
     <section class="panel mt-6" aria-labelledby="costos-titulo" data-costos-mantenimiento>
         <div class="flex flex-wrap items-center justify-between gap-3">

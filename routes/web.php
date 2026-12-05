@@ -646,6 +646,9 @@ Route::middleware('cuenta.privada')->group(function () {
         // Orientación de infraestructura crítica y mantenimiento (infraestructuras, mantenimientos, tareas, presupuesto
         // anual, reportes por QR, matriz Excel, trabajo de hoy). Hereda auth, cuenta activa y sesión de este grupo.
         require __DIR__.'/infraestructura-mantenimiento.php';
+
+        // Inventario de consumo (etapa 1): materiales, existencias, movimientos y consumo desde el trabajo.
+        require __DIR__.'/inventario.php';
     });
 });
 

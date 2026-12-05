@@ -13,6 +13,7 @@ use App\Models\Contrato;
 use App\Models\GarantiaContrato;
 use App\Models\Gasto;
 use App\Models\InfraestructuraCritica;
+use App\Models\Material;
 use App\Models\Moneda;
 use App\Models\Operacion;
 use App\Models\Pago;
@@ -34,6 +35,9 @@ class RegistrarAuditoria
     private const CAMPOS = [
         // Fase 2: baja y reactivación de una infraestructura crítica (estado y motivo).
         'infraestructura' => ['estado', 'motivo'],
+        // Inventario de consumo: material y movimientos de su libro (nombres de campo; motivos y referencias nunca se copian).
+        'material' => ['codigo', 'nombre', 'unidad', 'area_id', 'proceso_id', 'ubicacion', 'descripcion', 'stock_minimo', 'punto_reorden',
+            'activo', 'version', 'movimiento', 'tipo', 'cantidad', 'costo_unitario', 'actividad_id', 'mantenimiento_id', 'referencia', 'motivo'],
         'proceso' => ['codigo', 'nombre', 'descripcion', 'area_id', 'responsable_id', 'activo', 'accesos', 'motivo'],
         'subarea' => ['codigo', 'nombre', 'descripcion', 'proceso_id', 'responsable_id', 'activo', 'motivo'],
         'tipo_activo' => ['codigo', 'nombre', 'descripcion', 'activo', 'aplicabilidad'],
@@ -118,6 +122,9 @@ class RegistrarAuditoria
      */
     private const VALORES = [
         'infraestructura' => ['estado', 'motivo'],
+        // Identificadores, cantidades y existencias; nunca costos (B-23), motivos ni referencias.
+        'material' => ['codigo', 'area_id', 'proceso_id', 'activo', 'stock_minimo', 'punto_reorden', 'version', 'movimiento_id', 'tipo',
+            'cantidad', 'existencia_resultante', 'actividad_id', 'mantenimiento_id'],
         'proceso' => ['codigo', 'area_id', 'responsable_id', 'activo', 'usuario_id', 'acceso_activo', 'motivo'],
         'subarea' => ['codigo', 'proceso_id', 'responsable_id', 'activo', 'motivo'],
         'tipo_activo' => ['codigo', 'activo', 'proceso_id', 'aplicable'],
@@ -264,6 +271,12 @@ class RegistrarAuditoria
     public function registrarActividad(string $accion, Actividad $actividad, ?User $actor, array $campos = [], array $valores = []): void
     {
         $this->insertar($accion, 'actividad', $actividad->id, null, $actor?->id, $campos, $valores);
+    }
+
+    /** Inventario de consumo: alta, cambios y movimientos del libro de un material. */
+    public function registrarMaterial(string $accion, Material $material, User $actor, array $campos = [], array $valores = []): void
+    {
+        $this->insertar($accion, 'material', $material->id, null, $actor->id, $campos, $valores);
     }
 
     /** Evento sobre un recurso o una de sus reservas (alta, cambio, reserva, entrega, liberación, cancelación). */

@@ -13,4 +13,6 @@ return [
     'administrador_gestiona_proyectos' => true,
     // Contratos y proveedores: el Administrador actúa como gestor y responsable contractual y ve los valores.
     'administrador_gestiona_contratacion' => true,
+    // Inventario de consumo: registrar materiales, entradas, ajustes y mínimos (D-31 reserva la custodia al Supervisor).
+    'administrador_gestiona_inventario' => true,
 ];

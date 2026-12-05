@@ -32,6 +32,8 @@ class AvisoInterno extends Notification
         'tarea.atrasada' => 'Tarea atrasada',
         // Supervisión del presupuesto anual (administradores y auditores).
         'presupuesto.movimiento' => 'Movimiento de presupuesto',
+        // Inventario de consumo: la existencia de un material llegó a su punto de reorden (custodios del área).
+        'material.reorden' => 'Material en punto de reorden',
     ];
 
     public function __construct(

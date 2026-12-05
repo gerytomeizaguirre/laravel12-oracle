@@ -1,0 +1,131 @@
+@php($C = App\Support\Presupuestos\Dinero::class)
+@php($simbolo = $C::simbolo($material->moneda?->codigo))
+<x-layouts.cuenta :title="'Material '.$material->codigo" seccion="Gestión de inventario">
+    <div class="mb-7 flex flex-wrap items-end justify-between gap-4">
+        <div>
+            <p class="antetitulo">Gestión de inventario · <a class="enlace" href="{{ route('materiales.index') }}">Materiales</a></p>
+            <h1 class="titulo-pagina flex flex-wrap items-center gap-3">{{ $material->nombre }}
+                <span class="font-mono text-base text-slate-500">{{ $material->codigo }}</span>
+                @if(! $material->activo)<span class="rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold uppercase text-slate-700">Inactivo</span>@endif
+            </h1>
+        </div>
+        @can('update', $material)<a href="{{ route('materiales.edit', $material) }}" class="boton-secundario">Editar datos</a>@endcan
+    </div>
+
+    <x-avisos />
+
+    <dl class="mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <div class="rounded-2xl border border-slate-100 bg-white p-5 shadow-sm">
+            <dt class="text-xs font-semibold uppercase tracking-widest text-slate-500">Existencia</dt>
+            <dd class="mt-2 text-3xl font-bold {{ $material->bajoMinimo() ? 'text-red-700' : ($material->bajoReorden() ? 'text-amber-700' : 'text-slate-900') }}">{{ $material->cantidadConUnidad($material->existencia) }}</dd>
+            @if($material->bajoMinimo())<dd class="mt-1 text-xs font-semibold text-red-700">Bajo el mínimo</dd>@elseif($material->bajoReorden())<dd class="mt-1 text-xs font-semibold text-amber-800">En punto de reorden: reponer</dd>@endif
+        </div>
+        <div class="rounded-2xl border border-slate-100 bg-white p-5 shadow-sm">
+            <dt class="text-xs font-semibold uppercase tracking-widest text-slate-500">Mínimo / reorden</dt>
+            <dd class="mt-2 text-xl font-semibold">{{ $material->stock_minimo !== null ? $C::formatearCantidad($material->stock_minimo) : '—' }} / {{ $material->punto_reorden !== null ? $C::formatearCantidad($material->punto_reorden) : '—' }}</dd>
+            <dd class="mt-1 text-xs text-slate-500">{{ $material->unidad }}</dd>
+        </div>
+        <div class="rounded-2xl border border-slate-100 bg-white p-5 shadow-sm">
+            <dt class="text-xs font-semibold uppercase tracking-widest text-slate-500">Custodia</dt>
+            <dd class="mt-2 font-semibold">{{ $material->area?->nombre }}</dd>
+            <dd class="mt-1 text-xs text-slate-500">{{ $material->proceso?->nombre ?? 'Todo el área' }}{{ $material->ubicacion ? ' · '.$material->ubicacion : '' }}</dd>
+        </div>
+        @if($verCostos)
+            <div class="rounded-2xl border border-slate-100 bg-white p-5 shadow-sm">
+                <dt class="text-xs font-semibold uppercase tracking-widest text-slate-500">Costo promedio</dt>
+                <dd class="mt-2 text-xl font-semibold">{{ $material->costo_promedio !== null ? $simbolo.' '.$C::formatear($material->costo_promedio, 4) : 'Sin valorar' }}</dd>
+                <dd class="mt-1 text-xs text-slate-500">Valor en existencia: {{ $material->costo_promedio !== null ? $simbolo.' '.$C::formatear(App\Support\Inventario\Cantidades::importe($material->existencia, $material->costo_promedio)) : '—' }}</dd>
+            </div>
+        @endif
+    </dl>
+
+    @if($material->descripcion)<section class="panel mb-6"><h2 class="text-lg font-semibold">Descripción</h2><p class="mt-2 whitespace-pre-line text-sm text-slate-700">{{ $material->descripcion }}</p></section>@endif
+
+    @can('registrarMovimiento', $material)
+        <div class="mb-6 grid gap-6 lg:grid-cols-2">
+            <section class="panel" aria-labelledby="entrada-titulo">
+                <h2 id="entrada-titulo" class="text-lg font-semibold">Registrar entrada</h2>
+                <p class="ayuda">Compra o recepción en bodega. {{ $verCostos ? 'Con costo unitario se recalcula el costo promedio ponderado; sin costo, se valora al promedio vigente.' : '' }}</p>
+                <form method="POST" action="{{ route('materiales.entrada', $material) }}" class="mt-4 grid gap-4 sm:grid-cols-2" novalidate>
+                    @csrf <input type="hidden" name="token_envio" value="{{ $token }}">
+                    @error('token_envio', 'entrada')<p class="error-campo sm:col-span-2" role="alert">{{ $message }}</p>@enderror
+                    <x-campo name="cantidad" id="entrada-cantidad" bag="entrada" :label="'Cantidad ('.$material->unidad.')'" inputmode="decimal" required />
+                    @if($verCostos)<x-campo name="costo_unitario" id="entrada-costo" bag="entrada" :label="'Costo unitario ('.$simbolo.', opcional)'" inputmode="decimal" />@endif
+                    <x-campo name="referencia" id="entrada-referencia" bag="entrada" label="Referencia (factura, guía; opcional)" maxlength="100" class="sm:col-span-2" />
+                    <div class="sm:col-span-2"><button type="submit" class="boton">Registrar entrada</button></div>
+                </form>
+            </section>
+            <section class="panel" aria-labelledby="ajuste-titulo">
+                <h2 id="ajuste-titulo" class="text-lg font-semibold">Ajustar existencia</h2>
+                <p class="ayuda">Corrección por conteo físico, merma o rotura. Queda en el libro con su motivo.</p>
+                <form method="POST" action="{{ route('materiales.ajuste', $material) }}" class="mt-4 grid gap-4 sm:grid-cols-2" novalidate>
+                    @csrf <input type="hidden" name="token_envio" value="{{ (string) Illuminate\Support\Str::uuid() }}">
+                    <div>
+                        <label for="sentido" class="mb-2 block text-sm font-medium">Sentido</label>
+                        <select id="sentido" name="sentido" class="campo" required>
+                            <option value="resta" @selected(old('sentido') === 'resta')>Restar</option>
+                            <option value="suma" @selected(old('sentido') === 'suma')>Sumar</option>
+                        </select>
+                        @error('sentido', 'ajuste')<p class="error-campo">{{ $message }}</p>@enderror
+                    </div>
+                    <x-campo name="cantidad" id="ajuste-cantidad" bag="ajuste" :label="'Cantidad ('.$material->unidad.')'" inputmode="decimal" required />
+                    <div class="sm:col-span-2">
+                        <label for="ajuste-motivo" class="mb-2 block text-sm font-medium">Motivo</label>
+                        <textarea id="ajuste-motivo" name="motivo" rows="2" maxlength="1000" class="campo" required @error('motivo', 'ajuste') aria-invalid="true" aria-describedby="ajuste-motivo-error" @enderror>{{ old('motivo') }}</textarea>
+                        @error('motivo', 'ajuste')<p id="ajuste-motivo-error" class="error-campo">{{ $message }}</p>@enderror
+                    </div>
+                    <div class="sm:col-span-2"><button type="submit" class="boton-secundario">Registrar ajuste</button></div>
+                </form>
+            </section>
+        </div>
+    @endcan
+
+    <section class="panel overflow-x-auto" aria-labelledby="libro-titulo">
+        <h2 id="libro-titulo" class="text-lg font-semibold">Libro de movimientos</h2>
+        <p class="ayuda">Los movimientos no se editan ni se eliminan: un error se corrige con un ajuste o una devolución.</p>
+        <table class="tabla mt-4">
+            <thead class="text-xs uppercase text-slate-500">
+                <tr><th scope="col" class="py-2">Fecha</th><th scope="col">Movimiento</th><th scope="col">Trabajo / referencia</th><th scope="col">Registró</th>
+                    <th scope="col" class="text-right">Cantidad</th><th scope="col" class="text-right">Saldo</th>@if($verCostos)<th scope="col" class="text-right">Costo unit.</th>@endif</tr>
+            </thead>
+            <tbody class="divide-y divide-slate-100">
+            @forelse($movimientos as $mov)
+                <tr>
+                    <td class="py-2 text-sm">{{ $mov->created_at?->timezone(App\Models\Operacion::ZONA)->format('d/m/Y H:i') }}</td>
+                    <td class="text-sm">{{ $mov->tipo->etiqueta() }}@if($mov->motivo)<span class="block text-xs text-slate-500">{{ $mov->motivo }}</span>@endif</td>
+                    <td class="text-sm">
+                        @if($mov->actividad)@can('view', $mov->actividad)<a class="enlace" href="{{ route('actividades.show', $mov->actividad) }}">{{ $mov->actividad->codigo }}</a>@else{{ $mov->actividad->codigo }}@endcan
+                        @elseif($mov->mantenimiento)@can('view', $mov->mantenimiento)<a class="enlace" href="{{ route('mantenimientos.show', $mov->mantenimiento) }}">{{ $mov->mantenimiento->codigo }}</a>@else{{ $mov->mantenimiento->codigo }}@endcan
+                        @else{{ $mov->referencia ?? '—' }}@endif
+                    </td>
+                    <td class="text-sm">{{ $mov->actor?->name }}</td>
+                    <td class="text-right font-semibold {{ $mov->tipo->suma() ? 'text-teal-800' : 'text-red-700' }}">{{ $mov->tipo->suma() ? '+' : '−' }}{{ $C::formatearCantidad($mov->cantidad) }}</td>
+                    <td class="text-right">{{ $C::formatearCantidad($mov->existencia_resultante) }}</td>
+                    @if($verCostos)<td class="text-right text-sm">{{ $mov->costo_unitario !== null ? $simbolo.' '.$C::formatear($mov->costo_unitario, 4) : '—' }}</td>@endif
+                </tr>
+            @empty
+                <tr><td colspan="{{ $verCostos ? 7 : 6 }}" class="py-6 text-center text-slate-500">Todavía no hay movimientos. Registra la primera entrada.</td></tr>
+            @endforelse
+            </tbody>
+        </table>
+        <div class="mt-4">{{ $movimientos->links('partials.paginacion', ['recurso' => 'movimientos']) }}</div>
+    </section>
+
+    @can('cambiarEstado', $material)
+        <section class="panel mt-6" aria-labelledby="estado-titulo">
+            <h2 id="estado-titulo" class="text-lg font-semibold">{{ $material->activo ? 'Inactivar material' : 'Reactivar material' }}</h2>
+            <form method="POST" action="{{ route('materiales.estado', $material) }}" class="mt-4 grid gap-4 md:grid-cols-3" novalidate>
+                @csrf @method('PATCH') <input type="hidden" name="activo" value="{{ $material->activo ? 0 : 1 }}">
+                @if($material->activo)
+                    <div class="md:col-span-2">
+                        <label for="estado-motivo" class="mb-2 block text-sm font-medium">Motivo</label>
+                        <input id="estado-motivo" name="motivo" class="campo" maxlength="1000" required value="{{ old('motivo') }}" @error('motivo') aria-invalid="true" aria-describedby="estado-motivo-error" @enderror>
+                        @error('motivo')<p id="estado-motivo-error" class="error-campo">{{ $message }}</p>@enderror
+                        <p class="ayuda">Deja de ofrecerse para consumir; conserva su existencia y su libro.</p>
+                    </div>
+                @endif
+                <div class="self-end"><button type="submit" class="{{ $material->activo ? 'boton-peligro' : 'boton' }}">{{ $material->activo ? 'Inactivar' : 'Reactivar' }}</button></div>
+            </form>
+        </section>
+    @endcan
+</x-layouts.cuenta>

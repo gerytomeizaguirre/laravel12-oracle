@@ -19,6 +19,7 @@ use App\Models\Mantenimiento;
 use App\Models\PresupuestoAnual;
 use App\Models\User;
 use App\Policies\PresupuestoAnualPolicy;
+use App\Queries\Inventario\MaterialesDelTrabajo;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -100,7 +101,7 @@ class MantenimientoController extends Controller
         return redirect()->route('mantenimientos.show', $mantenimiento)->with('status', 'Programación del mantenimiento actualizada.');
     }
 
-    public function show(Request $request, Mantenimiento $mantenimiento): View
+    public function show(Request $request, Mantenimiento $mantenimiento, MaterialesDelTrabajo $materiales): View
     {
         Gate::authorize('view', $mantenimiento);
         $actor = $request->user();
@@ -134,6 +135,9 @@ class MantenimientoController extends Controller
             'avanceTareas' => $totalTareas > 0 ? (int) round($completadas * 100 / $totalTareas) : null,
             'responsables' => $this->responsables([$mantenimiento->activo->proceso_id]),
             'verCostos' => $verCostos,
+            // Inventario de consumo: lo usado en el mantenimiento y, para quien lo ejecuta, lo que puede consumir.
+            'puedeRegistrarMateriales' => $puede = $actor->can('ejecutar', $mantenimiento),
+            'materiales' => $materiales->de($mantenimiento, $actor, $puede),
             'movimientos' => $verCostos ? $mantenimiento->movimientos()->with('moneda')->orderBy('fecha')->orderBy('id')->get() : collect(),
             'presupuesto' => $presupuesto,
             'balance' => $presupuesto && $areaId ? $presupuesto->balanceArea($areaId) : null,

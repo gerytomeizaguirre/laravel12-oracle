@@ -308,6 +308,8 @@
                 </section>
             @endif
 
+            @include('materiales.partials.usados', ['contexto' => $actividad, 'ruta' => 'actividades.materiales', 'puedeRegistrar' => $puedeRegistrarMateriales])
+
             <section id="evidencias" class="panel scroll-mt-6" aria-labelledby="evidencias-titulo">
                 <div class="flex flex-wrap items-baseline justify-between gap-2">
                     <h2 id="evidencias-titulo" class="text-lg font-semibold">Evidencias</h2>
