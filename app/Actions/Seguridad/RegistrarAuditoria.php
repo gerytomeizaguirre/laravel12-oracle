@@ -14,6 +14,7 @@ use App\Models\CompromisoPresupuestario;
 use App\Models\ConteoInventario;
 use App\Models\Contrato;
 use App\Models\Cuadrilla;
+use App\Models\DocumentoActivo;
 use App\Models\GarantiaContrato;
 use App\Models\Gasto;
 use App\Models\InfraestructuraCritica;
@@ -60,6 +61,8 @@ class RegistrarAuditoria
         'ausencia' => ['user_id', 'tipo', 'desde', 'hasta', 'nota', 'estado', 'motivo'],
         // Plazos de atención (SLA, D-34 provisional).
         'politica_sla' => ['prioridad', 'horas_respuesta', 'horas_resolucion', 'vigente_desde', 'motivo'],
+        // Documentos del activo: metadatos; nunca el contenido, la ruta ni el motivo.
+        'documento_activo' => ['activo_id', 'tipo', 'titulo', 'vence', 'documento', 'estado', 'motivo'],
         // Inventario de consumo: material y movimientos de su libro (nombres de campo; motivos y referencias nunca se copian).
         'material' => ['codigo', 'nombre', 'unidad', 'area_id', 'proceso_id', 'ubicacion', 'descripcion', 'stock_minimo', 'punto_reorden',
             'activo', 'version', 'movimiento', 'tipo', 'cantidad', 'costo_unitario', 'actividad_id', 'mantenimiento_id', 'referencia', 'motivo',
@@ -160,6 +163,7 @@ class RegistrarAuditoria
         'cuadrilla' => ['codigo', 'area_id', 'proceso_id', 'activo', 'version', 'user_id', 'lider'],
         'ausencia' => ['user_id', 'desde', 'hasta', 'estado'],
         'politica_sla' => ['prioridad', 'horas_respuesta', 'horas_resolucion'],
+        'documento_activo' => ['activo_id', 'tipo', 'estado'],
         // Identificadores, cantidades y existencias; nunca costos (B-23), motivos ni referencias.
         'material' => ['codigo', 'area_id', 'proceso_id', 'activo', 'stock_minimo', 'punto_reorden', 'version', 'movimiento_id', 'tipo',
             'cantidad', 'existencia_resultante', 'actividad_id', 'mantenimiento_id', 'almacen_id', 'controla_lotes', 'traslado_id', 'conteo_id'],
@@ -344,6 +348,12 @@ class RegistrarAuditoria
     public function registrarCampo(string $accion, Cuadrilla|Ausencia $registro, User $actor, array $campos = [], array $valores = []): void
     {
         $this->insertar($accion, $registro instanceof Cuadrilla ? 'cuadrilla' : 'ausencia', $registro->id, null, $actor->id, $campos, $valores);
+    }
+
+    /** Documentos del activo: alta o retiro. */
+    public function registrarDocumentoActivo(string $accion, DocumentoActivo $documento, User $actor, array $campos = [], array $valores = []): void
+    {
+        $this->insertar($accion, 'documento_activo', $documento->id, null, $actor->id, $campos, $valores);
     }
 
     /** Plazos de atención (SLA): versión registrada de la política de una prioridad. */

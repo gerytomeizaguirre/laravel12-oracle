@@ -10,9 +10,11 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Activos\GuardarActivoSolicitud;
 use App\Http\Requests\Activos\ListarActivosSolicitud;
 use App\Models\Activo;
+use App\Models\DocumentoActivo;
 use App\Models\InfraestructuraCritica;
 use App\Models\Mantenimiento;
 use App\Models\Ticket;
+use App\Queries\Activos\CoberturaPreventiva;
 use App\Queries\Activos\ListadoActivos;
 use App\Queries\Activos\OpcionesActivo;
 use App\Queries\Mantenimiento\HistorialTecnicoActivo;
@@ -35,8 +37,11 @@ class ActivoController extends Controller
     {
         $filtros = $request->validated();
 
+        $activos = $listado->consulta($request->user(), $filtros)->paginate(15)->withQueryString();
+
         return view('activos.index', [
-            'activos' => $listado->consulta($request->user(), $filtros)->paginate(15)->withQueryString(),
+            'activos' => $activos,
+            'sinPlan' => CoberturaPreventiva::idsSinPlan($activos->getCollection()->pluck('id')->map(fn ($id) => (int) $id)->all()),
             'contadores' => $listado->contadores($request->user()),
             'filtros' => $filtros,
             ...$listado->opcionesFiltro($request->user()),
@@ -77,6 +82,10 @@ class ActivoController extends Controller
                 ->with('responsable:id,name')->withCount('tareas')->orderByDesc('fecha_programada')->get(),
             // M6.3: historial técnico con las órdenes, evidencias y planes que la cuenta puede consultar.
             'tecnico' => $tecnico->consultar($activo, $request->user()),
+            // Documentos del activo y cobertura preventiva.
+            'documentos' => DocumentoActivo::query()->vigentes()->where('activo_id', $activo->id)->with('subidoPor:id,name')->orderBy('tipo')->orderBy('titulo')->get(),
+            'puedeGestionarDocumentos' => $request->user()->can('gestionarDocumentos', $activo),
+            'sinPlan' => CoberturaPreventiva::idsSinPlan([(int) $activo->id]) !== [],
             'historial' => $request->user()->can('verHistorial', $activo) ? $listado->historial($activo) : null,
             // Fase 2: tickets del activo con el mismo alcance de la bandeja de tickets.
             'tickets' => $request->user()->can('viewAny', Ticket::class)

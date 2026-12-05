@@ -219,7 +219,8 @@ class HistorialMovimientosReservaE22Test extends TestCase
             '2028_12_05_000001_crear_inventario_materiales.php', '2028_12_06_000001_crear_adquisiciones.php',
             '2028_12_07_000001_ampliar_inventario_etapa2.php', '2028_12_07_000002_ampliar_adquisiciones_etapa2.php',
             '2028_12_08_000001_crear_registros_tiempo.php', '2028_12_09_000001_crear_cuadrillas_y_ausencias.php',
-            '2028_12_10_000001_crear_politicas_sla.php', '2028_12_11_000001_agregar_verificacion_dos_pasos.php'],
+            '2028_12_10_000001_crear_politicas_sla.php', '2028_12_11_000001_agregar_verificacion_dos_pasos.php',
+            '2028_12_12_000001_crear_documentos_activo.php'],
             array_values(array_slice($nombres, array_search(self::MIGRACION, $nombres, true) + 1)));
         $this->assertGreaterThan(0, strcmp(self::MIGRACION, '2027_10_15_000001_crear_notificaciones_m112.php'));
     }

@@ -50,6 +50,9 @@ class ListadoActivos
         if ($estado = $filtros['estado'] ?? null) {
             $consulta->where('activos.activo', $estado === 'activos');
         }
+        if (($filtros['cobertura'] ?? null) === 'sin_plan') {
+            CoberturaPreventiva::sinPlan($consulta);
+        }
         $orden = $filtros['orden'] ?? 'codigo';
         $orden === 'recientes' ? $consulta->orderByDesc('activos.id')
             : $consulta->orderBy('activos.'.(in_array($orden, ['codigo', 'nombre'], true) ? $orden : 'codigo'))->orderBy('activos.id');
@@ -63,7 +66,8 @@ class ListadoActivos
         $base = Activo::query()->visiblePara($actor);
         $porEstado = (clone $base)->where('activos.activo', true)->selectRaw('estado_tecnico, count(*) as total')
             ->groupBy('estado_tecnico')->pluck('total', 'estado_tecnico');
-        $contadores = ['total' => (clone $base)->count(), 'inactivos' => (clone $base)->where('activos.activo', false)->count()];
+        $contadores = ['total' => (clone $base)->count(), 'inactivos' => (clone $base)->where('activos.activo', false)->count(),
+            'sin_plan' => CoberturaPreventiva::sinPlan(clone $base)->count()];
         foreach (EstadoTecnico::cases() as $estado) {
             $contadores[$estado->value] = (int) ($porEstado[$estado->value] ?? 0);
         }

@@ -23,6 +23,7 @@ class AuditarDescargaPrivada
         'operaciones.presupuesto.pagos.comprobantes.download' => ['comprobantes_pago', 'comprobante', 'contractual_economica', null],
         'operaciones.presupuesto.evidencias-correccion.download' => ['evidencias_correccion_economica', 'evidencia', 'contractual_economica', null],
         'inspecciones.foto' => ['fotos_inspeccion', 'foto', 'operativa', null],
+        'activos.documentos.descargar' => ['documentos_activo', 'documento', 'operativa', null],
     ];
 
     public function handle(Request $request, Closure $next): Response

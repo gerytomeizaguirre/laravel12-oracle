@@ -26,6 +26,7 @@ class ListarActivosSolicitud extends FormRequest
             'tipo_activo_id' => ['nullable', 'integer', 'min:1'],
             'estado_tecnico' => ['nullable', Rule::enum(EstadoTecnico::class)],
             'estado' => ['nullable', Rule::in(['activos', 'inactivos'])],
+            'cobertura' => ['nullable', Rule::in(['sin_plan'])],
             'orden' => ['nullable', Rule::in(['codigo', 'nombre', 'recientes'])],
             'page' => ['nullable', 'integer', 'min:1'],
         ];

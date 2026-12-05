@@ -23,6 +23,8 @@
     </div>
     <nav aria-label="Secciones del activo" class="mb-6 flex flex-wrap gap-2">
         <a class="boton-secundario boton-sm" href="#mantenimientos-activo-seccion"><x-icono nombre="mantenimiento" class="h-4 w-4" />Mantenimientos</a>
+        <a class="boton-secundario boton-sm" href="#documentos"><x-icono nombre="contrato" class="h-4 w-4" />Documentos</a>
+        <a class="boton-secundario boton-sm" href="{{ route('activos.informe', $activo) }}"><x-icono nombre="descargar" class="h-4 w-4" />Informe PDF</a>
         <a class="boton-secundario boton-sm" href="{{ route('medicion.show', $activo) }}"><x-icono nombre="reportes" class="h-4 w-4" />Medidores y lecturas</a>
         <a class="boton-secundario boton-sm" href="{{ route('activos.indisponibilidad.index', $activo) }}"><x-icono nombre="reloj" class="h-4 w-4" />Indisponibilidad</a>
         @can('viewAny', App\Models\Inspeccion::class)<a class="boton-secundario boton-sm" href="{{ route('inspecciones.index', ['activo' => $activo->id]) }}"><x-icono nombre="buscar" class="h-4 w-4" />Inspecciones</a>@endcan
@@ -30,6 +32,9 @@
         @can('gestionar', [App\Models\CodigoQr::class, $activo])<a class="boton-secundario boton-sm" href="{{ route('qr.activo', $activo) }}"><x-icono nombre="qr" class="h-4 w-4" />Código QR</a>@endcan
     </nav>
     <x-avisos />
+    @if($sinPlan)
+        <p class="alerta alerta-aviso" data-sin-plan>Sin plan preventivo: no tiene un plan activo (propio, de su proceso o de su subárea) ni mantenimientos preventivos programados.</p>
+    @endif
     @unless($activo->activo)
         <p class="mb-5 rounded-xl bg-slate-100 p-4 text-sm text-slate-800">Activo inactivo en el catálogo: no estará disponible para nuevos trabajos. Su ficha e historial se conservan.</p>
     @endunless
@@ -82,6 +87,58 @@
         <h3 class="mt-5 text-sm font-semibold text-slate-700">Especificaciones técnicas</h3>
         <p class="mt-2 whitespace-pre-line break-words text-sm leading-6">{{ $activo->especificaciones ?? 'Sin especificaciones registradas.' }}</p>
     </section>
+    <section class="panel mt-6 scroll-mt-20" aria-labelledby="documentos-titulo" id="documentos" data-documentos-activo>
+        <h2 id="documentos-titulo" class="text-lg font-semibold">Documentos <span class="etiqueta etiqueta-neutra">{{ $documentos->count() }}</span></h2>
+        <p class="mt-1 text-sm text-slate-500">Garantías, manuales, fichas técnicas y certificados. Archivos privados: se descargan con los mismos permisos que la ficha.</p>
+        @if($documentos->isEmpty())
+            <p class="mt-3 text-sm text-slate-600">Todavía no hay documentos.</p>
+        @else
+            <ul class="mt-3 divide-y divide-slate-100 text-sm">
+                @foreach($documentos as $doc)
+                    <li class="flex flex-wrap items-start justify-between gap-3 py-3">
+                        <div class="min-w-0">
+                            <a class="enlace font-medium" href="{{ route('activos.documentos.descargar', $doc) }}">{{ $doc->titulo }}</a>
+                            <span class="etiqueta etiqueta-neutra ml-1">{{ $doc->tipo->etiqueta() }}</span>
+                            @if($doc->vencido())<span class="ml-1 rounded-full bg-red-100 px-2 py-0.5 text-xs font-semibold text-red-800" data-documento-vencido>Vencido {{ $doc->vence->format('d/m/Y') }}</span>
+                            @elseif($doc->porVencer())<span class="ml-1 rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-900">Vence {{ $doc->vence->format('d/m/Y') }}</span>
+                            @elseif($doc->vence)<span class="ml-1 text-xs text-slate-500">Vence {{ $doc->vence->format('d/m/Y') }}</span>@endif
+                            <span class="block text-xs text-slate-500">{{ $doc->subidoPor?->name }} · {{ $doc->created_at->timezone(App\Models\Operacion::ZONA)->format('d/m/Y') }}</span>
+                        </div>
+                        @if($puedeGestionarDocumentos)
+                            <form method="POST" action="{{ route('activos.documentos.retirar', $doc) }}" class="flex flex-wrap items-end gap-2" novalidate>@csrf
+                                <label for="retiro-{{ $doc->id }}" class="sr-only">Motivo para retirar {{ $doc->titulo }}</label>
+                                <input id="retiro-{{ $doc->id }}" name="motivo_retiro" class="campo w-48" maxlength="1000" placeholder="Motivo" @error('motivo_retiro', 'retiro-'.$doc->id) aria-invalid="true" aria-describedby="retiro-{{ $doc->id }}-error" @enderror>
+                                <button type="submit" class="enlace text-sm">Retirar</button>
+                                @error('motivo_retiro', 'retiro-'.$doc->id)<p id="retiro-{{ $doc->id }}-error" class="error-campo w-full">{{ $message }}</p>@enderror
+                            </form>
+                        @endif
+                    </li>
+                @endforeach
+            </ul>
+        @endif
+        @if($puedeGestionarDocumentos)
+            <form method="POST" action="{{ route('activos.documentos.store', $activo) }}" enctype="multipart/form-data" class="mt-5 grid gap-4 border-t border-slate-100 pt-4 md:grid-cols-4" novalidate>
+                @csrf <input type="hidden" name="token_envio" value="{{ (string) Illuminate\Support\Str::uuid() }}">
+                @error('token_envio', 'documento')<p class="error-campo md:col-span-4" role="alert">{{ $message }}</p>@enderror
+                <div>
+                    <label for="doc-tipo" class="mb-2 block text-sm font-medium">Tipo</label>
+                    <select id="doc-tipo" name="tipo" class="campo" required>
+                        @foreach(App\Enums\TipoDocumentoActivo::cases() as $t)<option value="{{ $t->value }}" @selected(old('tipo') === $t->value)>{{ $t->etiqueta() }}</option>@endforeach
+                    </select>
+                    @error('tipo', 'documento')<p class="error-campo">{{ $message }}</p>@enderror
+                </div>
+                <x-campo name="titulo" id="doc-titulo" bag="documento" label="Título" maxlength="150" required />
+                <x-campo name="vence" id="doc-vence" bag="documento" type="date" label="Vence (opcional)" />
+                <div>
+                    <label for="doc-archivo" class="mb-2 block text-sm font-medium">Archivo (PDF, JPG o PNG; 10 MB)</label>
+                    <input id="doc-archivo" name="archivo" type="file" accept=".pdf,.jpg,.jpeg,.png" class="campo" required @error('archivo', 'documento') aria-invalid="true" aria-describedby="doc-archivo-error" @enderror>
+                    @error('archivo', 'documento')<p id="doc-archivo-error" class="error-campo">{{ $message }}</p>@enderror
+                </div>
+                <div class="md:col-span-4"><button type="submit" class="boton-secundario">Agregar documento</button></div>
+            </form>
+        @endif
+    </section>
+
     <section class="panel mt-6 scroll-mt-20" aria-labelledby="mantenimientos-activo" data-mantenimientos-activo id="mantenimientos-activo-seccion">
         <div class="flex flex-wrap items-center justify-between gap-3">
             <h2 id="mantenimientos-activo" class="text-lg font-semibold">Historial de mantenimiento</h2>

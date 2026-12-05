@@ -32,6 +32,21 @@ class ActivoPolicy
         return $actor->tienePermiso('activos.administrar');
     }
 
+    /**
+     * Documentos del activo: los sube y retira quien administra activos o un Supervisor del área del proceso del activo
+     * con ese proceso asignado. Consultar y descargar sigue la regla de ver el activo.
+     */
+    public function gestionarDocumentos(User $actor, Activo $activo): bool
+    {
+        if (! $actor->puedeAcceder() || ! $this->view($actor, $activo)) {
+            return false;
+        }
+
+        return $actor->tienePermiso('activos.administrar')
+            || ($actor->rolDefinido() === Rol::Supervisor && $activo->proceso !== null
+                && $actor->supervisaArea((int) $activo->proceso->area_id) && $actor->tieneProcesoAsignado((int) $activo->proceso_id));
+    }
+
     public function verHistorial(User $actor, Activo $activo): bool
     {
         return in_array($actor->rolDefinido(), [Rol::Administrador, Rol::Auditor], true) && $this->view($actor, $activo);
