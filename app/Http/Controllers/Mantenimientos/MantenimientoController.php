@@ -148,6 +148,10 @@ class MantenimientoController extends Controller
             // Equipos de campo: horas-persona vigentes registradas con el cronómetro (no es dato económico).
             // Permiso de trabajo (D-36).
             'permiso' => PermisoTrabajo::estado($mantenimiento),
+            // Compras pedidas desde este trabajo (solo las que la cuenta puede ver).
+            'comprasTrabajo' => \App\Models\SolicitudCompra::query()->visiblePara($request->user())
+                ->whereIn('id', \Illuminate\Support\Facades\DB::table('origenes_solicitud_compra')->where('mantenimiento_id', $mantenimiento->id)->select('solicitud_compra_id'))
+                ->latest('id')->get(['id', 'codigo', 'estado']),
             'minutosTrabajados' => RegistroTiempo::query()->vigentes()->where('mantenimiento_id', $mantenimiento->id)->get(['id', 'inicio', 'fin'])
                 ->sum(fn (RegistroTiempo $r) => $r->minutos()),
         ]);

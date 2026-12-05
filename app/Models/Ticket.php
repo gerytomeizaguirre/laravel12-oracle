@@ -142,6 +142,12 @@ class Ticket extends Model
         return $this->hasMany(Ticket::class, 'ticket_anterior_id');
     }
 
+    /** Encuesta de satisfacción del solicitante (una por ticket). */
+    public function encuesta(): HasOne
+    {
+        return $this->hasOne(EncuestaTicket::class);
+    }
+
     public function scopeVisiblePara(Builder $query, User $actor): void
     {
         if (! $actor->tienePermiso('tickets.consultar')) {

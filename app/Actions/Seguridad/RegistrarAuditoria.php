@@ -15,6 +15,7 @@ use App\Models\ConteoInventario;
 use App\Models\Contrato;
 use App\Models\Cuadrilla;
 use App\Models\DocumentoActivo;
+use App\Models\EncuestaTicket;
 use App\Models\Especialidad;
 use App\Models\GarantiaContrato;
 use App\Models\Gasto;
@@ -47,7 +48,7 @@ class RegistrarAuditoria
         // Fase 2: baja y reactivación de una infraestructura crítica (estado y motivo).
         'infraestructura' => ['estado', 'motivo'],
         // Adquisiciones: solicitud y orden de compra (nombres de campo; justificaciones, motivos y precios nunca se copian).
-        'solicitud_compra' => ['codigo', 'area_id', 'proceso_id', 'justificacion', 'lineas', 'estado', 'motivo', 'version',
+        'solicitud_compra' => ['codigo', 'area_id', 'proceso_id', 'justificacion', 'lineas', 'estado', 'motivo', 'version', 'origen',
             'cotizacion', 'proveedor_id', 'validez', 'documento'],
         'orden_compra' => ['codigo', 'solicitud_id', 'proveedor_id', 'fecha_entrega', 'condiciones', 'lineas', 'total', 'estado',
             'recepcion', 'movimiento', 'motivo', 'version', 'cotizacion', 'adjudicacion', 'factura', 'pago', 'documento'],
@@ -65,6 +66,8 @@ class RegistrarAuditoria
         // Documentos del activo: metadatos; nunca el contenido, la ruta ni el motivo.
         'documento_activo' => ['activo_id', 'tipo', 'titulo', 'vence', 'documento', 'estado', 'motivo'],
         'especialidad' => ['codigo', 'nombre', 'activo'],
+        // Encuesta de satisfacción: la calificación sí; el comentario no se copia.
+        'encuesta_ticket' => ['ticket_id', 'calificacion', 'comentario'],
         // Inventario de consumo: material y movimientos de su libro (nombres de campo; motivos y referencias nunca se copian).
         'material' => ['codigo', 'nombre', 'unidad', 'area_id', 'proceso_id', 'ubicacion', 'descripcion', 'stock_minimo', 'punto_reorden',
             'activo', 'version', 'movimiento', 'tipo', 'cantidad', 'costo_unitario', 'actividad_id', 'mantenimiento_id', 'referencia', 'motivo',
@@ -167,6 +170,7 @@ class RegistrarAuditoria
         'politica_sla' => ['prioridad', 'horas_respuesta', 'horas_resolucion'],
         'documento_activo' => ['activo_id', 'tipo', 'estado'],
         'especialidad' => ['codigo', 'activo'],
+        'encuesta_ticket' => ['ticket_id', 'calificacion'],
         // Identificadores, cantidades y existencias; nunca costos (B-23), motivos ni referencias.
         'material' => ['codigo', 'area_id', 'proceso_id', 'activo', 'stock_minimo', 'punto_reorden', 'version', 'movimiento_id', 'tipo',
             'cantidad', 'existencia_resultante', 'actividad_id', 'mantenimiento_id', 'almacen_id', 'controla_lotes', 'traslado_id', 'conteo_id'],
@@ -351,6 +355,12 @@ class RegistrarAuditoria
     public function registrarCampo(string $accion, Cuadrilla|Ausencia $registro, User $actor, array $campos = [], array $valores = []): void
     {
         $this->insertar($accion, $registro instanceof Cuadrilla ? 'cuadrilla' : 'ausencia', $registro->id, null, $actor->id, $campos, $valores);
+    }
+
+    /** Encuesta de satisfacción de un ticket. */
+    public function registrarEncuesta(EncuestaTicket $encuesta, User $actor, array $campos, array $valores): void
+    {
+        $this->insertar('ticket.encuesta_respondida', 'encuesta_ticket', $encuesta->id, null, $actor->id, $campos, $valores);
     }
 
     /** Especialidades técnicas: alta o cambio de estado del catálogo. */

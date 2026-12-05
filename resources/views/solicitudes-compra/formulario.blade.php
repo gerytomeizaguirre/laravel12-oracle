@@ -13,13 +13,17 @@
     <form method="POST" action="{{ $editando ? route('solicitudes-compra.update', $solicitud) : route('solicitudes-compra.store') }}" class="panel grid gap-5" novalidate>
         @csrf
         @if($editando) @method('PUT')<input type="hidden" name="version" value="{{ $solicitud->version }}">@else<input type="hidden" name="token_envio" value="{{ $token }}">@endif
+        @if(! $editando && ! empty($origen))
+            <input type="hidden" name="origen_tipo" value="{{ $origen['tipo'] }}"><input type="hidden" name="origen_id" value="{{ $origen['id'] }}">
+            <p class="rounded-lg bg-sky-50 p-3 text-sm text-sky-900" data-origen-compra>Compra para el trabajo: <strong>{{ $origen['etiqueta'] }}</strong>. Quedará vinculada a él.</p>
+        @endif
         @foreach(['version', 'token_envio'] as $campo)@error($campo)<p class="error-campo" role="alert">{{ $message }}</p>@enderror @endforeach
         @if(! $editando)
             <div>
                 <label for="proceso_id" class="mb-2 block text-sm font-medium">Proceso que necesita la compra</label>
                 <select id="proceso_id" name="proceso_id" class="campo" required @error('proceso_id') aria-invalid="true" aria-describedby="proceso_id-error" @enderror>
                     <option value="">Selecciona un proceso</option>
-                    @foreach($procesos as $p)<option value="{{ $p->id }}" @selected((string) old('proceso_id') === (string) $p->id)>{{ $p->nombre }} · {{ $p->area?->nombre }}</option>@endforeach
+                    @foreach($procesos as $p)<option value="{{ $p->id }}" @selected((string) old('proceso_id', $solicitud->proceso_id) === (string) $p->id)>{{ $p->nombre }} · {{ $p->area?->nombre }}</option>@endforeach
                 </select>
                 @error('proceso_id')<p id="proceso_id-error" class="error-campo">{{ $message }}</p>@enderror
             </div>

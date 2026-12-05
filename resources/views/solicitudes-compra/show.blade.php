@@ -6,6 +6,7 @@
             <h1 class="titulo-pagina flex flex-wrap items-center gap-3">{{ $solicitud->codigo }}
                 <span class="rounded-full px-3 py-1 text-xs font-semibold uppercase {{ $solicitud->estado->clase() }}">{{ $solicitud->estado->etiqueta() }}</span></h1>
             <p class="mt-2 text-sm text-slate-500">{{ $solicitud->proceso?->nombre }} · {{ $solicitud->area?->nombre }} · solicitó {{ $solicitud->solicitante?->name }} el {{ $solicitud->created_at?->timezone(App\Models\Operacion::ZONA)->format('d/m/Y') }}</p>
+            @if($origen)<p class="mt-1 text-sm" data-origen-solicitud>Para el trabajo: @if($origen->ticket_id)@php($tt = App\Models\Ticket::find($origen->ticket_id))@can('view', $tt)<a class="enlace" href="{{ route('tickets.show', $tt) }}">ticket {{ $tt->codigo }}</a>@else ticket {{ $tt?->codigo }}@endcan @else @php($mm = App\Models\Mantenimiento::withTrashed()->find($origen->mantenimiento_id))@can('view', $mm)<a class="enlace" href="{{ route('mantenimientos.show', $mm) }}">mantenimiento {{ $mm->codigo }}</a>@else mantenimiento {{ $mm?->codigo }}@endcan @endif</p>@endif
         </div>
         <div class="flex flex-wrap gap-3">
             @can('modificar', $solicitud)<a href="{{ route('solicitudes-compra.edit', $solicitud) }}" class="boton-secundario">Corregir</a>@endcan

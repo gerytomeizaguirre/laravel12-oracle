@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Tickets;
 
+use App\Models\EncuestaTicket;
 use App\Actions\Tickets\AsignarTicket;
 use App\Actions\Tickets\ClasificarTicket;
 use App\Actions\Tickets\RegistrarTicket;
@@ -55,6 +56,8 @@ class TicketController extends Controller
         if ($bandeja === 'qr' && ! $verQr) {
             abort(403);
         }
+        $porCalificar = Ticket::query()->where('creado_por_id', $actor->id)->where('estado', EstadoTicket::Cerrado->value)
+            ->where('cerrado_at', '>=', now()->subDays(EncuestaTicket::DIAS_PARA_RESPONDER))->doesntHave('encuesta')->latest('cerrado_at')->limit(5)->get(['id', 'codigo', 'titulo']);
         if ($bandeja !== 'internos') {
             $elementos = app(BandejaTickets::class)->paginar($actor, $bandeja, $f['q'] ?? null, true, $verQr);
             // Plazos de atención (SLA, D-34 provisional) de los tickets internos de la página.
@@ -64,7 +67,7 @@ class TicketController extends Controller
             $evaluador = app(SlaTicket::class);
 
             return view('tickets.index', [
-                'bandeja' => $bandeja, 'verQr' => $verQr, 'filtros' => $f, 'elementos' => $elementos,
+                'bandeja' => $bandeja, 'verQr' => $verQr, 'filtros' => $f, 'elementos' => $elementos, 'porCalificar' => $porCalificar,
                 'slas' => $internos->mapWithKeys(fn (Ticket $t) => [$t->id => $evaluador->evaluar($t, $politicas)]),
             ]);
         }
@@ -95,6 +98,7 @@ class TicketController extends Controller
 
         return view('tickets.index', [
             'tickets' => $tickets,
+            'porCalificar' => $porCalificar,
             'slas' => $tickets->getCollection()->mapWithKeys(fn (Ticket $t) => [$t->id => $evaluador->evaluar($t, $politicas)]),
             'procesos' => Proceso::query()->visiblePara($actor)->orderBy('nombre')->get(['id', 'codigo', 'nombre']),
             'filtros' => $f, 'tipos' => TipoTicket::cases(), 'prioridades' => Prioridad::cases(),
@@ -287,6 +291,10 @@ class TicketController extends Controller
             'tiempos' => $indicadores->calcular($ticket), 'ciclosResolucion' => $ciclos->ciclos($ticket),
             // Plazos de atención (SLA, D-34 provisional).
             'sla' => app(SlaTicket::class)->evaluar($ticket),
+            // Compras pedidas desde este trabajo (solo las que la cuenta puede ver).
+            'comprasTrabajo' => \App\Models\SolicitudCompra::query()->visiblePara($request->user())
+                ->whereIn('id', \Illuminate\Support\Facades\DB::table('origenes_solicitud_compra')->where('ticket_id', $ticket->id)->select('solicitud_compra_id'))
+                ->latest('id')->get(['id', 'codigo', 'estado']),
             'vinculoProyecto' => $vinculoProyectoVisible, 'puedeVincularProyecto' => $puedeVincularProyecto,
             'historialProyectos' => $historialProyectos,
             'proyectosCandidatos' => $proyectosCandidatos, 'busquedaProyecto' => $busquedaProyecto,

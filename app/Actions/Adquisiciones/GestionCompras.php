@@ -70,6 +70,7 @@ class GestionCompras
             }
             $justificacion = $this->justificacion($datos);
             $lineas = $this->lineas($datos['lineas'] ?? null, (int) $proceso->area_id, (int) $proceso->id);
+            $origen = $this->origen($actor, $datos, (int) $proceso->id);
 
             $solicitud = (new SolicitudCompra)->forceFill([
                 'area_id' => $proceso->area_id, 'proceso_id' => $proceso->id, 'solicitante_id' => $actor->id,
@@ -78,7 +79,11 @@ class GestionCompras
             $solicitud->save();
             $solicitud->forceFill(['codigo' => sprintf('SC-%d-%06d', now(Operacion::ZONA)->year, $solicitud->id)])->save();
             $this->guardarLineas($solicitud, $lineas);
-            $this->auditoria->registrarCompra('compra.solicitada', $solicitud, $actor, ['codigo', 'area_id', 'proceso_id', 'justificacion', 'lineas', 'estado'], [
+            if ($origen !== null) {
+                // Compra pedida desde un ticket o un mantenimiento: vínculo en tabla aparte.
+                DB::table('origenes_solicitud_compra')->insert($origen + ['solicitud_compra_id' => $solicitud->id, 'created_at' => now()]);
+            }
+            $this->auditoria->registrarCompra('compra.solicitada', $solicitud, $actor, array_values(array_filter(['codigo', 'area_id', 'proceso_id', 'justificacion', 'lineas', 'estado', $origen ? 'origen' : null])), [
                 'codigo' => ['antes' => null, 'despues' => $solicitud->codigo], 'area_id' => ['antes' => null, 'despues' => $solicitud->area_id],
                 'proceso_id' => ['antes' => null, 'despues' => $solicitud->proceso_id], 'estado' => ['antes' => null, 'despues' => 'enviada'],
             ]);
@@ -496,6 +501,31 @@ class GestionCompras
             ->pluck('id');
         $this->avisos->despuesDelCommit('compra.solicitada', 'solicitud_compra', (int) $solicitud->id, 'enviada:'.$solicitud->version,
             $destinatarios, $actor, "Solicitud de compra {$solicitud->codigo}", mb_substr($solicitud->justificacion, 0, 300));
+    }
+
+    /**
+     * Trabajo que origina la compra (opcional): un ticket o un mantenimiento que el actor puede ver, del mismo proceso.
+     *
+     * @param  array<string, mixed>  $datos  origen_tipo (ticket|mantenimiento), origen_id
+     * @return array{ticket_id: ?int, mantenimiento_id: ?int}|null
+     */
+    private function origen(User $actor, array $datos, int $procesoId): ?array
+    {
+        $tipo = $datos['origen_tipo'] ?? null;
+        $id = $this->id($datos['origen_id'] ?? null);
+        if ($tipo === null || $tipo === '' || $id === null) {
+            return null;
+        }
+        [$modelo, $proceso] = match ($tipo) {
+            'ticket' => [$t = \App\Models\Ticket::query()->find($id), $t?->proceso_id],
+            'mantenimiento' => [$m = \App\Models\Mantenimiento::query()->with('activo:id,proceso_id')->find($id), $m?->activo?->proceso_id],
+            default => [null, null],
+        };
+        if ($modelo === null || (int) $proceso !== $procesoId || ! Gate::forUser($actor)->allows('view', $modelo)) {
+            throw ValidationException::withMessages(['proceso_id' => 'El trabajo de origen no está disponible o no pertenece al proceso elegido.']);
+        }
+
+        return ['ticket_id' => $tipo === 'ticket' ? $modelo->id : null, 'mantenimiento_id' => $tipo === 'mantenimiento' ? $modelo->id : null];
     }
 
     /**

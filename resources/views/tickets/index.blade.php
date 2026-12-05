@@ -8,6 +8,9 @@
     </div>
     @include('tickets.partials.bandeja-nav', ['actual' => $bandeja])
     <x-avisos />
+    @if(isset($porCalificar) && $porCalificar->isNotEmpty())
+        <p class="mb-4 rounded-lg bg-amber-50 p-3 text-sm text-amber-900" data-por-calificar>Califica la atención de tus tickets cerrados: @foreach($porCalificar as $pc)<a class="enlace" href="{{ route('tickets.show', $pc) }}#encuesta-titulo">{{ $pc->codigo }}</a>@if(! $loop->last), @endif @endforeach</p>
+    @endif
 
     @if($bandeja !== 'internos')
         <form action="{{ route('tickets.index') }}" method="GET" class="mb-4 flex flex-wrap items-end gap-3">

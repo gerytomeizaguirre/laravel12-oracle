@@ -13,6 +13,7 @@ use App\Queries\Reportes\ReporteMantenimiento;
 use App\Queries\Reportes\ReporteOperaciones;
 use App\Queries\Reportes\ReporteProyectos;
 use App\Queries\Reportes\ReporteReservas;
+use App\Queries\Reportes\ReporteSatisfaccion;
 use App\Queries\Reportes\ReporteSla;
 use App\Queries\Reportes\ReporteTickets;
 use App\Queries\Reportes\ReporteTiempo;
@@ -49,6 +50,7 @@ class CatalogoReportes
         'tiempo' => ReporteTiempo::class,
         'confiabilidad' => ReporteConfiabilidad::class,
         'sla' => ReporteSla::class,
+        'satisfaccion' => ReporteSatisfaccion::class,
     ];
 
     public function obtener(string $clave): ?DefinicionReporte

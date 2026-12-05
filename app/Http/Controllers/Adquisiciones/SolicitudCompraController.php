@@ -2,6 +2,9 @@
 
 namespace App\Http\Controllers\Adquisiciones;
 
+use Illuminate\Support\Facades\DB;
+use App\Models\Mantenimiento;
+use App\Models\Ticket;
 use App\Actions\Adquisiciones\GestionCompras;
 use App\Actions\Proyectos\GestionHomologaciones;
 use App\Enums\EstadoSolicitudCompra;
@@ -48,12 +51,39 @@ class SolicitudCompraController extends Controller
     {
         Gate::authorize('create', SolicitudCompra::class);
 
-        return view('solicitudes-compra.formulario', $this->datosFormulario($request->user(), new SolicitudCompra));
+        // Compra pedida desde un trabajo: el origen visible fija el proceso y propone la justificación.
+        $origen = $this->origenSolicitado($request);
+        $solicitud = new SolicitudCompra;
+        if ($origen !== null) {
+            $solicitud->forceFill(['proceso_id' => $origen['proceso_id'], 'justificacion' => $origen['justificacion']]);
+        }
+
+        return view('solicitudes-compra.formulario', $this->datosFormulario($request->user(), $solicitud) + ['origen' => $origen]);
+    }
+
+    /** @return array{tipo: string, id: int, etiqueta: string, proceso_id: int, justificacion: string}|null */
+    private function origenSolicitado(Request $request): ?array
+    {
+        $id = filter_var($request->query('ticket') ?? $request->query('mantenimiento'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+        if (! $id) {
+            return null;
+        }
+        if ($request->query('ticket')) {
+            $ticket = Ticket::query()->find($id);
+
+            return $ticket && $request->user()->can('view', $ticket) ? ['tipo' => 'ticket', 'id' => $ticket->id, 'etiqueta' => 'Ticket '.$ticket->codigo.' · '.$ticket->titulo,
+                'proceso_id' => (int) $ticket->proceso_id, 'justificacion' => 'Para atender el ticket '.$ticket->codigo.': '.$ticket->titulo.'.'] : null;
+        }
+        $mantenimiento = Mantenimiento::query()->with('activo:id,proceso_id,codigo')->find($id);
+
+        return $mantenimiento && $request->user()->can('view', $mantenimiento) && $mantenimiento->activo ? ['tipo' => 'mantenimiento', 'id' => $mantenimiento->id,
+            'etiqueta' => 'Mantenimiento '.$mantenimiento->codigo.' · '.$mantenimiento->nombre, 'proceso_id' => (int) $mantenimiento->activo->proceso_id,
+            'justificacion' => 'Para el mantenimiento '.$mantenimiento->codigo.' ('.$mantenimiento->activo->codigo.'): '.$mantenimiento->nombre.'.'] : null;
     }
 
     public function store(Request $request, GestionCompras $compras): RedirectResponse
     {
-        $solicitud = $compras->solicitar($request->user(), $request->only(['proceso_id', 'justificacion', 'lineas', 'token_envio']));
+        $solicitud = $compras->solicitar($request->user(), $request->only(['proceso_id', 'justificacion', 'lineas', 'token_envio', 'origen_tipo', 'origen_id']));
 
         return redirect()->route('solicitudes-compra.show', $solicitud)->with('status', "Solicitud {$solicitud->codigo} enviada para aprobación.");
     }
@@ -69,6 +99,7 @@ class SolicitudCompraController extends Controller
         return view('solicitudes-compra.show', [
             'solicitud' => $solicitud,
             'verCostos' => SolicitudCompraPolicy::veCostos($request->user(), (int) $solicitud->area_id, (int) $solicitud->proceso_id),
+            'origen' => DB::table('origenes_solicitud_compra')->where('solicitud_compra_id', $solicitud->id)->first(['ticket_id', 'mantenimiento_id']),
             'proveedores' => $puedeCotizar ? Proveedor::query()->where('activo', true)->orderBy('razon_social')->get()
                 ->filter(fn (Proveedor $p) => GestionHomologaciones::homologadoPara($p, (int) $solicitud->area_id, (int) $solicitud->proceso_id))->values() : collect(),
             'token' => (string) Str::uuid(),
