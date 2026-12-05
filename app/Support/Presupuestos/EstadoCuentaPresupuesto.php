@@ -13,7 +13,8 @@ use Illuminate\Support\Collection;
  * - asignación, reasignación e ingreso real suman disponible (con su signo);
  * - un compromiso reserva (resta disponible) sin ser gasto;
  * - un gasto resta disponible; si liquida un compromiso, primero libera la reserva pendiente de ese compromiso, de
- *   modo que el monto no se descuenta dos veces.
+ *   modo que el monto no se descuenta dos veces;
+ * - una liberación (adquisiciones) solo devuelve al disponible el saldo pendiente de su compromiso.
  * El saldo se calcula sobre la secuencia completa (orden fecha, id) y después se filtran las filas por tipo.
  */
 class EstadoCuentaPresupuesto
@@ -34,11 +35,12 @@ class EstadoCuentaPresupuesto
                 TipoMovimientoPresupuesto::Asignacion, TipoMovimientoPresupuesto::Reasignacion, TipoMovimientoPresupuesto::Ingreso => $monto,
                 TipoMovimientoPresupuesto::Compromiso => -$monto,
                 TipoMovimientoPresupuesto::Gasto => -$monto,
+                TipoMovimientoPresupuesto::Liberacion => 0,
             };
             if ($m->tipo === TipoMovimientoPresupuesto::Compromiso) {
                 $pendienteCompromiso[$m->id] = $monto;
             }
-            if ($m->tipo === TipoMovimientoPresupuesto::Gasto && $m->compromiso_origen_id !== null) {
+            if (in_array($m->tipo, [TipoMovimientoPresupuesto::Gasto, TipoMovimientoPresupuesto::Liberacion], true) && $m->compromiso_origen_id !== null) {
                 $libera = min($monto, (int) ($pendienteCompromiso[$m->compromiso_origen_id] ?? 0));
                 $pendienteCompromiso[$m->compromiso_origen_id] = (int) ($pendienteCompromiso[$m->compromiso_origen_id] ?? 0) - $libera;
                 $efecto += $libera;

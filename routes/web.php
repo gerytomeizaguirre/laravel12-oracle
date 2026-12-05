@@ -649,6 +649,9 @@ Route::middleware('cuenta.privada')->group(function () {
 
         // Inventario de consumo (etapa 1): materiales, existencias, movimientos y consumo desde el trabajo.
         require __DIR__.'/inventario.php';
+
+        // Adquisiciones (etapa 1): solicitudes de compra, órdenes de compra y recepciones.
+        require __DIR__.'/adquisiciones.php';
     });
 });
 

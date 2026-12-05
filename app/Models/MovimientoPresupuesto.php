@@ -49,6 +49,12 @@ class MovimientoPresupuesto extends Model
         return $this->belongsTo(Proyecto::class);
     }
 
+    /** Adquisiciones: orden de compra que originó el compromiso, el gasto o la liberación. */
+    public function ordenCompra(): BelongsTo
+    {
+        return $this->belongsTo(OrdenCompra::class);
+    }
+
     public function compromisoOrigen(): BelongsTo
     {
         return $this->belongsTo(self::class, 'compromiso_origen_id');
@@ -64,6 +70,7 @@ class MovimientoPresupuesto extends Model
         return match ($this->origen) {
             'mantenimiento' => 'Mantenimiento '.($this->mantenimiento?->codigo ?? ''),
             'proyecto' => 'Proyecto '.($this->proyecto?->codigo ?? ''),
+            'compra' => 'Orden de compra '.($this->ordenCompra?->codigo ?? ''),
             default => 'Institucional',
         };
     }

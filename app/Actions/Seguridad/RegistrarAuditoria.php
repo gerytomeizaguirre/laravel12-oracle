@@ -16,6 +16,7 @@ use App\Models\InfraestructuraCritica;
 use App\Models\Material;
 use App\Models\Moneda;
 use App\Models\Operacion;
+use App\Models\OrdenCompra;
 use App\Models\Pago;
 use App\Models\PlanMantenimiento;
 use App\Models\Presupuesto;
@@ -23,6 +24,7 @@ use App\Models\Proceso;
 use App\Models\Proveedor;
 use App\Models\Proyecto;
 use App\Models\Recurso;
+use App\Models\SolicitudCompra;
 use App\Models\Subarea;
 use App\Models\Ticket;
 use App\Models\TipoActivo;
@@ -35,6 +37,10 @@ class RegistrarAuditoria
     private const CAMPOS = [
         // Fase 2: baja y reactivación de una infraestructura crítica (estado y motivo).
         'infraestructura' => ['estado', 'motivo'],
+        // Adquisiciones: solicitud y orden de compra (nombres de campo; justificaciones, motivos y precios nunca se copian).
+        'solicitud_compra' => ['codigo', 'area_id', 'proceso_id', 'justificacion', 'lineas', 'estado', 'motivo', 'version'],
+        'orden_compra' => ['codigo', 'solicitud_id', 'proveedor_id', 'fecha_entrega', 'condiciones', 'lineas', 'total', 'estado',
+            'recepcion', 'movimiento', 'motivo', 'version'],
         // Inventario de consumo: material y movimientos de su libro (nombres de campo; motivos y referencias nunca se copian).
         'material' => ['codigo', 'nombre', 'unidad', 'area_id', 'proceso_id', 'ubicacion', 'descripcion', 'stock_minimo', 'punto_reorden',
             'activo', 'version', 'movimiento', 'tipo', 'cantidad', 'costo_unitario', 'actividad_id', 'mantenimiento_id', 'referencia', 'motivo'],
@@ -122,6 +128,9 @@ class RegistrarAuditoria
      */
     private const VALORES = [
         'infraestructura' => ['estado', 'motivo'],
+        // Adquisiciones: identificadores y estados; nunca importes (B-23), justificaciones ni motivos.
+        'solicitud_compra' => ['codigo', 'area_id', 'proceso_id', 'estado', 'version'],
+        'orden_compra' => ['codigo', 'solicitud_id', 'proveedor_id', 'estado', 'recepcion_id', 'movimiento_id', 'version'],
         // Identificadores, cantidades y existencias; nunca costos (B-23), motivos ni referencias.
         'material' => ['codigo', 'area_id', 'proceso_id', 'activo', 'stock_minimo', 'punto_reorden', 'version', 'movimiento_id', 'tipo',
             'cantidad', 'existencia_resultante', 'actividad_id', 'mantenimiento_id'],
@@ -271,6 +280,12 @@ class RegistrarAuditoria
     public function registrarActividad(string $accion, Actividad $actividad, ?User $actor, array $campos = [], array $valores = []): void
     {
         $this->insertar($accion, 'actividad', $actividad->id, null, $actor?->id, $campos, $valores);
+    }
+
+    /** Adquisiciones: actos sobre una solicitud o una orden de compra. */
+    public function registrarCompra(string $accion, SolicitudCompra|OrdenCompra $compra, User $actor, array $campos = [], array $valores = []): void
+    {
+        $this->insertar($accion, $compra instanceof SolicitudCompra ? 'solicitud_compra' : 'orden_compra', $compra->id, null, $actor->id, $campos, $valores);
     }
 
     /** Inventario de consumo: alta, cambios y movimientos del libro de un material. */

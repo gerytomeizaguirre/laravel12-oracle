@@ -34,6 +34,9 @@ class AvisoInterno extends Notification
         'presupuesto.movimiento' => 'Movimiento de presupuesto',
         // Inventario de consumo: la existencia de un material llegó a su punto de reorden (custodios del área).
         'material.reorden' => 'Material en punto de reorden',
+        // Adquisiciones: solicitud por aprobar (Supervisores del área) y decisión (solicitante).
+        'compra.solicitada' => 'Solicitud de compra por aprobar',
+        'compra.decidida' => 'Decisión sobre tu solicitud de compra',
     ];
 
     public function __construct(

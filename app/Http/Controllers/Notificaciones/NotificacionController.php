@@ -11,6 +11,7 @@ use App\Models\Material;
 use App\Models\Operacion;
 use App\Models\PresupuestoAnual;
 use App\Models\Proyecto;
+use App\Models\SolicitudCompra;
 use App\Models\Ticket;
 use App\Notifications\AvisoInterno;
 use Illuminate\Http\RedirectResponse;
@@ -40,6 +41,7 @@ class NotificacionController extends Controller
         'proyecto' => [Proyecto::class, 'obra-proyecto.show'],
         'presupuesto_anual' => [PresupuestoAnual::class, 'presupuestos-anuales.show'],
         'material' => [Material::class, 'materiales.show'],
+        'solicitud_compra' => [SolicitudCompra::class, 'solicitudes-compra.show'],
     ];
 
     public function index(Request $request): View

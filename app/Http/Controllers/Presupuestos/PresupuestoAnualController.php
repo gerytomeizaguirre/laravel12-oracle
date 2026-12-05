@@ -58,7 +58,7 @@ class PresupuestoAnualController extends Controller
         $actor = $request->user();
         $presupuesto->load(['moneda', 'asignaciones.area:id,codigo,nombre', 'historial.area:id,nombre', 'historial.registradoPor:id,name']);
         $presupuesto->load(['movimientos' => fn ($q) => $q->orderBy('fecha')->orderBy('id'),
-            'movimientos.area:id,nombre', 'movimientos.mantenimiento:id,codigo,nombre', 'movimientos.proyecto:id,codigo,operacion_id,coordinador_id', 'movimientos.proyecto.operacion', 'movimientos.moneda']);
+            'movimientos.area:id,nombre', 'movimientos.mantenimiento:id,codigo,nombre', 'movimientos.proyecto:id,codigo,operacion_id,coordinador_id', 'movimientos.proyecto.operacion', 'movimientos.moneda', 'movimientos.ordenCompra:id,codigo,area_id,proceso_id,solicitud_compra_id']);
         $visibles = PresupuestoAnualPolicy::areasVisibles($actor);
         $filtros = $request->validate([
             'area' => ['nullable', 'integer', 'min:1'],

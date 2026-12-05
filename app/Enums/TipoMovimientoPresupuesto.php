@@ -5,7 +5,8 @@ namespace App\Enums;
 /**
  * Estado de cuenta del presupuesto anual. La asignación y la reasignación distribuyen disponibilidad: no son efectivo.
  * El compromiso reserva saldo; el gasto es el egreso real (si liquida un compromiso, lo sustituye y no se descuenta dos
- * veces); el ingreso real aumenta la disponibilidad del área.
+ * veces); el ingreso real aumenta la disponibilidad del área. La liberación (adquisiciones) devuelve al disponible el
+ * saldo no ejecutado de un compromiso al cerrar o anular una orden de compra; no es gasto ni ingreso.
  */
 enum TipoMovimientoPresupuesto: string
 {
@@ -14,6 +15,7 @@ enum TipoMovimientoPresupuesto: string
     case Gasto = 'gasto';
     case Ingreso = 'ingreso';
     case Reasignacion = 'reasignacion';
+    case Liberacion = 'liberacion';
 
     public function etiqueta(): string
     {
@@ -23,6 +25,7 @@ enum TipoMovimientoPresupuesto: string
             self::Gasto => 'Gasto (egreso real)',
             self::Ingreso => 'Ingreso real',
             self::Reasignacion => 'Reasignación',
+            self::Liberacion => 'Liberación de compromiso',
         };
     }
 

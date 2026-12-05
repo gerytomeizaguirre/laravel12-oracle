@@ -81,7 +81,8 @@ class PresupuestoAnual extends Model
         $asignado = $asignacion ? $this->montoArea($asignacion) : 0;
         $movimientos = $this->movimientos->where('area_id', $areaId);
         $suma = fn (TipoMovimientoPresupuesto $tipo) => $movimientos->where('tipo', $tipo)->sum(fn ($m) => self::centavos($m->monto));
-        $liquidados = $movimientos->where('tipo', TipoMovimientoPresupuesto::Gasto)->whereNotNull('compromiso_origen_id')
+        // Gastos y liberaciones que cierran un compromiso; la liberación no es gasto, solo devuelve su saldo.
+        $liquidados = $movimientos->whereIn('tipo', [TipoMovimientoPresupuesto::Gasto, TipoMovimientoPresupuesto::Liberacion])->whereNotNull('compromiso_origen_id')
             ->groupBy('compromiso_origen_id')->map(fn ($g) => $g->sum(fn ($m) => self::centavos($m->monto)));
         $comprometido = $movimientos->where('tipo', TipoMovimientoPresupuesto::Compromiso)
             ->sum(fn ($c) => max(0, self::centavos($c->monto) - (int) ($liquidados[$c->id] ?? 0)));

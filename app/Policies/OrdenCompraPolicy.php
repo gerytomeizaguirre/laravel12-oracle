@@ -1,0 +1,53 @@
+<?php
+
+namespace App\Policies;
+
+use App\Enums\EstadoOrdenCompra;
+use App\Enums\Rol;
+use App\Models\OrdenCompra;
+use App\Models\SolicitudCompra;
+use App\Models\User;
+
+/** Adquisiciones (etapa 1): consulta, recepción, cierre y anulación de órdenes de compra. */
+class OrdenCompraPolicy
+{
+    public function viewAny(User $actor): bool
+    {
+        return $actor->puedeAcceder() && $actor->rolDefinido() !== null;
+    }
+
+    public function view(User $actor, OrdenCompra $orden): bool
+    {
+        return match ($actor->puedeAcceder() ? $actor->rolDefinido() : null) {
+            Rol::Administrador => true,
+            Rol::Auditor => $actor->tieneProcesoAsignado((int) $orden->proceso_id),
+            Rol::Supervisor => $actor->supervisaArea((int) $orden->area_id) && $actor->tieneProcesoAsignado((int) $orden->proceso_id),
+            Rol::Operador => (int) $orden->solicitud?->solicitante_id === $actor->id,
+            default => false,
+        };
+    }
+
+    /** Recibe un Supervisor del área distinto de quien emitió la orden. */
+    public function recibir(User $actor, OrdenCompra $orden): bool
+    {
+        return $orden->estado->abierta() && (int) $orden->emitida_por_id !== $actor->id
+            && SolicitudCompra::supervisa($actor, (int) $orden->area_id, (int) $orden->proceso_id);
+    }
+
+    public function anular(User $actor, OrdenCompra $orden): bool
+    {
+        return $orden->estado === EstadoOrdenCompra::Emitida && ! $orden->recepciones()->exists()
+            && SolicitudCompra::supervisa($actor, (int) $orden->area_id, (int) $orden->proceso_id);
+    }
+
+    public function cerrar(User $actor, OrdenCompra $orden): bool
+    {
+        return $orden->estado === EstadoOrdenCompra::RecibidaParcial
+            && SolicitudCompra::supervisa($actor, (int) $orden->area_id, (int) $orden->proceso_id);
+    }
+
+    public function verCostos(User $actor, OrdenCompra $orden): bool
+    {
+        return SolicitudCompraPolicy::veCostos($actor, (int) $orden->area_id, (int) $orden->proceso_id);
+    }
+}
