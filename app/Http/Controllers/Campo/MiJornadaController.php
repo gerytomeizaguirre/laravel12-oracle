@@ -7,6 +7,7 @@ use App\Enums\EstadoMantenimiento;
 use App\Enums\EstadoTareaTrabajo;
 use App\Enums\Rol;
 use App\Http\Controllers\Controller;
+use App\Models\Ausencia;
 use App\Models\Mantenimiento;
 use App\Models\Operacion;
 use App\Models\RegistroTiempo;
@@ -51,6 +52,8 @@ class MiJornadaController extends Controller
             'minutosTarea' => fn (int $id) => $minutos('tarea_trabajo_id', $id),
             'minutosMantenimiento' => fn (int $id) => $minutos('mantenimiento_id', $id),
             'minutosHoy' => $tramosHoy->sum(fn (RegistroTiempo $r) => $r->minutos()),
+            // Etapa 2: aviso si hoy figura una ausencia propia (no impide registrar tiempo: puede ser de medio día).
+            'ausenciaHoy' => Ausencia::query()->vigentes()->where('user_id', $actor->id)->entre($hoy, $hoy)->first(),
             'token' => (string) Str::uuid(),
         ]);
     }

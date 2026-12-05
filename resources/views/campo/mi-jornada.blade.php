@@ -16,6 +16,7 @@
         <p class="mt-1 text-sm text-slate-500">Tu trabajo de hoy y lo atrasado, con el cronómetro de tiempo trabajado. Hoy llevas <strong data-minutos-hoy>{{ $duracion($minutosHoy) }}</strong>.</p>
     </div>
     <x-avisos />
+    @if($ausenciaHoy)<p class="mb-4 rounded-lg bg-amber-50 p-3 text-sm text-amber-900" data-ausencia-hoy>Hoy figuras como ausente ({{ $ausenciaHoy->tipo->etiqueta() }}, del {{ $ausenciaHoy->desde->format('d/m') }} al {{ $ausenciaHoy->hasta->format('d/m') }}). Si estás trabajando, avisa a tu supervisor.</p>@endif
     @error('trabajo')<p class="error-campo mb-4" role="alert">{{ $message }}</p>@enderror
     @error('token_envio')<p class="error-campo mb-4" role="alert">{{ $message }}</p>@enderror
 

@@ -26,6 +26,7 @@
         // Equipos de campo, etapa 1: «Mi jornada» solo para quien ejecuta trabajo (Operador y Supervisor).
         ['grupo' => 'Gestión de equipos de campo', 'ruta' => 'mi-jornada', 'activa' => ['mi-jornada*', 'registros-tiempo.*'], 'texto' => 'Mi jornada', 'icono' => 'reloj', 'visible' => $u->puedeAcceder() && in_array($u->rolDefinido(), [\App\Enums\Rol::Operador, \App\Enums\Rol::Supervisor], true)],
         ['grupo' => 'Gestión de equipos de campo', 'ruta' => 'tareas-trabajo.index', 'activa' => 'tareas-trabajo.*', 'texto' => 'Tareas', 'icono' => 'tareas', 'visible' => $u->can('viewAny', \App\Models\TareaTrabajo::class)],
+        ['grupo' => 'Gestión de equipos de campo', 'ruta' => 'cuadrillas.index', 'activa' => ['cuadrillas.*', 'ausencias.*', 'carga-trabajo'], 'texto' => 'Cuadrillas', 'icono' => 'usuarios', 'visible' => $u->can('viewAny', \App\Models\Cuadrilla::class)],
         ['grupo' => 'Gestión de equipos de campo', 'ruta' => 'calendario', 'activa' => ['calendario*', 'gantt.*'], 'texto' => 'Calendario', 'icono' => 'calendario', 'visible' => true],
         ['grupo' => 'Adquisiciones', 'ruta' => 'solicitudes-compra.index', 'activa' => ['solicitudes-compra.*', 'ordenes-compra.*'], 'texto' => 'Compras', 'icono' => 'carrito', 'visible' => $u->can('viewAny', \App\Models\SolicitudCompra::class)],
         ['grupo' => 'Adquisiciones', 'ruta' => 'contratos.index', 'activa' => 'contratos.*', 'texto' => 'Contratos', 'icono' => 'contrato', 'visible' => $u->can('viewAny', \App\Models\Contrato::class)],

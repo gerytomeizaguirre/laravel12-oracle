@@ -6,12 +6,14 @@ use App\Models\Actividad;
 use App\Models\Activo;
 use App\Models\Almacen;
 use App\Models\Area;
+use App\Models\Ausencia;
 use App\Models\CatalogoActividad;
 use App\Models\CategoriaPresupuestaria;
 use App\Models\CierreFinanciero;
 use App\Models\CompromisoPresupuestario;
 use App\Models\ConteoInventario;
 use App\Models\Contrato;
+use App\Models\Cuadrilla;
 use App\Models\GarantiaContrato;
 use App\Models\Gasto;
 use App\Models\InfraestructuraCritica;
@@ -52,6 +54,9 @@ class RegistrarAuditoria
         'conteo_inventario' => ['codigo', 'area_id', 'almacen_id', 'lineas', 'cantidades', 'estado', 'motivo', 'ajustes', 'version'],
         // Equipos de campo: tramos de tiempo trabajado (la nota y el motivo de anulación no se copian).
         'registro_tiempo' => ['user_id', 'tarea_trabajo_id', 'mantenimiento_id', 'proyecto_id', 'inicio', 'fin', 'nota', 'estado', 'motivo'],
+        // Equipos de campo, etapa 2. El tipo de ausencia y su nota no se copian (dato personal).
+        'cuadrilla' => ['codigo', 'nombre', 'area_id', 'proceso_id', 'activo', 'version', 'integrante', 'lider', 'user_id'],
+        'ausencia' => ['user_id', 'tipo', 'desde', 'hasta', 'nota', 'estado', 'motivo'],
         // Inventario de consumo: material y movimientos de su libro (nombres de campo; motivos y referencias nunca se copian).
         'material' => ['codigo', 'nombre', 'unidad', 'area_id', 'proceso_id', 'ubicacion', 'descripcion', 'stock_minimo', 'punto_reorden',
             'activo', 'version', 'movimiento', 'tipo', 'cantidad', 'costo_unitario', 'actividad_id', 'mantenimiento_id', 'referencia', 'motivo',
@@ -148,6 +153,8 @@ class RegistrarAuditoria
         'traslado_material' => ['codigo', 'material_origen_id', 'area_destino_id', 'material_destino_id', 'cantidad', 'estado', 'movimiento_id'],
         'conteo_inventario' => ['codigo', 'area_id', 'almacen_id', 'estado', 'lineas', 'ajustes', 'version'],
         'registro_tiempo' => ['user_id', 'tarea_trabajo_id', 'mantenimiento_id', 'proyecto_id', 'estado'],
+        'cuadrilla' => ['codigo', 'area_id', 'proceso_id', 'activo', 'version', 'user_id', 'lider'],
+        'ausencia' => ['user_id', 'desde', 'hasta', 'estado'],
         // Identificadores, cantidades y existencias; nunca costos (B-23), motivos ni referencias.
         'material' => ['codigo', 'area_id', 'proceso_id', 'activo', 'stock_minimo', 'punto_reorden', 'version', 'movimiento_id', 'tipo',
             'cantidad', 'existencia_resultante', 'actividad_id', 'mantenimiento_id', 'almacen_id', 'controla_lotes', 'traslado_id', 'conteo_id'],
@@ -326,6 +333,12 @@ class RegistrarAuditoria
     public function registrarTiempo(string $accion, RegistroTiempo $registro, User $actor, array $campos = [], array $valores = []): void
     {
         $this->insertar($accion, 'registro_tiempo', $registro->id, null, $actor->id, $campos, $valores);
+    }
+
+    /** Equipos de campo, etapa 2: cuadrilla (alta, cambios, integrantes) o ausencia. */
+    public function registrarCampo(string $accion, Cuadrilla|Ausencia $registro, User $actor, array $campos = [], array $valores = []): void
+    {
+        $this->insertar($accion, $registro instanceof Cuadrilla ? 'cuadrilla' : 'ausencia', $registro->id, null, $actor->id, $campos, $valores);
     }
 
     /** Evento sobre un recurso o una de sus reservas (alta, cambio, reserva, entrega, liberación, cancelación). */
