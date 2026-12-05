@@ -109,10 +109,10 @@ class OrganizacionActivosFase1Test extends TestCase
         $ajeno = User::factory()->rol('supervisor')->create(['area_id' => $this->areaB->id]);
         $this->actingAs($ajeno)->get(route('infraestructuras.show', $infra))->assertForbidden();
 
-        // Menú: «Infraestructuras críticas» dentro de Organización; ya no es una pestaña de Activos.
+        // Menú: «Infraestructuras críticas» dentro de Gestión de activos (orden del asesor); ya no es una pestaña de Activos.
         $html = $this->actingAs($this->admin)->get(route('activos.index'))->assertOk()->getContent();
         preg_match('/<nav aria-label="Navegación principal".*?<\/nav>/s', $html, $nav);
-        $this->assertMatchesRegularExpression('/Organización.*Áreas.*Subáreas.*Infraestructuras críticas/su', html_entity_decode($nav[0]));
+        $this->assertMatchesRegularExpression('/Gestión de activos.*Activos.*Infraestructuras críticas.*Configuración.*Áreas.*Subáreas/su', html_entity_decode($nav[0]));
         $this->assertStringNotContainsString('Abrir ficha por código', $this->contenidoPrincipal($this->actingAs($this->admin)->get(route('activos.index'))));
 
         // Ficha del área: subáreas, infraestructuras y número de activos, sin historial de auditoría visible.

@@ -172,11 +172,17 @@ class FlujoInfraestructuraMantenimientoTest extends TestCase
         // Fase 2: cada opción lleva un icono decorativo; se compara solo su texto.
         preg_match_all('/<a [^>]*>(.*?)<\/a>/s', $nav[0], $textos);
         $textos[1] = array_map(fn (string $t) => trim(strip_tags($t)), $textos[1]);
-        // Orden por grupos: Inicio, Organización, Operaciones, Planificación, Administración, Contratación, Finanzas y Perfil.
-        $this->assertSame(['Panel de control', 'Notificaciones', 'Reportes', '¿Qué vas a trabajar hoy?', 'Áreas', 'Subáreas', 'Infraestructuras críticas',
-            'Activos', 'Tareas', 'Mantenimientos', 'Tickets', 'Proyectos', 'Calendario', 'Usuarios', 'Contratos', 'Monedas', 'Presupuestos'], array_map('html_entity_decode', $textos[1]));
+        // Orden pedido por el asesor: Inicio, Órdenes de trabajo, Mantenimiento preventivo, Gestión de activos, Gestión de
+        // inventario, Checklists e inspecciones, Gestión de proveedores, Gestión de equipos de campo, Adquisiciones,
+        // Análisis e informes y Configuración.
+        $this->assertSame(['Panel de control', 'Notificaciones', 'Órdenes de trabajo', 'Tickets y correctivos', 'Proyectos', 'Mantenimientos',
+            'Planes preventivos', 'Catálogo de actividades', 'Activos', 'Infraestructuras críticas', 'Recursos y reservas', 'Inspecciones',
+            'Plantillas de inspección', 'Proveedores', '¿Qué vas a trabajar hoy?', 'Tareas', 'Calendario', 'Contratos', 'Presupuestos', 'Reportes',
+            'Áreas', 'Subáreas', 'Usuarios', 'Monedas'], array_map('html_entity_decode', $textos[1]));
         preg_match_all('/<p class="menu-grupo">(.*?)<\/p>/', $nav[0], $grupos);
-        $this->assertSame(['Inicio', 'Organización', 'Operaciones', 'Planificación', 'Administración', 'Contratación', 'Finanzas'], array_map('html_entity_decode', $grupos[1]));
+        $this->assertSame(['Inicio', 'Órdenes de trabajo', 'Mantenimiento preventivo', 'Gestión de activos', 'Gestión de inventario',
+            'Checklists e inspecciones', 'Gestión de proveedores', 'Gestión de equipos de campo', 'Adquisiciones', 'Análisis e informes', 'Configuración'],
+            array_map('html_entity_decode', $grupos[1]));
         // «Mi perfil» y «Cerrar sesión» solo están en el menú del usuario del encabezado.
         $this->assertStringNotContainsString('Cerrar sesión', $nav[0]);
         $this->assertStringContainsString('Mi perfil', $html);
@@ -191,8 +197,6 @@ class FlujoInfraestructuraMantenimientoTest extends TestCase
                 $this->actingAs($u)->get($url)->assertOk();
             }
         }
-        // El módulo oculto conserva su ruta.
-        $this->actingAs($this->admin)->get(route('operaciones.index'))->assertOk();
     }
 
     public function test_flujo_activo_mantenimiento_y_costo_en_presupuesto_del_area(): void

@@ -337,7 +337,8 @@ class ContratosM82Test extends TestCase
         $this->assertStringContainsString('<option value="'.$this->proyecto->id.'">', $html);
         $this->assertMatchesRegularExpression('/data-pestanas-contratacion.*Contratos.*Proveedores/s', $html);
         preg_match('/<nav aria-label="Navegación principal".*?<\/nav>/s', $html, $nav);
-        $this->assertStringNotContainsString('Proveedores', $nav[0]);
+        // Orden del asesor: los proveedores tienen su propio grupo en el menú, además de la pestaña de Contratación.
+        $this->assertMatchesRegularExpression('/Gestión de proveedores.*Proveedores.*Adquisiciones.*Contratos/su', html_entity_decode($nav[0]));
 
         $this->get(route('contratos.nuevo', ['proyecto_id' => $this->proyecto->id]))->assertRedirect(route('contratos.create', $this->proyecto));
         $this->get(route('contratos.nuevo'))->assertSessionHasErrors('proyecto_id');

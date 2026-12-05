@@ -1,35 +1,44 @@
 @props(['title', 'seccion' => 'Mi cuenta'])
 @php
-    // Menú principal de la orientación «infraestructura crítica y mantenimiento». Los módulos que no figuran aquí
-    // conservan sus rutas, permisos y datos (se llega a ellos desde las fichas), pero no ocupan el menú principal.
+    // Menú principal ordenado según la revisión del asesor (referencia: estructura funcional de una plataforma de
+    // facility management): Inicio; Órdenes de trabajo; Mantenimiento preventivo; Gestión de activos; Gestión de
+    // inventario; Checklists e inspecciones; Gestión de proveedores; Gestión de equipos de campo; Adquisiciones;
+    // Análisis e informes; Configuración. Cada enlace aplica el mismo permiso que su ruta o su controlador.
     $u = auth()->user();
     $verTickets = $u->can('viewAny', \App\Models\Ticket::class);
-    // Orden de la barra lateral: Inicio, Organización, Operaciones, Planificación, Administración, Contratación, Finanzas y
-    // Perfil. Cada enlace aplica el mismo permiso que su ruta; los proveedores siguen dentro de Contratación.
     $enlaces = [
         ['grupo' => 'Inicio', 'ruta' => 'dashboard', 'activa' => ['dashboard', 'centro-mando'], 'texto' => 'Panel de control', 'icono' => 'panel', 'visible' => true],
         ['grupo' => 'Inicio', 'ruta' => 'notificaciones.index', 'activa' => 'notificaciones.*', 'texto' => 'Notificaciones', 'icono' => 'campana', 'visible' => true],
-        ['grupo' => 'Inicio', 'ruta' => 'reportes.index', 'activa' => ['reportes.*', 'tendencias.*', 'matriz-mantenimiento.*'], 'texto' => 'Reportes', 'icono' => 'reportes', 'visible' => app(\App\Support\Reportes\CatalogoReportes::class)->disponiblesPara($u) !== [] || $u->can('viewAny', \App\Models\Mantenimiento::class)],
-        ['grupo' => 'Inicio', 'ruta' => 'trabajo-hoy', 'activa' => ['trabajo-hoy', 'despacho*'], 'texto' => '¿Qué vas a trabajar hoy?', 'icono' => 'hoy', 'visible' => $u->puedeAcceder()],
-        ['grupo' => 'Organización', 'ruta' => 'areas.index', 'activa' => 'areas.*', 'texto' => 'Áreas', 'icono' => 'area', 'visible' => $u->can('viewAny', \App\Models\Area::class)],
-        ['grupo' => 'Organización', 'ruta' => 'procesos.index', 'activa' => ['procesos.*', 'subareas.*'], 'texto' => 'Subáreas', 'icono' => 'subarea', 'visible' => $u->can('viewAny', \App\Models\Proceso::class)],
-        ['grupo' => 'Organización', 'ruta' => 'infraestructuras.index', 'activa' => 'infraestructuras.*', 'texto' => 'Infraestructuras críticas', 'icono' => 'infraestructura', 'visible' => $u->can('viewAny', \App\Models\InfraestructuraCritica::class)],
-        ['grupo' => 'Organización', 'ruta' => 'activos.index', 'activa' => ['activos.*', 'tipos-activo.*', 'qr.*'], 'texto' => 'Activos', 'icono' => 'activo', 'visible' => $u->can('viewAny', \App\Models\Activo::class)],
-        ['grupo' => 'Organización', 'ruta' => 'tareas-trabajo.index', 'activa' => 'tareas-trabajo.*', 'texto' => 'Tareas', 'icono' => 'tareas', 'visible' => $u->can('viewAny', \App\Models\TareaTrabajo::class)],
-        ['grupo' => 'Operaciones', 'ruta' => 'mantenimientos.index', 'activa' => ['mantenimientos.*', 'prediccion.*'], 'texto' => 'Mantenimientos', 'icono' => 'mantenimiento', 'visible' => $u->can('viewAny', \App\Models\Mantenimiento::class)],
-        ['grupo' => 'Operaciones', 'ruta' => $verTickets ? 'tickets.index' : 'reportes-qr.index', 'activa' => ['tickets.*', 'reportes-qr.*'], 'texto' => 'Tickets', 'icono' => 'ticket', 'visible' => $verTickets || $u->can('viewAny', \App\Models\ReportePublico::class)],
-        ['grupo' => 'Operaciones', 'ruta' => 'proyectos.index', 'activa' => ['proyectos.*', 'obra-proyecto.*'], 'texto' => 'Proyectos', 'icono' => 'proyecto', 'visible' => $u->can('viewAny', \App\Models\Proyecto::class)],
-        ['grupo' => 'Planificación', 'ruta' => 'calendario', 'activa' => ['calendario*', 'gantt.*'], 'texto' => 'Calendario', 'icono' => 'calendario', 'visible' => true],
-        ['grupo' => 'Administración', 'ruta' => 'usuarios.index', 'activa' => 'usuarios.*', 'texto' => 'Usuarios', 'icono' => 'usuarios', 'visible' => $u->can('viewAny', \App\Models\User::class)],
-        ['grupo' => 'Contratación', 'ruta' => $u->can('viewAny', \App\Models\Contrato::class) ? 'contratos.index' : 'proveedores.index', 'activa' => ['contratos.*', 'proveedores.*'], 'texto' => 'Contratos', 'icono' => 'contrato', 'visible' => $u->can('viewAny', \App\Models\Contrato::class) || $u->can('viewAny', \App\Models\Proveedor::class)],
-        ['grupo' => 'Finanzas', 'ruta' => 'catalogos-presupuestarios.index', 'activa' => 'catalogos-presupuestarios.*', 'texto' => 'Monedas', 'icono' => 'moneda', 'visible' => $u->can('presupuestos.administrar')],
-        ['grupo' => 'Finanzas', 'ruta' => 'presupuestos-anuales.index', 'activa' => 'presupuestos-anuales.*', 'texto' => 'Presupuestos', 'icono' => 'presupuesto', 'visible' => $u->can('viewAny', \App\Models\PresupuestoAnual::class)],
+        ['grupo' => 'Órdenes de trabajo', 'ruta' => 'operaciones.index', 'activa' => ['operaciones.*', 'actividades.*'], 'texto' => 'Órdenes de trabajo', 'icono' => 'tareas', 'visible' => $u->can('viewAny', \App\Models\Operacion::class)],
+        ['grupo' => 'Órdenes de trabajo', 'ruta' => $verTickets ? 'tickets.index' : 'reportes-qr.index', 'activa' => ['tickets.*', 'reportes-qr.*'], 'texto' => 'Tickets y correctivos', 'icono' => 'ticket', 'visible' => $verTickets || $u->can('viewAny', \App\Models\ReportePublico::class)],
+        ['grupo' => 'Órdenes de trabajo', 'ruta' => 'proyectos.index', 'activa' => ['proyectos.*', 'obra-proyecto.*'], 'texto' => 'Proyectos', 'icono' => 'proyecto', 'visible' => $u->can('viewAny', \App\Models\Proyecto::class)],
+        ['grupo' => 'Mantenimiento preventivo', 'ruta' => 'mantenimientos.index', 'activa' => ['mantenimientos.*', 'prediccion.*'], 'texto' => 'Mantenimientos', 'icono' => 'mantenimiento', 'visible' => $u->can('viewAny', \App\Models\Mantenimiento::class)],
+        ['grupo' => 'Mantenimiento preventivo', 'ruta' => 'planes.index', 'activa' => 'planes.*', 'texto' => 'Planes preventivos', 'icono' => 'calendario', 'visible' => $u->can('viewAny', \App\Models\PlanMantenimiento::class)],
+        ['grupo' => 'Mantenimiento preventivo', 'ruta' => 'catalogo.index', 'activa' => 'catalogo.*', 'texto' => 'Catálogo de actividades', 'icono' => 'etiqueta', 'visible' => $u->can('viewAny', \App\Models\CatalogoActividad::class)],
+        ['grupo' => 'Gestión de activos', 'ruta' => 'activos.index', 'activa' => ['activos.*', 'tipos-activo.*', 'qr.*', 'variables-medicion.*'], 'texto' => 'Activos', 'icono' => 'activo', 'visible' => $u->can('viewAny', \App\Models\Activo::class)],
+        ['grupo' => 'Gestión de activos', 'ruta' => 'infraestructuras.index', 'activa' => 'infraestructuras.*', 'texto' => 'Infraestructuras críticas', 'icono' => 'infraestructura', 'visible' => $u->can('viewAny', \App\Models\InfraestructuraCritica::class)],
+        ['grupo' => 'Gestión de inventario', 'ruta' => 'recursos.index', 'activa' => ['recursos.*', 'prestamos.*'], 'texto' => 'Recursos y reservas', 'icono' => 'subarea', 'visible' => $u->can('viewAny', \App\Models\Recurso::class)],
+        ['grupo' => 'Checklists e inspecciones', 'ruta' => 'inspecciones.index', 'activa' => 'inspecciones.*', 'texto' => 'Inspecciones', 'icono' => 'exito', 'visible' => $u->can('viewAny', \App\Models\Inspeccion::class)],
+        ['grupo' => 'Checklists e inspecciones', 'ruta' => 'plantillas-inspeccion.index', 'activa' => 'plantillas-inspeccion.*', 'texto' => 'Plantillas de inspección', 'icono' => 'reportes', 'visible' => $u->can('viewAny', \App\Models\PlantillaInspeccion::class)],
+        ['grupo' => 'Gestión de proveedores', 'ruta' => 'proveedores.index', 'activa' => 'proveedores.*', 'texto' => 'Proveedores', 'icono' => 'usuarios', 'visible' => $u->can('viewAny', \App\Models\Proveedor::class)],
+        ['grupo' => 'Gestión de equipos de campo', 'ruta' => 'trabajo-hoy', 'activa' => ['trabajo-hoy', 'despacho*'], 'texto' => '¿Qué vas a trabajar hoy?', 'icono' => 'hoy', 'visible' => $u->puedeAcceder()],
+        ['grupo' => 'Gestión de equipos de campo', 'ruta' => 'tareas-trabajo.index', 'activa' => 'tareas-trabajo.*', 'texto' => 'Tareas', 'icono' => 'tareas', 'visible' => $u->can('viewAny', \App\Models\TareaTrabajo::class)],
+        ['grupo' => 'Gestión de equipos de campo', 'ruta' => 'calendario', 'activa' => ['calendario*', 'gantt.*'], 'texto' => 'Calendario', 'icono' => 'calendario', 'visible' => true],
+        ['grupo' => 'Adquisiciones', 'ruta' => 'contratos.index', 'activa' => 'contratos.*', 'texto' => 'Contratos', 'icono' => 'contrato', 'visible' => $u->can('viewAny', \App\Models\Contrato::class)],
+        ['grupo' => 'Adquisiciones', 'ruta' => 'presupuestos-anuales.index', 'activa' => 'presupuestos-anuales.*', 'texto' => 'Presupuestos', 'icono' => 'presupuesto', 'visible' => $u->can('viewAny', \App\Models\PresupuestoAnual::class)],
+        ['grupo' => 'Análisis e informes', 'ruta' => 'reportes.index', 'activa' => ['reportes.*', 'tendencias.*', 'matriz-mantenimiento.*'], 'texto' => 'Reportes', 'icono' => 'reportes', 'visible' => app(\App\Support\Reportes\CatalogoReportes::class)->disponiblesPara($u) !== [] || $u->can('viewAny', \App\Models\Mantenimiento::class)],
+        ['grupo' => 'Configuración', 'ruta' => 'areas.index', 'activa' => 'areas.*', 'texto' => 'Áreas', 'icono' => 'area', 'visible' => $u->can('viewAny', \App\Models\Area::class)],
+        ['grupo' => 'Configuración', 'ruta' => 'procesos.index', 'activa' => ['procesos.*', 'subareas.*'], 'texto' => 'Subáreas', 'icono' => 'subarea', 'visible' => $u->can('viewAny', \App\Models\Proceso::class)],
+        ['grupo' => 'Configuración', 'ruta' => 'usuarios.index', 'activa' => 'usuarios.*', 'texto' => 'Usuarios', 'icono' => 'usuarios', 'visible' => $u->can('viewAny', \App\Models\User::class)],
+        ['grupo' => 'Configuración', 'ruta' => 'catalogos-presupuestarios.index', 'activa' => 'catalogos-presupuestarios.*', 'texto' => 'Monedas', 'icono' => 'moneda', 'visible' => $u->can('presupuestos.administrar')],
         ['grupo' => 'Perfil', 'ruta' => 'perfil.edit', 'activa' => 'perfil.*', 'texto' => 'Mi perfil', 'icono' => 'perfil', 'visible' => $u->can('perfil.ver')],
     ];
     $menu = collect($enlaces)->where('visible')->map(fn ($e) => $e + ['actual' => request()->routeIs(...(array) $e['activa'])]);
     $actual = $menu->firstWhere('actual');
-    // Si la vista declara como sección el nombre del grupo («Organización / Organización»), se muestra la opción activa.
-    $seccionVisible = $actual !== null && $seccion === $actual['grupo'] ? $actual['texto'] : $seccion;
+    // Si la vista declara como sección el nombre de su grupo, o el de un grupo del menú anterior («Organización»,
+    // «Planificación»…), la ubicación muestra la opción activa en lugar de repetir un grupo que ya no existe.
+    $gruposGenericos = ['Inicio', 'Organización', 'Operaciones', 'Planificación', 'Administración', 'Contratación', 'Finanzas', 'Gestión operativa'];
+    $seccionVisible = $actual !== null && ($seccion === $actual['grupo'] || in_array($seccion, $gruposGenericos, true)) ? $actual['texto'] : $seccion;
     $sinLeer = $u->unreadNotifications()->count();
     // Fase 1 (J) / Fase 2 (E): campana con los últimos avisos propios (sin push ni WebSockets).
     $recientes = $u->notifications()->latest()->orderByDesc('id')->limit(6)->get();
