@@ -20,6 +20,7 @@
                         <div class="flex gap-1"><dt>ID:</dt><dd class="font-semibold text-slate-700">{{ $usuario->id }}</dd></div>
                         <div class="flex gap-1"><dt>Registro:</dt><dd class="font-semibold text-slate-700">{{ $usuario->created_at?->timezone($zona)->format('d/m/Y') ?? 'Sin dato' }}</dd></div>
                         <div class="flex gap-1"><dt>Último acceso:</dt><dd class="font-semibold text-slate-700">{{ $usuario->ultimo_acceso_at?->timezone($zona)->format('d/m/Y H:i') ?? 'Nunca' }}</dd></div>
+                        <div class="flex gap-1"><dt>Verificación en 2 pasos:</dt><dd class="font-semibold text-slate-700" data-dos-pasos-usuario>{{ $usuario->tieneDosPasos() ? 'Activa' : 'Inactiva' }}</dd></div>
                     </dl>
                 </div>
             </div>
@@ -43,6 +44,21 @@
             </div>
         </div>
     </section>
+    @if($usuario->tieneDosPasos() || $usuario->dos_pasos_secreto !== null)
+        @can('restablecerDosPasos', $usuario)
+            <section class="panel mb-6" aria-labelledby="restablecer-dos-pasos">
+                <h2 id="restablecer-dos-pasos" class="text-lg font-semibold">Restablecer verificación en 2 pasos</h2>
+                <p class="ayuda">Solo si la persona perdió el teléfono y sus códigos de recuperación. Confirma su identidad antes; deberá activarla de nuevo.</p>
+                <form method="POST" action="{{ route('usuarios.dos-pasos.restablecer', $usuario) }}" class="mt-3 flex flex-wrap items-end gap-3" novalidate>@csrf
+                    <div class="min-w-64 flex-1"><label for="motivo_dos_pasos" class="mb-1 block text-sm font-medium">Motivo</label>
+                        <input id="motivo_dos_pasos" name="motivo_dos_pasos" class="campo" maxlength="1000" required @error('motivo_dos_pasos') aria-invalid="true" aria-describedby="motivo_dos_pasos-error" @enderror>
+                        @error('motivo_dos_pasos')<p id="motivo_dos_pasos-error" class="error-campo">{{ $message }}</p>@enderror</div>
+                    <button type="submit" class="boton-peligro">Restablecer</button>
+                </form>
+            </section>
+        @endcan
+    @endif
+
 
     <div class="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
         <div class="min-w-0 space-y-6">

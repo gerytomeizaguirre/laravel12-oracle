@@ -54,6 +54,11 @@
                     <div class="flex justify-end sm:col-span-2"><button class="boton" type="submit">Actualizar contraseña</button></div>
                 </form>
             </section>
+            <section class="panel" aria-labelledby="dos-pasos-titulo">
+                <h2 id="dos-pasos-titulo" class="text-lg font-semibold">Verificación en 2 pasos</h2>
+                <p class="mt-1 text-sm leading-6 text-slate-500">{{ auth()->user()->tieneDosPasos() ? 'Activa: al iniciar sesión se pide también un código de tu aplicación autenticadora.' : 'Inactiva: agrega un código de tu teléfono además de la contraseña.' }}</p>
+                <a class="boton-secundario mt-4" href="{{ route('perfil.dos-pasos') }}">{{ auth()->user()->tieneDosPasos() ? 'Administrar' : 'Activar' }}</a>
+            </section>
         </div>
     </div>
 </x-layouts.cuenta>

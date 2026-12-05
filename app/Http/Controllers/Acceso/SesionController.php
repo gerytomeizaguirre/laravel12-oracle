@@ -31,11 +31,12 @@ class SesionController extends Controller
             ]);
         }
 
-        if (! Auth::guard('web')->attemptWhen(
-            $request->only('email', 'password'),
-            fn (User $user) => $user->puedeAcceder(),
-            $request->boolean('remember'),
-        )) {
+        // La contraseña se valida sin abrir la sesión: con verificación en 2 pasos (D-35) la sesión se abre después del
+        // segundo paso, de modo que el evento de acceso y sus avisos no ocurren antes.
+        $credenciales = $request->only('email', 'password');
+        $proveedor = Auth::guard('web')->getProvider();
+        $usuario = $proveedor->retrieveByCredentials($credenciales);
+        if (! $usuario instanceof User || ! $proveedor->validateCredentials($usuario, $credenciales) || ! $usuario->puedeAcceder()) {
             RateLimiter::hit($key, 60);
             $auditoria->registrar('acceso.fallido');
 
@@ -43,15 +44,32 @@ class SesionController extends Controller
                 'email' => 'Las credenciales ingresadas no son válidas. Verifica tu correo y contraseña.',
             ]);
         }
-
+        $proveedor->rehashPasswordIfRequired($usuario, $credenciales);
         RateLimiter::clear($key);
+
+        if ($usuario->tieneDosPasos()) {
+            $request->session()->regenerate();
+            $request->session()->put(DesafioDosPasosController::SESION, [
+                'usuario' => $usuario->id, 'recordar' => $request->boolean('remember'),
+                'expira' => now()->addMinutes((int) config('seguridad.dos_pasos.minutos_desafio', 5))->timestamp,
+            ]);
+
+            return redirect()->route('login.dos-pasos');
+        }
+
+        return self::abrirSesion($request, $usuario, $request->boolean('remember'), $auditoria);
+    }
+
+    /** Abre la sesión ya autenticada (con o sin segundo paso): regenera la sesión, registra el acceso y redirige. */
+    public static function abrirSesion(Request $request, User $usuario, bool $recordar, RegistrarAuditoria $auditoria, bool $dosPasos = false): RedirectResponse
+    {
+        Auth::guard('web')->login($usuario, $recordar);
         $request->session()->regenerate();
-        $usuario = $request->user();
         $request->session()->put('password_hash_web', Auth::guard('web')->hashPasswordForCookie($usuario->password));
 
-        DB::transaction(function () use ($usuario, $auditoria) {
+        DB::transaction(function () use ($usuario, $auditoria, $dosPasos) {
             $usuario->forceFill(['ultimo_acceso_at' => now()])->save();
-            $auditoria->registrar('acceso.iniciado', $usuario);
+            $auditoria->registrar('acceso.iniciado', $usuario, $dosPasos ? ['dos_pasos'] : []);
         });
 
         // RF-030: tras acceder se muestra «¿Qué va a trabajar hoy?» (los cuatro roles consultan procesos).

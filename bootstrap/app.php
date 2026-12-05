@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Middleware\AuditarDescargaPrivada;
+use App\Http\Middleware\ExigirDosPasos;
 use App\Http\Middleware\ProtegerPaginasDeCuenta;
 use App\Http\Middleware\VerificarCuentaActiva;
 use App\Support\Concurrencia\ErrorConcurrencia;
@@ -23,6 +24,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->redirectUsersTo(fn () => route('perfil.edit'));
         $middleware->alias([
             'cuenta.activa' => VerificarCuentaActiva::class,
+            'dos.pasos' => ExigirDosPasos::class,
             'cuenta.privada' => ProtegerPaginasDeCuenta::class,
         ]);
     })

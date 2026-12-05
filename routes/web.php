@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Acceso\ContrasenaController;
+use App\Http\Controllers\Acceso\DesafioDosPasosController;
 use App\Http\Controllers\Acceso\InvitacionController;
 use App\Http\Controllers\Acceso\SesionController;
 use App\Http\Controllers\Actividades\ActividadController;
@@ -27,6 +28,7 @@ use App\Http\Controllers\Notificaciones\NotificacionController;
 use App\Http\Controllers\Operaciones\AutorizacionOperacionController;
 use App\Http\Controllers\Operaciones\OperacionController;
 use App\Http\Controllers\Operaciones\RecepcionOperacionController;
+use App\Http\Controllers\Perfil\DosPasosController;
 use App\Http\Controllers\Perfil\PerfilController;
 use App\Http\Controllers\Presupuestos\AjustePoscierreController;
 use App\Http\Controllers\Presupuestos\CatalogoPresupuestarioController;
@@ -88,6 +90,10 @@ Route::middleware('cuenta.privada')->group(function () {
     Route::middleware('guest')->group(function () {
         Route::get('/iniciar-sesion', [SesionController::class, 'create'])->name('login');
         Route::post('/iniciar-sesion', [SesionController::class, 'store'])->middleware('throttle:acceso')->name('login.store');
+        // Verificación en 2 pasos (D-35): segundo paso del acceso, tras validar la contraseña.
+        Route::get('/iniciar-sesion/verificacion', [DesafioDosPasosController::class, 'create'])->name('login.dos-pasos');
+        Route::post('/iniciar-sesion/verificacion', [DesafioDosPasosController::class, 'store'])->middleware('throttle:acceso')->name('login.dos-pasos.store');
+        Route::post('/iniciar-sesion/verificacion/cancelar', [DesafioDosPasosController::class, 'cancelar'])->name('login.dos-pasos.cancelar');
         Route::get('/recuperar-contrasena', [ContrasenaController::class, 'request'])->name('password.request');
         Route::post('/recuperar-contrasena', [ContrasenaController::class, 'email'])->middleware('throttle:recuperacion')->name('password.email');
         Route::get('/restablecer-contrasena/{token}', [ContrasenaController::class, 'reset'])->name('password.reset');
@@ -98,7 +104,7 @@ Route::middleware('cuenta.privada')->group(function () {
 
     Route::post('/cerrar-sesion', [SesionController::class, 'destroy'])->middleware('auth')->name('logout');
 
-    Route::middleware(['auth', 'cuenta.activa', 'auth.session'])->group(function () {
+    Route::middleware(['auth', 'cuenta.activa', 'auth.session', 'dos.pasos'])->group(function () {
         Route::get('/panel', [DashboardController::class, 'index'])->name('dashboard');
         // Fase 1 (J): los indicadores anteriores del panel (M11.1) se conservan en una página secundaria.
         Route::get('/panel/indicadores', [DashboardController::class, 'indicadores'])->name('panel.indicadores');
@@ -152,6 +158,14 @@ Route::middleware('cuenta.privada')->group(function () {
         Route::get('/mi-perfil', [PerfilController::class, 'edit'])->middleware('can:perfil.ver')->name('perfil.edit');
         Route::patch('/mi-perfil', [PerfilController::class, 'update'])->middleware(['can:perfil.actualizar', 'throttle:contrasenas'])->name('perfil.update');
         Route::put('/mi-perfil/contrasena', [PerfilController::class, 'password'])->middleware(['can:perfil.contrasena', 'throttle:contrasenas'])->name('perfil.password');
+        // Verificación en 2 pasos de la propia cuenta (D-35).
+        Route::middleware('can:perfil.ver')->controller(DosPasosController::class)->prefix('mi-perfil/verificacion-dos-pasos')->group(function () {
+            Route::get('/', 'show')->name('perfil.dos-pasos');
+            Route::post('/iniciar', 'iniciar')->name('perfil.dos-pasos.iniciar');
+            Route::post('/confirmar', 'confirmar')->middleware('throttle:contrasenas')->name('perfil.dos-pasos.confirmar');
+            Route::post('/codigos', 'regenerar')->middleware('throttle:contrasenas')->name('perfil.dos-pasos.regenerar');
+            Route::post('/desactivar', 'desactivar')->middleware('throttle:contrasenas')->name('perfil.dos-pasos.desactivar');
+        });
 
         // F1.4: navegación «¿Qué va a trabajar hoy?». Solo consulta; el alcance lo da proceso_usuario.
         Route::middleware('can:viewAny,'.Proceso::class)->prefix('despacho')->controller(DespachoController::class)->group(function () {
@@ -173,6 +187,7 @@ Route::middleware('cuenta.privada')->group(function () {
                 Route::patch('/{usuario}/desactivar', 'desactivar')->whereNumber('usuario')->name('desactivar');
                 Route::post('/{usuario}/enviar-acceso', 'enviarAcceso')->whereNumber('usuario')
                     ->middleware('throttle:contrasenas')->name('enviar-acceso');
+                Route::post('/{usuario}/dos-pasos/restablecer', 'restablecerDosPasos')->whereNumber('usuario')->name('dos-pasos.restablecer');
             });
 
         // Áreas: los cuatro roles consultan según su alcance; solo Administrador administra.

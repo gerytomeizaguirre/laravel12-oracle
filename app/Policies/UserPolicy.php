@@ -43,4 +43,10 @@ class UserPolicy
     {
         return $actor->tienePermiso('usuarios.administrar') && ! $actor->is($usuario);
     }
+
+    /** Verificación en 2 pasos (D-35): un Administrador la restablece en otra cuenta, nunca en la propia. */
+    public function restablecerDosPasos(User $actor, User $usuario): bool
+    {
+        return $actor->tienePermiso('usuarios.administrar') && ! $actor->is($usuario);
+    }
 }

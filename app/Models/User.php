@@ -41,6 +41,8 @@ class User extends Authenticatable
     protected $hidden = [
         'password',
         'remember_token',
+        'dos_pasos_secreto',
+        'dos_pasos_recuperacion',
     ];
 
     /**
@@ -57,6 +59,11 @@ class User extends Authenticatable
             'ultimo_acceso_at' => 'datetime',
             'contrasena_pendiente' => 'boolean',
             'invitacion_enviada_at' => 'datetime',
+            // Verificación en 2 pasos (D-35): secreto y hashes de recuperación cifrados con la clave de la aplicación.
+            'dos_pasos_secreto' => 'encrypted',
+            'dos_pasos_recuperacion' => 'encrypted:array',
+            'dos_pasos_confirmado_at' => 'datetime',
+            'dos_pasos_ultimo_paso' => 'integer',
         ];
     }
 
@@ -176,6 +183,12 @@ class User extends Authenticatable
     public function rolDefinido(): ?Rol
     {
         return Rol::tryFrom((string) $this->rol);
+    }
+
+    /** Verificación en 2 pasos activa (confirmada con un código válido). */
+    public function tieneDosPasos(): bool
+    {
+        return $this->dos_pasos_confirmado_at !== null && $this->dos_pasos_secreto !== null;
     }
 
     public function puedeAcceder(): bool

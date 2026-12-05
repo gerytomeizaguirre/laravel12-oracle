@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Usuarios;
 
+use App\Actions\Seguridad\GestionDosPasos;
 use App\Actions\Usuarios\ActualizarUsuario;
 use App\Actions\Usuarios\CambiarEstadoUsuario;
 use App\Actions\Usuarios\CrearUsuario;
@@ -135,5 +136,14 @@ class UsuarioController extends Controller
         return back()->with('status', $accion === 'invitacion.enviada'
             ? 'Se envió una nueva invitación de un solo uso.'
             : 'Se envió un enlace temporal para restablecer la contraseña.');
+    }
+
+    /** Verificación en 2 pasos (D-35): restablecerla en otra cuenta (pérdida del teléfono), con motivo. */
+    public function restablecerDosPasos(Request $request, User $usuario, GestionDosPasos $dosPasos): RedirectResponse
+    {
+        Gate::authorize('restablecerDosPasos', $usuario);
+        $dosPasos->restablecer($request->user(), $usuario, $request->input('motivo_dos_pasos'));
+
+        return back()->with('status', 'Verificación en 2 pasos restablecida: la persona deberá activarla de nuevo.');
     }
 }
