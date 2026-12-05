@@ -35,6 +35,7 @@ use App\Support\Mantenimientos\AvisosTareas;
 use App\Support\Presupuestos\AvisosPresupuesto;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Seeder;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
 use RuntimeException;
@@ -180,13 +181,23 @@ class DemoAmpliacionSeeder extends Seeder
         }
 
         // Presupuestos de otros años (historial y año siguiente), todos demostrativos y distribuidos 40/35/25.
+        // Un presupuesto de un año pasado es solo consulta (PresupuestoAnualPolicy::update), así que cada uno se crea y
+        // distribuye con el reloj situado en su propio año, como habría ocurrido entonces; las reglas no se eluden.
         $hnl = Moneda::query()->where('codigo', 'HNL')->firstOrFail();
         $areasBase = Area::query()->whereIn('codigo', ['DEMO-A', 'DEMO-B', 'DEMO-C'])->orderBy('codigo')->pluck('id')->all();
         foreach ([[$h->year - 3, '820000'], [$h->year - 2, '880000'], [$h->year - 1, '950000'], [$h->year + 1, '1100000']] as [$anio, $monto]) {
             if (! PresupuestoAnual::query()->where('anio', $anio)->exists()) {
-                $p = $presupuestos->crear($this->admin, ['anio' => $anio, 'moneda_id' => $hnl->id, 'monto_total' => $monto, 'demostrativo' => true,
-                    'descripcion' => 'Presupuesto DEMOSTRATIVO '.$anio.' (sin valor institucional).']);
-                $presupuestos->distribuir($this->admin, $p, array_combine($areasBase, [40, 35, 25]), 'Distribución demostrativa');
+                $reloj = Carbon::getTestNow();
+                if ($anio < $h->year) {
+                    Carbon::setTestNow(CarbonImmutable::create($anio, 1, 15, 9, 0, 0, Operacion::ZONA));
+                }
+                try {
+                    $p = $presupuestos->crear($this->admin, ['anio' => $anio, 'moneda_id' => $hnl->id, 'monto_total' => $monto, 'demostrativo' => true,
+                        'descripcion' => 'Presupuesto DEMOSTRATIVO '.$anio.' (sin valor institucional).']);
+                    $presupuestos->distribuir($this->admin, $p, array_combine($areasBase, [40, 35, 25]), 'Distribución demostrativa');
+                } finally {
+                    Carbon::setTestNow($reloj);
+                }
             }
         }
 

@@ -171,10 +171,10 @@
             <p class="mt-2 text-sm" data-monto="gasto-proyecto">Gasto real confirmado:
                 @forelse($gastosProyecto as $codigoMoneda => $importeGasto){{ \App\Support\Presupuestos\Dinero::simbolo($codigoMoneda) }} {{ \App\Support\Presupuestos\Dinero::formatear($importeGasto) }}@if(! $loop->last) · @endif @empty sin gastos confirmados @endforelse
                 <span class="text-slate-600">(distinto del avance físico, del valor contractual y de lo comprometido).</span>
-                <a class="enlace" href="{{ route('operaciones.presupuesto.gastos.index', $orden) }}">Consultar gastos de la orden</a></p>
+                @if($ordenConPresupuesto)<a class="enlace" href="{{ route('operaciones.presupuesto.gastos.index', $orden) }}">Consultar gastos de la orden</a>@endif</p>
             <p class="mt-1 text-sm" data-monto="pago-proyecto">Pagado (registrado como efectuado):
                 @forelse($pagosProyecto as $codigoMoneda => $importePago){{ \App\Support\Presupuestos\Dinero::simbolo($codigoMoneda) }} {{ \App\Support\Presupuestos\Dinero::formatear($importePago) }}@if(! $loop->last) · @endif @empty sin pagos registrados @endforelse
-                <a class="enlace" href="{{ route('operaciones.presupuesto.pagos.index', $orden) }}">Consultar pagos de la orden</a></p>
+                @if($ordenConPresupuesto)<a class="enlace" href="{{ route('operaciones.presupuesto.pagos.index', $orden) }}">Consultar pagos de la orden</a>@endif</p>
         @endif
         @if($gastosProyecto === null)<p class="mt-2 text-sm text-slate-600">Tu acceso no incluye los importes de la orden central.</p>@endif
     </section>

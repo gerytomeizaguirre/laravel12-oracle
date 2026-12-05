@@ -23,7 +23,7 @@
     <section class="panel mb-6" aria-labelledby="ubicacion-titulo">
         <h2 id="ubicacion-titulo" class="text-lg font-semibold">Ubicación organizacional</h2>
         <dl class="mt-4 grid gap-4 text-sm sm:grid-cols-2 lg:grid-cols-4">
-            <div><dt class="text-xs font-semibold uppercase text-slate-500">Área</dt><dd class="mt-1">@if($infraestructura->area)<a class="enlace" href="{{ route('areas.show', $infraestructura->area) }}">{{ $infraestructura->area->nombre }}</a>@endif</dd></div>
+            <div><dt class="text-xs font-semibold uppercase text-slate-500">Área</dt><dd class="mt-1">@if($infraestructura->area)@can('view', $infraestructura->area)<a class="enlace" href="{{ route('areas.show', $infraestructura->area) }}">{{ $infraestructura->area->nombre }}</a>@else{{ $infraestructura->area->nombre }} @endcan @endif</dd></div>
             <div><dt class="text-xs font-semibold uppercase text-slate-500">Subárea</dt><dd class="mt-1">{{ $infraestructura->subarea?->nombre ?? 'Sin subárea' }}</dd></div>
             <div><dt class="text-xs font-semibold uppercase text-slate-500">Ubicación</dt><dd class="mt-1">{{ $infraestructura->ubicacion ?? 'Sin registrar' }}</dd></div>
             <div><dt class="text-xs font-semibold uppercase text-slate-500">Activos asociados</dt><dd class="mt-1">{{ $activos->count() }}</dd></div>

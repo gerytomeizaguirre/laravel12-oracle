@@ -92,7 +92,7 @@
             <ul class="mt-3 grid gap-2 text-sm">
                 @foreach($incidencias as $c)
                     <li class="rounded-lg border p-3" data-incidencia="{{ $c['clave'] }}"><strong>{{ $c['etiqueta'] }}.</strong> {{ $c['detalle'] }}
-                        @if(isset($enlaces[$c['clave']]) && ($c['clave'] !== 'presupuesto' || $evaluacion['presupuesto_id']))<a class="enlace ml-1" href="{{ $enlaces[$c['clave']] }}">Revisar<span class="sr-only"> {{ $c['etiqueta'] }}</span></a>@endif
+                        @if(isset($enlaces[$c['clave']]) && (! in_array($c['clave'], ['presupuesto', 'gastos', 'evidencias', 'pagos'], true) || $evaluacion['presupuesto_id']))<a class="enlace ml-1" href="{{ $enlaces[$c['clave']] }}">Revisar<span class="sr-only"> {{ $c['etiqueta'] }}</span></a>@endif
                     </li>
                 @endforeach
             </ul>

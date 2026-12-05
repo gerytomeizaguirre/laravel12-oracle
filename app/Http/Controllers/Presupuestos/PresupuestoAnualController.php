@@ -58,7 +58,7 @@ class PresupuestoAnualController extends Controller
         $actor = $request->user();
         $presupuesto->load(['moneda', 'asignaciones.area:id,codigo,nombre', 'historial.area:id,nombre', 'historial.registradoPor:id,name']);
         $presupuesto->load(['movimientos' => fn ($q) => $q->orderBy('fecha')->orderBy('id'),
-            'movimientos.area:id,nombre', 'movimientos.mantenimiento:id,codigo,nombre', 'movimientos.proyecto:id,codigo', 'movimientos.moneda']);
+            'movimientos.area:id,nombre', 'movimientos.mantenimiento:id,codigo,nombre', 'movimientos.proyecto:id,codigo,operacion_id,coordinador_id', 'movimientos.proyecto.operacion', 'movimientos.moneda']);
         $visibles = PresupuestoAnualPolicy::areasVisibles($actor);
         $filtros = $request->validate([
             'area' => ['nullable', 'integer', 'min:1'],
@@ -81,7 +81,8 @@ class PresupuestoAnualController extends Controller
         $mayores = fn (string $relacion, callable $etiqueta, string $ruta) => $gastosVisibles->filter(fn ($m) => $m->{$relacion} !== null)
             ->groupBy(fn ($m) => $m->{$relacion}->id)
             ->map(fn ($grupo) => ['clave' => (string) $grupo->first()->{$relacion}->id, 'etiqueta' => $etiqueta($grupo->first()->{$relacion}),
-                'url' => route($ruta, $grupo->first()->{$relacion}), 'valor' => (int) $grupo->sum(fn ($m) => PresupuestoAnual::centavos($m->monto))])
+                // Solo se enlaza lo que la cuenta puede abrir; el resto se muestra como texto.
+                'url' => $actor->can('view', $grupo->first()->{$relacion}) ? route($ruta, $grupo->first()->{$relacion}) : null, 'valor' => (int) $grupo->sum(fn ($m) => PresupuestoAnual::centavos($m->monto))])
             ->sortByDesc('valor')->take(5)->values()->all();
         $totalCentavos = PresupuestoAnual::centavos($presupuesto->monto_total);
         $distribuido = (int) $presupuesto->asignaciones->sum(fn ($a) => $presupuesto->montoArea($a));

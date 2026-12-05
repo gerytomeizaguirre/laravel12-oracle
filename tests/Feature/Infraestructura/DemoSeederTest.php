@@ -97,6 +97,19 @@ class DemoSeederTest extends TestCase
             $this->assertGreaterThanOrEqual(7, MovimientoPresupuesto::query()->where('presupuesto_anual_id', $p->id)
                 ->where('area_id', $area->id)->count(), $codigo);
         }
+        // Presupuestos de otros años: distribuidos 40/35/25 en su propio año; los pasados quedan históricos (solo consulta)
+        // y el reloj de la siembra vuelve al instante de la prueba.
+        $this->assertSame('2026-12-02 09:00', now(Operacion::ZONA)->format('Y-m-d H:i'));
+        foreach ([2023, 2024, 2025, 2027] as $anio) {
+            $otro = PresupuestoAnual::query()->with('asignaciones')->where('anio', $anio)->firstOrFail();
+            $this->assertTrue($otro->demostrativo, (string) $anio);
+            $this->assertSame(100.0, $otro->porcentajeAsignado(), (string) $anio);
+            $this->assertCount(3, $otro->asignaciones, (string) $anio);
+            $this->assertSame($anio < 2026, $otro->esHistorico(), (string) $anio);
+            if ($anio < 2026) {
+                $this->assertSame($anio, (int) $otro->created_at->year, (string) $anio);
+            }
+        }
         $this->assertSame(1, Mantenimiento::query()->where('tipo', 'correctivo')->whereNotNull('reporte_publico_id')->count());
 
         $operador = User::query()->where('email', 'operador@demo.sigo')->firstOrFail();

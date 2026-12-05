@@ -21,6 +21,7 @@ use App\Http\Requests\Proyectos\ListarProyectosSolicitud;
 use App\Http\Requests\Proyectos\RegistrarJustificacionSolicitud;
 use App\Models\Contrato;
 use App\Models\Operacion;
+use App\Models\Presupuesto;
 use App\Models\Proceso;
 use App\Models\Proyecto;
 use App\Models\VinculoTicketProyecto;
@@ -184,6 +185,8 @@ class ProyectoController extends Controller
             'estadosRecepcion' => $estadosRecepcion,
             'requisitoEntregables' => $conformidad->requisito($proyecto->operacion),
             'orden' => $proyecto->operacion,
+            // Los listados de gastos y pagos exigen el presupuesto de la orden; sin él no se ofrecen enlaces que darían 404.
+            'ordenConPresupuesto' => $proyecto->operacion !== null && Presupuesto::query()->where('operacion_id', $proyecto->operacion->id)->exists(),
             // M10.3: gasto confirmado del proyecto por moneda, solo para quien consulta el presupuesto de su orden.
             'gastosProyecto' => $actor->can('verDetalleEconomico', $proyecto->operacion) ? app(GastosReales::class)->totalesProyecto($proyecto->id) : null,
             // M10.4: pagado neto por moneda con el mismo permiso.
