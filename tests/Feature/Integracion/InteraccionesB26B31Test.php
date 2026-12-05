@@ -94,7 +94,8 @@ class InteraccionesB26B31Test extends TestCase
             // Fase 2 (CRUD): infraestructura de la falla reportada en el ticket (aditiva, nula).
             '2028_12_02_000001_agregar_infraestructura_tickets',
             '2028_12_05_000001_crear_inventario_materiales', '2028_12_06_000001_crear_adquisiciones',
-            '2028_12_07_000001_ampliar_inventario_etapa2', '2028_12_07_000002_ampliar_adquisiciones_etapa2'],
+            '2028_12_07_000001_ampliar_inventario_etapa2', '2028_12_07_000002_ampliar_adquisiciones_etapa2',
+            '2028_12_08_000001_crear_registros_tiempo'],
             DB::table('migrations')->where('migration', '>=', '2028_07_01')->orderBy('id')->pluck('migration')->all());
         $this->assertTrue(DB::table('migrations')->where('migration', '2028_03_02_000001_contratacion_independiente_d06')->exists());
         $this->assertTrue(\Schema::hasColumn('proveedores', 'tipo'));

@@ -26,6 +26,7 @@ use App\Models\Proceso;
 use App\Models\Proveedor;
 use App\Models\Proyecto;
 use App\Models\Recurso;
+use App\Models\RegistroTiempo;
 use App\Models\SolicitudCompra;
 use App\Models\Subarea;
 use App\Models\Ticket;
@@ -49,6 +50,8 @@ class RegistrarAuditoria
         'almacen' => ['codigo', 'nombre', 'area_id', 'ubicacion', 'activo', 'version'],
         'traslado_material' => ['codigo', 'material_origen_id', 'area_destino_id', 'material_destino_id', 'cantidad', 'estado', 'motivo', 'movimiento'],
         'conteo_inventario' => ['codigo', 'area_id', 'almacen_id', 'lineas', 'cantidades', 'estado', 'motivo', 'ajustes', 'version'],
+        // Equipos de campo: tramos de tiempo trabajado (la nota y el motivo de anulación no se copian).
+        'registro_tiempo' => ['user_id', 'tarea_trabajo_id', 'mantenimiento_id', 'proyecto_id', 'inicio', 'fin', 'nota', 'estado', 'motivo'],
         // Inventario de consumo: material y movimientos de su libro (nombres de campo; motivos y referencias nunca se copian).
         'material' => ['codigo', 'nombre', 'unidad', 'area_id', 'proceso_id', 'ubicacion', 'descripcion', 'stock_minimo', 'punto_reorden',
             'activo', 'version', 'movimiento', 'tipo', 'cantidad', 'costo_unitario', 'actividad_id', 'mantenimiento_id', 'referencia', 'motivo',
@@ -144,6 +147,7 @@ class RegistrarAuditoria
         'almacen' => ['codigo', 'area_id', 'activo', 'version'],
         'traslado_material' => ['codigo', 'material_origen_id', 'area_destino_id', 'material_destino_id', 'cantidad', 'estado', 'movimiento_id'],
         'conteo_inventario' => ['codigo', 'area_id', 'almacen_id', 'estado', 'lineas', 'ajustes', 'version'],
+        'registro_tiempo' => ['user_id', 'tarea_trabajo_id', 'mantenimiento_id', 'proyecto_id', 'estado'],
         // Identificadores, cantidades y existencias; nunca costos (B-23), motivos ni referencias.
         'material' => ['codigo', 'area_id', 'proceso_id', 'activo', 'stock_minimo', 'punto_reorden', 'version', 'movimiento_id', 'tipo',
             'cantidad', 'existencia_resultante', 'actividad_id', 'mantenimiento_id', 'almacen_id', 'controla_lotes', 'traslado_id', 'conteo_id'],
@@ -316,6 +320,12 @@ class RegistrarAuditoria
             default => 'conteo_inventario',
         };
         $this->insertar($accion, $entidad, $registro->id, null, $actor->id, $campos, $valores);
+    }
+
+    /** Equipos de campo: inicio, pausa o anulación de un tramo de tiempo trabajado. */
+    public function registrarTiempo(string $accion, RegistroTiempo $registro, User $actor, array $campos = [], array $valores = []): void
+    {
+        $this->insertar($accion, 'registro_tiempo', $registro->id, null, $actor->id, $campos, $valores);
     }
 
     /** Evento sobre un recurso o una de sus reservas (alta, cambio, reserva, entrega, liberación, cancelación). */

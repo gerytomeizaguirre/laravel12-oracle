@@ -6,6 +6,7 @@ use App\Enums\Rol;
 use App\Models\User;
 use App\Queries\Reportes\ReporteActividades;
 use App\Queries\Reportes\ReporteCompras;
+use App\Queries\Reportes\ReporteConfiabilidad;
 use App\Queries\Reportes\ReporteEconomico;
 use App\Queries\Reportes\ReporteInventario;
 use App\Queries\Reportes\ReporteMantenimiento;
@@ -13,6 +14,7 @@ use App\Queries\Reportes\ReporteOperaciones;
 use App\Queries\Reportes\ReporteProyectos;
 use App\Queries\Reportes\ReporteReservas;
 use App\Queries\Reportes\ReporteTickets;
+use App\Queries\Reportes\ReporteTiempo;
 
 /**
  * Lista permitida de reportes M11.3: el navegador solo envía la clave; nunca un nombre de clase, tabla ni columna.
@@ -43,6 +45,8 @@ class CatalogoReportes
         'economico' => ReporteEconomico::class,
         'inventario' => ReporteInventario::class,
         'compras' => ReporteCompras::class,
+        'tiempo' => ReporteTiempo::class,
+        'confiabilidad' => ReporteConfiabilidad::class,
     ];
 
     public function obtener(string $clave): ?DefinicionReporte

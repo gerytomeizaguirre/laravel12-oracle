@@ -17,6 +17,7 @@ use App\Models\Activo;
 use App\Models\CatalogoActividad;
 use App\Models\Mantenimiento;
 use App\Models\PresupuestoAnual;
+use App\Models\RegistroTiempo;
 use App\Models\User;
 use App\Policies\PresupuestoAnualPolicy;
 use App\Queries\Inventario\MaterialesDelTrabajo;
@@ -143,6 +144,9 @@ class MantenimientoController extends Controller
             'balance' => $presupuesto && $areaId ? $presupuesto->balanceArea($areaId) : null,
             'proximas' => $mantenimiento->periodicidad->fechas(CarbonImmutable::parse($mantenimiento->fecha_programada), $hasta, 12),
             'tiposMovimiento' => TipoMovimientoPresupuesto::operativos(),
+            // Equipos de campo: horas-persona vigentes registradas con el cronómetro (no es dato económico).
+            'minutosTrabajados' => RegistroTiempo::query()->vigentes()->where('mantenimiento_id', $mantenimiento->id)->get(['id', 'inicio', 'fin'])
+                ->sum(fn (RegistroTiempo $r) => $r->minutos()),
         ]);
     }
 

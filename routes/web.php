@@ -652,6 +652,9 @@ Route::middleware('cuenta.privada')->group(function () {
 
         // Adquisiciones (etapa 1): solicitudes de compra, órdenes de compra y recepciones.
         require __DIR__.'/adquisiciones.php';
+
+        // Equipos de campo (etapa 1): Mi jornada, cronómetro de trabajo y tiempos registrados.
+        require __DIR__.'/campo.php';
     });
 });
 

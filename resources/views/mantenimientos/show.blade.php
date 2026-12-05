@@ -93,6 +93,7 @@
             @endif
         </div>
         @include('tareas-trabajo.partials.lista', ['tareas' => $tareas, 'responsables' => $responsables])
+        <p class="mt-4 text-sm text-slate-600" data-tiempo-trabajado>Tiempo trabajado registrado: <strong>{{ intdiv($minutosTrabajados, 60) }} h {{ $minutosTrabajados % 60 }} min</strong> (horas-persona del cronómetro de Mi jornada) · <a class="enlace" href="{{ route('registros-tiempo.index') }}">Ver tiempos registrados</a></p>
     </section>
 
     @include('materiales.partials.usados', ['contexto' => $m, 'ruta' => 'mantenimientos.materiales', 'puedeRegistrar' => $puedeRegistrarMateriales, 'clase' => 'mt-6'])
