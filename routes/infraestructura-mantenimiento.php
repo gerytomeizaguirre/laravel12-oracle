@@ -55,6 +55,7 @@ Route::get('/tareas-trabajo/{tarea}/editar', [TareaTrabajoController::class, 'ed
 Route::put('/tareas-trabajo/{tarea}', [TareaTrabajoController::class, 'update'])->whereNumber('tarea')->name('tareas-trabajo.update');
 Route::patch('/tareas-trabajo/{tarea}/avance', [TareaTrabajoController::class, 'avanzar'])->name('tareas-trabajo.avance');
 Route::patch('/tareas-trabajo/{tarea}/responsable', [TareaTrabajoController::class, 'reasignar'])->name('tareas-trabajo.responsable');
+Route::put('/tareas-trabajo/{tarea}/operadores', [TareaTrabajoController::class, 'operadores'])->name('tareas-trabajo.operadores');
 Route::delete('/tareas-trabajo/{tarea}', [TareaTrabajoController::class, 'destroy'])->name('tareas-trabajo.destroy');
 Route::patch('/tareas-trabajo/{tarea}/restaurar', [TareaTrabajoController::class, 'restore'])->withTrashed()->name('tareas-trabajo.restore');
 Route::get('/tareas-trabajo/{tarea}/evidencia', [TareaTrabajoController::class, 'evidencia'])->withTrashed()->name('tareas-trabajo.evidencia');

@@ -49,7 +49,7 @@ class TareaTrabajoController extends Controller
         $hoy = now(Operacion::ZONA)->toDateString();
         $tareas = TareaTrabajo::query()->visiblePara($actor)
             ->when($filtros['eliminadas'] ?? false, fn ($q) => $q->onlyTrashed())
-            ->when($alcance === 'mias', fn ($q) => $q->where('responsable_id', $actor->id))
+            ->when($alcance === 'mias', fn ($q) => $q->asignadaA($actor->id))
             ->when($alcance === 'atrasadas', fn ($q) => $q->where('estado', '!=', EstadoTareaTrabajo::Completada->value)->whereDate('fecha_prevista', '<', $hoy))
             ->when($filtros['estado'] ?? null, fn ($q, $v) => $q->where('estado', $v))
             ->when($filtros['buscar'] ?? null, fn ($q, $v) => $q->where('descripcion', 'like', '%'.$v.'%'))
@@ -114,7 +114,7 @@ class TareaTrabajoController extends Controller
     public function show(Request $request, TareaTrabajo $tarea): View
     {
         Gate::authorize('view', $tarea);
-        $tarea->load(['responsable:id,name', 'creadoPor:id,name', 'eliminadoPor:id,name',
+        $tarea->load(['responsable:id,name', 'operadores:id,name', 'creadoPor:id,name', 'eliminadoPor:id,name',
             'mantenimiento' => fn ($q) => $q->withTrashed()->with('activo:id,codigo,nombre,proceso_id'), 'proyecto.operacion:id,codigo,nombre,estado,area_id,proceso_id,supervisor_id', ...EjecucionTareaProyecto::relaciones()]);
         $proceso = $this->opciones->procesoDe($tarea);
 
@@ -153,6 +153,15 @@ class TareaTrabajoController extends Controller
         $this->enBolsa('avance'.$tarea->id, fn () => $this->gestion->avanzar($request->user(), $tarea, $v['estado'], $v['comentario'] ?? null, $request->file('evidencia')));
 
         return back()->with('status', 'Avance registrado.');
+    }
+
+    /** Operadores adicionales de la tarea (además del responsable). */
+    public function operadores(Request $request, TareaTrabajo $tarea): RedirectResponse
+    {
+        $v = $request->validateWithBag('operadores'.$tarea->id, ['operadores' => ['nullable', 'array', 'max:20'], 'operadores.*' => ['integer', 'min:1']]);
+        $this->enBolsa('operadores'.$tarea->id, fn () => $this->gestion->asignarOperadores($request->user(), $tarea, $v['operadores'] ?? []));
+
+        return back()->with('status', 'Operadores de la tarea actualizados.');
     }
 
     public function reasignar(Request $request, TareaTrabajo $tarea): RedirectResponse

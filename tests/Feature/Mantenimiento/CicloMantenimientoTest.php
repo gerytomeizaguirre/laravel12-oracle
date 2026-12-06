@@ -31,6 +31,10 @@ class CicloMantenimientoTest extends TestCase
 
     private User $ajeno;
 
+    private User $operador2;
+
+    private User $operadorAjeno;
+
     private User $auditor;
 
     private Activo $activo;
@@ -51,6 +55,10 @@ class CicloMantenimientoTest extends TestCase
         $this->ajeno = User::factory()->rol('supervisor')->create(['area_id' => $otra->id]);
         $otra->supervisores()->attach($this->ajeno->id);
         $this->auditor = User::factory()->rol('auditor')->create();
+        $this->operador2 = User::factory()->rol('operador')->create(['area_id' => $area->id]);
+        $this->operadorAjeno = User::factory()->rol('operador')->create(['area_id' => $otra->id]);
+        $elec->usuarios()->attach($this->operador2, ['activo' => true]);
+        $hidro->usuarios()->attach($this->operadorAjeno, ['activo' => true]);
         $elec->usuarios()->attach($this->supervisor, ['activo' => true]);
         $elec->usuarios()->attach($this->operador, ['activo' => true]);
         $hidro->usuarios()->attach($this->ajeno, ['activo' => true]);
@@ -184,5 +192,36 @@ class CicloMantenimientoTest extends TestCase
         $this->estado($this->supervisor, $m, 'cancelado', ['comentario' => 'Equipo dado de baja'])->assertSessionHasNoErrors();
         $this->assertSame('cancelado', $m->fresh()->estado->value);
         $this->assertNull($m->fresh()->siguiente);
+    }
+
+    public function test_tarea_con_varios_operadores(): void
+    {
+        $m = $this->preventivo('unica');
+        $t = $this->tarea($m, 'Cambio de baterías', '2026-03-03');
+        $this->estado($this->supervisor, $m, 'aprobado')->assertSessionHasNoErrors();
+        // Sin asignar, el segundo operador no ve ni ejecuta.
+        $this->actingAs($this->operador2)->get(route('tareas-trabajo.show', $t))->assertForbidden();
+        $this->actingAs($this->operador2)->patch(route('tareas-trabajo.avance', $t), ['estado' => 'en_progreso'])->assertForbidden();
+
+        // Solo quien gestiona asigna; un operador de otra infraestructura o proceso no es apto.
+        $this->actingAs($this->operador)->put(route('tareas-trabajo.operadores', $t), ['operadores' => [$this->operador2->id]])->assertForbidden();
+        $this->actingAs($this->supervisor)->put(route('tareas-trabajo.operadores', $t), ['operadores' => [$this->operadorAjeno->id]])
+            ->assertSessionHasErrorsIn('operadores'.$t->id, 'responsable_id');
+        $this->actingAs($this->supervisor)->put(route('tareas-trabajo.operadores', $t), ['operadores' => [$this->operador2->id, $this->operador->id]])
+            ->assertSessionHasNoErrors();
+        $this->assertSame([$this->operador2->id], $t->fresh()->operadores->pluck('id')->all()); // el responsable no se duplica
+        $this->actingAs($this->supervisor)->get(route('mantenimientos.show', $m))->assertOk()->assertSee('Con '.$this->operador2->name);
+
+        // El segundo operador ve la tarea y el mantenimiento, la avanza y envía a revisión.
+        $this->actingAs($this->operador2)->get(route('tareas-trabajo.index', ['alcance' => 'mias']))->assertOk()->assertSee('Cambio de baterías');
+        $this->actingAs($this->operador2)->get(route('trabajo-hoy'))->assertOk()->assertSee('Cambio de baterías');
+        $this->actingAs($this->operador2)->get(route('mantenimientos.show', $m))->assertOk();
+        $this->actingAs($this->operador2)->patch(route('tareas-trabajo.avance', $t), ['estado' => 'completada', 'comentario' => 'Hecho'])->assertSessionHasNoErrors();
+        $this->estado($this->operador2, $m, 'en_revision')->assertSessionHasNoErrors();
+
+        // Retirarlo revoca el acceso.
+        $this->actingAs($this->supervisor)->put(route('tareas-trabajo.operadores', $t), ['operadores' => []])->assertSessionHasNoErrors();
+        $this->assertSame(0, $t->fresh()->operadores()->count());
+        $this->actingAs($this->operador2)->get(route('tareas-trabajo.show', $t))->assertForbidden();
     }
 }

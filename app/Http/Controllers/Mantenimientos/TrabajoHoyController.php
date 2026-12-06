@@ -33,7 +33,7 @@ class TrabajoHoyController extends Controller
         // trabajo del día de su alcance (mismo visiblePara que Tareas y Mantenimientos; no se amplía ningún acceso).
         $consulta = in_array($actor->rolDefinido(), [Rol::Administrador, Rol::Auditor], true);
         $base = fn () => TareaTrabajo::query()
-            ->when($consulta, fn ($q) => $q->visiblePara($actor), fn ($q) => $q->where('responsable_id', $actor->id))
+            ->when($consulta, fn ($q) => $q->visiblePara($actor), fn ($q) => $q->asignadaA($actor->id))
             ->where('estado', '!=', EstadoTareaTrabajo::Completada->value)->with($relaciones);
 
         return view('trabajo-hoy', [
@@ -50,7 +50,7 @@ class TrabajoHoyController extends Controller
             'mantenimientos' => Mantenimiento::query()
                 ->when($consulta, fn ($q) => $q->visiblePara($actor),
                     fn ($q) => $q->where(fn ($q) => $q->where('responsable_id', $actor->id)->when($esSupervisor, fn ($q) => $q->orWhere('supervisor_id', $actor->id))))
-                ->whereIn('estado', [EstadoMantenimiento::Programado->value, EstadoMantenimiento::EnEjecucion->value])
+                ->whereIn('estado', [EstadoMantenimiento::Programado->value, EstadoMantenimiento::Aprobado->value, EstadoMantenimiento::EnEjecucion->value])
                 ->whereDate('fecha_programada', '<=', $hoy)->with('activo:id,codigo,nombre')->orderBy('fecha_programada')->get(),
             'esSupervisor' => $esSupervisor,
             'consulta' => $consulta,

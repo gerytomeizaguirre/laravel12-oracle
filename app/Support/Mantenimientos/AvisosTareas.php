@@ -22,7 +22,7 @@ class AvisosTareas
             return 0;
         }
         $hoy = now(Operacion::ZONA)->toDateString();
-        $tareas = TareaTrabajo::query()->where('responsable_id', $usuario->id)->where('estado', '!=', EstadoTareaTrabajo::Completada->value)
+        $tareas = TareaTrabajo::query()->asignadaA($usuario->id)->where('estado', '!=', EstadoTareaTrabajo::Completada->value)
             ->whereDate('fecha_prevista', '<=', $hoy)->with(['mantenimiento:id,codigo', 'proyecto:id,codigo'])->limit(50)->get();
         $enviados = 0;
         foreach ($tareas as $tarea) {

@@ -184,6 +184,33 @@ class GestionTareasTrabajo
         });
     }
 
+    /**
+     * Operadores adicionales de la tarea (además del responsable), con la misma regla de aptitud que el responsable.
+     *
+     * @param  list<int>  $ids
+     */
+    public function asignarOperadores(User $actor, TareaTrabajo $tarea, array $ids): TareaTrabajo
+    {
+        Gate::forUser($actor)->authorize('gestionar', $tarea);
+
+        return DB::transaction(function () use ($actor, $tarea, $ids) {
+            $actual = TareaTrabajo::query()->lockForUpdate()->findOrFail($tarea->id);
+            $ids = array_values(array_diff(array_unique(array_map('intval', $ids)), [(int) $actual->responsable_id]));
+            $operadores = collect($ids)->map(fn (int $id) => $actual->mantenimiento_id
+                ? $this->mantenimientos->operadorApto($id, $actual->mantenimiento()->withTrashed()->first()->activo)
+                : $this->responsableDeProyecto($id, $actual->proyecto()->firstOrFail()));
+            $antes = $actual->operadores()->pluck('users.id')->map(fn ($id) => (int) $id)->sort()->values()->all();
+            $actual->operadores()->sync($operadores->mapWithKeys(fn (User $u) => [$u->id => ['asignado_por_id' => $actor->id]])->all());
+            if ($antes !== $operadores->pluck('id')->sort()->values()->all()) {
+                EventoMantenimiento::registrar($actor, 'tarea.operadores', $actual->descripcion.' → '
+                    .($operadores->isEmpty() ? 'solo el responsable' : $operadores->pluck('name')->implode(', ')),
+                    ['mantenimiento_id' => $actual->mantenimiento_id, 'proyecto_id' => $actual->proyecto_id, 'tarea_trabajo_id' => $actual->id]);
+            }
+
+            return $actual;
+        });
+    }
+
     public function eliminar(User $actor, TareaTrabajo $tarea, string $motivo): void
     {
         DB::transaction(function () use ($actor, $tarea, $motivo) {

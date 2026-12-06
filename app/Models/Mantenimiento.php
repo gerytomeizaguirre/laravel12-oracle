@@ -128,7 +128,7 @@ class Mantenimiento extends Model
                     ->orWhere(fn ($l) => $l->whereIn('proceso_id', $actor->consultaProcesosAsignados())
                         ->whereHas('proceso', fn ($p) => $p->whereIn('area_id', $actor->idsAreasSupervisadas() ?: [0]))))),
             Rol::Operador => $consulta->where(fn ($q) => $q->where('responsable_id', $actor->id)
-                ->orWhereHas('tareas', fn ($t) => $t->where('responsable_id', $actor->id))),
+                ->orWhereHas('tareas', fn ($t) => $t->asignadaA($actor->id))),
             default => $consulta->whereRaw('1 = 0'),
         };
     }

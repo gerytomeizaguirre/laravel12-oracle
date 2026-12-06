@@ -35,7 +35,7 @@ class GraficosPanel
             TipoMantenimiento::cases());
 
         $propias = $actor->rolDefinido() === Rol::Operador;
-        $tareas = TareaTrabajo::query()->visiblePara($actor)->when($propias, fn ($q) => $q->where('responsable_id', $actor->id));
+        $tareas = TareaTrabajo::query()->visiblePara($actor)->when($propias, fn ($q) => $q->asignadaA($actor->id));
         $completada = EstadoTareaTrabajo::Completada->value;
         $resumenTareas = [
             'completadas' => (clone $tareas)->where('estado', $completada)->count(),
@@ -57,7 +57,7 @@ class GraficosPanel
         // Agenda personal para quien ejecuta trabajo (Operador y Supervisor): solo tareas asignadas a la propia cuenta.
         $agenda = null;
         if (in_array($actor->rolDefinido(), [Rol::Operador, Rol::Supervisor], true)) {
-            $propiasPendientes = TareaTrabajo::query()->where('responsable_id', $actor->id)->where('estado', '!=', $completada);
+            $propiasPendientes = TareaTrabajo::query()->asignadaA($actor->id)->where('estado', '!=', $completada);
             $agenda = [
                 'hoy' => (clone $propiasPendientes)->whereDate('fecha_prevista', $hoy)->count(),
                 'proximas' => (clone $propiasPendientes)->whereDate('fecha_prevista', '>', $hoy)

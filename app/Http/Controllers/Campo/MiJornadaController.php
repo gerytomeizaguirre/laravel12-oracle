@@ -40,7 +40,7 @@ class MiJornadaController extends Controller
         return view('campo.mi-jornada', [
             'hoy' => $hoy,
             'ejecuta' => $ejecuta,
-            'tareas' => $ejecuta ? TareaTrabajo::query()->where('responsable_id', $actor->id)->where('estado', '!=', EstadoTareaTrabajo::Completada->value)
+            'tareas' => $ejecuta ? TareaTrabajo::query()->asignadaA($actor->id)->where('estado', '!=', EstadoTareaTrabajo::Completada->value)
                 ->whereDate('fecha_prevista', '<=', $hoy)
                 ->with(['mantenimiento:id,codigo,nombre,activo_id,estado', 'mantenimiento.activo:id,codigo,nombre,ubicacion', 'proyecto:id,codigo,operacion_id', 'proyecto.operacion:id,nombre'])
                 ->orderBy('fecha_prevista')->orderBy('id')->get() : collect(),

@@ -67,7 +67,7 @@ class MantenimientoPolicy
         return $mantenimiento->estado === EstadoMantenimiento::Programado && $this->update($actor, $mantenimiento);
     }
 
-    /** Iniciar o finalizar la ejecución: el Supervisor que lo gestiona o el Operador responsable. */
+    /** Iniciar o enviar a revisión: el Supervisor que lo gestiona, el Operador responsable o un operador de sus tareas. */
     public function ejecutar(User $actor, Mantenimiento $mantenimiento): bool
     {
         if ($mantenimiento->trashed() || $mantenimiento->estado->cerrado()) {
@@ -75,7 +75,8 @@ class MantenimientoPolicy
         }
 
         return $this->update($actor, $mantenimiento)
-            || ($actor->puedeAcceder() && $actor->rolDefinido() === Rol::Operador && (int) $mantenimiento->responsable_id === $actor->id);
+            || ($actor->puedeAcceder() && $actor->rolDefinido() === Rol::Operador && ((int) $mantenimiento->responsable_id === $actor->id
+                || $mantenimiento->tareas()->asignadaA($actor->id)->exists()));
     }
 
     /**

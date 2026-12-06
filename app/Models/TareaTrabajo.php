@@ -7,6 +7,7 @@ use App\Enums\EstadoTareaTrabajo;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
 /** Tarea de un mantenimiento o de un proyecto (exactamente uno de los dos; nunca independiente). */
@@ -104,13 +105,32 @@ class TareaTrabajo extends Model
         return $this->estado !== EstadoTareaTrabajo::Completada && $this->fecha_prevista->lt(now(Operacion::ZONA)->startOfDay());
     }
 
+    /** Operadores adicionales de la tarea (el responsable es el principal). */
+    public function operadores(): BelongsToMany
+    {
+        return $this->belongsToMany(User::class, 'tarea_trabajo_operador')->withTimestamps();
+    }
+
+    /** Tareas que ejecuta el usuario: como responsable o como operador adicional. */
+    public function scopeAsignadaA(Builder $consulta, int $usuarioId): Builder
+    {
+        return $consulta->where(fn ($q) => $q->where($this->qualifyColumn('responsable_id'), $usuarioId)
+            ->orWhereHas('operadores', fn ($o) => $o->whereKey($usuarioId)));
+    }
+
+    public function asignadaA(User $usuario): bool
+    {
+        return (int) $this->responsable_id === $usuario->id || $this->operadores()->whereKey($usuario->id)->exists();
+    }
+
     /** Tareas de mantenimientos o proyectos que el actor puede consultar. */
     public function scopeVisiblePara(Builder $consulta, User $actor): Builder
     {
         return $consulta->where(fn ($q) => $q
             ->whereHas('mantenimiento', fn ($m) => $m->visiblePara($actor))
             ->orWhereHas('proyecto', fn ($p) => $p->visiblePara($actor))
-            ->orWhere('responsable_id', $actor->id));
+            ->orWhere('responsable_id', $actor->id)
+            ->orWhereHas('operadores', fn ($o) => $o->whereKey($actor->id)));
     }
 
     public function contexto(): string

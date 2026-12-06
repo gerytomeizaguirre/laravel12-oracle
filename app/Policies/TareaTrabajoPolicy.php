@@ -66,7 +66,7 @@ class TareaTrabajoPolicy
             return false;
         }
 
-        return (int) $tarea->responsable_id === $actor->id || $this->gestionar($actor, $tarea);
+        return $tarea->asignadaA($actor) || $this->gestionar($actor, $tarea);
     }
 
     /**

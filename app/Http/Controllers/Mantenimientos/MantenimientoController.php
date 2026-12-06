@@ -112,7 +112,7 @@ class MantenimientoController extends Controller
         $mantenimiento->load(['activo.infraestructura:id,codigo,nombre', 'activo.proceso:id,codigo,nombre,area_id', 'activo.proceso.area:id,nombre',
             'planEjecucion.versionActual', 'supervisor:id,name', 'responsable:id,name', 'eliminadoPor:id,name', 'eventos.usuario:id,name',
             'reportePublico:id,codigo,estado']);
-        $tareas = $mantenimiento->tareas()->withTrashed()->with(['responsable:id,name'])->orderBy('fecha_prevista')->orderBy('id')->get();
+        $tareas = $mantenimiento->tareas()->withTrashed()->with(['responsable:id,name', 'operadores:id,name'])->orderBy('fecha_prevista')->orderBy('id')->get();
         $tareasActivas = $tareas->reject(fn ($tarea) => $tarea->trashed());
         $totalTareas = $tareasActivas->count();
         $completadas = $tareasActivas->where('estado', EstadoTareaTrabajo::Completada)->count();

@@ -9,7 +9,7 @@
             <td class="py-2 pr-3 font-medium text-slate-900" data-etiqueta="Tarea">{{ $t->descripcion }}
                 @if($t->proyecto_id !== null)@include('tareas-trabajo.partials.vinculo', ['tarea' => $t]) @endif
                 @if($t->trashed())<div class="text-xs text-red-700">Eliminada: {{ $t->motivo_eliminacion }}</div>@endif</td>
-            <td class="py-2 pr-3" data-etiqueta="Responsable">{{ $t->responsable?->name }}</td>
+            <td class="py-2 pr-3" data-etiqueta="Responsable">{{ $t->responsable?->name }}@if($t->operadores->isNotEmpty())<span class="block text-xs text-slate-500" data-operadores-tarea>Con {{ $t->operadores->pluck('name')->implode(', ') }}</span>@endif</td>
             <td data-etiqueta="Fecha prevista" @class(['py-2 pr-3 tabular-nums', 'font-semibold text-red-700' => ! $t->trashed() && $t->atrasada()])>{{ $t->fecha_prevista->format('d/m/Y') }}{{ ! $t->trashed() && $t->atrasada() ? ' · atrasada' : '' }}</td>
             <td class="py-2 pr-3" data-etiqueta="Estado"><x-mantenimientos.estado :estado="$t->estado" /></td>
             <td class="py-2 pr-3 text-xs md:max-w-xs" data-etiqueta="Comentario / evidencia">{{ $t->comentario }}
@@ -65,6 +65,19 @@
                 </select>
                 @foreach($bagR->all() as $error)<p class="text-sm text-red-700">{{ $error }}</p>@endforeach
                 <div class="flex justify-end gap-3"><button type="button" class="enlace" data-cerrar-modal>Cancelar</button><button class="boton" type="submit">Reasignar</button></div>
+            </form>
+            @php($bagO = $errors->getBag('operadores'.$t->id))
+            <form method="POST" action="{{ route('tareas-trabajo.operadores', $t) }}" class="mt-6 space-y-3 border-t border-slate-200 pt-4" data-formulario-operadores>
+                @csrf @method('PUT')
+                <fieldset><legend class="mb-2 text-sm font-medium">Otros operadores de la tarea</legend>
+                    @forelse($responsables->where('id', '!=', $t->responsable_id) as $r)
+                        <label class="flex items-center gap-2 py-1 text-sm"><input type="checkbox" name="operadores[]" value="{{ $r->id }}" @checked($t->operadores->contains('id', $r->id))> {{ $r->name }}</label>
+                    @empty
+                        <p class="text-sm text-slate-600">No hay otros operadores disponibles.</p>
+                    @endforelse
+                </fieldset>
+                @foreach($bagO->all() as $error)<p class="text-sm text-red-700">{{ $error }}</p>@endforeach
+                <div class="flex justify-end"><button class="boton-secundario" type="submit">Guardar operadores</button></div>
             </form>
         </x-modal>
     @endcan
