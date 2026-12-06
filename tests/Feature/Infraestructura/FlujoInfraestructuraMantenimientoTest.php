@@ -170,10 +170,10 @@ class FlujoInfraestructuraMantenimientoTest extends TestCase
         // Fase 2: cada opción lleva un icono decorativo; se compara solo su texto.
         preg_match_all('/<a [^>]*>(.*?)<\/a>/s', $nav[0], $textos);
         $textos[1] = array_map(fn (string $t) => trim(strip_tags($t)), $textos[1]);
-        // Versión reducida (docs/SIGO_VERSION_REDUCIDA.md §7). Menú del Administrador (sin Finanzas: no ve importes).
+        // Versión reducida (docs/SIGO_VERSION_REDUCIDA.md §7). Menú del Administrador (sin Finanzas ni proveedores: no ve importes ni fichas, B-23).
         $this->assertSame(['Panel de control', 'Notificaciones', 'Infraestructuras críticas', 'Activos', 'Responsables y sustituciones', 'Préstamos de operadores',
             'Mantenimientos', 'Tickets', 'Riesgo predictivo', 'Tareas por ejecutar', 'Tareas', 'Proyectos de infraestructura', 'Plan de ejecución',
-            'Inventario', 'Solicitudes de materiales', 'Transferencias', 'Compras', 'Reclamos a proveedores', 'Proveedores y contratistas', 'Reportes',
+            'Inventario', 'Solicitudes de materiales', 'Transferencias', 'Compras', 'Reclamos a proveedores', 'Reportes',
             'Usuarios', 'Monedas', 'Guía de uso'], array_map('html_entity_decode', $textos[1]));
         preg_match_all('/<p class="menu-grupo">(.*?)<\/p>/', $nav[0], $grupos);
         $this->assertSame(['Dashboard', 'Organización', 'Mantenimiento', 'Proyectos', 'Plan de ejecución', 'Materiales', 'Reportes', 'Seguridad y configuración'],

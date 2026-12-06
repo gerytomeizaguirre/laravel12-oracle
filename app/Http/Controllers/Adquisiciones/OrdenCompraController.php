@@ -3,7 +3,6 @@
 namespace App\Http\Controllers\Adquisiciones;
 
 use App\Actions\Adquisiciones\GestionCompras;
-use App\Actions\Proyectos\GestionHomologaciones;
 use App\Enums\EstadoCotizacion;
 use App\Enums\EstadoOrdenCompra;
 use App\Http\Controllers\Controller;
@@ -46,8 +45,7 @@ class OrdenCompraController extends Controller
 
         return view('ordenes-compra.crear', [
             'solicitud' => $solicitud,
-            'proveedores' => Proveedor::query()->where('activo', true)->orderBy('razon_social')->get()
-                ->filter(fn (Proveedor $p) => GestionHomologaciones::homologadoPara($p, (int) $solicitud->area_id, (int) $solicitud->proceso_id))->values(),
+            'proveedores' => Proveedor::query()->where('activo', true)->orderBy('razon_social')->get(),
             'presupuesto' => $presupuesto,
             'cotizaciones' => $solicitud->cotizaciones()->with('proveedor:id,codigo,razon_social')->where('estado', EstadoCotizacion::Vigente)
                 ->whereDate('validez', '>=', now(Zona::ZONA)->toDateString())->orderBy('total')->get(),

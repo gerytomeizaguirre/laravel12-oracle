@@ -235,7 +235,7 @@ class DemoInfraestructuraSeeder extends Seeder
         return InfraestructuraCritica::query()->where('codigo', $codigo)->first()
             ?? tap(new InfraestructuraCritica, fn ($i) => $i->forceFill(['codigo' => $codigo, 'nombre' => $nombre, 'area_id' => $area->id,
                 'ubicacion' => $ubicacion, 'descripcion' => 'Infraestructura demostrativa', 'criticidad' => $criticidad, 'estado' => 'operativa',
-                'creado_por_id' => $this->admin->id])->save());
+                'creado_por_id' => $this->admin->id, 'supervisor_id' => $this->supervisor->id])->save());
     }
 
     private function activo(string $codigo, string $nombre, Proceso $proceso, TipoActivo $tipo, InfraestructuraCritica $infra): Activo

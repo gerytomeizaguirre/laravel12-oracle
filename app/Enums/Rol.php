@@ -41,7 +41,6 @@ enum Rol: string
         'proyectos.gestionar' => 'Registrar proyectos, editar su alcance y planificarlos mientras la orden central está en borrador (solo Supervisor: en sus áreas a cargo; B-30)',
         'proveedores.consultar' => 'Consultar el catálogo institucional de proveedores',
         'proveedores.gestionar' => 'Registrar y mantener proveedores institucionales',
-        'proveedores.regularizar' => 'Asignar área y proceso a proveedores históricos sin alcance, como acto administrativo (solo Administrador; B-31)',
         'contratos.consultar' => 'Consultar contratos de proyectos dentro del alcance',
         'contratos.gestionar' => 'Registrar y mantener contratos de proyectos autorizados',
         'presupuestos.consultar' => 'Consultar presupuestos de las órdenes de su alcance',
@@ -74,8 +73,6 @@ enum Rol: string
             'tickets.registrar' => $this !== self::Auditor,
             'proveedores.consultar', 'contratos.consultar' => $this !== self::Operador,
             'proveedores.gestionar' => $this === self::Supervisor,
-            // B-31 (opción B): acto administrativo de alcance; no concede tipo, homologación ni consulta de la ficha.
-            'proveedores.regularizar' => $this === self::Administrador,
             // B-22 (D-07 §4.4.1, A-03): el triage y la observación de supervisión son del Supervisor del proceso; el
             // Administrador conserva la consulta (tickets.consultar).
             'tickets.gestionar' => $this === self::Supervisor,

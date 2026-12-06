@@ -2,84 +2,44 @@
 
 namespace App\Policies;
 
-use App\Enums\FacultadContractual;
 use App\Enums\Rol;
 use App\Models\Proveedor;
 use App\Models\User;
-use App\Queries\Proyectos\FacultadesContractuales;
+use App\Support\Organizacion\AlcanceInfraestructura;
 use App\Support\RevisionAsesor;
 
+/**
+ * Proveedores y contratistas: registro simple y común a toda la institución, sin homologación ni alcance por área o
+ * proceso. Los consultan los Supervisores y el Auditor; los registran y mantienen los Supervisores en funciones de
+ * alguna infraestructura. El Administrador no consulta la ficha (B-23), salvo el ajuste temporal del asesor.
+ */
 class ProveedorPolicy
 {
     public function viewAny(User $actor): bool
     {
-        return $actor->tienePermiso('proveedores.consultar');
+        return $actor->tienePermiso('proveedores.consultar')
+            && ($actor->rolDefinido() !== Rol::Administrador || RevisionAsesor::administrador($actor, 'contratacion'));
     }
 
     public function view(User $actor, Proveedor $proveedor): bool
     {
-        if (! $this->viewAny($actor)) {
-            return false;
-        }
-        if (RevisionAsesor::administrador($actor, 'contratacion')) {
-            return true;
-        }
-        // Versión reducida: el Auditor consulta todo en modo lectura.
-        if ($actor->rolDefinido() === Rol::Auditor) {
-            return true;
-        }
-
-        // B-23: sin acceso del Administrador a la ficha (contacto, contratos, homologaciones y evidencias), ni global ni
-        // a través de proyectos visibles. Su única actuación es asignar el alcance de un histórico (B-31, regularizarAlcance).
-        if ($actor->rolDefinido() !== Rol::Supervisor) {
-            return false;
-        }
-
-        return $proveedor->area_id !== null && $proveedor->proceso_id !== null
-            && $actor->supervisaArea((int) $proveedor->area_id)
-            && $actor->tieneProcesoAsignado((int) $proveedor->proceso_id);
-    }
-
-    /**
-     * B-31 (opción B): el Administrador asigna únicamente el área y el proceso de un histórico sin alcance completo. No
-     * ve la ficha, no fija el tipo ni homologa; un proveedor ya regularizado no admite este acto.
-     */
-    public function regularizarAlcance(User $actor, Proveedor $proveedor): bool
-    {
-        return $actor->tienePermiso('proveedores.regularizar') && $proveedor->pendienteDeAlcance();
+        return $this->viewAny($actor);
     }
 
     public function create(User $actor): bool
     {
-        return app(FacultadesContractuales::class)->tieneAlguna($actor, FacultadContractual::Gestor);
+        return RevisionAsesor::administrador($actor, 'contratacion')
+            || ($actor->tienePermiso('proveedores.gestionar') && $actor->puedeAcceder() && $actor->rolDefinido() === Rol::Supervisor
+                && ! $actor->supervisor_financiero && app(AlcanceInfraestructura::class)->gestionadas($actor) !== []);
     }
 
     public function update(User $actor, Proveedor $proveedor): bool
     {
-        return $proveedor->area_id !== null && $proveedor->proceso_id !== null
-            && app(FacultadesContractuales::class)->tiene($actor, (int) $proveedor->area_id,
-                (int) $proveedor->proceso_id, FacultadContractual::Gestor);
-    }
-
-    public function solicitarHomologacion(User $actor, Proveedor $proveedor): bool
-    {
-        return $proveedor->activo && $this->update($actor, $proveedor);
-    }
-
-    public function decidirHomologacion(User $actor, Proveedor $proveedor): bool
-    {
-        return $proveedor->activo && app(FacultadesContractuales::class)->tieneAlguna($actor, FacultadContractual::Responsable);
+        return $this->create($actor);
     }
 
     public function descargarDocumento(User $actor, Proveedor $proveedor): bool
     {
-        if (! $this->view($actor, $proveedor)) {
-            return false;
-        }
-
-        return $proveedor->area_id !== null && $proveedor->proceso_id !== null
-            && $actor->tieneProcesoAsignado((int) $proveedor->proceso_id)
-            && ($actor->rolDefinido() === Rol::Auditor
-                || $actor->supervisaArea((int) $proveedor->area_id));
+        return $this->view($actor, $proveedor);
     }
 }

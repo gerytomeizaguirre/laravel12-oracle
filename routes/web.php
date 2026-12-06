@@ -22,9 +22,7 @@ use App\Http\Controllers\Presupuestos\CatalogoPresupuestarioController;
 use App\Http\Controllers\Procesos\AccesoProcesoController;
 use App\Http\Controllers\Procesos\ProcesoController;
 use App\Http\Controllers\Procesos\SubareaController;
-use App\Http\Controllers\Proyectos\HomologacionController;
 use App\Http\Controllers\Proyectos\ProveedorController;
-use App\Http\Controllers\Proyectos\RegularizacionAlcanceProveedorController;
 use App\Http\Controllers\Reportes\ReporteController;
 use App\Http\Controllers\Tickets\TicketController;
 use App\Http\Controllers\Usuarios\UsuarioController;
@@ -245,19 +243,10 @@ Route::middleware('cuenta.privada')->group(function () {
                 Route::post('/', 'store')->middleware('throttle:seguimiento')->name('store');
                 Route::get('/{proveedor}', 'show')->whereNumber('proveedor')->name('show');
                 Route::get('/{proveedor}/editar', 'edit')->whereNumber('proveedor')->name('edit');
-                // B-31 (opción B): acto administrativo de alcance sobre históricos; no da acceso a la ficha (B-23).
-                Route::get('/{proveedor}/alcance', [RegularizacionAlcanceProveedorController::class, 'edit'])
-                    ->whereNumber('proveedor')->name('alcance.edit');
-                Route::patch('/{proveedor}/alcance', [RegularizacionAlcanceProveedorController::class, 'update'])
-                    ->whereNumber('proveedor')->middleware('throttle:seguimiento')->name('alcance.update');
                 Route::put('/{proveedor}', 'update')->whereNumber('proveedor')->name('update');
                 Route::patch('/{proveedor}/desactivar', 'desactivar')->whereNumber('proveedor')->name('desactivar');
                 Route::post('/{proveedor}/documentos', 'documento')->whereNumber('proveedor')->middleware('throttle:seguimiento')->name('documentos.store');
                 Route::get('/{proveedor}/documentos/{documento}', 'descargar')->whereNumber(['proveedor', 'documento'])->name('documentos.descargar');
-                Route::post('/{proveedor}/homologaciones', [HomologacionController::class, 'solicitar'])
-                    ->whereNumber('proveedor')->name('homologaciones.solicitar');
-                Route::patch('/{proveedor}/homologaciones/{solicitud}', [HomologacionController::class, 'decidir'])
-                    ->whereNumber(['proveedor', 'solicitud'])->name('homologaciones.decidir');
             });
 
         Route::middleware('can:presupuestos.administrar')->prefix('catalogos-presupuestarios')->name('catalogos-presupuestarios.')

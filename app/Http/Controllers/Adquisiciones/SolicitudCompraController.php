@@ -6,7 +6,6 @@ use Illuminate\Support\Facades\DB;
 use App\Models\Mantenimiento;
 use App\Models\Ticket;
 use App\Actions\Adquisiciones\GestionCompras;
-use App\Actions\Proyectos\GestionHomologaciones;
 use App\Enums\EstadoSolicitudCompra;
 use App\Http\Controllers\Controller;
 use App\Models\Material;
@@ -100,8 +99,7 @@ class SolicitudCompraController extends Controller
             'solicitud' => $solicitud,
             'verCostos' => SolicitudCompraPolicy::veCostos($request->user(), (int) $solicitud->area_id, (int) $solicitud->proceso_id),
             'origen' => DB::table('origenes_solicitud_compra')->where('solicitud_compra_id', $solicitud->id)->first(['ticket_id', 'mantenimiento_id']),
-            'proveedores' => $puedeCotizar ? Proveedor::query()->where('activo', true)->orderBy('razon_social')->get()
-                ->filter(fn (Proveedor $p) => GestionHomologaciones::homologadoPara($p, (int) $solicitud->area_id, (int) $solicitud->proceso_id))->values() : collect(),
+            'proveedores' => $puedeCotizar ? Proveedor::query()->where('activo', true)->orderBy('razon_social')->get() : collect(),
             'token' => (string) Str::uuid(),
         ]);
     }

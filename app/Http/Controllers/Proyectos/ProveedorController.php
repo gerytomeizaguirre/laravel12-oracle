@@ -4,15 +4,11 @@ namespace App\Http\Controllers\Proyectos;
 
 use App\Actions\Proyectos\GestionDocumentosProveedor;
 use App\Actions\Proyectos\GestionProveedores;
-use App\Enums\Rol;
 use App\Enums\TipoProveedor;
 use App\Http\Controllers\Controller;
-use App\Models\Area;
 use App\Models\DocumentoProveedor;
-use App\Models\Proceso;
 use App\Models\Proveedor;
 use App\Support\ArchivosPrivados;
-use App\Support\RevisionAsesor;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -27,12 +23,7 @@ class ProveedorController extends Controller
     {
         Gate::authorize('viewAny', Proveedor::class);
         $f = $request->validate(['q' => ['nullable', 'string', 'max:120'], 'activo' => ['nullable', Rule::in(['0', '1'])]]);
-        $soloAlcance = $request->user()->rolDefinido() === Rol::Administrador && ! RevisionAsesor::administrador($request->user(), 'contratacion');
-        // B-23/B-31: el Administrador solo lista los históricos sin alcance completo, con datos mínimos para regularizarlos.
-        $consulta = Proveedor::query()->when($soloAlcance, fn ($q) => $q->pendientesDeAlcance())
-            ->when($request->user()->rolDefinido() === Rol::Supervisor,
-                fn ($q) => $q->whereIn('proceso_id', $request->user()->consultaProcesosAsignados())
-                    ->whereIn('area_id', $request->user()->idsAreasSupervisadas()));
+        $consulta = Proveedor::query();
         if ($f['q'] ?? null) {
             $q = '%'.addcslashes($f['q'], '%_\\').'%';
             $consulta->where(fn ($b) => $b->where('codigo', 'like', $q)->orWhere('razon_social', 'like', $q));
@@ -41,21 +32,14 @@ class ProveedorController extends Controller
             $consulta->where('activo', (bool) $f['activo']);
         }
 
-        return view('proveedores.index', ['proveedores' => $consulta->orderBy('razon_social')->paginate(15)->withQueryString(), 'filtros' => $f,
-            'soloAlcance' => $soloAlcance]);
+        return view('proveedores.index', ['proveedores' => $consulta->orderBy('razon_social')->paginate(15)->withQueryString(), 'filtros' => $f]);
     }
 
     public function create(): View
     {
         Gate::authorize('create', Proveedor::class);
 
-        return view('proveedores.formulario', ['proveedor' => null, 'tokenEnvio' => (string) Str::uuid(),
-            'areas' => Area::query()->where('activo', true)
-                ->when(! RevisionAsesor::administrador(request()->user(), 'contratacion'), fn ($q) => $q->whereIn('id', request()->user()->idsAreasSupervisadas()))
-                ->orderBy('nombre')->get(),
-            'procesos' => Proceso::query()->where('activo', true)
-                ->when(! RevisionAsesor::administrador(request()->user(), 'contratacion'), fn ($q) => $q->whereIn('id', request()->user()->consultaProcesosAsignados()))
-                ->orderBy('nombre')->get()]);
+        return view('proveedores.formulario', ['proveedor' => null, 'tokenEnvio' => (string) Str::uuid()]);
     }
 
     public function store(Request $request, GestionProveedores $gestion): RedirectResponse
@@ -70,26 +54,16 @@ class ProveedorController extends Controller
     public function show(Proveedor $proveedor): View
     {
         Gate::authorize('view', $proveedor);
-        $actor = request()->user();
-        $procesosVisibles = $actor->consultaProcesosAsignados();
-        // B-23: la ficha ya no es visible para el Administrador; las homologaciones se limitan a los procesos del actor.
-        $proveedor->load(['versiones' => fn ($q) => $q->orderByDesc('version'),
-            'solicitudesHomologacion' => fn ($q) => $q->whereHas('alcances', fn ($a) => $a->whereIn('proceso_id', $procesosVisibles))
-                ->with(['alcances' => fn ($a) => $a->whereIn('proceso_id', $procesosVisibles)])->orderByDesc('id'),
-            'documentos' => fn ($q) => $actor->can('descargarDocumento', $proveedor)
-                ? $q->orderByDesc('id') : $q->whereRaw('1 = 0')]);
+        $proveedor->load(['versiones' => fn ($q) => $q->orderByDesc('version'), 'documentos' => fn ($q) => $q->orderByDesc('id')]);
 
-        $procesos = Proceso::query()->where('activo', true)->whereIn('id', request()->user()->consultaProcesosAsignados())
-            ->orderBy('nombre')->get(['id', 'nombre', 'area_id']);
-
-        return view('proveedores.show', compact('proveedor', 'procesos'));
+        return view('proveedores.show', compact('proveedor'));
     }
 
     public function edit(Proveedor $proveedor): View
     {
         Gate::authorize('update', $proveedor);
 
-        return view('proveedores.formulario', ['proveedor' => $proveedor, 'areas' => collect(), 'procesos' => collect()]);
+        return view('proveedores.formulario', ['proveedor' => $proveedor]);
     }
 
     public function update(Request $request, Proveedor $proveedor, GestionProveedores $gestion): RedirectResponse
@@ -150,8 +124,7 @@ class ProveedorController extends Controller
             'direccion' => ['nullable', 'string', 'max:500'],
             // B-31 (D-06 §2.3): tipo explícito y cerrado; nunca se deduce de la razón social.
             'tipo' => ['required', 'string', Rule::enum(TipoProveedor::class)],
-            'area_id' => [request()->route('proveedor') ? 'prohibited' : 'required', 'integer', 'min:1'],
-            'proceso_id' => [request()->route('proveedor') ? 'prohibited' : 'required', 'integer', 'min:1'],
+            'area_id' => ['prohibited'], 'proceso_id' => ['prohibited'],
         ];
     }
 }

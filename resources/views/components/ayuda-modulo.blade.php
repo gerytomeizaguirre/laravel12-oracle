@@ -28,8 +28,8 @@
             'Registrar entradas, salidas y traslados; controlar lotes y vencimientos.',
             'Ver existencias y alertas de mínimo o vencimiento.']],
         'proveedores.index' => ['Proveedores', 'Empresas externas que ejecutan trabajos o suministran.', [
-            'Alta de proveedores con su documentación.',
-            'Homologarlos para los procesos donde pueden contratarse.']],
+            'Registro único de proveedores y contratistas, común a toda la institución.',
+            'Adjuntar su documentación y desactivarlos sin perder su historial.']],
         'trabajo-hoy' => ['Tareas por ejecutar', 'Las tareas que te tocan: las de hoy, las atrasadas y las próximas, con el mantenimiento o proyecto al que pertenecen.', [
             'Ver qué hacer hoy y qué está atrasado.',
             'Ir directo a registrar el avance de cada tarea.']],

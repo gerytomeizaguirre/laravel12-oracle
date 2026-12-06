@@ -5,7 +5,7 @@ namespace Tests\Feature\Certificacion;
 use App\Actions\Proyectos\GestionProveedores;
 use App\Http\Controllers\Areas\AreaController;
 use App\Models\Area;
-use App\Models\Proceso;
+use App\Models\InfraestructuraCritica;
 use App\Models\Proveedor;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -26,27 +26,17 @@ class ColacionesE23DTest extends TestCase
 
     private ?User $gestorContractual = null;
 
-    private ?Area $areaContractual = null;
-
-    private ?Proceso $procesoContractual = null;
-
     private function proveedor(User $admin, string $razon): Proveedor
     {
         if ($this->gestorContractual === null) {
-            $this->areaContractual = Area::factory()->create();
-            $this->procesoContractual = (new Proceso)->forceFill([
-                'codigo' => 'COL-D06', 'nombre' => 'Proceso contractual de colaciones',
-                'area_id' => $this->areaContractual->id, 'activo' => true,
-            ]);
-            $this->procesoContractual->save();
-            $this->gestorContractual = User::factory()->rol('supervisor')->create(['area_id' => $this->areaContractual->id]);
-            $this->areaContractual->supervisores()->attach($this->gestorContractual->id);
-            $this->procesoContractual->usuarios()->attach($this->gestorContractual->id, ['activo' => true]);
+            $this->gestorContractual = User::factory()->rol('supervisor')->create();
+            $infraestructura = new InfraestructuraCritica;
+            $infraestructura->forceFill(['codigo' => 'COL-INF', 'nombre' => 'Infraestructura de colaciones', 'criticidad' => 'alta', 'estado' => 'operativa',
+                'supervisor_id' => $this->gestorContractual->id, 'area_id' => Area::factory()->create()->id])->save();
         }
 
         return app(GestionProveedores::class)->crear($this->gestorContractual, [
-            'tipo' => 'empresa', 'area_id' => $this->areaContractual->id,
-            'proceso_id' => $this->procesoContractual->id, 'razon_social' => $razon, 'nombre_comercial' => null,
+            'tipo' => 'empresa', 'razon_social' => $razon, 'nombre_comercial' => null,
             'identificador_registral' => null, 'contacto_comercial' => 'Contacto', 'correo' => 'Compras@Proveedor.test',
             'telefono' => '0000-0000', 'direccion' => null, 'token_envio' => (string) Str::uuid()]);
     }

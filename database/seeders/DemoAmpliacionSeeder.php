@@ -267,7 +267,7 @@ class DemoAmpliacionSeeder extends Seeder
                 ?? $proveedores->crear($sup, ['token_envio' => (string) Str::uuid(), 'razon_social' => $razon, 'nombre_comercial' => null,
                     'identificador_registral' => 'RTN-DEMO-'.str_pad((string) ($i + 1), 4, '0', STR_PAD_LEFT), 'contacto_comercial' => 'Contacto demostrativo',
                     'correo' => 'contacto'.($i + 1).'@proveedor-demo.test', 'telefono' => '2200-00'.str_pad((string) ($i + 1), 2, '0', STR_PAD_LEFT),
-                    'direccion' => 'Tegucigalpa (demo)', 'tipo' => 'empresa', 'area_id' => Area::query()->where('codigo', $codigoArea)->value('id'), 'proceso_id' => $proceso->id]);
+                    'direccion' => 'Tegucigalpa (demo)', 'tipo' => 'empresa']);
         }
         // Avisos de supervisión del presupuesto (administradores y auditores), también de los movimientos ya cargados.
         foreach (MovimientoPresupuesto::query()->whereIn('tipo', ['compromiso', 'gasto', 'ingreso'])->orderBy('id')->get() as $movimiento) {
@@ -316,7 +316,7 @@ class DemoAmpliacionSeeder extends Seeder
         return InfraestructuraCritica::query()->where('codigo', $codigo)->first()
             ?? tap(new InfraestructuraCritica, fn ($i) => $i->forceFill(['codigo' => $codigo, 'nombre' => $nombre, 'area_id' => $area->id,
                 'ubicacion' => $ubicacion, 'descripcion' => 'Infraestructura demostrativa', 'criticidad' => $criticidad, 'estado' => 'operativa',
-                'creado_por_id' => $this->admin->id])->save());
+                'creado_por_id' => $this->admin->id, 'supervisor_id' => $this->carlos->id])->save());
     }
 
     private function activo(string $codigo, string $nombre, Proceso $proceso, TipoActivo $tipo, InfraestructuraCritica $infra): Activo

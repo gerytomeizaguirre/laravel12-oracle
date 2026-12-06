@@ -5,7 +5,6 @@ namespace App\Actions\Adquisiciones;
 use App\Actions\Inventario\GuardarMaterial;
 use App\Actions\Inventario\RegistrarMovimientoMaterial;
 use App\Actions\Notificaciones\NotificarEvento;
-use App\Actions\Proyectos\GestionHomologaciones;
 use App\Actions\Seguridad\RegistrarAuditoria;
 use App\Enums\EstadoCotizacion;
 use App\Enums\EstadoOrdenCompra;
@@ -196,8 +195,8 @@ class GestionCompras
             }
 
             $proveedor = ($id = $this->id($datos['proveedor_id'] ?? null)) === null ? null : Proveedor::query()->find($id);
-            if ($proveedor === null || ! GestionHomologaciones::homologadoPara($proveedor, $areaId, $procesoId)) {
-                throw ValidationException::withMessages(['proveedor_id' => 'Selecciona un proveedor activo homologado para el área y el proceso de la solicitud.']);
+            if ($proveedor === null || ! $proveedor->activo) {
+                throw ValidationException::withMessages(['proveedor_id' => 'Selecciona un proveedor activo.']);
             }
             $hoy = now(Zona::ZONA)->toDateString();
             $entrega = is_string($datos['fecha_entrega'] ?? null) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $datos['fecha_entrega']) ? $datos['fecha_entrega'] : null;

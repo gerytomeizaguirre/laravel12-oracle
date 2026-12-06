@@ -99,18 +99,14 @@ class AdquisicionesEtapa2Test extends TestCase
         $this->flushSession();
     }
 
-    private function proveedorHomologado(Area $area, Proceso $proceso, string $razon): Proveedor
+    private function proveedorHomologado(?Area $area, ?Proceso $proceso, string $razon): Proveedor
     {
         $p = new Proveedor;
         $p->forceFill(['razon_social' => $razon, 'razon_clave' => mb_strtolower($razon), 'contacto_comercial' => 'Contacto', 'correo' => 'demo@example.test',
             'telefono' => '0000-0000', 'token_envio' => (string) Str::uuid(), 'creado_por_id' => $this->admin->id, 'activo' => true, 'version' => 1,
-            'tipo' => 'empresa', 'area_id' => $area->id, 'proceso_id' => $proceso->id])->save();
+            'tipo' => 'empresa', 'activo' => $area !== null])->save();
         $p->forceFill(['codigo' => 'PRV-'.str_pad((string) $p->id, 6, '0', STR_PAD_LEFT)])->save();
         DB::table('versiones_proveedor')->insert(['proveedor_id' => $p->id, 'version' => 1, 'datos' => '{}', 'registrada_por_id' => $this->admin->id, 'created_at' => now()]);
-        $solicitud = DB::table('solicitudes_homologacion')->insertGetId(['token_envio' => (string) Str::uuid(), 'proveedor_id' => $p->id, 'version_proveedor' => 1,
-            'solicitada_por_id' => $this->laura->id, 'estado' => 'aprobada', 'decidida_por_id' => $this->admin->id, 'decidida_at' => now(),
-            'motivo' => 'Homologación de prueba', 'created_at' => now(), 'updated_at' => now()]);
-        DB::table('alcances_homologacion')->insert(['solicitud_homologacion_id' => $solicitud, 'area_id' => $area->id, 'proceso_id' => $proceso->id]);
 
         return $p;
     }
@@ -190,7 +186,7 @@ class AdquisicionesEtapa2Test extends TestCase
     {
         config(['compras.umbral_cotizaciones' => '3000.00', 'compras.minimo_cotizaciones' => 3]);
         $otro = $this->proveedorHomologado($this->areaA, $this->elec, 'Electro Andina Demo');
-        $noHomologado = $this->proveedorHomologado($this->areaB, $this->hidro, 'Hidro Sur Demo');
+        $noHomologado = $this->proveedorHomologado(null, null, 'Hidro Sur Demo');
         $s = $this->aprobada();
 
         $this->cotizar($s, $this->operador, $this->proveedor, ['150', '2500'])->assertForbidden();

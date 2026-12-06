@@ -2,7 +2,6 @@
 
 namespace App\Actions\Adquisiciones;
 
-use App\Actions\Proyectos\GestionHomologaciones;
 use App\Actions\Seguridad\RegistrarAuditoria;
 use App\Enums\EstadoCotizacion;
 use App\Models\CotizacionCompra;
@@ -21,7 +20,7 @@ use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
 
 /**
- * Adquisiciones, etapa 2 (docs/ADQUISICIONES_ETAPA2.md): cotizaciones de proveedores homologados para una solicitud
+ * Adquisiciones, etapa 2 (docs/ADQUISICIONES_ETAPA2.md): cotizaciones de proveedores activos para una solicitud
  * aprobada, con precio por línea, validez y documento opcional. Una cotización vigente por proveedor; se descarta con
  * motivo y nunca se borra. La adjudicación ocurre al emitir la orden (GestionCompras::emitirOrden, D-33).
  */
@@ -52,7 +51,7 @@ class GestionCotizaciones
             $solicitud = SolicitudCompra::query()->with('lineas')->lockForUpdate()->findOrFail($solicitud->id);
             Gate::forUser($actor)->authorize('cotizar', $solicitud);
             $proveedor = ($id = $this->id($datos['proveedor_id'] ?? null)) === null ? null : Proveedor::query()->find($id);
-            if ($proveedor === null || ! GestionHomologaciones::homologadoPara($proveedor, (int) $solicitud->area_id, (int) $solicitud->proceso_id)) {
+            if ($proveedor === null || ! $proveedor->activo) {
                 throw ValidationException::withMessages(['proveedor_id' => 'Selecciona un proveedor activo homologado para el área y el proceso de la solicitud.']);
             }
             if (CotizacionCompra::query()->where('solicitud_compra_id', $solicitud->id)->where('proveedor_id', $proveedor->id)

@@ -4,11 +4,8 @@ namespace App\Actions\Proyectos;
 
 use App\Actions\Seguridad\RegistrarAuditoria;
 use App\Actions\Seguridad\RegistrarEnvioUnico;
-use App\Enums\FacultadContractual;
-use App\Models\Proceso;
 use App\Models\Proveedor;
 use App\Models\User;
-use App\Queries\Proyectos\FacultadesContractuales;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
@@ -26,12 +23,6 @@ class GestionProveedores
 
         return app(RegistrarEnvioUnico::class)->ejecutar(Proveedor::class, $actor, $datos['token_envio'], function () use ($actor, $datos) {
             return DB::transaction(function () use ($actor, $datos) {
-                $proceso = Proceso::query()->lockForUpdate()->findOrFail($datos['proceso_id']);
-                if (! $proceso->activo || (int) $proceso->area_id !== (int) $datos['area_id']
-                    || ! app(FacultadesContractuales::class)->tiene($actor, (int) $datos['area_id'],
-                        (int) $proceso->id, FacultadContractual::Gestor)) {
-                    throw ValidationException::withMessages(['proceso_id' => 'El proceso no corresponde a una designación contractual vigente.']);
-                }
                 $clave = self::clave($datos['razon_social']);
                 if (Proveedor::query()->where('razon_clave', $clave)->exists()) {
                     throw ValidationException::withMessages(['razon_social' => 'La razón social ya está registrada.']);
@@ -40,7 +31,6 @@ class GestionProveedores
                 $proveedor->forceFill($this->atributos($datos) + [
                     'razon_clave' => $clave, 'token_envio' => $datos['token_envio'], 'creado_por_id' => $actor->id,
                     'activo' => true, 'version' => 1, 'tipo' => $datos['tipo'],
-                    'area_id' => $proceso->area_id, 'proceso_id' => $proceso->id,
                 ])->save();
                 $proveedor->codigo = sprintf('PRV-%06d', $proveedor->id);
                 $proveedor->save();
@@ -116,7 +106,7 @@ class GestionProveedores
     {
         $proveedor->versiones()->forceCreate([
             'version' => $proveedor->version, 'datos' => $proveedor->only([
-                'codigo', 'razon_social', 'nombre_comercial', 'identificador_registral', 'contacto_comercial', 'correo', 'telefono', 'direccion', 'activo', 'tipo', 'area_id', 'proceso_id',
+                'codigo', 'razon_social', 'nombre_comercial', 'identificador_registral', 'contacto_comercial', 'correo', 'telefono', 'direccion', 'activo', 'tipo',
             ]), 'motivo' => $motivo, 'registrada_por_id' => $actor->id, 'created_at' => now(),
         ]);
     }

@@ -3,7 +3,6 @@
 namespace App\Models;
 
 use App\Enums\TipoProveedor;
-use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use LogicException;
@@ -29,22 +28,6 @@ class Proveedor extends Model
     {
         // B-31 (D-06 §2.3): tipo explícito; null en los proveedores anteriores a D-06, sin deducirlo.
         return ['activo' => 'boolean', 'version' => 'integer', 'tipo' => TipoProveedor::class];
-    }
-
-    /** B-31: histórico anterior a D-06 sin alcance completo (área o proceso sin registrar). */
-    public function scopePendientesDeAlcance(Builder $consulta): Builder
-    {
-        return $consulta->where(fn ($q) => $q->whereNull('area_id')->orWhereNull('proceso_id'));
-    }
-
-    public function pendienteDeAlcance(): bool
-    {
-        return $this->area_id === null || $this->proceso_id === null;
-    }
-
-    public function solicitudesHomologacion(): HasMany
-    {
-        return $this->hasMany(SolicitudHomologacion::class);
     }
 
     public function documentos(): HasMany

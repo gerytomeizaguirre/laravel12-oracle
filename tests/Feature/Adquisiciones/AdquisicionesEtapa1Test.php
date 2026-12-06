@@ -97,18 +97,14 @@ class AdquisicionesEtapa1Test extends TestCase
         $this->flushSession();
     }
 
-    private function proveedorHomologado(Area $area, Proceso $proceso, string $razon): Proveedor
+    private function proveedorHomologado(?Area $area, ?Proceso $proceso, string $razon): Proveedor
     {
         $p = new Proveedor;
         $p->forceFill(['razon_social' => $razon, 'razon_clave' => mb_strtolower($razon), 'contacto_comercial' => 'Contacto', 'correo' => 'demo@example.test',
             'telefono' => '0000-0000', 'token_envio' => (string) Str::uuid(), 'creado_por_id' => $this->admin->id, 'activo' => true, 'version' => 1,
-            'tipo' => 'empresa', 'area_id' => $area->id, 'proceso_id' => $proceso->id])->save();
+            'tipo' => 'empresa', 'activo' => $area !== null])->save();
         $p->forceFill(['codigo' => 'PRV-'.str_pad((string) $p->id, 6, '0', STR_PAD_LEFT)])->save();
         DB::table('versiones_proveedor')->insert(['proveedor_id' => $p->id, 'version' => 1, 'datos' => '{}', 'registrada_por_id' => $this->admin->id, 'created_at' => now()]);
-        $solicitud = DB::table('solicitudes_homologacion')->insertGetId(['token_envio' => (string) Str::uuid(), 'proveedor_id' => $p->id, 'version_proveedor' => 1,
-            'solicitada_por_id' => $this->laura->id, 'estado' => 'aprobada', 'decidida_por_id' => $this->admin->id, 'decidida_at' => now(),
-            'motivo' => 'Homologación de prueba', 'created_at' => now(), 'updated_at' => now()]);
-        DB::table('alcances_homologacion')->insert(['solicitud_homologacion_id' => $solicitud, 'area_id' => $area->id, 'proceso_id' => $proceso->id]);
 
         return $p;
     }
@@ -278,8 +274,8 @@ class AdquisicionesEtapa1Test extends TestCase
         $this->como($this->operador)->get(route('solicitudes-compra.index'))->assertOk()->assertSee($s->codigo);
         $this->como($this->ajeno)->get(route('solicitudes-compra.index'))->assertOk()->assertDontSee($s->codigo);
 
-        // Proveedor no homologado para el proceso y precios inválidos.
-        $otroProveedor = $this->proveedorHomologado($this->areaB, $this->hidro, 'Hidráulica Demo');
+        // Proveedor inactivo y precios inválidos.
+        $otroProveedor = $this->proveedorHomologado(null, null, 'Hidráulica Demo');
         $this->emitir($s, $this->carlos, ['proveedor_id' => $otroProveedor->id])->assertSessionHasErrors('proveedor_id');
         $this->emitir($s, $this->carlos, ['precios' => [$s->lineas[0]->id => '0', $s->lineas[1]->id => '10']])->assertSessionHasErrors('precios.'.$s->lineas[0]->id);
         $this->emitir($s, $this->carlos, ['fecha_entrega' => '2026-02-01'])->assertSessionHasErrors('fecha_entrega');
