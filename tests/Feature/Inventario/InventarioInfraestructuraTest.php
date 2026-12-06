@@ -151,7 +151,11 @@ class InventarioInfraestructuraTest extends TestCase
         $tarea = $this->tareaDe($m);
 
         // El operador de la tarea pide desde ella; el Supervisor no pide.
-        $this->actingAs($this->operador)->get(route('tareas-trabajo.show', $tarea))->assertOk()->assertSee('data-formulario-solicitud-material', false);
+        // Compra desde la tarea (en transición, las compras siguen exigiendo un proceso asignado).
+        $this->ups->proceso->usuarios()->attach($this->operador, ['activo' => true]);
+        $this->actingAs($this->operador)->get(route('tareas-trabajo.show', $tarea))->assertOk()->assertSee('data-formulario-solicitud-material', false)
+            ->assertSee(route('solicitudes-compra.create', ['mantenimiento' => $m->id]), false);
+        $this->actingAs($this->operador)->get(route('solicitudes-compra.create', ['mantenimiento' => $m->id]))->assertOk()->assertSee($m->codigo);
         $pedir = fn (User $actor, array $lineas) => $this->actingAs($actor)->post(route('solicitudes-material.store', $tarea),
             ['lineas' => $lineas, 'motivo' => 'Cambio del banco', 'token_envio' => (string) Str::uuid()]);
         $pedir($this->supervisor, [['material_id' => $bateria->id, 'cantidad' => '10']])->assertSessionHasErrors('solicitud');

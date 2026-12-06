@@ -9,6 +9,11 @@
                 @endforeach
             </ul>
         @endif
+        @if($materiales->isNotEmpty() && $tarea->mantenimiento_id)
+            @can('create', App\Models\SolicitudCompra::class)
+                <p class="mt-3 text-sm">¿No hay existencia? <a class="enlace" href="{{ route('solicitudes-compra.create', ['mantenimiento' => $tarea->mantenimiento_id]) }}" data-solicitar-compra-tarea>Solicitar compra para esta tarea</a></p>
+            @endcan
+        @endif
         @if($materiales->isNotEmpty())
             @php($bag = $errors->getBag('materiales'))
             <form method="POST" action="{{ route('solicitudes-material.store', $tarea) }}" class="mt-4 space-y-3" data-formulario-solicitud-material>
