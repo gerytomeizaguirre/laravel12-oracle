@@ -42,14 +42,24 @@ Notas:
 - Las tablas de los módulos eliminados siguen en la base de datos. Se borrarán en una sola migración destructiva al
   final, junto con áreas, subáreas y procesos, para revisarla y autorizarla una vez.
 
+- **Tanda B (commit `a0f1aae`):** se retiraron del código órdenes de trabajo y actividades, autorización y
+  recepción, presupuestos por orden, planes y catálogo anteriores, recursos y reservas, el módulo de proyectos
+  anterior (orden central, contratos, hitos, entregables), calendario, planificación, tendencias e indicadores
+  anteriores, con sus rutas, controladores, acciones, consultas, políticas, vistas y pruebas. Las tareas pertenecen
+  solo a un mantenimiento o a un proyecto de infraestructura. El catálogo de reportes queda en mantenimiento,
+  tickets, inventario, compras, tiempo y confiabilidad. El QR solo identifica activos. Los seeders de demostración
+  usan proyectos de infraestructura. Se conserva el manejo global de interbloqueos (`ErrorConcurrencia`).
+  Los **modelos y tablas** de esos módulos siguen existiendo (se usan `Operacion::ZONA` y `Operacion::hoy()` en todo
+  el sistema, y hay registros históricos ligados); se retiran con la migración final.
+- Regresión completa tras la tanda B: 76/76 archivos de prueba (las pruebas de los módulos retirados se eliminaron;
+  se añadió `ReportesVersionReducidaTest`, con PDF y XLSX reales).
+
 ## Pendiente
 
-1. **Tanda B de eliminación:** órdenes, actividades, autorización, recepción, finanzas por orden, planes M6
-   anteriores, catálogo anterior, recursos y reservas, el módulo de proyectos anterior (orden central, contratos,
-   hitos, entregables) y los reportes que dependen de ellos. Los proyectos nuevos ya no usan la orden central, así que
-   esta eliminación puede hacerse de una vez, junto con sus pruebas.
-2. **Migración final destructiva** (requiere revisión y autorización antes de aplicarse a datos): tablas de los
-   módulos eliminados, áreas, subáreas y procesos, y retiro del respaldo transitorio de acceso.
-3. **Pendientes menores:** pasar compras y presupuesto de órdenes a la infraestructura (hoy siguen por área y
-   proceso), limitar la solicitud de compra a operadores, unir el reporte anónimo por QR con los tickets y revisar
-   los reportes centralizados que aún consultan módulos anteriores.
+1. **Migración final destructiva** (requiere revisión y autorización antes de aplicarse a datos): tablas de los
+   módulos eliminados, áreas, subáreas y procesos; retiro de sus modelos (mover `ZONA`/`hoy()` a un soporte propio)
+   y del respaldo transitorio de acceso por área y proceso.
+2. **Pendientes menores:** pasar compras y el presupuesto por área a la infraestructura (hoy siguen por área y
+   proceso), limitar la solicitud de compra a operadores, unir el reporte anónimo por QR con los tickets, quitar el
+   filtro «proyecto» de los reportes y la relación `proyecto` de los registros de tiempo y movimientos anteriores.
+3. **Publicación:** push y despliegue cuando el usuario lo autorice (posiblemente en un sitio nuevo).
