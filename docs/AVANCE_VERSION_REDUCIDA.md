@@ -27,12 +27,14 @@ se harán cuando el usuario lo autorice, posiblemente en un sitio nuevo y no en 
 | cfdf4f0 | 5c | «Solicitar compra para esta tarea» desde la sección «Materiales» de la tarea |
 | 61a7c8d | 6 | Finanzas por infraestructura: distribución del presupuesto institucional por el Supervisor financiero, estado de cuenta, reasignación propuesta-decidida-ejecutada (también parcial) y cierre anual que devuelve los saldos; el Administrador no ve importes |
 | bdb71ba | 7 | Proyectos de infraestructura nueva (Administrador; presupuesto institucional del financiero; al recibirla queda incorporada con su Supervisor) o dentro de una existente (su Supervisor; presupuesto de la infraestructura); interno, externo o híbrido con tareas de personal propio o contratista |
+| c701022 | 8 | Riesgo predictivo: regresión lineal en Python sobre las lecturas de cada medidor frente a su umbral; aviso con fecha estimada, error y confianza; el Supervisor programa el mantenimiento predictivo o descarta; comando diario |
 
 Notas:
 
 - El Auditor consulta todas las infraestructuras, mantenimientos y tickets.
 - El reporte anónimo por QR (reportes-qr) se conserva tal como estaba; su unión con los tickets queda para la etapa 9.
-- Regresión completa tras la etapa 7: 211/211 archivos.
+- Regresión completa tras la etapa 8: 212/212 archivos.
+- En el servidor hace falta Python 3 (solo biblioteca estándar) y programar `php artisan schedule:run` para el comando diario; la ruta del intérprete está en `config/prediccion.php`.
 - El presupuesto por área anterior sigue activo en transición (órdenes, compras); el estado de cuenta por infraestructura cuenta los gastos de sus mantenimientos.
 - En transición, las compras siguen ligadas al área y al proceso; pasarlas a la infraestructura y limitar la solicitud a operadores queda para la limpieza final. Los contratistas se registran en la etapa 7.
 - Las tablas de los módulos eliminados siguen en la base de datos. Se borrarán en una sola migración destructiva al
@@ -44,6 +46,5 @@ Notas:
    anteriores, catálogo anterior, recursos y reservas, el módulo de proyectos anterior (orden central, contratos,
    hitos, entregables) y los reportes que dependen de ellos. Los proyectos nuevos ya no usan la orden central, así que
    esta eliminación puede hacerse de una vez, junto con sus pruebas.
-2. **Etapa 8:** predictivo con Python en el servidor.
-3. **Etapa 9:** menú nuevo, dashboard, plan de ejecución, reportes centralizados y guía de uso; migración final
+2. **Etapa 9:** menú nuevo, dashboard, plan de ejecución, reportes centralizados y guía de uso; migración final
    destructiva (tablas eliminadas, áreas, subáreas, procesos y retiro del respaldo transitorio).
