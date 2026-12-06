@@ -6,8 +6,8 @@ use App\Enums\EstadoLectura;
 use App\Models\Activo;
 use App\Models\LecturaMedidor;
 use App\Models\User;
-use App\Support\Organizacion\AlcanceInfraestructura;
 use App\Queries\Medicion\FacultadesMedicion;
+use App\Support\Organizacion\AlcanceInfraestructura;
 
 class LecturaMedidorPolicy
 {

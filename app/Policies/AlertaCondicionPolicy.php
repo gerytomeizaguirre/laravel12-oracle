@@ -6,8 +6,8 @@ use App\Enums\Rol;
 use App\Models\Activo;
 use App\Models\AlertaCondicion;
 use App\Models\User;
-use App\Support\Organizacion\AlcanceInfraestructura;
 use App\Queries\Medicion\FacultadesMedicion;
+use App\Support\Organizacion\AlcanceInfraestructura;
 
 /** Fase 4 (D-08 §3.3): alertas de condición. Consulta según el activo; decide el Supervisor del activo. */
 class AlertaCondicionPolicy
