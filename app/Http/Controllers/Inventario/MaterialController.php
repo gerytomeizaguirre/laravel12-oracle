@@ -16,6 +16,7 @@ use App\Models\Proceso;
 use App\Models\ReporteDefectoMaterial;
 use App\Models\TrasladoMaterial;
 use App\Models\User;
+use App\Support\Organizacion\AlcanceInfraestructura;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -160,7 +161,11 @@ class MaterialController extends Controller
     {
         $areas = $actor->rolDefinido() === Rol::Administrador
             ? Area::query()->where('activo', true)->orderBy('nombre')->get(['id', 'nombre'])
-            : $actor->areasSupervisadas()->where('areas.activo', true)->orderBy('areas.nombre')->get(['areas.id', 'areas.nombre']);
+            : $actor->areasSupervisadas()->where('areas.activo', true)->orderBy('areas.nombre')->get(['areas.id', 'areas.nombre'])
+                // Versión reducida: también las áreas de las infraestructuras que gestiona.
+                ->merge(Area::query()->where('activo', true)->whereIn('id', InfraestructuraCritica::query()
+                    ->whereIn('id', app(AlcanceInfraestructura::class)->gestionadas($actor) ?: [0])->select('area_id'))
+                    ->get(['id', 'nombre']))->unique('id')->sortBy('nombre')->values();
 
         return [
             'material' => $material,

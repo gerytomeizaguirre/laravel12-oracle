@@ -48,9 +48,10 @@ class MaterialPolicy
 
     public function create(User $actor): bool
     {
+        // Versión reducida: el Supervisor en funciones de alguna infraestructura. Transición: también el de un área.
         return RevisionAsesor::administrador($actor, 'inventario')
             || ($actor->tienePermiso('recursos.gestionar') && $actor->rolDefinido() === Rol::Supervisor
-                && $actor->areasSupervisadas()->where('areas.activo', true)->exists());
+                && (app(AlcanceInfraestructura::class)->gestionadas($actor) !== [] || $actor->areasSupervisadas()->where('areas.activo', true)->exists()));
     }
 
     /** Editar datos, mínimos y punto de reorden; registrar entradas y ajustes; inactivar y reactivar. */
@@ -89,7 +90,9 @@ class MaterialPolicy
     {
         return $this->view($actor, $material) && $actor->puedeAcceder() && match ($actor->rolDefinido()) {
             Rol::Auditor => true,
-            Rol::Supervisor => $actor->supervisaArea((int) $material->area_id),
+            // Versión reducida: el financiero y el Supervisor en funciones de su infraestructura; en transición, el del área.
+            Rol::Supervisor => $actor->supervisor_financiero || $actor->supervisaArea((int) $material->area_id)
+                || ($material->infraestructura_id !== null && app(AlcanceInfraestructura::class)->gestiona($actor, (int) $material->infraestructura_id)),
             default => false,
         };
     }

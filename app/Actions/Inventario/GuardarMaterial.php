@@ -13,6 +13,7 @@ use App\Models\Moneda;
 use App\Models\Proceso;
 use App\Models\User;
 use App\Support\Inventario\Cantidades;
+use App\Support\Organizacion\AlcanceInfraestructura;
 use App\Support\Presupuestos\Dinero;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
@@ -235,8 +236,11 @@ class GuardarMaterial
         if ($area === null || ! $area->activo) {
             throw ValidationException::withMessages(['area_id' => 'Selecciona un área activa.']);
         }
-        if ($actor->rolDefinido() !== Rol::Administrador && ! $actor->supervisaArea($area)) {
-            throw ValidationException::withMessages(['area_id' => 'Solo puedes custodiar materiales en las áreas que tienes a cargo.']);
+        // Versión reducida: también el Supervisor en funciones de una infraestructura vigente de esa área.
+        $porInfraestructura = InfraestructuraCritica::query()->where('area_id', $area->id)->where('estado', '!=', EstadoInfraestructura::DadaDeBaja->value)
+            ->whereIn('id', app(AlcanceInfraestructura::class)->gestionadas($actor) ?: [0])->exists();
+        if ($actor->rolDefinido() !== Rol::Administrador && ! $actor->supervisaArea($area) && ! $porInfraestructura) {
+            throw ValidationException::withMessages(['area_id' => 'Solo puedes custodiar materiales en las áreas o infraestructuras que tienes a cargo.']);
         }
         if ($procesoId === null) {
             return;
