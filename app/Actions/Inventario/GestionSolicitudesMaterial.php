@@ -158,6 +158,11 @@ class GestionSolicitudesMaterial
                 if ($consumida === null || Cantidades::mayorQue($consumida, $linea->cantidad_entregada)) {
                     throw ValidationException::withMessages(["consumidas.{$linea->id}" => 'Indica lo consumido, entre cero y lo entregado.']);
                 }
+                $bloqueada = $this->entregadoDeLotesBloqueados($actual, $linea);
+                if (Cantidades::mayorQue($consumida, Cantidades::restar($linea->cantidad_entregada, $bloqueada))) {
+                    throw ValidationException::withMessages(["consumidas.{$linea->id}" => 'Se entregaron '.(float) $bloqueada.' de un lote bloqueado por defecto: '
+                        .'no se registran como consumidos. Devuélvelos y pide otro lote.']);
+                }
                 $devuelta = Cantidades::restar($linea->cantidad_entregada, $consumida);
                 if (Cantidades::mayorQue($devuelta, 0)) {
                     $this->inventario->devolucion($actor, $linea->material, $mantenimiento, ['cantidad' => $devuelta,
@@ -170,6 +175,18 @@ class GestionSolicitudesMaterial
 
             return $actual;
         });
+    }
+
+    /** Cantidad entregada en esta solicitud desde lotes que hoy están bloqueados o defectuosos. */
+    private function entregadoDeLotesBloqueados(SolicitudMaterial $solicitud, LineaSolicitudMaterial $linea): string
+    {
+        $total = DB::table('movimiento_lote')->join('movimientos_material', 'movimientos_material.id', '=', 'movimiento_lote.movimiento_material_id')
+            ->join('lotes_material', 'lotes_material.id', '=', 'movimiento_lote.lote_material_id')
+            ->where('movimientos_material.material_id', $linea->material_id)->where('movimientos_material.mantenimiento_id', $solicitud->mantenimiento_id)
+            ->where('movimientos_material.referencia', $solicitud->codigo)->where('movimientos_material.tipo', 'consumo')
+            ->where('lotes_material.estado', '!=', 'disponible')->sum('movimiento_lote.cantidad');
+
+        return (string) Cantidades::de((string) $total);
     }
 
     /** @param list<EstadoSolicitudMaterial> $estados */

@@ -34,7 +34,7 @@
         <h2 id="acciones-tarea-titulo" class="text-lg font-semibold">Acciones</h2>
         @include('tareas-trabajo.partials.lista', ['tareas' => collect([$tarea]), 'responsables' => $responsables, 'motivosEjecucion' => $motivosEjecucion])
     </section>
-    @include('tareas-trabajo.partials.materiales', ['tarea' => $tarea, 'solicitudes' => $solicitudesMaterial, 'materiales' => $materialesTrabajo])
+    @include('tareas-trabajo.partials.materiales', ['tarea' => $tarea, 'solicitudes' => $solicitudesMaterial, 'materiales' => $materialesTrabajo, 'lotes' => $lotesTrabajo])
     <section class="panel" aria-labelledby="historial-tarea-titulo">
         <h2 id="historial-tarea-titulo" class="text-lg font-semibold">Historial</h2>
         @if($eventos->isEmpty())

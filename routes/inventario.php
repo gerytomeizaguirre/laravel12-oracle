@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Inventario\AlmacenController;
 use App\Http\Controllers\Inventario\ConteoInventarioController;
+use App\Http\Controllers\Inventario\DefectoMaterialController;
 use App\Http\Controllers\Inventario\MaterialController;
 use App\Http\Controllers\Inventario\MaterialUsadoController;
 use App\Http\Controllers\Inventario\SolicitudMaterialController;
@@ -62,3 +63,9 @@ Route::controller(SolicitudMaterialController::class)->prefix('solicitudes-mater
     Route::post('/{solicitud}/entregar', 'entregar')->name('entregar');
     Route::post('/{solicitud}/uso', 'uso')->name('uso');
 });
+
+// Versión reducida: material defectuoso (bloqueo del lote y decisión del Supervisor).
+Route::post('/tareas-trabajo/{tarea}/defectos-material', [DefectoMaterialController::class, 'store'])->whereNumber('tarea')
+    ->middleware('throttle:seguimiento')->name('defectos-material.store');
+Route::patch('/defectos-material/{reporte}', [DefectoMaterialController::class, 'decidir'])->whereNumber('reporte')->name('defectos-material.decidir');
+Route::get('/defectos-material/{reporte}/evidencia', [DefectoMaterialController::class, 'evidencia'])->whereNumber('reporte')->name('defectos-material.evidencia');

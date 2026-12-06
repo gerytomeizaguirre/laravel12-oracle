@@ -58,7 +58,9 @@ class MaterialPolicy
     {
         return RevisionAsesor::administrador($actor, 'inventario')
             || ($actor->tienePermiso('recursos.gestionar') && $actor->rolDefinido() === Rol::Supervisor
-                && $actor->supervisaArea((int) $material->area_id) && $material->procesoAlAlcance($actor));
+                && (($material->infraestructura_id !== null && app(AlcanceInfraestructura::class)->gestiona($actor, (int) $material->infraestructura_id))
+                    // Transición: regla anterior por área y proceso.
+                    || ($actor->supervisaArea((int) $material->area_id) && $material->procesoAlAlcance($actor))));
     }
 
     /** Custodio de un área (almacenes, traslados y conteos): Supervisor con gestión de recursos, o el ajuste del asesor. */

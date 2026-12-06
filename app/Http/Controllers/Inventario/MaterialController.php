@@ -13,6 +13,7 @@ use App\Models\InfraestructuraCritica;
 use App\Models\Material;
 use App\Models\Operacion;
 use App\Models\Proceso;
+use App\Models\ReporteDefectoMaterial;
 use App\Models\TrasladoMaterial;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
@@ -98,6 +99,8 @@ class MaterialController extends Controller
                 ->orderByDesc('id')->paginate(25)->withQueryString(),
             'verCostos' => $request->user()->can('verCostos', $material),
             'token' => (string) Str::uuid(),
+            'defectos' => ReporteDefectoMaterial::query()->whereIn('lote_material_id', $material->lotes()->select('id'))
+                ->with(['lote:id,lote,estado', 'reportadoPor:id,name', 'decididoPor:id,name', 'tarea:id,descripcion'])->orderByDesc('id')->limit(30)->get(),
         ]);
     }
 
