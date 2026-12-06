@@ -1,0 +1,31 @@
+<x-layouts.cuenta title="Riesgo predictivo" seccion="Mantenimiento">
+    <h1 class="titulo-pagina">Riesgo predictivo</h1>
+    <p class="mb-6 mt-1 text-sm text-slate-600">Un proceso en Python aplica regresión lineal a las lecturas de cada medidor. Si estima que se alcanzará su umbral, abre un aviso con la fecha estimada y el nivel de confianza. La predicción nunca crea mantenimientos: el Supervisor decide.</p>
+    <x-avisos />
+    <x-errores-lista />
+    <ul class="space-y-3">
+        @forelse($avisos as $a)
+            <li class="panel" data-aviso-riesgo="{{ $a->estado }}">
+                <p class="font-semibold"><span class="font-mono">{{ $a->codigo }}</span> · {{ $a->activo?->codigo }} · {{ $a->medidor?->nombre }}</p>
+                <p class="text-sm text-slate-700">Umbral {{ $a->umbral }} ({{ (float) $a->valor_umbral }}) estimado el <strong>{{ $a->fecha_estimada->format('d/m/Y') }}</strong> (en {{ (float) $a->dias_hasta }} días @if($a->error_dias !== null) ± {{ (float) $a->error_dias }} días @endif) · confianza {{ $a->confianza }} (R² {{ (float) $a->r2 }}, {{ $a->observaciones }} lecturas)</p>
+                @if($a->estado === App\Models\AvisoRiesgo::ABIERTO)
+                    @can('gestionaActivo', [App\Models\Mantenimiento::class, $a->activo])
+                        <div class="mt-3 flex flex-wrap gap-4">
+                            <form method="POST" action="{{ route('avisos-riesgo.programar', $a) }}" class="flex flex-wrap items-end gap-2">@csrf
+                                <div><label for="fecha-{{ $a->id }}" class="mb-1 block text-xs font-medium">Fecha</label><input id="fecha-{{ $a->id }}" type="date" name="fecha_programada" value="{{ App\Models\Operacion::hoy() }}" class="campo" required></div>
+                                <button class="boton" type="submit">Programar mantenimiento predictivo</button></form>
+                            <form method="POST" action="{{ route('avisos-riesgo.descartar', $a) }}" class="flex flex-wrap items-end gap-2">@csrf
+                                <div><label for="motivo-{{ $a->id }}" class="sr-only">Motivo</label><input id="motivo-{{ $a->id }}" name="motivo" minlength="5" maxlength="1000" required class="campo" placeholder="Motivo para descartar"></div>
+                                <button class="boton-secundario" type="submit">Descartar</button></form>
+                        </div>
+                    @endcan
+                @else
+                    <p class="mt-2 text-sm text-slate-600">{{ $a->estado === App\Models\AvisoRiesgo::PROGRAMADO ? 'Programado: '.$a->mantenimiento?->codigo : 'Descartado: '.$a->motivo }}</p>
+                @endif
+            </li>
+        @empty
+            <li class="vacio">No hay avisos de riesgo en tu alcance.</li>
+        @endforelse
+    </ul>
+    <div class="mt-4">{{ $avisos->links() }}</div>
+</x-layouts.cuenta>

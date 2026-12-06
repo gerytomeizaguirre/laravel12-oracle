@@ -17,3 +17,6 @@ Schedule::command('sigo:programar-mantenimiento')
     ->dailyAt('05:30')->timezone(Operacion::ZONA)
     ->withoutOverlapping()
     ->when(fn (): bool => (bool) config('mantenimiento.programacion_automatica'));
+
+// Versión reducida, etapa 8: riesgo predictivo diario (Python). Solo abre avisos; nunca crea mantenimientos.
+Schedule::command('prediccion:avisos')->dailyAt('06:00')->timezone(Operacion::ZONA)->withoutOverlapping();

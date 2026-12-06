@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Activos\FallaInfraestructuraController;
 use App\Http\Controllers\Activos\InfraestructuraController;
+use App\Http\Controllers\Mantenimientos\AvisoRiesgoController;
 use App\Http\Controllers\Mantenimientos\MantenimientoController;
 use App\Http\Controllers\Mantenimientos\MatrizMantenimientoController;
 use App\Http\Controllers\Mantenimientos\PrediccionController;
@@ -87,3 +88,8 @@ Route::get('/reportes-qr/{reporte}/foto', [RevisionReportePublicoController::cla
 Route::patch('/reportes-qr/{reporte}/decision', [RevisionReportePublicoController::class, 'decidir'])->name('reportes-qr.decidir');
 Route::post('/reportes-qr/{reporte}/correctivo', [RevisionReportePublicoController::class, 'correctivo'])->name('reportes-qr.correctivo');
 Route::patch('/reportes-qr/{reporte}/verificacion', [RevisionReportePublicoController::class, 'verificar'])->name('reportes-qr.verificar');
+
+// Versión reducida, etapa 8: avisos de riesgo predictivo.
+Route::get('/avisos-riesgo', [AvisoRiesgoController::class, 'index'])->name('avisos-riesgo.index');
+Route::post('/avisos-riesgo/{aviso}/programar', [AvisoRiesgoController::class, 'programar'])->whereNumber('aviso')->name('avisos-riesgo.programar');
+Route::post('/avisos-riesgo/{aviso}/descartar', [AvisoRiesgoController::class, 'descartar'])->whereNumber('aviso')->name('avisos-riesgo.descartar');

@@ -1,0 +1,89 @@
+<?php
+
+namespace App\Actions\Mantenimientos;
+
+use App\Models\AvisoRiesgo;
+use App\Models\Mantenimiento;
+use App\Models\Medidor;
+use App\Models\User;
+use App\Support\Mantenimientos\PrediccionLecturas;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
+use Illuminate\Validation\ValidationException;
+
+/**
+ * Mantenimiento predictivo (versión reducida): el proceso en Python estima con regresión lineal cuándo un medidor
+ * alcanzará su umbral; si ocurre dentro del horizonte, abre (o actualiza) un aviso de riesgo con la fecha estimada y
+ * el nivel de confianza. La predicción nunca crea mantenimientos: el Supervisor decide programarlo o descartarlo.
+ */
+class GestionAvisosRiesgo
+{
+    public function __construct(private PrediccionLecturas $prediccion, private GestionMantenimientos $mantenimientos) {}
+
+    /** @return array<string, mixed> resultado de la predicción */
+    public function evaluar(Medidor $medidor): array
+    {
+        $resultado = $this->prediccion->evaluar($medidor);
+        if (($resultado['estado'] ?? null) !== 'riesgo') {
+            return $resultado;
+        }
+        DB::transaction(function () use ($medidor, $resultado) {
+            $aviso = AvisoRiesgo::query()->where('medidor_id', $medidor->id)->where('estado', AvisoRiesgo::ABIERTO)->lockForUpdate()->first()
+                ?? (new AvisoRiesgo)->forceFill(['medidor_id' => $medidor->id, 'activo_id' => $medidor->activo_id, 'estado' => AvisoRiesgo::ABIERTO]);
+            $aviso->forceFill(['umbral' => $resultado['umbral'], 'valor_umbral' => $resultado['valor_umbral'], 'fecha_estimada' => $resultado['fecha_estimada'],
+                'dias_hasta' => $resultado['dias_hasta'], 'error_dias' => $resultado['error_dias'], 'r2' => $resultado['r2'],
+                'confianza' => $resultado['confianza'], 'pendiente' => $resultado['pendiente'], 'observaciones' => $resultado['observaciones']])->save();
+            if ($aviso->codigo === null) {
+                $aviso->forceFill(['codigo' => sprintf('RIE-%06d', $aviso->id)])->save();
+            }
+        });
+
+        return $resultado;
+    }
+
+    /** Evalúa todos los medidores activos con umbral. @return int avisos abiertos tras la evaluación */
+    public function evaluarTodos(): int
+    {
+        Medidor::query()->where('activo', true)->whereNull('retirado_at')
+            ->where(fn ($q) => $q->whereNotNull('umbral_maximo')->orWhereNotNull('umbral_minimo'))
+            ->orderBy('id')->each(fn (Medidor $m) => $this->evaluar($m));
+
+        return AvisoRiesgo::query()->where('estado', AvisoRiesgo::ABIERTO)->count();
+    }
+
+    /** El Supervisor del activo programa un mantenimiento predictivo a partir del aviso. */
+    public function programar(User $actor, AvisoRiesgo $aviso, string $fecha, ?int $responsableId): Mantenimiento
+    {
+        return DB::transaction(function () use ($actor, $aviso, $fecha, $responsableId) {
+            $actual = $this->bloquear($actor, $aviso);
+            $mantenimiento = $this->mantenimientos->crear($actor, ['activo_id' => $actual->activo_id, 'tipo' => 'predictivo',
+                'nombre' => mb_substr('Predictivo · '.$actual->medidor->nombre.' (umbral '.$actual->umbral.')', 0, 150),
+                'descripcion' => 'Aviso '.$actual->codigo.': se estima alcanzar el umbral el '.$actual->fecha_estimada->format('d/m/Y').' (confianza '.$actual->confianza.').',
+                'fecha_programada' => $fecha, 'responsable_id' => $responsableId]);
+            $actual->forceFill(['estado' => AvisoRiesgo::PROGRAMADO, 'mantenimiento_id' => $mantenimiento->id, 'decidido_por_id' => $actor->id, 'decidido_at' => now()])->save();
+
+            return $mantenimiento;
+        });
+    }
+
+    public function descartar(User $actor, AvisoRiesgo $aviso, string $motivo): AvisoRiesgo
+    {
+        return DB::transaction(function () use ($actor, $aviso, $motivo) {
+            $actual = $this->bloquear($actor, $aviso);
+            $actual->forceFill(['estado' => AvisoRiesgo::DESCARTADO, 'motivo' => $motivo, 'decidido_por_id' => $actor->id, 'decidido_at' => now()])->save();
+
+            return $actual;
+        });
+    }
+
+    private function bloquear(User $actor, AvisoRiesgo $aviso): AvisoRiesgo
+    {
+        $actual = AvisoRiesgo::query()->with(['activo', 'medidor'])->lockForUpdate()->findOrFail($aviso->id);
+        if ($actual->estado !== AvisoRiesgo::ABIERTO) {
+            throw ValidationException::withMessages(['aviso' => 'Este aviso ya fue decidido.']);
+        }
+        Gate::forUser($actor)->authorize('gestionaActivo', [Mantenimiento::class, $actual->activo]);
+
+        return $actual;
+    }
+}

@@ -175,7 +175,7 @@ class FlujoInfraestructuraMantenimientoTest extends TestCase
         // Orden pedido por el asesor: Inicio, Órdenes de trabajo, Mantenimiento preventivo, Gestión de activos, Gestión de
         // inventario, Checklists e inspecciones, Gestión de proveedores, Gestión de equipos de campo, Adquisiciones,
         // Análisis e informes y Configuración.
-        $this->assertSame(['Panel de control', 'Notificaciones', 'Órdenes de trabajo', 'Tickets y correctivos', 'Proyectos', 'Proyectos de infraestructura', 'Mantenimientos',
+        $this->assertSame(['Panel de control', 'Notificaciones', 'Órdenes de trabajo', 'Tickets y correctivos', 'Proyectos', 'Proyectos de infraestructura', 'Mantenimientos', 'Riesgo predictivo',
             'Planes preventivos', 'Catálogo de actividades', 'Activos', 'Infraestructuras críticas', 'Recursos y reservas', 'Materiales', 'Solicitudes de materiales', 'Reclamos a proveedores',
             'Proveedores', 'Tareas por ejecutar', 'Tareas', 'Calendario', 'Compras', 'Contratos', 'Presupuestos', 'Reportes',
             'Organización', 'Préstamos de operadores', 'Áreas', 'Subáreas', 'Usuarios', 'Monedas'], array_map('html_entity_decode', $textos[1]));
