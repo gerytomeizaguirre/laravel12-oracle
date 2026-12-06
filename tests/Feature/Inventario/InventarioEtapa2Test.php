@@ -8,6 +8,7 @@ use App\Enums\TipoMovimientoMaterial;
 use App\Models\Almacen;
 use App\Models\Area;
 use App\Models\ConteoInventario;
+use App\Models\InfraestructuraCritica;
 use App\Models\Mantenimiento;
 use App\Models\Material;
 use App\Models\Moneda;
@@ -21,21 +22,20 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Tests\Feature\Activos\ContextoActivos;
+use Tests\Feature\Organizacion\ContextoInfraestructura;
 use Tests\TestCase;
 
 /**
- * Inventario, etapa 2 (docs/INVENTARIO_ETAPA2.md): almacenes, lotes y vencimientos (FEFO), traslados entre áreas con
- * recepción por otra persona del destino, conteo físico con aprobación separada e informe M11 de movimientos.
+ * Inventario por infraestructura: almacenes, lotes y vencimientos (FEFO), transferencias entre infraestructuras que
+ * recibe el Supervisor del destino, conteo físico del Supervisor en funciones e informe M11 de movimientos.
  */
 class InventarioEtapa2Test extends TestCase
 {
-    use ContextoActivos, RefreshDatabase;
+    use ContextoActivos, ContextoInfraestructura, RefreshDatabase;
 
     private User $admin;
 
     private User $supervisor;
-
-    private User $supervisor2;
 
     private User $operador;
 
@@ -49,6 +49,10 @@ class InventarioEtapa2Test extends TestCase
 
     private Proceso $hidro;
 
+    private InfraestructuraCritica $infraA;
+
+    private InfraestructuraCritica $infraB;
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -58,22 +62,25 @@ class InventarioEtapa2Test extends TestCase
         $this->elec = $this->proceso(['codigo' => 'ELEC', 'nombre' => 'Eléctrico', 'area_id' => $this->areaA->id]);
         $this->hidro = $this->proceso(['codigo' => 'HIDRO', 'nombre' => 'Hidráulica', 'area_id' => $this->areaB->id]);
         $this->supervisor = User::factory()->rol('supervisor')->create(['area_id' => $this->areaA->id]);
-        $this->supervisor2 = User::factory()->rol('supervisor')->create(['area_id' => $this->areaA->id]);
-        $this->areaA->supervisores()->attach([$this->supervisor->id, $this->supervisor2->id]);
+        $this->areaA->supervisores()->attach([$this->supervisor->id]);
         $this->operador = User::factory()->rol('operador')->create(['area_id' => $this->areaA->id]);
-        foreach ([$this->supervisor, $this->supervisor2, $this->operador] as $u) {
+        foreach ([$this->supervisor, $this->operador] as $u) {
             $this->elec->usuarios()->attach($u, ['activo' => true]);
         }
         $this->destino = User::factory()->rol('supervisor')->create(['area_id' => $this->areaB->id]);
         $this->areaB->supervisores()->attach($this->destino->id);
         $this->hidro->usuarios()->attach($this->destino, ['activo' => true]);
+        // Versión reducida: cada Supervisor es titular de una infraestructura con su propio inventario.
+        $this->infraA = $this->crearInfraestructura($this->supervisor, ['area_id' => $this->areaA->id]);
+        $this->infraB = $this->crearInfraestructura($this->destino, ['area_id' => $this->areaB->id]);
+        $this->operador->forceFill(['infraestructura_base_id' => $this->infraA->id])->save();
         (new Moneda)->forceFill(['codigo' => 'GTQ', 'nombre' => 'Quetzal', 'activo' => true, 'creado_por_id' => $this->admin->id])->save();
     }
 
     private function material(User $actor, array $cambios = []): Material
     {
         $this->actingAs($actor)->post(route('materiales.store'), $cambios + [
-            'codigo' => 'REA-'.Str::upper(Str::random(5)), 'nombre' => 'Reactivo', 'unidad' => 'litros', 'area_id' => $this->areaA->id,
+            'codigo' => 'REA-'.Str::upper(Str::random(5)), 'nombre' => 'Reactivo', 'unidad' => 'litros', 'infraestructura_id' => $this->infraA->id,
             'token_envio' => (string) Str::uuid(),
         ])->assertSessionHasNoErrors()->assertRedirect();
 
@@ -99,7 +106,7 @@ class InventarioEtapa2Test extends TestCase
 
     private function actividad(): Mantenimiento
     {
-        $activo = $this->activo($this->elec, $this->tipo([$this->elec]));
+        $activo = $this->activo($this->elec, $this->tipo([$this->elec]), ['infraestructura_id' => $this->infraA->id]);
         $this->actingAs($this->supervisor)->post(route('mantenimientos.store'), [
             'activo_id' => $activo->id, 'tipo' => 'preventivo', 'nombre' => 'Preventivo con lotes', 'periodicidad' => 'mensual',
             'fecha_programada' => now()->toDateString(), 'responsable_id' => $this->operador->id,
@@ -108,24 +115,24 @@ class InventarioEtapa2Test extends TestCase
         return Mantenimiento::query()->latest('id')->firstOrFail();
     }
 
-    public function test_almacenes_por_area_y_material_solo_en_almacen_de_su_area(): void
+    public function test_almacenes_por_infraestructura_y_material_solo_en_almacen_de_su_infraestructura(): void
     {
-        $this->actingAs($this->supervisor)->post(route('almacenes.store'), ['codigo' => 'ALM-A', 'nombre' => 'Bodega A', 'area_id' => $this->areaA->id,
+        $this->actingAs($this->supervisor)->post(route('almacenes.store'), ['codigo' => 'ALM-A', 'nombre' => 'Bodega A', 'infraestructura_id' => $this->infraA->id,
             'token_envio' => (string) Str::uuid()])->assertSessionHasNoErrors();
         $almacenA = Almacen::query()->where('codigo', 'ALM-A')->firstOrFail();
-        // Un supervisor de otra área no crea almacenes en el área A; el Operador no crea almacenes.
-        $this->actingAs($this->destino)->post(route('almacenes.store'), ['codigo' => 'ALM-X', 'nombre' => 'Ajeno', 'area_id' => $this->areaA->id,
-            'token_envio' => (string) Str::uuid()])->assertSessionHasErrors('area_id');
+        // El Supervisor de otra infraestructura no crea almacenes en esta; el Operador no crea almacenes.
+        $this->actingAs($this->destino)->post(route('almacenes.store'), ['codigo' => 'ALM-X', 'nombre' => 'Ajeno', 'infraestructura_id' => $this->infraA->id,
+            'token_envio' => (string) Str::uuid()])->assertSessionHasErrors('infraestructura_id');
         $this->actingAs($this->operador)->get(route('almacenes.create'))->assertForbidden();
-        $this->actingAs($this->destino)->post(route('almacenes.store'), ['codigo' => 'ALM-B', 'nombre' => 'Bodega B', 'area_id' => $this->areaB->id,
+        $this->actingAs($this->destino)->post(route('almacenes.store'), ['codigo' => 'ALM-B', 'nombre' => 'Bodega B', 'infraestructura_id' => $this->infraB->id,
             'token_envio' => (string) Str::uuid()])->assertSessionHasNoErrors();
         $almacenB = Almacen::query()->where('codigo', 'ALM-B')->firstOrFail();
 
         $material = $this->material($this->supervisor, ['almacen_id' => $almacenA->id]);
         $this->assertSame($almacenA->id, (int) $material->almacen_id);
-        // Un material no se asigna al almacén de otra área.
+        // Un material no se asigna al almacén de otra infraestructura.
         $this->actingAs($this->supervisor)->post(route('materiales.store'), ['codigo' => 'MAL-01', 'nombre' => 'Mal', 'unidad' => 'unidades',
-            'area_id' => $this->areaA->id, 'almacen_id' => $almacenB->id, 'token_envio' => (string) Str::uuid()])->assertSessionHasErrors('almacen_id');
+            'infraestructura_id' => $this->infraA->id, 'almacen_id' => $almacenB->id, 'token_envio' => (string) Str::uuid()])->assertSessionHasErrors('almacen_id');
         // No se inactiva un almacén con materiales activos.
         $this->actingAs($this->supervisor)->patch(route('almacenes.estado', $almacenA), ['activo' => 0])->assertSessionHasErrors('activo');
         $this->assertTrue((bool) $almacenA->fresh()->activo);
@@ -136,7 +143,7 @@ class InventarioEtapa2Test extends TestCase
 
     public function test_lotes_fefo_vencidos_y_devolucion_al_lote_consumido(): void
     {
-        $material = $this->material($this->supervisor, ['controla_lotes' => '1', 'proceso_id' => $this->elec->id]);
+        $material = $this->material($this->supervisor, ['controla_lotes' => '1']);
         $this->assertTrue($material->controla_lotes);
         // Sin lote no entra; un lote ya vencido tampoco.
         $this->entrada($material, '5')->assertSessionHasErrors('lote', null, 'entrada');
@@ -175,30 +182,30 @@ class InventarioEtapa2Test extends TestCase
         // El control de lotes solo cambia con existencia cero.
         $this->entrada($material, '1', ['lote' => 'L-NUEVO'])->assertSessionHasNoErrors();
         $this->actingAs($this->supervisor)->put(route('materiales.update', $material), ['nombre' => 'Reactivo', 'unidad' => 'litros',
-            'area_id' => $this->areaA->id, 'controla_lotes' => '0', 'version' => $material->fresh()->version])->assertSessionHasErrors('controla_lotes');
+            'controla_lotes' => '0', 'version' => $material->fresh()->version])->assertSessionHasErrors('controla_lotes');
         $this->assertTrue($material->fresh()->controla_lotes);
     }
 
-    public function test_traslado_entre_areas_recibe_otra_persona_del_destino_y_cancelar_devuelve(): void
+    public function test_transferencia_entre_infraestructuras_la_recibe_el_destino_y_cancelar_devuelve(): void
     {
         $origen = $this->material($this->supervisor);
         $this->entrada($origen, '10', ['costo_unitario' => '12.5'])->assertSessionHasNoErrors();
-        $destinoMaterial = $this->material($this->destino, ['area_id' => $this->areaB->id, 'codigo' => 'REA-B']);
-        $otraUnidad = $this->material($this->destino, ['area_id' => $this->areaB->id, 'codigo' => 'REA-KG', 'unidad' => 'kilogramos']);
+        $destinoMaterial = $this->material($this->destino, ['infraestructura_id' => $this->infraB->id, 'codigo' => 'REA-B']);
+        $otraUnidad = $this->material($this->destino, ['infraestructura_id' => $this->infraB->id, 'codigo' => 'REA-KG', 'unidad' => 'kilogramos']);
 
         // El Operador no envía; el Administrador tampoco tiene la custodia.
-        $this->actingAs($this->operador)->post(route('traslados-material.store', $origen), ['area_destino_id' => $this->areaB->id, 'cantidad' => '1',
+        $this->actingAs($this->operador)->post(route('traslados-material.store', $origen), ['infraestructura_destino_id' => $this->infraB->id, 'cantidad' => '1',
             'motivo' => 'Apoyo al área B', 'token_envio' => (string) Str::uuid()])->assertForbidden();
-        $this->actingAs($this->supervisor)->post(route('traslados-material.store', $origen), ['area_destino_id' => $this->areaB->id, 'cantidad' => '11',
+        $this->actingAs($this->supervisor)->post(route('traslados-material.store', $origen), ['infraestructura_destino_id' => $this->infraB->id, 'cantidad' => '11',
             'motivo' => 'Apoyo al área B', 'token_envio' => (string) Str::uuid()])->assertSessionHasErrors('cantidad', null, 'traslado');
-        $this->actingAs($this->supervisor)->post(route('traslados-material.store', $origen), ['area_destino_id' => $this->areaB->id, 'cantidad' => '4',
+        $this->actingAs($this->supervisor)->post(route('traslados-material.store', $origen), ['infraestructura_destino_id' => $this->infraB->id, 'cantidad' => '4',
             'motivo' => 'Apoyo al área B', 'token_envio' => (string) Str::uuid()])->assertSessionHasNoErrors();
         $traslado = TrasladoMaterial::query()->latest('id')->firstOrFail();
         $this->assertSame(EstadoTraslado::EnTransito, $traslado->estado);
         $this->assertSame('6.000', $this->existencia($origen));
         $this->assertDatabaseHas('notifications', ['notifiable_id' => $this->destino->id, 'type' => 'traslado.enviado']);
 
-        // Quien envía no recibe; tampoco se recibe en un material incompatible o de otra área.
+        // Quien envía no recibe; tampoco se recibe en un material incompatible o de otra infraestructura.
         $this->actingAs($this->supervisor)->post(route('traslados-material.recibir', $traslado), ['material_destino_id' => $destinoMaterial->id])->assertForbidden();
         $this->actingAs($this->destino)->post(route('traslados-material.recibir', $traslado), ['material_destino_id' => $otraUnidad->id])
             ->assertSessionHasErrors('material_destino_id');
@@ -213,7 +220,7 @@ class InventarioEtapa2Test extends TestCase
         $this->assertSame('12.5000', (string) Cantidades::costo($destinoMaterial->fresh()->costo_promedio));
 
         // Cancelar devuelve la existencia al origen.
-        $this->actingAs($this->supervisor)->post(route('traslados-material.store', $origen), ['area_destino_id' => $this->areaB->id, 'cantidad' => '2',
+        $this->actingAs($this->supervisor)->post(route('traslados-material.store', $origen), ['infraestructura_destino_id' => $this->infraB->id, 'cantidad' => '2',
             'motivo' => 'Segundo envío', 'token_envio' => (string) Str::uuid()])->assertSessionHasNoErrors();
         $segundo = TrasladoMaterial::query()->latest('id')->firstOrFail();
         $this->assertSame('4.000', $this->existencia($origen));
@@ -226,7 +233,7 @@ class InventarioEtapa2Test extends TestCase
         $this->actingAs($this->supervisor)->post(route('traslados-material.recibir', $segundo), ['material_destino_id' => $destinoMaterial->id])->assertForbidden();
     }
 
-    public function test_conteo_fisico_lo_aprueba_otra_persona_y_crea_ajustes(): void
+    public function test_conteo_fisico_del_supervisor_en_funciones_crea_ajustes(): void
     {
         $a = $this->material($this->supervisor, ['codigo' => 'MAT-A']);
         $b = $this->material($this->supervisor, ['codigo' => 'MAT-B']);
@@ -234,12 +241,14 @@ class InventarioEtapa2Test extends TestCase
         $this->entrada($b, '5')->assertSessionHasNoErrors();
 
         $this->actingAs($this->operador)->get(route('conteos-inventario.index'))->assertForbidden();
-        $this->actingAs($this->supervisor)->post(route('conteos-inventario.store'), ['area_id' => $this->areaA->id, 'token_envio' => (string) Str::uuid()])
+        $this->actingAs($this->supervisor)->post(route('conteos-inventario.store'), ['infraestructura_id' => $this->infraA->id, 'token_envio' => (string) Str::uuid()])
             ->assertSessionHasNoErrors();
         $conteo = ConteoInventario::query()->with('lineas')->latest('id')->firstOrFail();
         $this->assertSame(2, $conteo->lineas->count());
-        // Un solo conteo vigente por área y almacén.
-        $this->actingAs($this->supervisor2)->post(route('conteos-inventario.store'), ['area_id' => $this->areaA->id, 'token_envio' => (string) Str::uuid()])
+        // Un solo conteo vigente por infraestructura y almacén; el Supervisor de otra infraestructura no la cuenta.
+        $this->actingAs($this->destino)->post(route('conteos-inventario.store'), ['infraestructura_id' => $this->infraA->id, 'token_envio' => (string) Str::uuid()])
+            ->assertSessionHasErrors('infraestructura_id');
+        $this->actingAs($this->supervisor)->post(route('conteos-inventario.store'), ['infraestructura_id' => $this->infraA->id, 'token_envio' => (string) Str::uuid()])
             ->assertSessionHasErrors();
 
         $linea = fn (Material $m) => $conteo->lineas->firstWhere('material_id', $m->id)->id;
@@ -251,18 +260,16 @@ class InventarioEtapa2Test extends TestCase
             'cantidades' => [$linea($a) => '8', $linea($b) => '6.5']])->assertSessionHasNoErrors();
         $conteo->refresh();
         $this->assertSame(EstadoConteo::Presentado, $conteo->estado);
-        $this->assertDatabaseHas('notifications', ['notifiable_id' => $this->supervisor2->id, 'type' => 'conteo.presentado']);
-
-        // Quien presentó no aprueba; otro supervisor del área sí.
-        $this->actingAs($this->supervisor)->post(route('conteos-inventario.aprobar', $conteo))->assertForbidden();
+        // Versión reducida: cada infraestructura tiene un único responsable, que también aprueba; el ajeno no.
+        $this->actingAs($this->destino)->post(route('conteos-inventario.aprobar', $conteo))->assertForbidden();
         // Movimientos durante el conteo no cambian la diferencia calculada contra la foto de apertura.
         $this->entrada($a, '1')->assertSessionHasNoErrors();
-        $this->actingAs($this->supervisor2)->post(route('conteos-inventario.aprobar', $conteo))->assertSessionHasNoErrors();
+        $this->actingAs($this->supervisor)->post(route('conteos-inventario.aprobar', $conteo))->assertSessionHasNoErrors();
         $this->assertSame(EstadoConteo::Aprobado, $conteo->fresh()->estado);
         $this->assertSame('9.000', $this->existencia($a));
         $this->assertSame('6.500', $this->existencia($b));
         $this->assertSame(2, MovimientoMaterial::query()->where('conteo_inventario_id', $conteo->id)->count());
-        $this->actingAs($this->supervisor2)->post(route('conteos-inventario.aprobar', $conteo))->assertForbidden();
+        $this->actingAs($this->supervisor)->post(route('conteos-inventario.aprobar', $conteo))->assertForbidden();
         $this->actingAs($this->supervisor)->get(route('conteos-inventario.show', $conteo))->assertOk()->assertSee('Ajustado');
     }
 
@@ -270,14 +277,14 @@ class InventarioEtapa2Test extends TestCase
     {
         $a = $this->material($this->supervisor, ['codigo' => 'MAT-A']);
         $this->entrada($a, '3')->assertSessionHasNoErrors();
-        $this->actingAs($this->supervisor)->post(route('conteos-inventario.store'), ['area_id' => $this->areaA->id, 'token_envio' => (string) Str::uuid()]);
+        $this->actingAs($this->supervisor)->post(route('conteos-inventario.store'), ['infraestructura_id' => $this->infraA->id, 'token_envio' => (string) Str::uuid()]);
         $conteo = ConteoInventario::query()->with('lineas')->latest('id')->firstOrFail();
         $this->actingAs($this->supervisor)->put(route('conteos-inventario.update', $conteo), ['version' => $conteo->version, 'accion' => 'presentar',
             'cantidades' => [$conteo->lineas->first()->id => '0']])->assertSessionHasNoErrors();
-        $this->actingAs($this->supervisor2)->post(route('conteos-inventario.cerrar', [$conteo, 'devolver']), ['motivo' => 'Recontar la estantería 2'])
+        $this->actingAs($this->supervisor)->post(route('conteos-inventario.cerrar', [$conteo, 'devolver']), ['motivo' => 'Recontar la estantería 2'])
             ->assertSessionHasNoErrors();
         $this->assertSame(EstadoConteo::Abierto, $conteo->fresh()->estado);
-        $this->actingAs($this->supervisor2)->post(route('conteos-inventario.cerrar', [$conteo, 'anular']), ['motivo' => 'Se repetirá el mes próximo'])
+        $this->actingAs($this->supervisor)->post(route('conteos-inventario.cerrar', [$conteo, 'anular']), ['motivo' => 'Se repetirá el mes próximo'])
             ->assertSessionHasNoErrors();
         $this->assertSame(EstadoConteo::Anulado, $conteo->fresh()->estado);
         $this->assertSame('3.000', $this->existencia($a));
@@ -287,7 +294,7 @@ class InventarioEtapa2Test extends TestCase
     {
         $a = $this->material($this->supervisor, ['codigo' => 'MAT-VIS']);
         $this->entrada($a, '3')->assertSessionHasNoErrors();
-        $b = $this->material($this->destino, ['codigo' => 'MAT-AJE', 'area_id' => $this->areaB->id]);
+        $b = $this->material($this->destino, ['codigo' => 'MAT-AJE', 'infraestructura_id' => $this->infraB->id]);
         $this->entrada($b, '2', [], $this->destino)->assertSessionHasNoErrors();
 
         $this->actingAs($this->supervisor)->get(route('reportes.index', ['reporte' => 'inventario']))->assertOk()

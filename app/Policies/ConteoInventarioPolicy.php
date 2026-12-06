@@ -5,12 +5,13 @@ namespace App\Policies;
 use App\Enums\EstadoConteo;
 use App\Enums\Rol;
 use App\Models\ConteoInventario;
-use App\Models\Proceso;
 use App\Models\User;
+use App\Support\Organizacion\AlcanceInfraestructura;
 
 /**
- * Inventario, etapa 2: conteo físico. Abren, cuentan y presentan los custodios del área; aprueba (y ajusta la
- * existencia) o devuelve otro custodio distinto de quien presentó. El Auditor consulta; el Operador no participa.
+ * Inventario: conteo físico. Lo abre, cuenta, presenta y aprueba (ajustando la existencia), devuelve o anula el
+ * Supervisor en funciones de la infraestructura: en la versión reducida cada infraestructura tiene un único
+ * responsable. El Auditor y el Supervisor financiero consultan; el Operador no participa.
  */
 class ConteoInventarioPolicy
 {
@@ -22,9 +23,9 @@ class ConteoInventarioPolicy
     public function view(User $actor, ConteoInventario $conteo): bool
     {
         return match ($actor->tienePermiso('recursos.consultar') ? $actor->rolDefinido() : null) {
-            Rol::Administrador => true,
-            Rol::Supervisor => $actor->supervisaArea((int) $conteo->area_id),
-            Rol::Auditor => Proceso::query()->where('area_id', $conteo->area_id)->whereIn('id', $actor->consultaProcesosAsignados())->exists(),
+            Rol::Administrador, Rol::Auditor => true,
+            Rol::Supervisor => $conteo->infraestructura_id !== null
+                && app(AlcanceInfraestructura::class)->puedeVer($actor, (int) $conteo->infraestructura_id),
             default => false,
         };
     }
@@ -36,17 +37,21 @@ class ConteoInventarioPolicy
 
     public function contar(User $actor, ConteoInventario $conteo): bool
     {
-        return $conteo->estado === EstadoConteo::Abierto && MaterialPolicy::gestionaArea($actor, (int) $conteo->area_id);
+        return $conteo->estado === EstadoConteo::Abierto && $this->custodia($actor, $conteo);
     }
 
     public function aprobar(User $actor, ConteoInventario $conteo): bool
     {
-        return $conteo->estado === EstadoConteo::Presentado && (int) $conteo->presentado_por_id !== $actor->id
-            && MaterialPolicy::gestionaArea($actor, (int) $conteo->area_id);
+        return $conteo->estado === EstadoConteo::Presentado && $this->custodia($actor, $conteo);
     }
 
     public function anular(User $actor, ConteoInventario $conteo): bool
     {
-        return $conteo->estado->vigente() && MaterialPolicy::gestionaArea($actor, (int) $conteo->area_id);
+        return $conteo->estado->vigente() && $this->custodia($actor, $conteo);
+    }
+
+    private function custodia(User $actor, ConteoInventario $conteo): bool
+    {
+        return MaterialPolicy::gestionaInfraestructura($actor, $conteo->infraestructura_id === null ? null : (int) $conteo->infraestructura_id);
     }
 }

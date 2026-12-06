@@ -23,7 +23,7 @@
             @forelse($conteos as $c)
                 <tr>
                     <td class="py-2 font-mono text-xs"><a class="enlace" href="{{ route('conteos-inventario.show', $c) }}">{{ $c->codigo }}</a></td>
-                    <td class="text-sm">{{ $c->area?->nombre }}<span class="block text-xs text-slate-500">{{ $c->almacen ? $c->almacen->codigo.' · '.$c->almacen->nombre : 'Toda el área' }}</span></td>
+                    <td class="text-sm">{{ $c->infraestructura?->codigo }} · {{ $c->infraestructura?->nombre }}<span class="block text-xs text-slate-500">{{ $c->almacen ? $c->almacen->codigo.' · '.$c->almacen->nombre : 'Todo el inventario' }}</span></td>
                     <td class="text-right">{{ $c->lineas_count }}</td>
                     <td class="text-sm">{{ $c->creadoPor?->name }}<span class="block text-xs text-slate-500">{{ $c->created_at?->timezone(App\Support\Zona::ZONA)->format('d/m/Y') }}</span></td>
                     <td><span class="rounded-full px-2 py-0.5 text-xs font-semibold {{ $c->estado->clase() }}">{{ $c->estado->etiqueta() }}</span></td>

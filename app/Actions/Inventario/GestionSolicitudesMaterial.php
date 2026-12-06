@@ -50,8 +50,7 @@ class GestionSolicitudesMaterial
                     throw ValidationException::withMessages(["lineas.{$i}.cantidad" => 'Indica una cantidad mayor que cero (hasta 3 decimales).']);
                 }
                 $material = Material::query()->whereKey((int) ($linea['material_id'] ?? 0))
-                    ->utilizablesEn((int) $mantenimiento->areaId(), $mantenimiento->activo?->proceso_id === null ? null : (int) $mantenimiento->activo->proceso_id,
-                        $mantenimiento->activo?->infraestructura_id === null ? null : (int) $mantenimiento->activo->infraestructura_id)->first();
+                    ->utilizablesEn($mantenimiento->infraestructuraId())->first();
                 if (! $material || isset($limpias[$material->id])) {
                     throw ValidationException::withMessages(["lineas.{$i}.material_id" => 'Elige materiales distintos del inventario de este trabajo.']);
                 }

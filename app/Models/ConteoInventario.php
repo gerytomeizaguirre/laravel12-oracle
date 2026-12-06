@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Enums\EstadoConteo;
 use App\Enums\Rol;
+use App\Support\Organizacion\AlcanceInfraestructura;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -21,10 +22,10 @@ class ConteoInventario extends Model
         return ['estado' => EstadoConteo::class, 'presentado_at' => 'datetime', 'decidido_at' => 'datetime', 'version' => 'integer'];
     }
 
-    /** @return BelongsTo<Area, $this> */
-    public function area(): BelongsTo
+    /** @return BelongsTo<InfraestructuraCritica, $this> */
+    public function infraestructura(): BelongsTo
     {
-        return $this->belongsTo(Area::class, 'area_id');
+        return $this->belongsTo(InfraestructuraCritica::class, 'infraestructura_id');
     }
 
     /** @return BelongsTo<Almacen, $this> */
@@ -57,13 +58,14 @@ class ConteoInventario extends Model
         return $this->hasMany(LineaConteoInventario::class, 'conteo_inventario_id')->orderBy('id');
     }
 
-    /** Administrador: todos; Supervisor: sus áreas; Auditor: áreas con algún proceso asignado. El Operador no cuenta. */
+    /** Administrador, Auditor y financiero: todos; Supervisor: los de sus infraestructuras. El Operador no cuenta. */
     public function scopeVisiblePara(Builder $consulta, User $usuario): void
     {
+        $infraestructuras = app(AlcanceInfraestructura::class)->visibles($usuario);
         match ($usuario->tienePermiso('recursos.consultar') ? $usuario->rolDefinido() : null) {
-            Rol::Administrador => null,
-            Rol::Supervisor => $consulta->whereIn($this->qualifyColumn('area_id'), $usuario->idsAreasSupervisadas() ?: [0]),
-            Rol::Auditor => $consulta->whereIn($this->qualifyColumn('area_id'), Proceso::query()->whereIn('id', $usuario->consultaProcesosAsignados())->select('area_id')),
+            Rol::Administrador, Rol::Auditor => null,
+            Rol::Supervisor => $infraestructuras === null ? null
+                : $consulta->whereIn($this->qualifyColumn('infraestructura_id'), $infraestructuras ?: [0]),
             default => $consulta->whereRaw('1 = 0'),
         };
     }

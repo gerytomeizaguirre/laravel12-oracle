@@ -12,8 +12,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /**
- * Inventario de consumo (etapa 1): material que se gasta al trabajar (repuestos, filtros, aceite, cable). Lo custodia
- * un área (D-31: su Supervisor, con la misma regla que M9) y opcionalmente un proceso. La existencia solo cambia con un
+ * Inventario de consumo: material que se gasta al trabajar (repuestos, filtros, aceite, cable). Pertenece al inventario
+ * de una infraestructura crítica y lo custodia su Supervisor en funciones. La existencia solo cambia con un
  * movimiento registrado en la misma transacción, con la fila bloqueada; nunca se escribe a mano.
  */
 class Material extends Model
@@ -31,18 +31,6 @@ class Material extends Model
             'version' => 'integer',
             'inactivado_at' => 'datetime',
         ];
-    }
-
-    /** @return BelongsTo<Area, $this> */
-    public function area(): BelongsTo
-    {
-        return $this->belongsTo(Area::class, 'area_id');
-    }
-
-    /** @return BelongsTo<Proceso, $this> */
-    public function proceso(): BelongsTo
-    {
-        return $this->belongsTo(Proceso::class, 'proceso_id');
     }
 
     /** @return BelongsTo<Almacen, $this> */
@@ -81,44 +69,24 @@ class Material extends Model
     }
 
     /**
-     * Mismo criterio que MaterialPolicy::view. Administrador: todos (consulta). Auditor: procesos asignados.
-     * Supervisor: sus áreas a cargo, y si el material tiene proceso, solo con asignación vigente. Operador: materiales
-     * de sus procesos asignados o, sin proceso, de su propia área.
+     * Mismo criterio que MaterialPolicy::view. Administrador, Auditor y Supervisor financiero: todos (consulta).
+     * Supervisor: el inventario de sus infraestructuras. Operador: el de las infraestructuras donde trabaja.
      */
     public function scopeVisiblePara(Builder $consulta, User $usuario): void
     {
-        $procesos = $usuario->consultaProcesosAsignados();
-        // Versión reducida: inventario por infraestructura (Supervisor: las suyas; Operador: donde trabaja; Auditor y
-        // Supervisor financiero: todas). Transición: también la regla anterior por área y proceso.
         $infraestructuras = app(AlcanceInfraestructura::class)->visibles($usuario);
-        $porInfraestructura = fn (Builder $q) => $q->whereIn($this->qualifyColumn('infraestructura_id'), $infraestructuras ?: [0]);
         match ($usuario->tienePermiso('recursos.consultar') ? $usuario->rolDefinido() : null) {
             Rol::Administrador, Rol::Auditor => null,
-            Rol::Supervisor => $infraestructuras === null ? null : $consulta->where(fn (Builder $w) => $porInfraestructura($w)
-                ->orWhere(fn (Builder $t) => $t->whereIn($this->qualifyColumn('area_id'), $usuario->idsAreasSupervisadas() ?: [0])
-                    ->where(fn (Builder $q) => $q->whereNull($this->qualifyColumn('proceso_id'))->orWhereIn($this->qualifyColumn('proceso_id'), $procesos)))),
-            Rol::Operador => $consulta->where(fn (Builder $w) => $porInfraestructura($w)
-                ->orWhereIn($this->qualifyColumn('proceso_id'), $procesos)
-                ->orWhere(fn (Builder $s) => $s->whereNull($this->qualifyColumn('proceso_id'))->where($this->qualifyColumn('area_id'), (int) $usuario->area_id))),
+            Rol::Supervisor, Rol::Operador => $infraestructuras === null ? null
+                : $consulta->whereIn($this->qualifyColumn('infraestructura_id'), $infraestructuras ?: [0]),
             default => $consulta->whereRaw('1 = 0'),
         };
     }
 
-    /** Proceso al alcance (sin proceso decide el área). Restringe, nunca amplía. */
-    public function procesoAlAlcance(User $usuario): bool
+    /** Materiales activos del inventario de la infraestructura de un trabajo (consumo, solicitudes y defectos). */
+    public function scopeUtilizablesEn(Builder $consulta, ?int $infraestructuraId): void
     {
-        return $this->proceso_id === null || $usuario->tieneProcesoAsignado((int) $this->proceso_id);
-    }
-
-    /** Materiales que se pueden usar en el contexto de un área y un proceso (consumo desde actividad o mantenimiento). */
-    public function scopeUtilizablesEn(Builder $consulta, int $areaId, ?int $procesoId, ?int $infraestructuraId = null): void
-    {
-        // Versión reducida: el material de la infraestructura del trabajo. Transición: también el del área (y proceso).
-        $consulta->where($this->qualifyColumn('activo'), true)->where(fn (Builder $w) => $w
-            ->when($infraestructuraId !== null, fn (Builder $i) => $i->where($this->qualifyColumn('infraestructura_id'), $infraestructuraId))
-            ->orWhere(fn (Builder $a) => $a->where($this->qualifyColumn('area_id'), $areaId)
-                ->where(fn (Builder $q) => $q->whereNull($this->qualifyColumn('proceso_id'))
-                    ->when($procesoId !== null, fn (Builder $p) => $p->orWhere($this->qualifyColumn('proceso_id'), $procesoId)))));
+        $consulta->where($this->qualifyColumn('activo'), true)->where($this->qualifyColumn('infraestructura_id'), $infraestructuraId ?? 0);
     }
 
     public function bajoReorden(): bool

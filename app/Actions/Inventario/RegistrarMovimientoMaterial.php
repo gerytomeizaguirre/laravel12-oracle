@@ -14,6 +14,7 @@ use App\Models\MovimientoMaterial;
 use App\Models\TrasladoMaterial;
 use App\Models\User;
 use App\Support\Inventario\Cantidades;
+use App\Support\Organizacion\AlcanceInfraestructura;
 use App\Support\Presupuestos\Dinero;
 use App\Support\Zona;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -219,7 +220,8 @@ class RegistrarMovimientoMaterial
 
                 if ($estabaSobreReorden && $material->bajoReorden()) {
                     $this->avisos->despuesDelCommit('material.reorden', 'material', (int) $material->id, 'reorden:'.$movimiento->id,
-                        $material->area?->supervisores()->where('users.activo', true)->pluck('users.id') ?? [], $actor,
+                        ($supervisor = $material->infraestructura ? app(AlcanceInfraestructura::class)->supervisorEnFunciones($material->infraestructura) : null)
+                            ? [$supervisor->id] : [], $actor,
                         "Reponer {$material->codigo}",
                         "{$material->nombre}: quedan {$material->cantidadConUnidad($resultante)} (punto de reorden {$material->cantidadConUnidad($material->punto_reorden)}).");
                 }
@@ -340,14 +342,11 @@ class RegistrarMovimientoMaterial
     /** Reautoriza el contexto con bloqueo y comprueba que el material le pertenece. */
     private function validarContexto(User $actor, Material $material, Mantenimiento $contexto): Mantenimiento
     {
-        $contexto = Mantenimiento::query()->with('activo.proceso')->lockForUpdate()->findOrFail($contexto->id);
+        $contexto = Mantenimiento::query()->with('activo')->lockForUpdate()->findOrFail($contexto->id);
         Gate::forUser($actor)->authorize('ejecutar', $contexto);
-        $areaId = (int) $contexto->areaId();
-        $procesoId = $contexto->activo?->proceso_id === null ? null : (int) $contexto->activo->proceso_id;
-        $infraestructuraId = $contexto->activo?->infraestructura_id === null ? null : (int) $contexto->activo->infraestructura_id;
-        $pertenece = Material::query()->whereKey($material->id)->utilizablesEn($areaId, $procesoId, $infraestructuraId)->exists();
+        $pertenece = Material::query()->whereKey($material->id)->utilizablesEn($contexto->infraestructuraId())->exists();
         if (! $pertenece) {
-            throw ValidationException::withMessages(['material_id' => 'Selecciona un material activo del área (y del proceso) de este trabajo.']);
+            throw ValidationException::withMessages(['material_id' => 'Selecciona un material activo del inventario de la infraestructura de este trabajo.']);
         }
 
         return $contexto;

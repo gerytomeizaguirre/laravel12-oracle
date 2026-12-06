@@ -112,7 +112,7 @@ class AdquisicionesEtapa1Test extends TestCase
         $this->proveedor = $this->proveedorHomologado($this->areaA, $this->elec, 'Suministros Eléctricos Demo');
         $this->filtro = new Material;
         $this->filtro->forceFill(['codigo' => 'FIL-01', 'nombre' => 'Filtro de combustible', 'unidad' => 'unidades',
-            'area_id' => $this->areaA->id, 'proceso_id' => $this->elec->id, 'infraestructura_id' => $this->infra->id,
+            'infraestructura_id' => $this->infra->id,
             'moneda_id' => $this->gtq->id, 'existencia' => '0.000', 'activo' => true, 'version' => 1,
             'token_envio' => (string) Str::uuid(), 'creado_por_id' => $this->laura->id])->save();
         $this->flushSession();
@@ -286,7 +286,7 @@ class AdquisicionesEtapa1Test extends TestCase
             'origen_tipo' => 'mantenimiento', 'origen_id' => $mantenimientoAjeno->id, 'justificacion' => 'Compra fuera de mi infraestructura.',
             'lineas' => [['descripcion' => 'Tubo', 'unidad' => 'unidades', 'cantidad' => '1']], 'token_envio' => (string) Str::uuid(),
         ])->assertSessionHasErrors('origen_id');
-        $ajeno = (new Material)->forceFill(['codigo' => 'HID-1', 'nombre' => 'Teflón', 'unidad' => 'rollos', 'area_id' => $this->areaB->id, 'proceso_id' => $this->hidro->id,
+        $ajeno = (new Material)->forceFill(['codigo' => 'HID-1', 'nombre' => 'Teflón', 'unidad' => 'rollos',
             'infraestructura_id' => $this->otraInfra->id, 'moneda_id' => $this->gtq->id, 'existencia' => 0, 'activo' => true, 'version' => 1,
             'token_envio' => (string) Str::uuid(), 'creado_por_id' => $this->ajeno->id]);
         $ajeno->save();

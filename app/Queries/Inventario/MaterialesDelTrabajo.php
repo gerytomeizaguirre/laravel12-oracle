@@ -25,7 +25,7 @@ class MaterialesDelTrabajo
     {
         $columna = 'mantenimiento_id';
         $movimientos = MovimientoMaterial::query()->where($columna, $contexto->getKey())
-            ->with(['material:id,codigo,nombre,unidad,area_id,proceso_id', 'actor:id,name'])->orderBy('id')->get();
+            ->with(['material:id,codigo,nombre,unidad,infraestructura_id', 'actor:id,name'])->orderBy('id')->get();
         $verCostos = false;
         $usados = $movimientos->groupBy('material_id')->map(function (Collection $filas) use ($actor, &$verCostos) {
             $material = $filas->first()->material;
@@ -49,14 +49,13 @@ class MaterialesDelTrabajo
                 'neto' => Cantidades::restar($consumido, $devuelto), 'importe' => $costos ? $importe : null];
         })->values();
 
-        $contexto->loadMissing('activo.proceso');
-        $areaId = (int) $contexto->areaId();
-        $procesoId = $contexto->activo?->proceso_id === null ? null : (int) $contexto->activo->proceso_id;
+        $contexto->loadMissing('activo');
+        $infraestructuraId = $contexto->infraestructuraId();
 
         return [
             'usados' => $usados,
-            'disponibles' => $puedeRegistrar && $areaId > 0
-                ? Material::query()->utilizablesEn($areaId, $procesoId)->where('existencia', '>', 0)->orderBy('nombre')->get(['id', 'codigo', 'nombre', 'unidad', 'existencia'])
+            'disponibles' => $puedeRegistrar && $infraestructuraId !== null
+                ? Material::query()->utilizablesEn($infraestructuraId)->where('existencia', '>', 0)->orderBy('nombre')->get(['id', 'codigo', 'nombre', 'unidad', 'existencia'])
                 : collect(),
             'movimientos' => $movimientos,
             'verCostos' => $verCostos,

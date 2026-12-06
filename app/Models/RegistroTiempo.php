@@ -57,15 +57,15 @@ class RegistroTiempo extends Model
         return (int) max(0, floor($this->inicio->diffInSeconds($this->fin ?? now(), true) / 60));
     }
 
-    /** Área de la que depende el trabajo: la del activo del mantenimiento o la de la infraestructura del proyecto. */
-    public function areaId(): ?int
+    /** Infraestructura de la que depende el trabajo: la del activo del mantenimiento o la del proyecto. */
+    public function infraestructuraId(): ?int
     {
         if ($this->mantenimiento !== null) {
-            return $this->mantenimiento->areaId();
+            return $this->mantenimiento->infraestructuraId();
         }
-        $area = $this->tarea?->proyectoInfraestructura?->infraestructura?->area_id;
+        $infraestructura = $this->tarea?->proyectoInfraestructura?->infraestructura_id;
 
-        return $area === null ? null : (int) $area;
+        return $infraestructura === null ? null : (int) $infraestructura;
     }
 
     /** @param  Builder<RegistroTiempo>  $consulta */

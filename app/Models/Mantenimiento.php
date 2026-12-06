@@ -98,12 +98,12 @@ class Mantenimiento extends Model
         return $this->belongsTo(ReportePublico::class, 'reporte_publico_id');
     }
 
-    /** Área responsable: la del proceso del activo. */
-    public function areaId(): ?int
+    /** Infraestructura del trabajo: la del activo. */
+    public function infraestructuraId(): ?int
     {
-        $area = $this->activo?->proceso?->area_id;
+        $infraestructura = $this->activo?->infraestructura_id;
 
-        return $area === null ? null : (int) $area;
+        return $infraestructura === null ? null : (int) $infraestructura;
     }
 
     /**

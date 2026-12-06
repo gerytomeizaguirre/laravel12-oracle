@@ -3,11 +3,13 @@
 namespace App\Http\Controllers\Inventario;
 
 use App\Actions\Inventario\GestionAlmacenes;
-use App\Enums\Rol;
+use App\Enums\EstadoInfraestructura;
 use App\Http\Controllers\Controller;
 use App\Models\Almacen;
-use App\Models\Area;
+use App\Models\InfraestructuraCritica;
 use App\Models\User;
+use App\Support\Organizacion\AlcanceInfraestructura;
+use App\Support\RevisionAsesor;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -22,7 +24,7 @@ class AlmacenController extends Controller
         Gate::authorize('viewAny', Almacen::class);
 
         return view('almacenes.index', [
-            'almacenes' => Almacen::query()->visiblePara($request->user())->with('area:id,nombre')->withCount(['materiales' => fn ($q) => $q->where('activo', true)])
+            'almacenes' => Almacen::query()->visiblePara($request->user())->with('infraestructura:id,codigo,nombre')->withCount(['materiales' => fn ($q) => $q->where('activo', true)])
                 ->orderBy('codigo')->paginate(20)->withQueryString(),
         ]);
     }
@@ -31,12 +33,12 @@ class AlmacenController extends Controller
     {
         Gate::authorize('create', Almacen::class);
 
-        return view('almacenes.formulario', ['almacen' => new Almacen, 'areas' => $this->areas($request->user()), 'token' => (string) Str::uuid()]);
+        return view('almacenes.formulario', ['almacen' => new Almacen, 'infraestructuras' => $this->infraestructuras($request->user()), 'token' => (string) Str::uuid()]);
     }
 
     public function store(Request $request, GestionAlmacenes $almacenes): RedirectResponse
     {
-        $almacen = $almacenes->crear($request->user(), $request->only(['codigo', 'nombre', 'area_id', 'ubicacion', 'token_envio']));
+        $almacen = $almacenes->crear($request->user(), $request->only(['codigo', 'nombre', 'infraestructura_id', 'ubicacion', 'token_envio']));
 
         return redirect()->route('almacenes.index')->with('status', "Almacén {$almacen->codigo} registrado.");
     }
@@ -45,7 +47,7 @@ class AlmacenController extends Controller
     {
         Gate::authorize('update', $almacen);
 
-        return view('almacenes.formulario', ['almacen' => $almacen->load('area:id,nombre'), 'areas' => collect(), 'token' => null]);
+        return view('almacenes.formulario', ['almacen' => $almacen->load('infraestructura:id,codigo,nombre'), 'infraestructuras' => collect(), 'token' => null]);
     }
 
     public function update(Request $request, Almacen $almacen, GestionAlmacenes $almacenes): RedirectResponse
@@ -62,10 +64,10 @@ class AlmacenController extends Controller
         return redirect()->route('almacenes.index')->with('status', $almacen->activo ? 'Almacén reactivado.' : 'Almacén inactivado.');
     }
 
-    private function areas(User $actor)
+    private function infraestructuras(User $actor)
     {
-        return $actor->rolDefinido() === Rol::Administrador
-            ? Area::query()->where('activo', true)->orderBy('nombre')->get(['id', 'nombre'])
-            : $actor->areasSupervisadas()->where('areas.activo', true)->orderBy('areas.nombre')->get(['areas.id', 'areas.nombre']);
+        return InfraestructuraCritica::query()->where('estado', '!=', EstadoInfraestructura::DadaDeBaja->value)
+            ->when(! RevisionAsesor::administrador($actor, 'inventario'), fn ($q) => $q->whereIn('id', app(AlcanceInfraestructura::class)->gestionadas($actor) ?: [0]))
+            ->orderBy('codigo')->get(['id', 'codigo', 'nombre']);
     }
 }

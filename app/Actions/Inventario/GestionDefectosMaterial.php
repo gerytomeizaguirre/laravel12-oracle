@@ -30,9 +30,7 @@ class GestionDefectosMaterial
         if ($m === null || ! $tarea->asignadaA($actor) || $m->estado->cerrado()) {
             throw ValidationException::withMessages(['defecto' => 'Reporta el defecto desde una tarea tuya de un mantenimiento abierto.']);
         }
-        $deTrabajo = Material::query()->whereKey($lote->material_id)->utilizablesEn((int) $m->areaId(),
-            $m->activo?->proceso_id === null ? null : (int) $m->activo->proceso_id,
-            $m->activo?->infraestructura_id === null ? null : (int) $m->activo->infraestructura_id)->exists();
+        $deTrabajo = Material::query()->whereKey($lote->material_id)->utilizablesEn($m->infraestructuraId())->exists();
         if (! $deTrabajo) {
             throw ValidationException::withMessages(['lote_material_id' => 'Elige un lote del inventario de este trabajo.']);
         }

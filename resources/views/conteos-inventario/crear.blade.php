@@ -7,12 +7,12 @@
         @csrf <input type="hidden" name="token_envio" value="{{ $token }}">
         @error('token_envio')<p class="error-campo md:col-span-2" role="alert">{{ $message }}</p>@enderror
         <div>
-            <label for="area_id" class="mb-2 block text-sm font-medium">Área</label>
-            <select id="area_id" name="area_id" class="campo" required @error('area_id') aria-invalid="true" aria-describedby="area_id-error" @enderror>
-                <option value="">Selecciona un área</option>
-                @foreach($areas as $area)<option value="{{ $area->id }}" @selected((string) old('area_id') === (string) $area->id)>{{ $area->nombre }}</option>@endforeach
+            <label for="infraestructura_id" class="mb-2 block text-sm font-medium">Infraestructura</label>
+            <select id="infraestructura_id" name="infraestructura_id" class="campo" required @error('infraestructura_id') aria-invalid="true" aria-describedby="infraestructura_id-error" @enderror>
+                <option value="">Selecciona una infraestructura</option>
+                @foreach($infraestructuras as $inf)<option value="{{ $inf->id }}" @selected((string) old('infraestructura_id') === (string) $inf->id)>{{ $inf->codigo }} · {{ $inf->nombre }}</option>@endforeach
             </select>
-            @error('area_id')<p id="area_id-error" class="error-campo">{{ $message }}</p>@enderror
+            @error('infraestructura_id')<p id="infraestructura_id-error" class="error-campo">{{ $message }}</p>@enderror
         </div>
         <div>
             <label for="almacen_id" class="mb-2 block text-sm font-medium">Almacén (opcional)</label>

@@ -17,37 +17,25 @@
         <x-campo name="unidad" label="Unidad de medida" :value="$material->unidad" maxlength="20" required placeholder="unidades, litros, metros" />
         <x-campo name="ubicacion" label="Ubicación en bodega (opcional)" :value="$material->ubicacion" maxlength="150" />
         <div>
-            <label for="area_id" class="mb-2 block text-sm font-medium">Área custodia</label>
-            <select id="area_id" name="area_id" class="campo" required data-filtra-subareas-area="proceso_id" @error('area_id') aria-invalid="true" aria-describedby="area_id-error" @enderror>
-                <option value="">Selecciona un área</option>
-                @foreach($areas as $area)<option value="{{ $area->id }}" @selected((string) old('area_id', $material->area_id) === (string) $area->id)>{{ $area->nombre }}</option>@endforeach
-            </select>
-            @error('area_id')<p id="area_id-error" class="error-campo">{{ $message }}</p>@enderror
-        </div>
-        <div>
-            <label for="proceso_id" class="mb-2 block text-sm font-medium">Proceso (opcional)</label>
-            <select id="proceso_id" name="proceso_id" class="campo" aria-describedby="proceso_id-ayuda @error('proceso_id') proceso_id-error @enderror" @error('proceso_id') aria-invalid="true" @enderror>
-                <option value="">Todo el área</option>
-                @foreach($procesos as $p)<option value="{{ $p->id }}" data-area="{{ $p->area_id }}" @selected((string) old('proceso_id', $material->proceso_id) === (string) $p->id)>{{ $p->nombre }}</option>@endforeach
-            </select>
-            <p id="proceso_id-ayuda" class="ayuda">Sin proceso, cualquier trabajo del área puede consumirlo.</p>
-            @error('proceso_id')<p id="proceso_id-error" class="error-campo">{{ $message }}</p>@enderror
+            <label for="infraestructura_id" class="mb-2 block text-sm font-medium">Infraestructura (inventario de)</label>
+            @if($material->exists)
+                <p id="infraestructura_id" data-infraestructura-permanente>{{ $material->infraestructura?->codigo }} · {{ $material->infraestructura?->nombre }}</p>
+                <p class="ayuda">Permanente: para moverlo a otra infraestructura usa una transferencia.</p>
+            @else
+                <select id="infraestructura_id" name="infraestructura_id" class="campo" required @error('infraestructura_id') aria-invalid="true" aria-describedby="infraestructura_id-error" @enderror>
+                    <option value="">Selecciona una infraestructura</option>
+                    @foreach($infraestructuras as $inf)<option value="{{ $inf->id }}" @selected((string) old('infraestructura_id', $material->infraestructura_id) === (string) $inf->id)>{{ $inf->codigo }} · {{ $inf->nombre }}</option>@endforeach
+                </select>
+            @endif
+            @error('infraestructura_id')<p id="infraestructura_id-error" class="error-campo">{{ $message }}</p>@enderror
         </div>
         <div>
             <label for="almacen_id" class="mb-2 block text-sm font-medium">Almacén (opcional)</label>
             <select id="almacen_id" name="almacen_id" class="campo" @error('almacen_id') aria-invalid="true" aria-describedby="almacen_id-error" @enderror>
                 <option value="">Sin almacén</option>
-                @foreach($almacenes as $alm)<option value="{{ $alm->id }}" data-area="{{ $alm->area_id }}" @selected((string) old('almacen_id', $material->almacen_id) === (string) $alm->id)>{{ $alm->codigo }} · {{ $alm->nombre }}</option>@endforeach
+                @foreach($almacenes as $alm)<option value="{{ $alm->id }}" data-infraestructura="{{ $alm->infraestructura_id }}" @selected((string) old('almacen_id', $material->almacen_id) === (string) $alm->id)>{{ $alm->codigo }} · {{ $alm->nombre }}</option>@endforeach
             </select>
             @error('almacen_id')<p id="almacen_id-error" class="error-campo">{{ $message }}</p>@enderror
-        </div>
-        <div>
-            <label for="infraestructura_id" class="mb-2 block text-sm font-medium">Infraestructura (inventario de)</label>
-            <select id="infraestructura_id" name="infraestructura_id" class="campo" @error('infraestructura_id') aria-invalid="true" aria-describedby="infraestructura_id-error" @enderror>
-                <option value="">Sin infraestructura (inventario del área)</option>
-                @foreach($infraestructuras as $inf)<option value="{{ $inf->id }}" data-area="{{ $inf->area_id }}" @selected((string) old('infraestructura_id', $material->infraestructura_id) === (string) $inf->id)>{{ $inf->codigo }} · {{ $inf->nombre }}</option>@endforeach
-            </select>
-            @error('infraestructura_id')<p id="infraestructura_id-error" class="error-campo">{{ $message }}</p>@enderror
         </div>
         <div>
             <span class="mb-2 block text-sm font-medium">Lotes y vencimientos</span>
@@ -56,7 +44,7 @@
             @error('controla_lotes')<p class="error-campo">{{ $message }}</p>@enderror
         </div>
         <x-campo name="stock_minimo" label="Existencia mínima (opcional)" :value="$material->stock_minimo === null ? null : App\Support\Presupuestos\Dinero::formatearCantidad($material->stock_minimo)" inputmode="decimal" />
-        <x-campo name="punto_reorden" label="Punto de reorden (opcional)" :value="$material->punto_reorden === null ? null : App\Support\Presupuestos\Dinero::formatearCantidad($material->punto_reorden)" inputmode="decimal" ayuda="Al llegar aquí se avisa a los supervisores del área. Debe ser igual o mayor que el mínimo." />
+        <x-campo name="punto_reorden" label="Punto de reorden (opcional)" :value="$material->punto_reorden === null ? null : App\Support\Presupuestos\Dinero::formatearCantidad($material->punto_reorden)" inputmode="decimal" ayuda="Al llegar aquí se avisa al Supervisor de la infraestructura. Debe ser igual o mayor que el mínimo." />
         <div class="md:col-span-2">
             <label for="descripcion" class="mb-2 block text-sm font-medium">Descripción (opcional)</label>
             <textarea id="descripcion" name="descripcion" rows="3" maxlength="2000" class="campo" @error('descripcion') aria-invalid="true" @enderror>{{ old('descripcion', $material->descripcion) }}</textarea>

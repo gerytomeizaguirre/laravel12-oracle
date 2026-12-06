@@ -112,7 +112,7 @@ class AdquisicionesEtapa2Test extends TestCase
         $this->proveedor = $this->proveedorHomologado($this->areaA, $this->elec, 'Suministros Eléctricos Demo');
         $this->filtro = new Material;
         $this->filtro->forceFill(['codigo' => 'FIL-01', 'nombre' => 'Filtro de combustible', 'unidad' => 'unidades',
-            'area_id' => $this->areaA->id, 'proceso_id' => $this->elec->id, 'infraestructura_id' => $this->infra->id,
+            'infraestructura_id' => $this->infra->id,
             'moneda_id' => $this->gtq->id, 'existencia' => '0.000', 'activo' => true, 'version' => 1,
             'token_envio' => (string) Str::uuid(), 'creado_por_id' => $this->laura->id])->save();
         $this->flushSession();
@@ -322,7 +322,7 @@ class AdquisicionesEtapa2Test extends TestCase
     public function test_recepcion_de_material_con_lotes_exige_lote(): void
     {
         $this->como($this->laura)->post(route('materiales.store'), ['codigo' => 'REA-01', 'nombre' => 'Reactivo', 'unidad' => 'litros',
-            'area_id' => $this->areaA->id, 'proceso_id' => $this->elec->id, 'infraestructura_id' => $this->infra->id,
+            'infraestructura_id' => $this->infra->id,
             'controla_lotes' => '1', 'token_envio' => (string) Str::uuid()])->assertSessionHasNoErrors();
         $reactivo = Material::query()->where('codigo', 'REA-01')->firstOrFail();
         $s = $this->solicitar($this->operador, ['lineas' => [['material_id' => $reactivo->id, 'cantidad' => '4']]]);
@@ -347,7 +347,7 @@ class AdquisicionesEtapa2Test extends TestCase
         $material = Material::query()->where('codigo', 'FIL-01')->first();
         if ($material === null) {
             $this->como($this->laura)->post(route('materiales.store'), ['codigo' => 'FIL-01', 'nombre' => 'Filtro de aire', 'unidad' => 'unidades',
-                'area_id' => $this->areaA->id, 'proceso_id' => $this->elec->id, 'infraestructura_id' => $this->infra->id,
+                'infraestructura_id' => $this->infra->id,
                 'token_envio' => (string) Str::uuid()])->assertSessionHasNoErrors();
             $material = Material::query()->where('codigo', 'FIL-01')->firstOrFail();
         }

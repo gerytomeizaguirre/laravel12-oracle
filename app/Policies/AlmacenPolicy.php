@@ -5,8 +5,9 @@ namespace App\Policies;
 use App\Enums\Rol;
 use App\Models\Almacen;
 use App\Models\User;
+use App\Support\Organizacion\AlcanceInfraestructura;
 
-/** Inventario, etapa 2: almacenes. Los gestiona el Supervisor del área (D-31); el Administrador consulta (B-30). */
+/** Inventario: almacenes. Los gestiona el Supervisor en funciones de su infraestructura; el Administrador consulta (B-30). */
 class AlmacenPolicy
 {
     public function viewAny(User $actor): bool
@@ -18,8 +19,8 @@ class AlmacenPolicy
     {
         return match ($actor->tienePermiso('recursos.consultar') ? $actor->rolDefinido() : null) {
             Rol::Administrador, Rol::Auditor => true,
-            Rol::Supervisor => $actor->supervisaArea((int) $almacen->area_id),
-            Rol::Operador => (int) $almacen->area_id === (int) $actor->area_id,
+            Rol::Supervisor, Rol::Operador => $almacen->infraestructura_id !== null
+                && app(AlcanceInfraestructura::class)->puedeVer($actor, (int) $almacen->infraestructura_id),
             default => false,
         };
     }
@@ -31,6 +32,6 @@ class AlmacenPolicy
 
     public function update(User $actor, Almacen $almacen): bool
     {
-        return MaterialPolicy::gestionaArea($actor, (int) $almacen->area_id);
+        return MaterialPolicy::gestionaInfraestructura($actor, $almacen->infraestructura_id === null ? null : (int) $almacen->infraestructura_id);
     }
 }

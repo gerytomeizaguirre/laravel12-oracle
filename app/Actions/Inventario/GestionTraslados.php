@@ -4,13 +4,15 @@ namespace App\Actions\Inventario;
 
 use App\Actions\Notificaciones\NotificarEvento;
 use App\Actions\Seguridad\RegistrarAuditoria;
+use App\Enums\EstadoInfraestructura;
 use App\Enums\EstadoTraslado;
 use App\Enums\TipoMovimientoMaterial;
-use App\Models\Area;
+use App\Models\InfraestructuraCritica;
 use App\Models\Material;
 use App\Models\TrasladoMaterial;
 use App\Models\User;
 use App\Support\Inventario\Cantidades;
+use App\Support\Organizacion\AlcanceInfraestructura;
 use App\Support\Presupuestos\Dinero;
 use App\Support\Zona;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -33,7 +35,7 @@ class GestionTraslados
     public function __construct(private RegistrarMovimientoMaterial $inventario, private RegistrarAuditoria $auditoria,
         private NotificarEvento $avisos) {}
 
-    /** @param  array<string, mixed>  $datos  area_destino_id, cantidad, motivo, token_envio */
+    /** @param  array<string, mixed>  $datos  infraestructura_destino_id, cantidad, motivo, token_envio */
     public function enviar(User $actor, Material $origen, array $datos): TrasladoMaterial
     {
         Gate::forUser($actor)->authorize('registrarMovimiento', $origen);
@@ -42,20 +44,21 @@ class GestionTraslados
         $cantidad = Dinero::cantidad($datos['cantidad'] ?? null)
             ?? throw ValidationException::withMessages(['cantidad' => 'Indica una cantidad mayor que cero, con punto decimal y hasta 3 decimales.']);
         $motivo = $this->motivo($datos['motivo'] ?? null, 'motivo', 'Explica el traslado (de 10 a 1000 caracteres).');
-        $areaId = is_string($datos['area_destino_id'] ?? null) && ctype_digit($datos['area_destino_id']) ? (int) $datos['area_destino_id']
-            : (is_int($datos['area_destino_id'] ?? null) ? $datos['area_destino_id'] : 0);
+        $destinoId = is_string($datos['infraestructura_destino_id'] ?? null) && ctype_digit($datos['infraestructura_destino_id']) ? (int) $datos['infraestructura_destino_id']
+            : (is_int($datos['infraestructura_destino_id'] ?? null) ? $datos['infraestructura_destino_id'] : 0);
 
         try {
-            $traslado = DB::transaction(function () use ($actor, $origen, $token, $cantidad, $motivo, $areaId) {
+            $traslado = DB::transaction(function () use ($actor, $origen, $token, $cantidad, $motivo, $destinoId) {
                 $previo = TrasladoMaterial::query()->where('token_envio', $token)->first();
                 if ($previo !== null) {
                     return (int) $previo->enviado_por_id === $actor->id ? $previo
                         : throw ValidationException::withMessages(['token_envio' => 'Este envío ya se utilizó. Actualiza la página e inténtalo de nuevo.']);
                 }
-                $area = Area::query()->whereKey($areaId)->where('activo', true)->first()
-                    ?? throw ValidationException::withMessages(['area_destino_id' => 'Selecciona un área de destino activa.']);
+                $destino = InfraestructuraCritica::query()->whereKey($destinoId)->where('estado', '!=', EstadoInfraestructura::DadaDeBaja->value)
+                    ->whereKeyNot((int) $origen->infraestructura_id)->first()
+                    ?? throw ValidationException::withMessages(['infraestructura_destino_id' => 'Selecciona otra infraestructura vigente como destino.']);
                 $traslado = (new TrasladoMaterial)->forceFill([
-                    'material_origen_id' => $origen->id, 'area_destino_id' => $area->id, 'cantidad' => $cantidad,
+                    'material_origen_id' => $origen->id, 'infraestructura_destino_id' => $destino->id, 'cantidad' => $cantidad,
                     'estado' => EstadoTraslado::EnTransito, 'motivo' => $motivo, 'enviado_por_id' => $actor->id, 'version' => 1, 'token_envio' => $token,
                 ]);
                 $traslado->save();
@@ -63,14 +66,14 @@ class GestionTraslados
                 $salida = $this->inventario->trasladoSalida($actor, $origen, $traslado, $cantidad);
                 $traslado->forceFill(['costo_unitario' => $salida->costo_unitario])->save();
                 $this->auditoria->registrarInventario('traslado.enviado', $traslado, $actor,
-                    ['codigo', 'material_origen_id', 'area_destino_id', 'cantidad', 'estado', 'motivo', 'movimiento'], [
+                    ['codigo', 'material_origen_id', 'infraestructura_destino_id', 'cantidad', 'estado', 'motivo', 'movimiento'], [
                         'codigo' => ['antes' => null, 'despues' => $traslado->codigo], 'material_origen_id' => ['antes' => null, 'despues' => $origen->id],
-                        'area_destino_id' => ['antes' => null, 'despues' => $area->id], 'cantidad' => ['antes' => null, 'despues' => $cantidad],
+                        'infraestructura_destino_id' => ['antes' => null, 'despues' => $destino->id], 'cantidad' => ['antes' => null, 'despues' => $cantidad],
                         'estado' => ['antes' => null, 'despues' => 'en_transito'], 'movimiento_id' => ['antes' => null, 'despues' => $salida->id],
                     ]);
                 $material = Material::query()->find($origen->id);
                 $this->avisos->despuesDelCommit('traslado.enviado', 'traslado_material', (int) $traslado->id, 'enviado',
-                    $area->supervisores()->where('users.activo', true)->where('users.id', '!=', $actor->id)->pluck('users.id'), $actor,
+                    ($supervisor = app(AlcanceInfraestructura::class)->supervisorEnFunciones($destino)) && $supervisor->id !== $actor->id ? [$supervisor->id] : [], $actor,
                     "Traslado {$traslado->codigo} por recibir", "{$material->nombre}: {$material->cantidadConUnidad($cantidad)} desde {$material->codigo}.");
 
                 return $traslado;
@@ -83,7 +86,7 @@ class GestionTraslados
     }
 
     /**
-     * Versión reducida: el Supervisor de destino pide una cantidad de un material de otra infraestructura (o área) para
+     * Versión reducida: el Supervisor de destino pide una cantidad de un material de otra infraestructura para
      * su material de destino. No mueve existencias hasta que el origen la autorice.
      */
     public function solicitar(User $actor, Material $destino, mixed $origenId, mixed $cantidad, mixed $motivo, mixed $token): TrasladoMaterial
@@ -95,8 +98,8 @@ class GestionTraslados
             ?? throw ValidationException::withMessages(['cantidad' => 'Indica una cantidad mayor que cero, con punto decimal y hasta 3 decimales.']);
         $motivo = $this->motivo($motivo, 'motivo', 'Explica para qué se necesita (de 10 a 1000 caracteres).');
         $origen = Material::query()->whereKey(is_numeric($origenId) ? (int) $origenId : 0)->where('activo', true)->first();
-        if ($origen === null || (int) $origen->id === (int) $destino->id) {
-            throw ValidationException::withMessages(['material_origen_id' => 'Elige el material de origen, distinto del tuyo.']);
+        if ($origen === null || (int) $origen->id === (int) $destino->id || (int) $origen->infraestructura_id === (int) $destino->infraestructura_id) {
+            throw ValidationException::withMessages(['material_origen_id' => 'Elige el material de origen de otra infraestructura.']);
         }
         $this->compatibles($origen, $destino);
 
@@ -107,16 +110,16 @@ class GestionTraslados
                     : throw ValidationException::withMessages(['token_envio' => 'Este envío ya se utilizó. Actualiza la página e inténtalo de nuevo.']);
             }
             $traslado = (new TrasladoMaterial)->forceFill([
-                'material_origen_id' => $origen->id, 'area_destino_id' => $destino->area_id, 'material_destino_id' => $destino->id,
+                'material_origen_id' => $origen->id, 'infraestructura_destino_id' => $destino->infraestructura_id, 'material_destino_id' => $destino->id,
                 'cantidad' => $cantidad, 'cantidad_solicitada' => $cantidad, 'estado' => EstadoTraslado::Solicitado, 'motivo' => $motivo,
                 // Quien envía se fija al autorizar; mientras tanto figura quien pidió.
                 'enviado_por_id' => $actor->id, 'solicitado_por_id' => $actor->id, 'version' => 1, 'token_envio' => $token,
             ]);
             $traslado->save();
             $traslado->forceFill(['codigo' => sprintf('TR-%d-%06d', now(Zona::ZONA)->year, $traslado->id)])->save();
-            $this->auditoria->registrarInventario('traslado.solicitado', $traslado, $actor, ['codigo', 'material_origen_id', 'area_destino_id', 'cantidad', 'estado', 'motivo'], [
+            $this->auditoria->registrarInventario('traslado.solicitado', $traslado, $actor, ['codigo', 'material_origen_id', 'infraestructura_destino_id', 'cantidad', 'estado', 'motivo'], [
                 'codigo' => ['antes' => null, 'despues' => $traslado->codigo], 'material_origen_id' => ['antes' => null, 'despues' => $origen->id],
-                'area_destino_id' => ['antes' => null, 'despues' => $destino->area_id], 'cantidad' => ['antes' => null, 'despues' => $cantidad],
+                'infraestructura_destino_id' => ['antes' => null, 'despues' => $destino->infraestructura_id], 'cantidad' => ['antes' => null, 'despues' => $cantidad],
                 'estado' => ['antes' => null, 'despues' => 'solicitado'],
             ]);
 
@@ -170,9 +173,9 @@ class GestionTraslados
                 return $traslado;
             }
             Gate::forUser($actor)->authorize('recibir', $traslado);
-            $destino = Material::query()->whereKey($destinoId)->where('area_id', $traslado->area_destino_id)->where('activo', true)->first();
+            $destino = Material::query()->whereKey($destinoId)->where('infraestructura_id', $traslado->infraestructura_destino_id ?? 0)->where('activo', true)->first();
             if ($destino === null || (int) $destino->id === (int) $traslado->material_origen_id) {
-                throw ValidationException::withMessages(['material_destino_id' => 'Selecciona un material activo del área de destino, distinto del de origen.']);
+                throw ValidationException::withMessages(['material_destino_id' => 'Selecciona un material activo de la infraestructura de destino, distinto del de origen.']);
             }
             $this->compatibles($traslado->origen, $destino);
             $entrada = $this->inventario->trasladoEntrada($actor, $destino, $traslado, (string) Cantidades::de($traslado->cantidad),

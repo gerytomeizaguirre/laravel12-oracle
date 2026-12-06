@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Enums\EstadoTraslado;
 use App\Enums\Rol;
+use App\Support\Organizacion\AlcanceInfraestructura;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -33,10 +34,10 @@ class TrasladoMaterial extends Model
         return $this->belongsTo(Material::class, 'material_destino_id');
     }
 
-    /** @return BelongsTo<Area, $this> */
-    public function areaDestino(): BelongsTo
+    /** @return BelongsTo<InfraestructuraCritica, $this> */
+    public function infraestructuraDestino(): BelongsTo
     {
-        return $this->belongsTo(Area::class, 'area_destino_id');
+        return $this->belongsTo(InfraestructuraCritica::class, 'infraestructura_destino_id');
     }
 
     /** @return BelongsTo<User, $this> */
@@ -63,11 +64,12 @@ class TrasladoMaterial extends Model
         return $this->hasMany(MovimientoMaterial::class, 'traslado_material_id');
     }
 
-    /** Visible si se ve el material de origen o si el usuario supervisa el área de destino (quien lo recibe). */
+    /** Visible si se ve el material de origen o la infraestructura de destino (quien lo recibe). */
     public function scopeVisiblePara(Builder $consulta, User $usuario): void
     {
+        $visibles = app(AlcanceInfraestructura::class)->visibles($usuario);
         $consulta->where(fn (Builder $q) => $q->whereIn($this->qualifyColumn('material_origen_id'), Material::query()->visiblePara($usuario)->select('materiales.id'))
-            ->when($usuario->rolDefinido() === Rol::Supervisor,
-                fn (Builder $s) => $s->orWhereIn($this->qualifyColumn('area_destino_id'), $usuario->idsAreasSupervisadas() ?: [0])));
+            ->when($usuario->rolDefinido() === Rol::Supervisor && $visibles !== null,
+                fn (Builder $s) => $s->orWhereIn($this->qualifyColumn('infraestructura_destino_id'), $visibles ?: [0])));
     }
 }

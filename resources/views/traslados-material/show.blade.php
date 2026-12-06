@@ -11,10 +11,10 @@
     <dl class="mb-6 grid gap-4 md:grid-cols-3">
         <div class="rounded-2xl border border-slate-100 bg-white p-5 shadow-sm"><dt class="text-xs font-semibold uppercase tracking-widest text-slate-500">Origen</dt>
             <dd class="mt-2 font-semibold">@can('view', $traslado->origen)<a class="enlace" href="{{ route('materiales.show', $traslado->origen) }}">{{ $traslado->origen->codigo }}</a>@else{{ $traslado->origen?->codigo }}@endcan · {{ $traslado->origen?->nombre }}</dd>
-            <dd class="text-xs text-slate-500">{{ $traslado->origen?->area?->nombre }}</dd></div>
+            <dd class="text-xs text-slate-500">{{ $traslado->origen?->infraestructura?->nombre }}</dd></div>
         <div class="rounded-2xl border border-slate-100 bg-white p-5 shadow-sm"><dt class="text-xs font-semibold uppercase tracking-widest text-slate-500">Destino</dt>
             <dd class="mt-2 font-semibold">@if($traslado->destino)@can('view', $traslado->destino)<a class="enlace" href="{{ route('materiales.show', $traslado->destino) }}">{{ $traslado->destino->codigo }}</a>@else{{ $traslado->destino->codigo }}@endcan · {{ $traslado->destino->nombre }}@else Por definir al recibir @endif</dd>
-            <dd class="text-xs text-slate-500">{{ $traslado->areaDestino?->nombre }}@if($traslado->recibidoPor) · recibió {{ $traslado->recibidoPor->name }} el {{ $traslado->recibido_at?->timezone(App\Support\Zona::ZONA)->format('d/m/Y H:i') }}@endif</dd></div>
+            <dd class="text-xs text-slate-500">{{ $traslado->infraestructuraDestino?->nombre }}@if($traslado->recibidoPor) · recibió {{ $traslado->recibidoPor->name }} el {{ $traslado->recibido_at?->timezone(App\Support\Zona::ZONA)->format('d/m/Y H:i') }}@endif</dd></div>
         <div class="rounded-2xl border border-slate-100 bg-white p-5 shadow-sm"><dt class="text-xs font-semibold uppercase tracking-widest text-slate-500">Cantidad</dt>
             <dd class="mt-2 text-xl font-semibold">{{ $C::formatearCantidad($traslado->cantidad) }} {{ $traslado->origen?->unidad }}</dd>
             @if($verCostos && $traslado->costo_unitario !== null)<dd class="text-xs text-slate-500">Costo unitario {{ $C::simbolo($traslado->origen?->moneda?->codigo) }} {{ $C::formatear($traslado->costo_unitario, 4) }}</dd>@endif</div>
@@ -42,7 +42,7 @@
     @endcan
     @can('recibir', $traslado)
         <section class="panel mb-6" aria-labelledby="recibir-titulo">
-            <h2 id="recibir-titulo" class="text-lg font-semibold">Recibir en {{ $traslado->areaDestino?->nombre }}</h2>
+            <h2 id="recibir-titulo" class="text-lg font-semibold">Recibir en {{ $traslado->infraestructuraDestino?->nombre }}</h2>
             <p class="ayuda">Elige el material que recibe la existencia: misma unidad, moneda y control de lotes. Si no existe, regístralo primero en Materiales.</p>
             <form method="POST" action="{{ route('traslados-material.recibir', $traslado) }}" class="mt-4 flex flex-wrap items-end gap-4" novalidate>
                 @csrf
@@ -58,7 +58,7 @@
             </form>
         </section>
     @elseif($traslado->estado === App\Enums\EstadoTraslado::EnTransito)
-        <p class="ayuda mb-6">Lo recibe una persona a cargo de {{ $traslado->areaDestino?->nombre }}, distinta de quien lo envió.</p>
+        <p class="ayuda mb-6">Lo recibe el Supervisor de {{ $traslado->infraestructuraDestino?->nombre }}, distinto de quien lo envió.</p>
     @endif
 
     @can('cancelar', $traslado)

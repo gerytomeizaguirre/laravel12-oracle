@@ -40,9 +40,9 @@ class RegistrarAuditoria
         'orden_compra' => ['codigo', 'solicitud_id', 'proveedor_id', 'fecha_entrega', 'condiciones', 'lineas', 'total', 'estado',
             'recepcion', 'movimiento', 'motivo', 'version', 'cotizacion', 'adjudicacion', 'factura', 'pago', 'documento'],
         // Inventario, etapa 2: almacenes, traslados y conteos físicos.
-        'almacen' => ['codigo', 'nombre', 'area_id', 'ubicacion', 'activo', 'version'],
-        'traslado_material' => ['codigo', 'material_origen_id', 'area_destino_id', 'material_destino_id', 'cantidad', 'estado', 'motivo', 'movimiento'],
-        'conteo_inventario' => ['codigo', 'area_id', 'almacen_id', 'lineas', 'cantidades', 'estado', 'motivo', 'ajustes', 'version'],
+        'almacen' => ['codigo', 'nombre', 'infraestructura_id', 'ubicacion', 'activo', 'version'],
+        'traslado_material' => ['codigo', 'material_origen_id', 'infraestructura_destino_id', 'material_destino_id', 'cantidad', 'estado', 'motivo', 'movimiento'],
+        'conteo_inventario' => ['codigo', 'infraestructura_id', 'almacen_id', 'lineas', 'cantidades', 'estado', 'motivo', 'ajustes', 'version'],
         // Equipos de campo: tramos de tiempo trabajado (la nota y el motivo de anulación no se copian).
         'registro_tiempo' => ['user_id', 'tarea_trabajo_id', 'mantenimiento_id', 'proyecto_id', 'inicio', 'fin', 'nota', 'estado', 'motivo'],
         // Equipos de campo, etapa 2. El tipo de ausencia y su nota no se copian (dato personal).
@@ -54,7 +54,7 @@ class RegistrarAuditoria
         // Encuesta de satisfacción: la calificación sí; el comentario no se copia.
         'encuesta_ticket' => ['ticket_id', 'calificacion', 'comentario'],
         // Inventario de consumo: material y movimientos de su libro (nombres de campo; motivos y referencias nunca se copian).
-        'material' => ['codigo', 'nombre', 'unidad', 'area_id', 'proceso_id', 'ubicacion', 'descripcion', 'stock_minimo', 'punto_reorden',
+        'material' => ['codigo', 'nombre', 'unidad', 'infraestructura_id', 'ubicacion', 'descripcion', 'stock_minimo', 'punto_reorden',
             'activo', 'version', 'movimiento', 'tipo', 'cantidad', 'costo_unitario', 'actividad_id', 'mantenimiento_id', 'referencia', 'motivo',
             'almacen_id', 'controla_lotes', 'lotes', 'traslado', 'conteo'],
         'proceso' => ['codigo', 'nombre', 'descripcion', 'area_id', 'responsable_id', 'activo', 'accesos', 'motivo'],
@@ -106,16 +106,16 @@ class RegistrarAuditoria
         'solicitud_compra' => ['codigo', 'infraestructura_id', 'estado', 'version', 'cotizacion_id', 'proveedor_id'],
         'orden_compra' => ['codigo', 'solicitud_id', 'proveedor_id', 'estado', 'recepcion_id', 'movimiento_id', 'version',
             'cotizacion_id', 'factura_id', 'pago_id'],
-        'almacen' => ['codigo', 'area_id', 'activo', 'version'],
-        'traslado_material' => ['codigo', 'material_origen_id', 'area_destino_id', 'material_destino_id', 'cantidad', 'estado', 'movimiento_id'],
-        'conteo_inventario' => ['codigo', 'area_id', 'almacen_id', 'estado', 'lineas', 'ajustes', 'version'],
+        'almacen' => ['codigo', 'infraestructura_id', 'activo', 'version'],
+        'traslado_material' => ['codigo', 'material_origen_id', 'infraestructura_destino_id', 'material_destino_id', 'cantidad', 'estado', 'movimiento_id'],
+        'conteo_inventario' => ['codigo', 'infraestructura_id', 'almacen_id', 'estado', 'lineas', 'ajustes', 'version'],
         'registro_tiempo' => ['user_id', 'tarea_trabajo_id', 'mantenimiento_id', 'proyecto_id', 'estado'],
         'ausencia' => ['user_id', 'desde', 'hasta', 'estado'],
         'politica_sla' => ['ambito', 'prioridad', 'horas_respuesta', 'horas_resolucion'],
         'documento_activo' => ['activo_id', 'tipo', 'estado'],
         'encuesta_ticket' => ['ticket_id', 'calificacion'],
         // Identificadores, cantidades y existencias; nunca costos (B-23), motivos ni referencias.
-        'material' => ['codigo', 'area_id', 'proceso_id', 'activo', 'stock_minimo', 'punto_reorden', 'version', 'movimiento_id', 'tipo',
+        'material' => ['codigo', 'infraestructura_id', 'activo', 'stock_minimo', 'punto_reorden', 'version', 'movimiento_id', 'tipo',
             'cantidad', 'existencia_resultante', 'actividad_id', 'mantenimiento_id', 'almacen_id', 'controla_lotes', 'traslado_id', 'conteo_id'],
         'proceso' => ['codigo', 'area_id', 'responsable_id', 'activo', 'usuario_id', 'acceso_activo', 'motivo'],
         'subarea' => ['codigo', 'proceso_id', 'responsable_id', 'activo', 'motivo'],

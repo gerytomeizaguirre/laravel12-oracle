@@ -3,8 +3,9 @@
 namespace App\Actions\Inventario;
 
 use App\Actions\Seguridad\RegistrarAuditoria;
+use App\Enums\EstadoInfraestructura;
 use App\Models\Almacen;
-use App\Models\Area;
+use App\Models\InfraestructuraCritica;
 use App\Models\Material;
 use App\Models\User;
 use App\Policies\MaterialPolicy;
@@ -14,12 +15,12 @@ use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
-/** Inventario, etapa 2: alta, edición e inactivación de almacenes. El código y el área son permanentes. */
+/** Inventario: alta, edición e inactivación de almacenes. El código y la infraestructura son permanentes. */
 class GestionAlmacenes
 {
     public function __construct(private RegistrarAuditoria $auditoria) {}
 
-    /** @param  array<string, mixed>  $datos  codigo, nombre, area_id, ubicacion, token_envio */
+    /** @param  array<string, mixed>  $datos  codigo, nombre, infraestructura_id, ubicacion, token_envio */
     public function crear(User $actor, array $datos): Almacen
     {
         Gate::forUser($actor)->authorize('create', Almacen::class);
@@ -30,27 +31,29 @@ class GestionAlmacenes
             throw ValidationException::withMessages(['codigo' => 'El código debe tener de 1 a 20 letras mayúsculas, cifras o guiones, sin empezar ni terminar en guion.']);
         }
         [$nombre, $ubicacion] = $this->textos($datos);
-        $areaId = is_string($datos['area_id'] ?? null) && ctype_digit($datos['area_id']) ? (int) $datos['area_id'] : (is_int($datos['area_id'] ?? null) ? $datos['area_id'] : 0);
+        $infraestructuraId = is_string($datos['infraestructura_id'] ?? null) && ctype_digit($datos['infraestructura_id']) ? (int) $datos['infraestructura_id']
+            : (is_int($datos['infraestructura_id'] ?? null) ? $datos['infraestructura_id'] : 0);
 
         try {
-            return DB::transaction(function () use ($actor, $token, $codigo, $nombre, $ubicacion, $areaId) {
+            return DB::transaction(function () use ($actor, $token, $codigo, $nombre, $ubicacion, $infraestructuraId) {
                 $previo = Almacen::query()->where('token_envio', $token)->first();
                 if ($previo !== null) {
                     return (int) $previo->creado_por_id === $actor->id ? $previo
                         : throw ValidationException::withMessages(['token_envio' => 'Este envío ya se utilizó. Actualiza la página e inténtalo de nuevo.']);
                 }
-                $area = Area::query()->whereKey($areaId)->where('activo', true)->first();
-                if ($area === null || ! MaterialPolicy::gestionaArea($actor, (int) $area->id)) {
-                    throw ValidationException::withMessages(['area_id' => 'Selecciona un área activa que tengas a cargo.']);
+                $infraestructura = InfraestructuraCritica::query()->whereKey($infraestructuraId)
+                    ->where('estado', '!=', EstadoInfraestructura::DadaDeBaja->value)->first();
+                if ($infraestructura === null || ! MaterialPolicy::gestionaInfraestructura($actor, (int) $infraestructura->id)) {
+                    throw ValidationException::withMessages(['infraestructura_id' => 'Selecciona una infraestructura vigente que tengas a cargo.']);
                 }
                 if (Almacen::query()->where('codigo', $codigo)->exists()) {
                     throw ValidationException::withMessages(['codigo' => 'Ya existe un almacén con ese código.']);
                 }
-                $almacen = (new Almacen)->forceFill(['codigo' => $codigo, 'nombre' => $nombre, 'area_id' => $area->id, 'ubicacion' => $ubicacion,
+                $almacen = (new Almacen)->forceFill(['codigo' => $codigo, 'nombre' => $nombre, 'infraestructura_id' => $infraestructura->id, 'ubicacion' => $ubicacion,
                     'activo' => true, 'version' => 1, 'token_envio' => $token, 'creado_por_id' => $actor->id]);
                 $almacen->save();
-                $this->auditoria->registrarInventario('almacen.creado', $almacen, $actor, ['codigo', 'nombre', 'area_id', 'ubicacion'], [
-                    'codigo' => ['antes' => null, 'despues' => $codigo], 'area_id' => ['antes' => null, 'despues' => $area->id],
+                $this->auditoria->registrarInventario('almacen.creado', $almacen, $actor, ['codigo', 'nombre', 'infraestructura_id', 'ubicacion'], [
+                    'codigo' => ['antes' => null, 'despues' => $codigo], 'infraestructura_id' => ['antes' => null, 'despues' => $infraestructura->id],
                 ]);
 
                 return $almacen;

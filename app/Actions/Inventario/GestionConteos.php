@@ -5,14 +5,16 @@ namespace App\Actions\Inventario;
 use App\Actions\Notificaciones\NotificarEvento;
 use App\Actions\Seguridad\RegistrarAuditoria;
 use App\Enums\EstadoConteo;
+use App\Enums\EstadoInfraestructura;
 use App\Models\Almacen;
-use App\Models\Area;
 use App\Models\ConteoInventario;
+use App\Models\InfraestructuraCritica;
 use App\Models\LineaConteoInventario;
 use App\Models\Material;
 use App\Models\User;
 use App\Policies\MaterialPolicy;
 use App\Support\Inventario\Cantidades;
+use App\Support\Organizacion\AlcanceInfraestructura;
 use App\Support\Presupuestos\Dinero;
 use App\Support\Zona;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -38,7 +40,7 @@ class GestionConteos
     public function __construct(private RegistrarMovimientoMaterial $inventario, private RegistrarAuditoria $auditoria,
         private NotificarEvento $avisos) {}
 
-    /** @param  array<string, mixed>  $datos  area_id, almacen_id (opcional), token_envio */
+    /** @param  array<string, mixed>  $datos  infraestructura_id, almacen_id (opcional), token_envio */
     public function abrir(User $actor, array $datos): ConteoInventario
     {
         Gate::forUser($actor)->authorize('create', ConteoInventario::class);
@@ -54,28 +56,29 @@ class GestionConteos
                     return (int) $previo->creado_por_id === $actor->id ? $previo
                         : throw ValidationException::withMessages(['token_envio' => 'Este envío ya se utilizó. Actualiza la página e inténtalo de nuevo.']);
                 }
-                $area = Area::query()->whereKey($id('area_id') ?? 0)->where('activo', true)->lockForUpdate()->first();
-                if ($area === null || ! MaterialPolicy::gestionaArea($actor, (int) $area->id)) {
-                    throw ValidationException::withMessages(['area_id' => 'Selecciona un área activa que tengas a cargo.']);
+                $infraestructura = InfraestructuraCritica::query()->whereKey($id('infraestructura_id') ?? 0)
+                    ->where('estado', '!=', EstadoInfraestructura::DadaDeBaja->value)->lockForUpdate()->first();
+                if ($infraestructura === null || ! MaterialPolicy::gestionaInfraestructura($actor, (int) $infraestructura->id)) {
+                    throw ValidationException::withMessages(['infraestructura_id' => 'Selecciona una infraestructura vigente que tengas a cargo.']);
                 }
                 $almacenId = $id('almacen_id');
-                if ($almacenId !== null && ! Almacen::query()->whereKey($almacenId)->where('area_id', $area->id)->where('activo', true)->exists()) {
-                    throw ValidationException::withMessages(['almacen_id' => 'Selecciona un almacén activo del área, o cuenta el área completa.']);
+                if ($almacenId !== null && ! Almacen::query()->whereKey($almacenId)->where('infraestructura_id', $infraestructura->id)->where('activo', true)->exists()) {
+                    throw ValidationException::withMessages(['almacen_id' => 'Selecciona un almacén activo de la infraestructura, o cuenta su inventario completo.']);
                 }
-                if (ConteoInventario::query()->where('area_id', $area->id)->where('almacen_id', $almacenId)
+                if (ConteoInventario::query()->where('infraestructura_id', $infraestructura->id)->where('almacen_id', $almacenId)
                     ->whereIn('estado', [EstadoConteo::Abierto->value, EstadoConteo::Presentado->value])->exists()) {
-                    throw ValidationException::withMessages(['area_id' => 'Ya hay un conteo en curso para esa área y almacén: termínalo o anúlalo antes.']);
+                    throw ValidationException::withMessages(['infraestructura_id' => 'Ya hay un conteo en curso para esa infraestructura y almacén: termínalo o anúlalo antes.']);
                 }
-                $materiales = Material::query()->where('area_id', $area->id)->where('activo', true)
+                $materiales = Material::query()->where('infraestructura_id', $infraestructura->id)->where('activo', true)
                     ->when($almacenId !== null, fn ($q) => $q->where('almacen_id', $almacenId))->orderBy('codigo')->lockForUpdate()->get()
                     ->filter(fn (Material $m) => $actor->can('registrarMovimiento', $m))->values();
                 if ($materiales->isEmpty()) {
-                    throw ValidationException::withMessages(['area_id' => 'No hay materiales activos que custodies en esa área o almacén.']);
+                    throw ValidationException::withMessages(['infraestructura_id' => 'No hay materiales activos que custodies en esa infraestructura o almacén.']);
                 }
                 if ($materiales->count() > self::MAX_LINEAS) {
                     throw ValidationException::withMessages(['almacen_id' => 'Más de '.self::MAX_LINEAS.' materiales: cuenta por almacén.']);
                 }
-                $conteo = (new ConteoInventario)->forceFill(['area_id' => $area->id, 'almacen_id' => $almacenId, 'estado' => EstadoConteo::Abierto,
+                $conteo = (new ConteoInventario)->forceFill(['infraestructura_id' => $infraestructura->id, 'almacen_id' => $almacenId, 'estado' => EstadoConteo::Abierto,
                     'creado_por_id' => $actor->id, 'version' => 1, 'token_envio' => $token]);
                 $conteo->save();
                 $conteo->forceFill(['codigo' => sprintf('CI-%d-%06d', now(Zona::ZONA)->year, $conteo->id)])->save();
@@ -83,8 +86,8 @@ class GestionConteos
                     (new LineaConteoInventario)->forceFill(['conteo_inventario_id' => $conteo->id, 'material_id' => $m->id,
                         'existencia_sistema' => (string) Cantidades::de($m->existencia)])->save();
                 }
-                $this->auditoria->registrarInventario('conteo.abierto', $conteo, $actor, ['codigo', 'area_id', 'almacen_id', 'lineas', 'estado'], [
-                    'codigo' => ['antes' => null, 'despues' => $conteo->codigo], 'area_id' => ['antes' => null, 'despues' => $area->id],
+                $this->auditoria->registrarInventario('conteo.abierto', $conteo, $actor, ['codigo', 'infraestructura_id', 'almacen_id', 'lineas', 'estado'], [
+                    'codigo' => ['antes' => null, 'despues' => $conteo->codigo], 'infraestructura_id' => ['antes' => null, 'despues' => $infraestructura->id],
                     'almacen_id' => ['antes' => null, 'despues' => $almacenId], 'estado' => ['antes' => null, 'despues' => 'abierto'],
                     'lineas' => ['antes' => null, 'despues' => $materiales->count()],
                 ]);
@@ -137,9 +140,10 @@ class GestionConteos
             $conteo->forceFill(['estado' => EstadoConteo::Presentado, 'presentado_por_id' => $actor->id, 'presentado_at' => now(),
                 'motivo' => null, 'version' => $conteo->version + 1])->save();
             $this->auditoria->registrarInventario('conteo.presentado', $conteo, $actor, ['estado'], ['estado' => ['antes' => 'abierto', 'despues' => 'presentado']]);
-            $area = Area::query()->find($conteo->area_id);
+            $infraestructura = InfraestructuraCritica::query()->find($conteo->infraestructura_id);
+            $supervisor = $infraestructura ? app(AlcanceInfraestructura::class)->supervisorEnFunciones($infraestructura) : null;
             $this->avisos->despuesDelCommit('conteo.presentado', 'conteo_inventario', (int) $conteo->id, 'presentado:'.$conteo->version,
-                $area?->supervisores()->where('users.activo', true)->where('users.id', '!=', $actor->id)->pluck('users.id') ?? [], $actor,
+                $supervisor && $supervisor->id !== $actor->id ? [$supervisor->id] : [], $actor,
                 "Conteo {$conteo->codigo} por aprobar", 'Revisa las diferencias del conteo físico y apruébalo o devuélvelo.');
 
             return $conteo;

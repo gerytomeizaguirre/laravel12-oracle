@@ -28,8 +28,8 @@
         </div>
         <div class="rounded-2xl border border-slate-100 bg-white p-5 shadow-sm">
             <dt class="text-xs font-semibold uppercase tracking-widest text-slate-500">Custodia</dt>
-            <dd class="mt-2 font-semibold">{{ $material->area?->nombre }}</dd>
-            <dd class="mt-1 text-xs text-slate-500">{{ $material->proceso?->nombre ?? 'Todo el área' }}{{ $material->almacen ? ' · '.$material->almacen->codigo.' '.$material->almacen->nombre : '' }}{{ $material->ubicacion ? ' · '.$material->ubicacion : '' }}</dd>
+            <dd class="mt-2 font-semibold">{{ $material->infraestructura?->codigo }} · {{ $material->infraestructura?->nombre }}</dd>
+            <dd class="mt-1 text-xs text-slate-500">{{ $material->almacen ? $material->almacen->codigo.' '.$material->almacen->nombre : 'Sin almacén' }}{{ $material->ubicacion ? ' · '.$material->ubicacion : '' }}</dd>
             @if($material->controla_lotes)<dd class="mt-1 text-xs font-semibold text-sky-800">Controla lotes y vencimientos</dd>@endif
         </div>
         @if($verCostos)
@@ -168,17 +168,17 @@
 
     @can('registrarMovimiento', $material)
         <section class="panel mb-6" aria-labelledby="traslado-titulo">
-            <h2 id="traslado-titulo" class="text-lg font-semibold">Trasladar a otra área o almacén</h2>
-            <p class="ayuda">La existencia sale ahora y queda en tránsito; entra al destino cuando lo recibe una persona a cargo de esa área, distinta de ti.</p>
+            <h2 id="traslado-titulo" class="text-lg font-semibold">Transferir a otra infraestructura</h2>
+            <p class="ayuda">La existencia sale ahora y queda en tránsito; entra al destino cuando lo recibe el Supervisor de esa infraestructura.</p>
             <form method="POST" action="{{ route('traslados-material.store', $material) }}" class="mt-4 grid gap-4 md:grid-cols-3" novalidate>
                 @csrf <input type="hidden" name="token_envio" value="{{ (string) Illuminate\Support\Str::uuid() }}">
                 @error('token_envio', 'traslado')<p class="error-campo md:col-span-3" role="alert">{{ $message }}</p>@enderror
                 <div>
-                    <label for="traslado-area" class="mb-2 block text-sm font-medium">Área de destino</label>
-                    <select id="traslado-area" name="area_destino_id" class="campo" required @error('area_destino_id', 'traslado') aria-invalid="true" aria-describedby="traslado-area-error" @enderror>
-                        @foreach($areasDestino as $a)<option value="{{ $a->id }}" @selected((string) old('area_destino_id', $material->area_id) === (string) $a->id)>{{ $a->nombre }}</option>@endforeach
+                    <label for="traslado-destino" class="mb-2 block text-sm font-medium">Infraestructura de destino</label>
+                    <select id="traslado-destino" name="infraestructura_destino_id" class="campo" required @error('infraestructura_destino_id', 'traslado') aria-invalid="true" aria-describedby="traslado-destino-error" @enderror>
+                        @foreach($infraestructurasDestino as $i)<option value="{{ $i->id }}" @selected((string) old('infraestructura_destino_id') === (string) $i->id)>{{ $i->codigo }} · {{ $i->nombre }}</option>@endforeach
                     </select>
-                    @error('area_destino_id', 'traslado')<p id="traslado-area-error" class="error-campo">{{ $message }}</p>@enderror
+                    @error('infraestructura_destino_id', 'traslado')<p id="traslado-destino-error" class="error-campo">{{ $message }}</p>@enderror
                 </div>
                 <x-campo name="cantidad" id="traslado-cantidad" bag="traslado" :label="'Cantidad ('.$material->unidad.')'" inputmode="decimal" required />
                 <x-campo name="motivo" id="traslado-motivo" bag="traslado" label="Motivo" maxlength="1000" required />
@@ -192,7 +192,7 @@
             <h2 id="traslados-titulo" class="text-lg font-semibold">Traslados recientes</h2>
             <ul class="mt-3 divide-y divide-slate-100 text-sm">
                 @foreach($traslados as $t)
-                    <li class="flex flex-wrap items-center justify-between gap-2 py-2"><span><a class="enlace font-mono" href="{{ route('traslados-material.show', $t) }}">{{ $t->codigo }}</a> · {{ (int) $t->material_origen_id === (int) $material->id ? 'Hacia '.$t->areaDestino?->nombre : 'Recibido aquí' }} · {{ $material->cantidadConUnidad($t->cantidad) }}</span>
+                    <li class="flex flex-wrap items-center justify-between gap-2 py-2"><span><a class="enlace font-mono" href="{{ route('traslados-material.show', $t) }}">{{ $t->codigo }}</a> · {{ (int) $t->material_origen_id === (int) $material->id ? 'Hacia '.$t->infraestructuraDestino?->nombre : 'Recibido aquí' }} · {{ $material->cantidadConUnidad($t->cantidad) }}</span>
                         <span class="rounded-full px-2 py-0.5 text-xs font-semibold {{ $t->estado->clase() }}">{{ $t->estado->etiqueta() }}</span></li>
                 @endforeach
             </ul>

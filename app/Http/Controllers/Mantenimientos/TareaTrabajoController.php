@@ -188,7 +188,7 @@ class TareaTrabajoController extends Controller
     }
 
     /** Los errores de negocio de la acción se muestran en el modal de la tarea, que se vuelve a abrir. */
-    /** Materiales que el operador de la tarea puede pedir (inventario de la infraestructura o del área del trabajo). */
+    /** Materiales que el operador de la tarea puede pedir (inventario de la infraestructura del trabajo). */
     private function materialesDelTrabajo(User $actor, TareaTrabajo $tarea): Collection
     {
         $m = $tarea->mantenimiento;
@@ -196,8 +196,7 @@ class TareaTrabajoController extends Controller
             return collect();
         }
 
-        return Material::query()->utilizablesEn((int) $m->areaId(), $m->activo?->proceso_id === null ? null : (int) $m->activo->proceso_id,
-            $m->activo?->infraestructura_id === null ? null : (int) $m->activo->infraestructura_id)->orderBy('codigo')->get(['id', 'codigo', 'nombre', 'unidad', 'existencia']);
+        return Material::query()->utilizablesEn($m->infraestructuraId())->orderBy('codigo')->get(['id', 'codigo', 'nombre', 'unidad', 'existencia']);
     }
 
     private function enBolsa(string $bolsa, Closure $accion): mixed

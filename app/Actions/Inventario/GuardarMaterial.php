@@ -4,16 +4,13 @@ namespace App\Actions\Inventario;
 
 use App\Actions\Seguridad\RegistrarAuditoria;
 use App\Enums\EstadoInfraestructura;
-use App\Enums\Rol;
 use App\Models\Almacen;
-use App\Models\Area;
 use App\Models\InfraestructuraCritica;
 use App\Models\Material;
 use App\Models\Moneda;
-use App\Models\Proceso;
 use App\Models\User;
+use App\Policies\MaterialPolicy;
 use App\Support\Inventario\Cantidades;
-use App\Support\Organizacion\AlcanceInfraestructura;
 use App\Support\Presupuestos\Dinero;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
@@ -33,7 +30,7 @@ class GuardarMaterial
     /** Letras (con tildes), espacios y puntos: «unidades», «litros», «m», «kg». */
     public const PATRON_UNIDAD = '/^\p{L}[\p{L} .]{0,19}$/u';
 
-    private const CAMPOS = ['nombre', 'unidad', 'area_id', 'proceso_id', 'almacen_id', 'infraestructura_id', 'controla_lotes', 'ubicacion', 'descripcion', 'stock_minimo', 'punto_reorden'];
+    private const CAMPOS = ['nombre', 'unidad', 'almacen_id', 'infraestructura_id', 'controla_lotes', 'ubicacion', 'descripcion', 'stock_minimo', 'punto_reorden'];
 
     public function __construct(private RegistrarAuditoria $auditoria) {}
 
@@ -47,7 +44,7 @@ class GuardarMaterial
         if (! preg_match(self::PATRON_CODIGO, $codigo)) {
             throw ValidationException::withMessages(['codigo' => 'El código debe tener de 1 a 20 letras mayúsculas, cifras o guiones, sin empezar ni terminar en guion.']);
         }
-        $atributos = $this->normalizar($datos);
+        $atributos = $this->normalizar($datos, true);
         $moneda = Moneda::query()->where('codigo', config('moneda.predeterminada'))->where('activo', true)->first()
             ?? Moneda::query()->where('activo', true)->orderBy('id')->first()
             ?? throw ValidationException::withMessages(['codigo' => 'No hay una moneda activa para valorar el inventario.']);
@@ -62,17 +59,16 @@ class GuardarMaterial
                 if (Material::query()->where('codigo', $codigo)->exists()) {
                     throw ValidationException::withMessages(['codigo' => 'Ya existe un material con ese código. Usa otro identificador.']);
                 }
-                $this->validarContexto($actor, $atributos['area_id'], $atributos['proceso_id']);
-                $this->validarAlmacen($atributos['almacen_id'], $atributos['area_id']);
-                $this->validarInfraestructura($atributos['infraestructura_id'], $atributos['area_id']);
+                $this->validarInfraestructura($actor, $atributos['infraestructura_id']);
+                $this->validarAlmacen($atributos['almacen_id'], $atributos['infraestructura_id']);
                 $material = (new Material)->forceFill($atributos + [
                     'codigo' => $codigo, 'existencia' => '0.000', 'moneda_id' => $moneda->id, 'activo' => true, 'version' => 1,
                     'token_envio' => $token, 'creado_por_id' => $actor->id,
                 ]);
                 $material->save();
                 $this->auditoria->registrarMaterial('material.creado', $material, $actor, array_merge(['codigo'], self::CAMPOS), [
-                    'codigo' => ['antes' => null, 'despues' => $codigo], 'area_id' => ['antes' => null, 'despues' => $material->area_id],
-                    'proceso_id' => ['antes' => null, 'despues' => $material->proceso_id], 'version' => ['antes' => null, 'despues' => 1],
+                    'codigo' => ['antes' => null, 'despues' => $codigo], 'infraestructura_id' => ['antes' => null, 'despues' => $material->infraestructura_id],
+                    'version' => ['antes' => null, 'despues' => 1],
                 ]);
 
                 return $material;
@@ -86,7 +82,7 @@ class GuardarMaterial
     public function actualizar(User $actor, Material $material, array $datos): Material
     {
         Gate::forUser($actor)->authorize('update', $material);
-        $atributos = $this->normalizar($datos);
+        $atributos = $this->normalizar($datos, false);
 
         return DB::transaction(function () use ($actor, $material, $atributos, $datos) {
             $material = Material::query()->lockForUpdate()->findOrFail($material->id);
@@ -94,13 +90,11 @@ class GuardarMaterial
             if ((string) ($datos['version'] ?? '') !== (string) $material->version) {
                 throw ValidationException::withMessages(['version' => 'Otra persona modificó este material mientras lo editabas. Revisa los datos actuales.']);
             }
-            if ($atributos['area_id'] !== (int) $material->area_id || $atributos['proceso_id'] !== ($material->proceso_id === null ? null : (int) $material->proceso_id)) {
-                $this->validarContexto($actor, $atributos['area_id'], $atributos['proceso_id']);
+            // La infraestructura dueña del inventario es permanente: el material se traslada, no se reasigna.
+            $atributos['infraestructura_id'] = (int) $material->infraestructura_id;
+            if ($atributos['almacen_id'] !== ($material->almacen_id === null ? null : (int) $material->almacen_id)) {
+                $this->validarAlmacen($atributos['almacen_id'], $atributos['infraestructura_id']);
             }
-            if ($atributos['almacen_id'] !== ($material->almacen_id === null ? null : (int) $material->almacen_id) || $atributos['area_id'] !== (int) $material->area_id) {
-                $this->validarAlmacen($atributos['almacen_id'], $atributos['area_id']);
-            }
-            $this->validarInfraestructura($atributos['infraestructura_id'], $atributos['area_id']);
             if ($atributos['controla_lotes'] !== (bool) $material->controla_lotes && Cantidades::mayorQue($material->existencia, 0)) {
                 throw ValidationException::withMessages(['controla_lotes' => 'El control de lotes solo se cambia con existencia cero: así la existencia coincide siempre con la suma de sus lotes.']);
             }
@@ -108,7 +102,7 @@ class GuardarMaterial
             if ($cambios === []) {
                 return $material;
             }
-            $antes = collect(['area_id', 'proceso_id', 'almacen_id', 'controla_lotes', 'stock_minimo', 'punto_reorden', 'version'])
+            $antes = collect(['almacen_id', 'controla_lotes', 'stock_minimo', 'punto_reorden', 'version'])
                 ->mapWithKeys(fn (string $campo) => [$campo => $material->getRawOriginal($campo)])->all();
             $material->forceFill($atributos + ['version' => $material->version + 1])->save();
             $valores = [];
@@ -138,7 +132,7 @@ class GuardarMaterial
                 return $material;
             }
             if ($activo) {
-                $this->validarContexto($actor, (int) $material->area_id, $material->proceso_id === null ? null : (int) $material->proceso_id);
+                $this->validarInfraestructura($actor, $material->infraestructura_id === null ? null : (int) $material->infraestructura_id);
             }
             $version = $material->version;
             $material->forceFill([
@@ -154,24 +148,21 @@ class GuardarMaterial
         });
     }
 
-    /** Versión reducida: la infraestructura dueña del inventario, vigente y del área custodia (transición). */
-    private function validarInfraestructura(?int $infraestructuraId, int $areaId): void
+    /** La infraestructura dueña del inventario: vigente y a cargo del actor (o cualquiera, en el ajuste del asesor). */
+    private function validarInfraestructura(User $actor, ?int $infraestructuraId): void
     {
-        if ($infraestructuraId === null) {
-            return;
-        }
-        $valida = InfraestructuraCritica::query()->whereKey($infraestructuraId)->where('area_id', $areaId)
+        $vigente = $infraestructuraId !== null && InfraestructuraCritica::query()->whereKey($infraestructuraId)
             ->where('estado', '!=', EstadoInfraestructura::DadaDeBaja->value)->exists();
-        if (! $valida) {
-            throw ValidationException::withMessages(['infraestructura_id' => 'Selecciona una infraestructura vigente del área custodia.']);
+        if (! $vigente || ! MaterialPolicy::gestionaInfraestructura($actor, $infraestructuraId)) {
+            throw ValidationException::withMessages(['infraestructura_id' => 'Selecciona una infraestructura vigente que tengas a cargo.']);
         }
     }
 
     /**
      * @param  array<string, mixed>  $datos
-     * @return array{nombre: string, unidad: string, area_id: int, proceso_id: ?int, almacen_id: ?int, controla_lotes: bool, ubicacion: ?string, descripcion: ?string, stock_minimo: ?string, punto_reorden: ?string}
+     * @return array{nombre: string, unidad: string, almacen_id: ?int, infraestructura_id: ?int, controla_lotes: bool, ubicacion: ?string, descripcion: ?string, stock_minimo: ?string, punto_reorden: ?string}
      */
-    private function normalizar(array $datos): array
+    private function normalizar(array $datos, bool $alta): array
     {
         $texto = fn (string $campo) => is_string($datos[$campo] ?? null) && trim($datos[$campo]) !== '' ? trim($datos[$campo]) : null;
         $nombre = $texto('nombre');
@@ -209,10 +200,9 @@ class GuardarMaterial
         return [
             'nombre' => $nombre,
             'unidad' => $unidad,
-            'area_id' => $id('area_id') ?? throw ValidationException::withMessages(['area_id' => 'Selecciona el área que custodia el material.']),
-            'proceso_id' => $id('proceso_id'),
             'almacen_id' => $id('almacen_id'),
-            'infraestructura_id' => $id('infraestructura_id'),
+            'infraestructura_id' => $id('infraestructura_id') ?? ($alta
+                ? throw ValidationException::withMessages(['infraestructura_id' => 'Selecciona la infraestructura dueña del material.']) : null),
             'controla_lotes' => filter_var($datos['controla_lotes'] ?? false, FILTER_VALIDATE_BOOL),
             'ubicacion' => $texto('ubicacion'),
             'descripcion' => $texto('descripcion'),
@@ -221,33 +211,11 @@ class GuardarMaterial
         ];
     }
 
-    /** Almacén opcional: activo y de la misma área custodia. */
-    private function validarAlmacen(?int $almacenId, int $areaId): void
+    /** Almacén opcional: activo y de la misma infraestructura. */
+    private function validarAlmacen(?int $almacenId, ?int $infraestructuraId): void
     {
-        if ($almacenId !== null && ! Almacen::query()->whereKey($almacenId)->where('area_id', $areaId)->where('activo', true)->exists()) {
-            throw ValidationException::withMessages(['almacen_id' => 'Selecciona un almacén activo del área custodia, o deja el material sin almacén.']);
-        }
-    }
-
-    /** Área activa a cargo del Supervisor (o cualquiera para el Administrador en revisión); proceso activo de esa área. */
-    private function validarContexto(User $actor, int $areaId, ?int $procesoId): void
-    {
-        $area = Area::query()->find($areaId);
-        if ($area === null || ! $area->activo) {
-            throw ValidationException::withMessages(['area_id' => 'Selecciona un área activa.']);
-        }
-        // Versión reducida: también el Supervisor en funciones de una infraestructura vigente de esa área.
-        $porInfraestructura = InfraestructuraCritica::query()->where('area_id', $area->id)->where('estado', '!=', EstadoInfraestructura::DadaDeBaja->value)
-            ->whereIn('id', app(AlcanceInfraestructura::class)->gestionadas($actor) ?: [0])->exists();
-        if ($actor->rolDefinido() !== Rol::Administrador && ! $actor->supervisaArea($area) && ! $porInfraestructura) {
-            throw ValidationException::withMessages(['area_id' => 'Solo puedes custodiar materiales en las áreas o infraestructuras que tienes a cargo.']);
-        }
-        if ($procesoId === null) {
-            return;
-        }
-        $proceso = Proceso::query()->whereKey($procesoId)->seleccionablesPara($actor)->first();
-        if ($proceso === null || (int) $proceso->area_id !== $areaId) {
-            throw ValidationException::withMessages(['proceso_id' => 'Selecciona un proceso activo del área custodia al que tengas acceso, o deja el material sin proceso.']);
+        if ($almacenId !== null && ! Almacen::query()->whereKey($almacenId)->where('infraestructura_id', $infraestructuraId ?? 0)->where('activo', true)->exists()) {
+            throw ValidationException::withMessages(['almacen_id' => 'Selecciona un almacén activo de la infraestructura, o deja el material sin almacén.']);
         }
     }
 }

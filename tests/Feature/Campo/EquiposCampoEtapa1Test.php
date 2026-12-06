@@ -5,6 +5,7 @@ namespace Tests\Feature\Campo;
 use App\Enums\EstadoMantenimiento;
 use App\Models\Activo;
 use App\Models\Area;
+use App\Models\InfraestructuraCritica;
 use App\Models\Mantenimiento;
 use App\Models\PeriodoIndisponibilidad;
 use App\Models\Proceso;
@@ -70,7 +71,12 @@ class EquiposCampoEtapa1Test extends TestCase
         $this->ajeno = User::factory()->rol('supervisor')->create(['area_id' => $areaB->id]);
         $areaB->supervisores()->attach($this->ajeno->id);
         $hidro->usuarios()->attach($this->ajeno, ['activo' => true]);
-        $this->activo = $this->activo($this->elec, $this->tipo([$this->elec]), ['codigo' => 'GEN-01', 'nombre' => 'Generador', 'ubicacion' => 'Casa de máquinas']);
+        // Versión reducida: Laura es la Supervisora titular de la infraestructura del generador.
+        $infraestructura = new InfraestructuraCritica;
+        $infraestructura->forceFill(['codigo' => 'INF-GEN', 'nombre' => 'Casa de máquinas', 'area_id' => $this->areaA->id, 'criticidad' => 'alta',
+            'estado' => 'operativa', 'supervisor_id' => $this->supervisor->id])->save();
+        $this->activo = $this->activo($this->elec, $this->tipo([$this->elec]), ['codigo' => 'GEN-01', 'nombre' => 'Generador', 'ubicacion' => 'Casa de máquinas',
+            'infraestructura_id' => $infraestructura->id]);
     }
 
     private function mantenimiento(User $responsable, string $tipo = 'preventivo', string $nombre = 'Revisión de generador'): Mantenimiento
@@ -139,7 +145,7 @@ class EquiposCampoEtapa1Test extends TestCase
         $this->assertNotNull($otro);
     }
 
-    public function test_anula_otro_supervisor_del_area_con_motivo(): void
+    public function test_anula_el_supervisor_de_la_infraestructura_con_motivo(): void
     {
         $m = $this->mantenimiento($this->operador);
         $this->iniciar($this->operador, ['mantenimiento_id' => (string) $m->id])->assertSessionHasNoErrors();
@@ -148,7 +154,9 @@ class EquiposCampoEtapa1Test extends TestCase
         $this->actingAs($this->operador)->post(route('mi-jornada.pausar', $r));
 
         $this->actingAs($this->operador)->post(route('registros-tiempo.anular', $r), ['motivo_anulacion' => 'Me equivoqué de trabajo'])->assertForbidden();
-        $this->actingAs($this->ajeno)->post(route('registros-tiempo.anular', $r), ['motivo_anulacion' => 'Fuera de mi área'])->assertForbidden();
+        $this->actingAs($this->ajeno)->post(route('registros-tiempo.anular', $r), ['motivo_anulacion' => 'Fuera de mi infraestructura'])->assertForbidden();
+        // Un Supervisor sin la infraestructura a cargo tampoco anula.
+        $this->actingAs($this->supervisor2)->post(route('registros-tiempo.anular', $r), ['motivo_anulacion' => 'No es de mi infraestructura'])->assertForbidden();
         $this->actingAs($this->supervisor)->post(route('registros-tiempo.anular', $r), ['motivo_anulacion' => 'corto'])->assertSessionHasErrors('motivo_anulacion', null, 'anular-'.$r->id);
         $this->actingAs($this->supervisor)->post(route('registros-tiempo.anular', $r), ['motivo_anulacion' => 'El técnico registró en el trabajo equivocado'])
             ->assertSessionHasNoErrors();
@@ -160,7 +168,8 @@ class EquiposCampoEtapa1Test extends TestCase
         $propio = RegistroTiempo::query()->where('user_id', $this->supervisor->id)->firstOrFail();
         $this->actingAs($this->supervisor)->post(route('mi-jornada.pausar', $propio));
         $this->actingAs($this->supervisor)->post(route('registros-tiempo.anular', $propio), ['motivo_anulacion' => 'Anulo mi propio tiempo'])->assertForbidden();
-        $this->actingAs($this->supervisor2)->post(route('registros-tiempo.anular', $propio), ['motivo_anulacion' => 'Duplicado por error de Laura'])->assertSessionHasNoErrors();
+        $this->actingAs($this->supervisor2)->post(route('registros-tiempo.anular', $propio), ['motivo_anulacion' => 'Duplicado por error de Laura'])->assertForbidden();
+        $this->assertNull($propio->fresh()->anulado_at);
     }
 
     public function test_alcance_de_los_tiempos_registrados(): void

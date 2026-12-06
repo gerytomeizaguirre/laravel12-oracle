@@ -27,10 +27,10 @@
             <input id="q" name="q" type="search" class="campo" value="{{ $filtros['q'] ?? '' }}" maxlength="100" placeholder="Código o nombre">
         </div>
         <div>
-            <label for="area_id" class="mb-2 block text-sm font-medium">Área custodia</label>
-            <select id="area_id" name="area_id" class="campo">
+            <label for="infraestructura_id" class="mb-2 block text-sm font-medium">Infraestructura</label>
+            <select id="infraestructura_id" name="infraestructura_id" class="campo">
                 <option value="">Todas</option>
-                @foreach($areas as $area)<option value="{{ $area->id }}" @selected((string) ($filtros['area_id'] ?? '') === (string) $area->id)>{{ $area->nombre }}</option>@endforeach
+                @foreach($infraestructuras as $inf)<option value="{{ $inf->id }}" @selected((string) ($filtros['infraestructura_id'] ?? '') === (string) $inf->id)>{{ $inf->codigo }} · {{ $inf->nombre }}</option>@endforeach
             </select>
         </div>
         <div>
@@ -67,7 +67,7 @@
         <table class="tabla">
             <caption class="sr-only">Materiales en tu alcance</caption>
             <thead class="text-xs uppercase text-slate-500">
-                <tr><th scope="col" class="py-2">Código</th><th scope="col">Material</th><th scope="col">Área / proceso</th>
+                <tr><th scope="col" class="py-2">Código</th><th scope="col">Material</th><th scope="col">Infraestructura</th>
                     <th scope="col" class="text-right">Existencia</th><th scope="col" class="text-right">Reorden</th><th scope="col">Situación</th></tr>
             </thead>
             <tbody class="divide-y divide-slate-100">
@@ -75,7 +75,7 @@
                 <tr>
                     <td class="py-2 font-mono text-xs"><a class="enlace" href="{{ route('materiales.show', $m) }}">{{ $m->codigo }}</a></td>
                     <td>{{ $m->nombre }}@if($m->almacen || $m->ubicacion)<span class="block text-xs text-slate-500">{{ collect([$m->almacen?->codigo, $m->ubicacion])->filter()->implode(' · ') }}</span>@endif</td>
-                    <td class="text-sm">{{ $m->area?->nombre }}@if($m->proceso)<span class="block text-xs text-slate-500">{{ $m->proceso->nombre }}</span>@endif</td>
+                    <td class="text-sm">{{ $m->infraestructura?->codigo }}<span class="block text-xs text-slate-500">{{ $m->infraestructura?->nombre }}</span></td>
                     <td class="text-right font-semibold">{{ $m->cantidadConUnidad($m->existencia) }}</td>
                     <td class="text-right text-sm text-slate-600">{{ $m->punto_reorden !== null ? $C::formatearCantidad($m->punto_reorden) : '—' }}</td>
                     <td>

@@ -24,7 +24,7 @@ class TrasladoMaterialController extends Controller
         $filtros = $request->validate(['estado' => ['nullable', Rule::in(EstadoTraslado::valores())]]);
         $actor = $request->user();
         $traslados = TrasladoMaterial::query()->visiblePara($actor)
-            ->with(['origen:id,codigo,nombre,unidad,area_id', 'origen.area:id,nombre', 'destino:id,codigo,nombre', 'areaDestino:id,nombre', 'enviadoPor:id,name'])
+            ->with(['origen:id,codigo,nombre,unidad,infraestructura_id', 'origen.infraestructura:id,codigo,nombre', 'destino:id,codigo,nombre', 'infraestructuraDestino:id,codigo,nombre', 'enviadoPor:id,name'])
             ->when($filtros['estado'] ?? null, fn (Builder $q, string $e) => $q->where('estado', $e))
             ->latest('id')->paginate(20)->withQueryString();
 
@@ -38,7 +38,7 @@ class TrasladoMaterialController extends Controller
     public function store(Request $request, Material $material, GestionTraslados $traslados): RedirectResponse
     {
         try {
-            $traslado = $traslados->enviar($request->user(), $material, $request->only(['area_destino_id', 'cantidad', 'motivo', 'token_envio']));
+            $traslado = $traslados->enviar($request->user(), $material, $request->only(['infraestructura_destino_id', 'cantidad', 'motivo', 'token_envio']));
         } catch (ValidationException $e) {
             throw $e->errorBag('traslado');
         }
@@ -48,12 +48,12 @@ class TrasladoMaterialController extends Controller
 
     public function show(Request $request, TrasladoMaterial $traslado): View
     {
-        $traslado->load(['origen.area:id,nombre', 'origen.moneda:id,codigo', 'destino.area:id,nombre', 'areaDestino:id,nombre', 'enviadoPor:id,name',
+        $traslado->load(['origen.infraestructura:id,codigo,nombre', 'origen.moneda:id,codigo', 'destino.infraestructura:id,codigo,nombre', 'infraestructuraDestino:id,codigo,nombre', 'enviadoPor:id,name',
             'recibidoPor:id,name', 'canceladoPor:id,name', 'movimientos.lotes']);
         Gate::authorize('view', $traslado);
         $actor = $request->user();
         $destinos = $actor->can('recibir', $traslado)
-            ? Material::query()->where('area_id', $traslado->area_destino_id)->where('activo', true)->whereKeyNot($traslado->material_origen_id)
+            ? Material::query()->where('infraestructura_id', $traslado->infraestructura_destino_id ?? 0)->where('activo', true)->whereKeyNot($traslado->material_origen_id)
                 ->where('moneda_id', $traslado->origen->moneda_id)->where('controla_lotes', $traslado->origen->controla_lotes)->orderBy('codigo')->get()
                 ->filter(fn (Material $m) => mb_strtolower(trim($m->unidad)) === mb_strtolower(trim($traslado->origen->unidad)) && $actor->can('registrarMovimiento', $m))->values()
             : collect();

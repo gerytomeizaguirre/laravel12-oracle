@@ -4,11 +4,13 @@ namespace App\Http\Controllers\Inventario;
 
 use App\Actions\Inventario\GestionConteos;
 use App\Enums\EstadoConteo;
-use App\Enums\Rol;
+use App\Enums\EstadoInfraestructura;
 use App\Http\Controllers\Controller;
 use App\Models\Almacen;
-use App\Models\Area;
 use App\Models\ConteoInventario;
+use App\Models\InfraestructuraCritica;
+use App\Support\Organizacion\AlcanceInfraestructura;
+use App\Support\RevisionAsesor;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -26,7 +28,7 @@ class ConteoInventarioController extends Controller
         $filtros = $request->validate(['estado' => ['nullable', Rule::in(EstadoConteo::valores())]]);
 
         return view('conteos-inventario.index', [
-            'conteos' => ConteoInventario::query()->visiblePara($request->user())->with(['area:id,nombre', 'almacen:id,codigo,nombre', 'creadoPor:id,name'])
+            'conteos' => ConteoInventario::query()->visiblePara($request->user())->with(['infraestructura:id,codigo,nombre', 'almacen:id,codigo,nombre', 'creadoPor:id,name'])
                 ->withCount('lineas')->when($filtros['estado'] ?? null, fn (Builder $q, string $e) => $q->where('estado', $e))
                 ->latest('id')->paginate(20)->withQueryString(),
             'filtros' => $filtros,
@@ -37,20 +39,21 @@ class ConteoInventarioController extends Controller
     {
         Gate::authorize('create', ConteoInventario::class);
         $actor = $request->user();
-        $areas = $actor->rolDefinido() === Rol::Administrador
-            ? Area::query()->where('activo', true)->orderBy('nombre')->get(['id', 'nombre'])
-            : $actor->areasSupervisadas()->where('areas.activo', true)->orderBy('areas.nombre')->get(['areas.id', 'areas.nombre']);
+        $infraestructuras = InfraestructuraCritica::query()->where('estado', '!=', EstadoInfraestructura::DadaDeBaja->value)
+            ->when(! RevisionAsesor::administrador($actor, 'inventario'), fn ($q) => $q->whereIn('id', app(AlcanceInfraestructura::class)->gestionadas($actor) ?: [0]))
+            ->orderBy('codigo')->get(['id', 'codigo', 'nombre']);
 
         return view('conteos-inventario.crear', [
-            'areas' => $areas,
-            'almacenes' => Almacen::query()->whereIn('area_id', $areas->pluck('id'))->where('activo', true)->orderBy('codigo')->get(['id', 'codigo', 'nombre', 'area_id']),
+            'infraestructuras' => $infraestructuras,
+            'almacenes' => Almacen::query()->whereIn('infraestructura_id', $infraestructuras->pluck('id'))->where('activo', true)->orderBy('codigo')
+                ->get(['id', 'codigo', 'nombre', 'infraestructura_id']),
             'token' => (string) Str::uuid(),
         ]);
     }
 
     public function store(Request $request, GestionConteos $conteos): RedirectResponse
     {
-        $conteo = $conteos->abrir($request->user(), $request->only(['area_id', 'almacen_id', 'token_envio']));
+        $conteo = $conteos->abrir($request->user(), $request->only(['infraestructura_id', 'almacen_id', 'token_envio']));
 
         return redirect()->route('conteos-inventario.show', $conteo)->with('status', "Conteo {$conteo->codigo} abierto: registra lo contado y preséntalo.");
     }
@@ -58,7 +61,7 @@ class ConteoInventarioController extends Controller
     public function show(Request $request, ConteoInventario $conteo): View
     {
         Gate::authorize('view', $conteo);
-        $conteo->load(['area:id,nombre', 'almacen:id,codigo,nombre', 'creadoPor:id,name', 'presentadoPor:id,name', 'decididoPor:id,name',
+        $conteo->load(['infraestructura:id,codigo,nombre', 'almacen:id,codigo,nombre', 'creadoPor:id,name', 'presentadoPor:id,name', 'decididoPor:id,name',
             'lineas.material:id,codigo,nombre,unidad,existencia,controla_lotes']);
 
         return view('conteos-inventario.show', ['conteo' => $conteo]);

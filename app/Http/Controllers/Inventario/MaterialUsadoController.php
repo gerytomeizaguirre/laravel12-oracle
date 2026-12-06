@@ -13,7 +13,7 @@ use Illuminate\Validation\ValidationException;
 
 /**
  * Inventario de consumo: consumo y devolución de materiales desde un mantenimiento. La acción
- * reautoriza el contexto con bloqueo y rechaza materiales ajenos a su área o proceso, aunque se envíe otro ID.
+ * reautoriza el contexto con bloqueo y rechaza materiales ajenos a la infraestructura del trabajo, aunque se envíe otro ID.
  */
 class MaterialUsadoController extends Controller
 {
@@ -30,7 +30,7 @@ class MaterialUsadoController extends Controller
         $id = $request->input('material_id');
         $material = is_numeric($id) ? Material::query()->find((int) $id) : null;
         if ($material === null) {
-            throw ValidationException::withMessages(['material_id' => 'Selecciona un material activo del área (y del proceso) de este trabajo.'])->errorBag($operacion);
+            throw ValidationException::withMessages(['material_id' => 'Selecciona un material activo del inventario de la infraestructura de este trabajo.'])->errorBag($operacion);
         }
         $datos = $request->only(['cantidad', 'token_envio']);
         try {

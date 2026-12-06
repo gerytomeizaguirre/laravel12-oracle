@@ -5,17 +5,15 @@ namespace App\Http\Controllers\Inventario;
 use App\Actions\Inventario\GuardarMaterial;
 use App\Actions\Inventario\RegistrarMovimientoMaterial;
 use App\Enums\EstadoInfraestructura;
-use App\Enums\Rol;
 use App\Http\Controllers\Controller;
 use App\Models\Almacen;
-use App\Models\Area;
 use App\Models\InfraestructuraCritica;
 use App\Models\Material;
-use App\Models\Proceso;
 use App\Models\ReporteDefectoMaterial;
 use App\Models\TrasladoMaterial;
 use App\Models\User;
 use App\Support\Organizacion\AlcanceInfraestructura;
+use App\Support\RevisionAsesor;
 use App\Support\Zona;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
@@ -38,7 +36,7 @@ class MaterialController extends Controller
         $actor = $request->user();
         $filtros = $request->validate([
             'q' => ['nullable', 'string', 'max:100'],
-            'area_id' => ['nullable', 'integer'],
+            'infraestructura_id' => ['nullable', 'integer'],
             'estado' => ['nullable', Rule::in(['activos', 'inactivos', 'todos'])],
             'alerta' => ['nullable', Rule::in(['reorden', 'minimo', 'vence'])],
             'almacen_id' => ['nullable', 'integer'],
@@ -46,11 +44,11 @@ class MaterialController extends Controller
         $limiteVence = now(Zona::ZONA)->addDays(30)->toDateString();
         $estado = $filtros['estado'] ?? 'activos';
         $base = fn () => Material::query()->visiblePara($actor);
-        $materiales = $base()->with(['area:id,codigo,nombre', 'proceso:id,codigo,nombre', 'almacen:id,codigo,nombre'])
+        $materiales = $base()->with(['infraestructura:id,codigo,nombre', 'almacen:id,codigo,nombre'])
             ->when($filtros['q'] ?? null, fn (Builder $q, string $texto) => $q->where(fn (Builder $b) => $b
                 ->where('codigo', 'like', '%'.addcslashes(mb_strtoupper($texto), '%_\\').'%')
                 ->orWhere('nombre', 'like', '%'.addcslashes($texto, '%_\\').'%')))
-            ->when($filtros['area_id'] ?? null, fn (Builder $q, $area) => $q->where('area_id', (int) $area))
+            ->when($filtros['infraestructura_id'] ?? null, fn (Builder $q, $infraestructura) => $q->where('infraestructura_id', (int) $infraestructura))
             ->when($filtros['almacen_id'] ?? null, fn (Builder $q, $almacen) => $q->where('almacen_id', (int) $almacen))
             // Lotes con existencia que vencen en 30 días o ya vencieron.
             ->when(($filtros['alerta'] ?? null) === 'vence', fn (Builder $q) => $q->whereHas('lotes', fn (Builder $l) => $l->where('existencia', '>', 0)
@@ -63,7 +61,7 @@ class MaterialController extends Controller
         return view('materiales.index', [
             'materiales' => $materiales,
             'filtros' => $filtros + ['estado' => $estado],
-            'areas' => Area::query()->whereIn('id', $base()->select('area_id'))->orderBy('nombre')->get(['id', 'nombre']),
+            'infraestructuras' => InfraestructuraCritica::query()->whereIn('id', $base()->select('infraestructura_id'))->orderBy('codigo')->get(['id', 'codigo', 'nombre']),
             'almacenes' => Almacen::query()->visiblePara($actor)->where('activo', true)->orderBy('codigo')->get(['id', 'codigo', 'nombre']),
             'porVencer' => $base()->where('activo', true)->whereHas('lotes', fn (Builder $l) => $l->where('existencia', '>', 0)->whereNotNull('vence')->where('vence', '<=', $limiteVence))->count(),
             'enReorden' => $base()->where('activo', true)->whereNotNull('punto_reorden')->whereColumn('existencia', '<=', 'punto_reorden')->count(),
@@ -79,7 +77,7 @@ class MaterialController extends Controller
 
     public function store(Request $request, GuardarMaterial $guardar): RedirectResponse
     {
-        $material = $guardar->crear($request->user(), $request->only(['codigo', 'nombre', 'unidad', 'area_id', 'proceso_id', 'ubicacion',
+        $material = $guardar->crear($request->user(), $request->only(['codigo', 'nombre', 'unidad', 'ubicacion',
             'descripcion', 'stock_minimo', 'punto_reorden', 'almacen_id', 'infraestructura_id', 'controla_lotes', 'token_envio']));
 
         return redirect()->route('materiales.show', $material)->with('status', "Material {$material->codigo} registrado.");
@@ -88,14 +86,15 @@ class MaterialController extends Controller
     public function show(Request $request, Material $material): View
     {
         Gate::authorize('view', $material);
-        $material->load(['area:id,codigo,nombre', 'proceso:id,codigo,nombre', 'moneda:id,codigo', 'creadoPor:id,name', 'almacen:id,codigo,nombre',
+        $material->load(['infraestructura:id,codigo,nombre', 'moneda:id,codigo', 'creadoPor:id,name', 'almacen:id,codigo,nombre',
             'lotes' => fn ($q) => $q->where('existencia', '>', 0)]);
 
         return view('materiales.show', [
             'material' => $material,
-            'areasDestino' => $request->user()->can('registrarMovimiento', $material) ? Area::query()->where('activo', true)->orderBy('nombre')->get(['id', 'nombre']) : collect(),
+            'infraestructurasDestino' => $request->user()->can('registrarMovimiento', $material) ? InfraestructuraCritica::query()->whereKeyNot((int) $material->infraestructura_id)
+                ->where('estado', '!=', EstadoInfraestructura::DadaDeBaja->value)->orderBy('codigo')->get(['id', 'codigo', 'nombre']) : collect(),
             'traslados' => TrasladoMaterial::query()->where(fn ($q) => $q->where('material_origen_id', $material->id)->orWhere('material_destino_id', $material->id))
-                ->with('areaDestino:id,nombre')->latest('id')->limit(10)->get(),
+                ->with('infraestructuraDestino:id,codigo,nombre')->latest('id')->limit(10)->get(),
             'movimientos' => $material->movimientos()->with(['actor:id,name', 'mantenimiento:id,codigo,nombre', 'lotes:lotes_material.id,lotes_material.lote', 'traslado:id,codigo', 'conteo:id,codigo'])
                 ->orderByDesc('id')->paginate(25)->withQueryString(),
             'verCostos' => $request->user()->can('verCostos', $material),
@@ -120,7 +119,7 @@ class MaterialController extends Controller
 
     public function update(Request $request, Material $material, GuardarMaterial $guardar): RedirectResponse
     {
-        $guardar->actualizar($request->user(), $material, $request->only(['nombre', 'unidad', 'area_id', 'proceso_id', 'ubicacion',
+        $guardar->actualizar($request->user(), $material, $request->only(['nombre', 'unidad', 'ubicacion',
             'descripcion', 'stock_minimo', 'punto_reorden', 'almacen_id', 'infraestructura_id', 'controla_lotes', 'version']));
 
         return redirect()->route('materiales.show', $material)->with('status', 'Material actualizado.');
@@ -159,22 +158,15 @@ class MaterialController extends Controller
     /** @return array<string, mixed> */
     private function datosFormulario(User $actor, Material $material): array
     {
-        $areas = $actor->rolDefinido() === Rol::Administrador
-            ? Area::query()->where('activo', true)->orderBy('nombre')->get(['id', 'nombre'])
-            : $actor->areasSupervisadas()->where('areas.activo', true)->orderBy('areas.nombre')->get(['areas.id', 'areas.nombre'])
-                // Versión reducida: también las áreas de las infraestructuras que gestiona.
-                ->merge(Area::query()->where('activo', true)->whereIn('id', InfraestructuraCritica::query()
-                    ->whereIn('id', app(AlcanceInfraestructura::class)->gestionadas($actor) ?: [0])->select('area_id'))
-                    ->get(['id', 'nombre']))->unique('id')->sortBy('nombre')->values();
+        $infraestructuras = InfraestructuraCritica::query()->where('estado', '!=', EstadoInfraestructura::DadaDeBaja->value)
+            ->when(! RevisionAsesor::administrador($actor, 'inventario'), fn ($q) => $q->whereIn('id', app(AlcanceInfraestructura::class)->gestionadas($actor) ?: [0]))
+            ->orderBy('codigo')->get(['id', 'codigo', 'nombre']);
 
         return [
             'material' => $material,
-            'areas' => $areas,
-            'procesos' => Proceso::query()->seleccionablesPara($actor)->whereIn('area_id', $areas->pluck('id'))
-                ->orderBy('nombre')->get(['id', 'codigo', 'nombre', 'area_id']),
-            'almacenes' => Almacen::query()->whereIn('area_id', $areas->pluck('id'))->where('activo', true)->orderBy('codigo')->get(['id', 'codigo', 'nombre', 'area_id']),
-            'infraestructuras' => InfraestructuraCritica::query()->whereIn('area_id', $areas->pluck('id'))
-                ->where('estado', '!=', EstadoInfraestructura::DadaDeBaja->value)->orderBy('codigo')->get(['id', 'codigo', 'nombre', 'area_id']),
+            'infraestructuras' => $infraestructuras,
+            'almacenes' => Almacen::query()->whereIn('infraestructura_id', $infraestructuras->pluck('id')->push((int) $material->infraestructura_id))
+                ->where('activo', true)->orderBy('codigo')->get(['id', 'codigo', 'nombre', 'infraestructura_id']),
             'token' => (string) Str::uuid(),
         ];
     }

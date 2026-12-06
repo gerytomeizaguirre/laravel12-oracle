@@ -5,6 +5,7 @@ namespace Tests\Feature\Inventario;
 use App\Enums\EstadoMantenimiento;
 use App\Enums\TipoMovimientoMaterial;
 use App\Models\Area;
+use App\Models\InfraestructuraCritica;
 use App\Models\Mantenimiento;
 use App\Models\Material;
 use App\Models\Moneda;
@@ -17,15 +18,16 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use LogicException;
 use Tests\Feature\Activos\ContextoActivos;
+use Tests\Feature\Organizacion\ContextoInfraestructura;
 use Tests\TestCase;
 
 /**
- * Inventario de consumo, etapa 1: materiales, libro de movimientos, costo promedio ponderado (D-30), custodia del
- * Supervisor del área (D-31), consumo y devolución desde actividades (M5) y mantenimientos (M6), aviso de reorden.
+ * Inventario de consumo: materiales del inventario de una infraestructura, libro de movimientos, costo promedio
+ * ponderado (D-30), custodia del Supervisor en funciones, consumo y devolución desde mantenimientos y aviso de reorden.
  */
 class InventarioConsumoEtapa1Test extends TestCase
 {
-    use ContextoActivos, RefreshDatabase;
+    use ContextoActivos, ContextoInfraestructura, RefreshDatabase;
 
     private User $admin;
 
@@ -45,6 +47,10 @@ class InventarioConsumoEtapa1Test extends TestCase
 
     private Proceso $hidro;
 
+    private InfraestructuraCritica $infraA;
+
+    private InfraestructuraCritica $infraB;
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -63,14 +69,18 @@ class InventarioConsumoEtapa1Test extends TestCase
         $this->ajeno = User::factory()->rol('supervisor')->create(['area_id' => $this->areaB->id]);
         $this->areaB->supervisores()->attach($this->ajeno->id);
         $this->hidro->usuarios()->attach($this->ajeno, ['activo' => true]);
+        // Versión reducida: cada Supervisor es titular de una infraestructura; el Operador trabaja en la del supervisor.
+        $this->infraA = $this->crearInfraestructura($this->supervisor, ['area_id' => $this->areaA->id]);
+        $this->infraB = $this->crearInfraestructura($this->ajeno, ['area_id' => $this->areaB->id]);
+        $this->operador->forceFill(['infraestructura_base_id' => $this->infraA->id])->save();
         (new Moneda)->forceFill(['codigo' => 'GTQ', 'nombre' => 'Quetzal', 'activo' => true, 'creado_por_id' => $this->admin->id])->save();
     }
 
     private function crearMaterial(User $actor, array $cambios = []): Material
     {
         $this->actingAs($actor)->post(route('materiales.store'), $cambios + [
-            'codigo' => 'fil-ace-01', 'nombre' => 'Filtro de aceite', 'unidad' => 'unidades', 'area_id' => $this->areaA->id,
-            'proceso_id' => $this->elec->id, 'stock_minimo' => '2', 'punto_reorden' => '5', 'token_envio' => (string) Str::uuid(),
+            'codigo' => 'fil-ace-01', 'nombre' => 'Filtro de aceite', 'unidad' => 'unidades', 'infraestructura_id' => $this->infraA->id,
+            'stock_minimo' => '2', 'punto_reorden' => '5', 'token_envio' => (string) Str::uuid(),
         ])->assertSessionHasNoErrors()->assertRedirect();
 
         return Material::query()->latest('id')->firstOrFail();
@@ -86,7 +96,7 @@ class InventarioConsumoEtapa1Test extends TestCase
     private function mantenimiento(): Mantenimiento
     {
         $tipo = $this->tipo([$this->elec]);
-        $activo = $this->activo($this->elec, $tipo);
+        $activo = $this->activo($this->elec, $tipo, ['infraestructura_id' => $this->infraA->id]);
         $this->actingAs($this->supervisor)->post(route('mantenimientos.store'), [
             'activo_id' => $activo->id, 'tipo' => 'preventivo', 'nombre' => 'Preventivo de planta', 'periodicidad' => 'mensual',
             'fecha_programada' => now()->toDateString(), 'responsable_id' => $this->operador->id,
@@ -136,30 +146,29 @@ class InventarioConsumoEtapa1Test extends TestCase
     {
         $this->crearMaterial($this->supervisor);
         $this->actingAs($this->supervisor)->post(route('materiales.store'), [
-            'codigo' => 'FIL-ACE-01', 'nombre' => 'Otro', 'unidad' => 'unidades', 'area_id' => $this->areaA->id, 'token_envio' => (string) Str::uuid(),
+            'codigo' => 'FIL-ACE-01', 'nombre' => 'Otro', 'unidad' => 'unidades', 'infraestructura_id' => $this->infraA->id, 'token_envio' => (string) Str::uuid(),
         ])->assertSessionHasErrors('codigo');
         $this->actingAs($this->supervisor)->post(route('materiales.store'), [
-            'codigo' => 'X-1', 'nombre' => 'Cable', 'unidad' => 'metros', 'area_id' => $this->areaA->id, 'stock_minimo' => '10',
+            'codigo' => 'X-1', 'nombre' => 'Cable', 'unidad' => 'metros', 'infraestructura_id' => $this->infraA->id, 'stock_minimo' => '10',
             'punto_reorden' => '5', 'token_envio' => (string) Str::uuid(),
         ])->assertSessionHasErrors('punto_reorden');
         $this->actingAs($this->supervisor)->post(route('materiales.store'), [
-            'codigo' => 'X-2', 'nombre' => 'Cable', 'unidad' => '$$', 'area_id' => $this->areaA->id, 'token_envio' => (string) Str::uuid(),
+            'codigo' => 'X-2', 'nombre' => 'Cable', 'unidad' => '$$', 'infraestructura_id' => $this->infraA->id, 'token_envio' => (string) Str::uuid(),
         ])->assertSessionHasErrors('unidad');
-        // Área ajena y proceso de otra área.
+        // Infraestructura ajena o ausente.
         $this->actingAs($this->supervisor)->post(route('materiales.store'), [
-            'codigo' => 'X-3', 'nombre' => 'Cable', 'unidad' => 'metros', 'area_id' => $this->areaB->id, 'token_envio' => (string) Str::uuid(),
-        ])->assertSessionHasErrors('area_id');
+            'codigo' => 'X-3', 'nombre' => 'Cable', 'unidad' => 'metros', 'infraestructura_id' => $this->infraB->id, 'token_envio' => (string) Str::uuid(),
+        ])->assertSessionHasErrors('infraestructura_id');
         $this->actingAs($this->supervisor)->post(route('materiales.store'), [
-            'codigo' => 'X-4', 'nombre' => 'Cable', 'unidad' => 'metros', 'area_id' => $this->areaA->id, 'proceso_id' => $this->hidro->id,
-            'token_envio' => (string) Str::uuid(),
-        ])->assertSessionHasErrors('proceso_id');
+            'codigo' => 'X-4', 'nombre' => 'Cable', 'unidad' => 'metros', 'token_envio' => (string) Str::uuid(),
+        ])->assertSessionHasErrors('infraestructura_id');
         $this->assertSame(1, Material::query()->count());
     }
 
     public function test_alta_idempotente_con_el_mismo_token(): void
     {
         $token = (string) Str::uuid();
-        $datos = ['codigo' => 'ACE-15W40', 'nombre' => 'Aceite 15W40', 'unidad' => 'litros', 'area_id' => $this->areaA->id, 'token_envio' => $token];
+        $datos = ['codigo' => 'ACE-15W40', 'nombre' => 'Aceite 15W40', 'unidad' => 'litros', 'infraestructura_id' => $this->infraA->id, 'token_envio' => $token];
         $this->actingAs($this->supervisor)->post(route('materiales.store'), $datos)->assertSessionHasNoErrors();
         $this->actingAs($this->supervisor)->post(route('materiales.store'), $datos)->assertSessionHasNoErrors();
         $this->assertSame(1, Material::query()->count());
@@ -186,7 +195,7 @@ class InventarioConsumoEtapa1Test extends TestCase
     public function test_alcance_de_lectura_por_rol_y_manipulacion_de_ids(): void
     {
         $material = $this->crearMaterial($this->supervisor);
-        $sinProceso = $this->crearMaterial($this->supervisor, ['codigo' => 'TRAPO', 'nombre' => 'Trapo industrial', 'proceso_id' => '']);
+        $sinProceso = $this->crearMaterial($this->supervisor, ['codigo' => 'TRAPO', 'nombre' => 'Trapo industrial']);
 
         // Versión reducida: el Auditor consulta todo el inventario.
         $this->actingAs($this->auditor)->get(route('materiales.index'))->assertOk()->assertSee('FIL-ACE-01')->assertSee('Trapo industrial');
@@ -199,7 +208,7 @@ class InventarioConsumoEtapa1Test extends TestCase
         $this->actingAs($this->ajeno)->get(route('materiales.index'))->assertOk()->assertDontSee('FIL-ACE-01');
         $this->actingAs($this->ajeno)->get(route('materiales.show', $material))->assertForbidden();
         $this->entrada($material, '1', null, $this->ajeno)->assertForbidden();
-        $this->actingAs($this->ajeno)->put(route('materiales.update', $material), ['nombre' => 'X', 'unidad' => 'u', 'area_id' => $this->areaB->id, 'version' => 1])
+        $this->actingAs($this->ajeno)->put(route('materiales.update', $material), ['nombre' => 'X', 'unidad' => 'u', 'version' => 1])
             ->assertForbidden();
 
         $this->operador->forceFill(['activo' => false])->save();
@@ -228,18 +237,18 @@ class InventarioConsumoEtapa1Test extends TestCase
             ->assertSee('Costo de materiales')->assertSee('250.00'); // 2.5 × 100
     }
 
-    public function test_consumo_rechazado_fuera_de_contexto_area_o_responsable(): void
+    public function test_consumo_rechazado_fuera_de_contexto_infraestructura_o_responsable(): void
     {
         $material = $this->crearMaterial($this->supervisor);
         $this->entrada($material, '10', '100');
-        $ajenoMaterial = $this->crearMaterial($this->ajeno, ['codigo' => 'HID-01', 'area_id' => $this->areaB->id, 'proceso_id' => $this->hidro->id]);
+        $ajenoMaterial = $this->crearMaterial($this->ajeno, ['codigo' => 'HID-01', 'infraestructura_id' => $this->infraB->id]);
         $this->entrada($ajenoMaterial, '10', null, $this->ajeno);
 
         $mantenimiento = $this->mantenimiento();
-        // Material de otra área por manipulación del ID.
+        // Material de otra infraestructura por manipulación del ID.
         $this->usar($mantenimiento, $ajenoMaterial, 'consumo', '1')->assertSessionHasErrors('material_id', null, 'consumo');
         // Otro operador (no responsable) y Auditor.
-        $otro = User::factory()->rol('operador')->create(['area_id' => $this->areaA->id]);
+        $otro = User::factory()->rol('operador')->create(['area_id' => $this->areaA->id, 'infraestructura_base_id' => $this->infraA->id]);
         $this->elec->usuarios()->attach($otro, ['activo' => true]);
         $this->usar($mantenimiento, $material, 'consumo', '1', $otro)->assertForbidden();
         $this->usar($mantenimiento, $material, 'consumo', '1', $this->auditor)->assertForbidden();
@@ -269,7 +278,7 @@ class InventarioConsumoEtapa1Test extends TestCase
             ->assertSee('Materiales usados')->assertDontSee('Registrar consumo');
     }
 
-    public function test_aviso_de_reorden_a_los_supervisores_una_sola_vez_al_cruzar(): void
+    public function test_aviso_de_reorden_al_supervisor_una_sola_vez_al_cruzar(): void
     {
         $material = $this->crearMaterial($this->supervisor); // reorden 5
         $this->entrada($material, '8', '10');
