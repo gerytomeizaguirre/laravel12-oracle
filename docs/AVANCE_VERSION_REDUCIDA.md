@@ -18,12 +18,16 @@ se harán cuando el usuario lo autorice, posiblemente en un sitio nuevo y no en 
 | 07e275e | 3a | Ciclo del mantenimiento: Planificado → Aprobado → En ejecución → En revisión → Cerrado o Cancelado. Revisión de calidad con lista de verificación, tareas reabiertas y siguiente ocurrencia del preventivo |
 | 0a06e2b | 3b | Tareas con varios operadores |
 | 194ca12, 51dc25a | 3c | Tickets simplificados (Registrado, En evaluación, Con mantenimiento, Resuelto, Descartado). El Supervisor genera el correctivo o descarta con motivo; el cierre del correctivo resuelve el ticket y su cancelación lo devuelve a evaluación. «Reportar falla» en la ficha del activo (destino del QR) y en la infraestructura. Se retira el ciclo anterior del ticket y sus vínculos con órdenes y proyectos |
+| cddc534 | 4a | Inventario por infraestructura (material y almacén) y estado del lote (disponible, bloqueado, defectuoso); los lotes no disponibles no salen en consumos ni traslados |
+| 0b5b7fe | 4b | Solicitudes de materiales desde la tarea: autorización total o parcial (o rechazo con motivo), entrega como consumo del mantenimiento, registro de lo consumido y devolución del sobrante |
+| 97e6ccc | 4c | Material defectuoso: el reporte desde la tarea bloquea todo el lote; lo entregado sin usar se devuelve; el Supervisor libera el lote o confirma el defecto |
+| d13b14e | 4d | Transferencias solicitadas por el destino y autorizadas total o parcialmente (o rechazadas) por el origen; verificado con 20 pedidas y 12 autorizadas |
 
 Notas:
 
 - El Auditor consulta todas las infraestructuras, mantenimientos y tickets.
 - El reporte anónimo por QR (reportes-qr) se conserva tal como estaba; su unión con los tickets queda para la etapa 9.
-- Regresión completa tras la etapa 3: 208/208 archivos.
+- Regresión completa tras la etapa 4: 209/209 archivos.
 - Las tablas de los módulos eliminados siguen en la base de datos. Se borrarán en una sola migración destructiva al
   final, junto con áreas, subáreas y procesos, para revisarla y autorizarla una vez.
 
@@ -32,13 +36,11 @@ Notas:
 1. **Tanda B de eliminación:** órdenes, actividades, autorización, recepción, finanzas por orden, planes M6
    anteriores, catálogo anterior, recursos y reservas. Va con la etapa 7, porque los proyectos usan hoy la orden
    central.
-2. **Etapa 4:** materiales (inventario por infraestructura y lote, solicitudes desde la tarea, consumo, devolución,
-   defectuosos con bloqueo de lote, transferencias parciales).
-3. **Etapa 5:** compras y reclamos (recepción parcial, pago separado por el Supervisor financiero, reclamos completos;
+2. **Etapa 5:** compras y reclamos (recepción parcial, pago separado por el Supervisor financiero, reclamos completos;
    proveedores y contratistas).
-4. **Etapa 6:** finanzas (presupuesto institucional, distribución, estado de cuenta, reasignación parcial, cierre
+3. **Etapa 6:** finanzas (presupuesto institucional, distribución, estado de cuenta, reasignación parcial, cierre
    anual; el Administrador sin importes).
-5. **Etapa 7:** proyectos de infraestructura nueva y dentro de una existente (interno, externo e híbrido).
-6. **Etapa 8:** predictivo con Python en el servidor.
-7. **Etapa 9:** menú nuevo, dashboard, plan de ejecución, reportes centralizados y guía de uso; migración final
+4. **Etapa 7:** proyectos de infraestructura nueva y dentro de una existente (interno, externo e híbrido).
+5. **Etapa 8:** predictivo con Python en el servidor.
+6. **Etapa 9:** menú nuevo, dashboard, plan de ejecución, reportes centralizados y guía de uso; migración final
    destructiva (tablas eliminadas, áreas, subáreas, procesos y retiro del respaldo transitorio).
