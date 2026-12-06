@@ -23,6 +23,7 @@
     </div>
     <nav aria-label="Secciones del activo" class="mb-6 flex flex-wrap gap-2">
         <a class="boton-secundario boton-sm" href="#mantenimientos-activo-seccion"><x-icono nombre="mantenimiento" class="h-4 w-4" />Mantenimientos</a>
+        @if($activo->activo)@can('create', App\Models\Ticket::class)<a class="boton boton-sm" href="{{ route('tickets.create', ['activo' => $activo->id]) }}" data-reportar-falla-activo><x-icono nombre="alerta" class="h-4 w-4" />Reportar falla</a>@endcan @endif
         <a class="boton-secundario boton-sm" href="#documentos"><x-icono nombre="contrato" class="h-4 w-4" />Documentos</a>
         <a class="boton-secundario boton-sm" href="{{ route('activos.informe', $activo) }}"><x-icono nombre="descargar" class="h-4 w-4" />Informe PDF</a>
         <a class="boton-secundario boton-sm" href="{{ route('medicion.show', $activo) }}"><x-icono nombre="reportes" class="h-4 w-4" />Medidores y lecturas</a>

@@ -86,7 +86,10 @@ class TicketsReducidoTest extends TestCase
 
     public function test_flujo_completo_hasta_resolver_con_el_cierre_del_correctivo(): void
     {
-        // El operador registra desde el QR del activo (formulario con el activo preseleccionado).
+        // El QR lleva a la ficha del activo, que ofrece «Reportar falla» con el activo preseleccionado (no al Auditor).
+        $this->actingAs($this->operador)->get(route('activos.show', $this->activo))->assertOk()
+            ->assertSee(route('tickets.create', ['activo' => $this->activo->id]), false);
+        $this->actingAs($this->auditor)->get(route('activos.show', $this->activo))->assertOk()->assertDontSee('data-reportar-falla-activo', false);
         $this->actingAs($this->operador)->get(route('tickets.create', ['activo' => $this->activo->id]))->assertOk()
             ->assertSee('value="'.$this->activo->id.'" selected', false);
         $this->registrar($this->operador, $this->activo)->assertRedirect();
