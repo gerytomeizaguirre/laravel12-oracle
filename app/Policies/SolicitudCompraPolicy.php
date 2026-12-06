@@ -75,7 +75,7 @@ class SolicitudCompraPolicy
     public static function veCostos(User $actor, int $areaId, int $procesoId): bool
     {
         return $actor->puedeAcceder() && match ($actor->rolDefinido()) {
-            Rol::Supervisor => SolicitudCompra::supervisa($actor, $areaId, $procesoId),
+            Rol::Supervisor => $actor->supervisor_financiero || SolicitudCompra::supervisa($actor, $areaId, $procesoId),
             Rol::Auditor => $actor->tieneProcesoAsignado($procesoId),
             default => false,
         };

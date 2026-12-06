@@ -18,6 +18,10 @@ class OrdenCompraPolicy
 
     public function view(User $actor, OrdenCompra $orden): bool
     {
+        if ($actor->puedeAcceder() && $actor->rolDefinido() === Rol::Supervisor && $actor->supervisor_financiero) {
+            return true; // Versión reducida: el Supervisor financiero confirma los pagos de todas las compras.
+        }
+
         return match ($actor->puedeAcceder() ? $actor->rolDefinido() : null) {
             Rol::Administrador => true,
             Rol::Auditor => $actor->tieneProcesoAsignado((int) $orden->proceso_id),

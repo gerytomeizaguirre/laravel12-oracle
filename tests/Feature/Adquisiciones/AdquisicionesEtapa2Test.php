@@ -256,11 +256,16 @@ class AdquisicionesEtapa2Test extends TestCase
 
         $pagar = fn (User $u, string $importe) => $this->como($u)->post(route('facturas-compra.pagar', $f), [
             'fecha' => '2026-03-02', 'importe' => $importe, 'referencia' => 'Transferencia '.$importe, 'token_envio' => (string) Str::uuid()]);
+        // Versión reducida: el pago lo confirma por separado el Supervisor financiero.
+        $finanzas = User::factory()->rol('supervisor')->create(['name' => 'Finanzas']);
+        $finanzas->forceFill(['supervisor_financiero' => true])->save();
         $pagar($this->laura, '400')->assertForbidden(); // registró la factura
-        $pagar($this->carlos, '400')->assertSessionHasNoErrors();
-        $pagar($this->carlos, '300.01')->assertSessionHasErrors('importe', null, 'pago-'.$f->id);
+        $pagar($this->carlos, '400')->assertForbidden(); // Supervisor del área, no financiero
+        $this->como($finanzas)->get(route('ordenes-compra.show', $orden))->assertOk()->assertSee('Registrar pago');
+        $pagar($finanzas, '400')->assertSessionHasNoErrors();
+        $pagar($finanzas, '300.01')->assertSessionHasErrors('importe', null, 'pago-'.$f->id);
         $this->assertSame(EstadoFacturaCompra::Registrada, $f->fresh()->estado);
-        $pagar($this->carlos, '300')->assertSessionHasNoErrors();
+        $pagar($finanzas, '300')->assertSessionHasNoErrors();
         $f = $f->fresh('pagos');
         $this->assertSame(EstadoFacturaCompra::Pagada, $f->estado);
         $this->assertSame('700.00', $f->pagado());
@@ -268,7 +273,7 @@ class AdquisicionesEtapa2Test extends TestCase
         // Costo 700, saldo 0 y un solo gasto en el presupuesto.
         $this->assertSame(1, $gastos());
         $this->assertSame(70000, $this->balanceA()['ejecutado']);
-        $pagar($this->carlos, '1')->assertForbidden();
+        $pagar($finanzas, '1')->assertForbidden();
         $this->como($this->carlos)->post(route('facturas-compra.anular', $f), ['motivo_anulacion' => 'No debería poder anularse'])->assertForbidden();
 
         $this->como($this->laura)->get(route('ordenes-compra.show', $orden))->assertOk()->assertSee('Facturas y pagos')->assertSee('A-001 0001');
