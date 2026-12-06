@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\EstadoLote;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
@@ -14,7 +15,7 @@ class LoteMaterial extends Model
 
     protected function casts(): array
     {
-        return ['vence' => 'date'];
+        return ['vence' => 'date', 'estado' => EstadoLote::class, 'bloqueado_at' => 'datetime', 'decidido_at' => 'datetime'];
     }
 
     /** @return BelongsTo<Material, $this> */

@@ -202,9 +202,10 @@ class InventarioConsumoEtapa1Test extends TestCase
         $material = $this->crearMaterial($this->supervisor);
         $sinProceso = $this->crearMaterial($this->supervisor, ['codigo' => 'TRAPO', 'nombre' => 'Trapo industrial', 'proceso_id' => '']);
 
-        $this->actingAs($this->auditor)->get(route('materiales.index'))->assertOk()->assertSee('FIL-ACE-01')->assertDontSee('Trapo industrial');
+        // Versión reducida: el Auditor consulta todo el inventario.
+        $this->actingAs($this->auditor)->get(route('materiales.index'))->assertOk()->assertSee('FIL-ACE-01')->assertSee('Trapo industrial');
         $this->actingAs($this->auditor)->get(route('materiales.show', $material))->assertOk()->assertSee('Costo promedio')->assertDontSee('Registrar entrada');
-        $this->actingAs($this->auditor)->get(route('materiales.show', $sinProceso))->assertForbidden();
+        $this->actingAs($this->auditor)->get(route('materiales.show', $sinProceso))->assertOk();
         $this->actingAs($this->operador)->get(route('materiales.show', $sinProceso))->assertOk()->assertDontSee('Costo promedio');
         $this->actingAs($this->operador)->get(route('materiales.edit', $material))->assertForbidden();
         $this->entrada($material, '1', null, $this->operador)->assertForbidden();

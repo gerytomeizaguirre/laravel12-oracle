@@ -5,6 +5,7 @@ namespace App\Policies;
 use App\Enums\Rol;
 use App\Models\Material;
 use App\Models\User;
+use App\Support\Organizacion\AlcanceInfraestructura;
 use App\Support\RevisionAsesor;
 
 /**
@@ -27,9 +28,17 @@ class MaterialPolicy
     /** Mismo criterio que Material::scopeVisiblePara: conocer el ID no da acceso. */
     public function view(User $actor, Material $material): bool
     {
-        return match ($actor->tienePermiso('recursos.consultar') ? $actor->rolDefinido() : null) {
-            Rol::Administrador => true,
-            Rol::Auditor => $material->proceso_id !== null && $actor->tieneProcesoAsignado((int) $material->proceso_id),
+        if (! $actor->tienePermiso('recursos.consultar')) {
+            return false;
+        }
+        // Versión reducida: inventario de una infraestructura visible (incluye Auditor y Supervisor financiero).
+        if (in_array($actor->rolDefinido(), [Rol::Administrador, Rol::Auditor], true)
+            || ($material->infraestructura_id !== null && app(AlcanceInfraestructura::class)->puedeVer($actor, (int) $material->infraestructura_id))) {
+            return true;
+        }
+
+        // Transición: regla anterior por área y proceso.
+        return match ($actor->rolDefinido()) {
             Rol::Supervisor => $actor->supervisaArea((int) $material->area_id) && $material->procesoAlAlcance($actor),
             Rol::Operador => $material->proceso_id !== null ? $actor->tieneProcesoAsignado((int) $material->proceso_id)
                 : (int) $material->area_id === (int) $actor->area_id,

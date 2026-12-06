@@ -4,6 +4,7 @@ namespace App\Actions\Inventario;
 
 use App\Actions\Notificaciones\NotificarEvento;
 use App\Actions\Seguridad\RegistrarAuditoria;
+use App\Enums\EstadoLote;
 use App\Enums\TipoMovimientoMaterial;
 use App\Models\Actividad;
 use App\Models\ConteoInventario;
@@ -278,12 +279,14 @@ class RegistrarMovimientoMaterial
 
         // Salidas: FEFO. El consumo no usa lotes vencidos.
         $hoy = now(Operacion::ZONA)->toDateString();
+        // Versión reducida: un lote bloqueado o defectuoso no se entrega ni se traslada (el ajuste sí puede darlo de baja).
         $lotes = LoteMaterial::query()->where('material_id', $material->id)->where('existencia', '>', 0)
+            ->when($tipo !== TipoMovimientoMaterial::AjusteSalida, fn ($q) => $q->where('estado', EstadoLote::Disponible->value))
             ->when($tipo === TipoMovimientoMaterial::Consumo, fn ($q) => $q->where(fn ($v) => $v->whereNull('vence')->orWhere('vence', '>=', $hoy)))
             ->orderByRaw('vence is null')->orderBy('vence')->orderBy('id')->lockForUpdate()->get();
 
         return $this->asignar($lotes, $cantidad, fn (LoteMaterial $l) => (string) Cantidades::de($l->existencia),
-            $tipo === TipoMovimientoMaterial::Consumo ? 'No hay existencia suficiente en lotes sin vencer.' : 'La existencia por lotes no alcanza.');
+            $tipo === TipoMovimientoMaterial::Consumo ? 'No hay existencia suficiente en lotes disponibles y sin vencer.' : 'La existencia por lotes no alcanza.');
     }
 
     /**
@@ -350,8 +353,9 @@ class RegistrarMovimientoMaterial
             Gate::forUser($actor)->authorize('ejecutar', $contexto);
             $areaId = (int) $contexto->areaId();
             $procesoId = $contexto->activo?->proceso_id === null ? null : (int) $contexto->activo->proceso_id;
+            $infraestructuraId = $contexto->activo?->infraestructura_id === null ? null : (int) $contexto->activo->infraestructura_id;
         }
-        $pertenece = Material::query()->whereKey($material->id)->utilizablesEn($areaId, $procesoId)->exists();
+        $pertenece = Material::query()->whereKey($material->id)->utilizablesEn($areaId, $procesoId, $infraestructuraId ?? null)->exists();
         if (! $pertenece) {
             throw ValidationException::withMessages(['material_id' => 'Selecciona un material activo del área (y del proceso) de este trabajo.']);
         }

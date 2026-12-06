@@ -42,6 +42,14 @@
             @error('almacen_id')<p id="almacen_id-error" class="error-campo">{{ $message }}</p>@enderror
         </div>
         <div>
+            <label for="infraestructura_id" class="mb-2 block text-sm font-medium">Infraestructura (inventario de)</label>
+            <select id="infraestructura_id" name="infraestructura_id" class="campo" @error('infraestructura_id') aria-invalid="true" aria-describedby="infraestructura_id-error" @enderror>
+                <option value="">Sin infraestructura (inventario del área)</option>
+                @foreach($infraestructuras as $inf)<option value="{{ $inf->id }}" data-area="{{ $inf->area_id }}" @selected((string) old('infraestructura_id', $material->infraestructura_id) === (string) $inf->id)>{{ $inf->codigo }} · {{ $inf->nombre }}</option>@endforeach
+            </select>
+            @error('infraestructura_id')<p id="infraestructura_id-error" class="error-campo">{{ $message }}</p>@enderror
+        </div>
+        <div>
             <span class="mb-2 block text-sm font-medium">Lotes y vencimientos</span>
             <label class="flex items-center gap-2 text-sm"><input type="hidden" name="controla_lotes" value="0"><input type="checkbox" name="controla_lotes" value="1" @checked(old('controla_lotes', $material->controla_lotes)) aria-describedby="controla_lotes-ayuda"> Controlar lotes (fecha de vencimiento)</label>
             <p id="controla_lotes-ayuda" class="ayuda">Cada entrada indica su lote; las salidas toman primero lo que vence antes. Solo se cambia con existencia cero.</p>

@@ -3,9 +3,11 @@
 namespace App\Actions\Inventario;
 
 use App\Actions\Seguridad\RegistrarAuditoria;
+use App\Enums\EstadoInfraestructura;
 use App\Enums\Rol;
 use App\Models\Almacen;
 use App\Models\Area;
+use App\Models\InfraestructuraCritica;
 use App\Models\Material;
 use App\Models\Moneda;
 use App\Models\Proceso;
@@ -30,7 +32,7 @@ class GuardarMaterial
     /** Letras (con tildes), espacios y puntos: «unidades», «litros», «m», «kg». */
     public const PATRON_UNIDAD = '/^\p{L}[\p{L} .]{0,19}$/u';
 
-    private const CAMPOS = ['nombre', 'unidad', 'area_id', 'proceso_id', 'almacen_id', 'controla_lotes', 'ubicacion', 'descripcion', 'stock_minimo', 'punto_reorden'];
+    private const CAMPOS = ['nombre', 'unidad', 'area_id', 'proceso_id', 'almacen_id', 'infraestructura_id', 'controla_lotes', 'ubicacion', 'descripcion', 'stock_minimo', 'punto_reorden'];
 
     public function __construct(private RegistrarAuditoria $auditoria) {}
 
@@ -61,6 +63,7 @@ class GuardarMaterial
                 }
                 $this->validarContexto($actor, $atributos['area_id'], $atributos['proceso_id']);
                 $this->validarAlmacen($atributos['almacen_id'], $atributos['area_id']);
+                $this->validarInfraestructura($atributos['infraestructura_id'], $atributos['area_id']);
                 $material = (new Material)->forceFill($atributos + [
                     'codigo' => $codigo, 'existencia' => '0.000', 'moneda_id' => $moneda->id, 'activo' => true, 'version' => 1,
                     'token_envio' => $token, 'creado_por_id' => $actor->id,
@@ -96,6 +99,7 @@ class GuardarMaterial
             if ($atributos['almacen_id'] !== ($material->almacen_id === null ? null : (int) $material->almacen_id) || $atributos['area_id'] !== (int) $material->area_id) {
                 $this->validarAlmacen($atributos['almacen_id'], $atributos['area_id']);
             }
+            $this->validarInfraestructura($atributos['infraestructura_id'], $atributos['area_id']);
             if ($atributos['controla_lotes'] !== (bool) $material->controla_lotes && Cantidades::mayorQue($material->existencia, 0)) {
                 throw ValidationException::withMessages(['controla_lotes' => 'El control de lotes solo se cambia con existencia cero: así la existencia coincide siempre con la suma de sus lotes.']);
             }
@@ -149,6 +153,19 @@ class GuardarMaterial
         });
     }
 
+    /** Versión reducida: la infraestructura dueña del inventario, vigente y del área custodia (transición). */
+    private function validarInfraestructura(?int $infraestructuraId, int $areaId): void
+    {
+        if ($infraestructuraId === null) {
+            return;
+        }
+        $valida = InfraestructuraCritica::query()->whereKey($infraestructuraId)->where('area_id', $areaId)
+            ->where('estado', '!=', EstadoInfraestructura::DadaDeBaja->value)->exists();
+        if (! $valida) {
+            throw ValidationException::withMessages(['infraestructura_id' => 'Selecciona una infraestructura vigente del área custodia.']);
+        }
+    }
+
     /**
      * @param  array<string, mixed>  $datos
      * @return array{nombre: string, unidad: string, area_id: int, proceso_id: ?int, almacen_id: ?int, controla_lotes: bool, ubicacion: ?string, descripcion: ?string, stock_minimo: ?string, punto_reorden: ?string}
@@ -194,6 +211,7 @@ class GuardarMaterial
             'area_id' => $id('area_id') ?? throw ValidationException::withMessages(['area_id' => 'Selecciona el área que custodia el material.']),
             'proceso_id' => $id('proceso_id'),
             'almacen_id' => $id('almacen_id'),
+            'infraestructura_id' => $id('infraestructura_id'),
             'controla_lotes' => filter_var($datos['controla_lotes'] ?? false, FILTER_VALIDATE_BOOL),
             'ubicacion' => $texto('ubicacion'),
             'descripcion' => $texto('descripcion'),

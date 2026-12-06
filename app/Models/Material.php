@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Enums\Rol;
 use App\Support\Inventario\Cantidades;
+use App\Support\Organizacion\AlcanceInfraestructura;
 use App\Support\Presupuestos\Dinero;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -51,6 +52,11 @@ class Material extends Model
     }
 
     /** Lotes con existencia, en orden FEFO (vence primero lo que vence antes; sin fecha al final). @return HasMany<LoteMaterial, $this> */
+    public function infraestructura(): BelongsTo
+    {
+        return $this->belongsTo(InfraestructuraCritica::class, 'infraestructura_id');
+    }
+
     public function lotes(): HasMany
     {
         return $this->hasMany(LoteMaterial::class, 'material_id')->orderByRaw('vence is null')->orderBy('vence')->orderBy('id');
@@ -82,12 +88,17 @@ class Material extends Model
     public function scopeVisiblePara(Builder $consulta, User $usuario): void
     {
         $procesos = $usuario->consultaProcesosAsignados();
+        // Versión reducida: inventario por infraestructura (Supervisor: las suyas; Operador: donde trabaja; Auditor y
+        // Supervisor financiero: todas). Transición: también la regla anterior por área y proceso.
+        $infraestructuras = app(AlcanceInfraestructura::class)->visibles($usuario);
+        $porInfraestructura = fn (Builder $q) => $q->whereIn($this->qualifyColumn('infraestructura_id'), $infraestructuras ?: [0]);
         match ($usuario->tienePermiso('recursos.consultar') ? $usuario->rolDefinido() : null) {
-            Rol::Administrador => null,
-            Rol::Auditor => $consulta->whereIn($this->qualifyColumn('proceso_id'), $procesos),
-            Rol::Supervisor => $consulta->whereIn($this->qualifyColumn('area_id'), $usuario->idsAreasSupervisadas() ?: [0])
-                ->where(fn (Builder $q) => $q->whereNull($this->qualifyColumn('proceso_id'))->orWhereIn($this->qualifyColumn('proceso_id'), $procesos)),
-            Rol::Operador => $consulta->where(fn (Builder $q) => $q->whereIn($this->qualifyColumn('proceso_id'), $procesos)
+            Rol::Administrador, Rol::Auditor => null,
+            Rol::Supervisor => $infraestructuras === null ? null : $consulta->where(fn (Builder $w) => $porInfraestructura($w)
+                ->orWhere(fn (Builder $t) => $t->whereIn($this->qualifyColumn('area_id'), $usuario->idsAreasSupervisadas() ?: [0])
+                    ->where(fn (Builder $q) => $q->whereNull($this->qualifyColumn('proceso_id'))->orWhereIn($this->qualifyColumn('proceso_id'), $procesos)))),
+            Rol::Operador => $consulta->where(fn (Builder $w) => $porInfraestructura($w)
+                ->orWhereIn($this->qualifyColumn('proceso_id'), $procesos)
                 ->orWhere(fn (Builder $s) => $s->whereNull($this->qualifyColumn('proceso_id'))->where($this->qualifyColumn('area_id'), (int) $usuario->area_id))),
             default => $consulta->whereRaw('1 = 0'),
         };
@@ -100,11 +111,14 @@ class Material extends Model
     }
 
     /** Materiales que se pueden usar en el contexto de un área y un proceso (consumo desde actividad o mantenimiento). */
-    public function scopeUtilizablesEn(Builder $consulta, int $areaId, ?int $procesoId): void
+    public function scopeUtilizablesEn(Builder $consulta, int $areaId, ?int $procesoId, ?int $infraestructuraId = null): void
     {
-        $consulta->where($this->qualifyColumn('activo'), true)->where($this->qualifyColumn('area_id'), $areaId)
-            ->where(fn (Builder $q) => $q->whereNull($this->qualifyColumn('proceso_id'))
-                ->when($procesoId !== null, fn (Builder $p) => $p->orWhere($this->qualifyColumn('proceso_id'), $procesoId)));
+        // Versión reducida: el material de la infraestructura del trabajo. Transición: también el del área (y proceso).
+        $consulta->where($this->qualifyColumn('activo'), true)->where(fn (Builder $w) => $w
+            ->when($infraestructuraId !== null, fn (Builder $i) => $i->where($this->qualifyColumn('infraestructura_id'), $infraestructuraId))
+            ->orWhere(fn (Builder $a) => $a->where($this->qualifyColumn('area_id'), $areaId)
+                ->where(fn (Builder $q) => $q->whereNull($this->qualifyColumn('proceso_id'))
+                    ->when($procesoId !== null, fn (Builder $p) => $p->orWhere($this->qualifyColumn('proceso_id'), $procesoId)))));
     }
 
     public function bajoReorden(): bool

@@ -4,10 +4,12 @@ namespace App\Http\Controllers\Inventario;
 
 use App\Actions\Inventario\GuardarMaterial;
 use App\Actions\Inventario\RegistrarMovimientoMaterial;
+use App\Enums\EstadoInfraestructura;
 use App\Enums\Rol;
 use App\Http\Controllers\Controller;
 use App\Models\Almacen;
 use App\Models\Area;
+use App\Models\InfraestructuraCritica;
 use App\Models\Material;
 use App\Models\Operacion;
 use App\Models\Proceso;
@@ -76,7 +78,7 @@ class MaterialController extends Controller
     public function store(Request $request, GuardarMaterial $guardar): RedirectResponse
     {
         $material = $guardar->crear($request->user(), $request->only(['codigo', 'nombre', 'unidad', 'area_id', 'proceso_id', 'ubicacion',
-            'descripcion', 'stock_minimo', 'punto_reorden', 'almacen_id', 'controla_lotes', 'token_envio']));
+            'descripcion', 'stock_minimo', 'punto_reorden', 'almacen_id', 'infraestructura_id', 'controla_lotes', 'token_envio']));
 
         return redirect()->route('materiales.show', $material)->with('status', "Material {$material->codigo} registrado.");
     }
@@ -109,7 +111,7 @@ class MaterialController extends Controller
     public function update(Request $request, Material $material, GuardarMaterial $guardar): RedirectResponse
     {
         $guardar->actualizar($request->user(), $material, $request->only(['nombre', 'unidad', 'area_id', 'proceso_id', 'ubicacion',
-            'descripcion', 'stock_minimo', 'punto_reorden', 'almacen_id', 'controla_lotes', 'version']));
+            'descripcion', 'stock_minimo', 'punto_reorden', 'almacen_id', 'infraestructura_id', 'controla_lotes', 'version']));
 
         return redirect()->route('materiales.show', $material)->with('status', 'Material actualizado.');
     }
@@ -157,6 +159,8 @@ class MaterialController extends Controller
             'procesos' => Proceso::query()->seleccionablesPara($actor)->whereIn('area_id', $areas->pluck('id'))
                 ->orderBy('nombre')->get(['id', 'codigo', 'nombre', 'area_id']),
             'almacenes' => Almacen::query()->whereIn('area_id', $areas->pluck('id'))->where('activo', true)->orderBy('codigo')->get(['id', 'codigo', 'nombre', 'area_id']),
+            'infraestructuras' => InfraestructuraCritica::query()->whereIn('area_id', $areas->pluck('id'))
+                ->where('estado', '!=', EstadoInfraestructura::DadaDeBaja->value)->orderBy('codigo')->get(['id', 'codigo', 'nombre', 'area_id']),
             'token' => (string) Str::uuid(),
         ];
     }
