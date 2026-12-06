@@ -662,6 +662,9 @@ Route::middleware('cuenta.privada')->group(function () {
         // anual, reportes por QR, matriz Excel, trabajo de hoy). Hereda auth, cuenta activa y sesión de este grupo.
         require __DIR__.'/infraestructura-mantenimiento.php';
 
+        // Versión reducida, etapa 1b: organización por infraestructura y préstamos temporales de operadores.
+        require __DIR__.'/organizacion.php';
+
         // Inventario de consumo (etapa 1): materiales, existencias, movimientos y consumo desde el trabajo.
         require __DIR__.'/inventario.php';
 
