@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\EstadoTecnico;
+use App\Support\Organizacion\AlcanceInfraestructura;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -81,7 +82,13 @@ class Activo extends Model
 
             return;
         }
-        $consulta->whereHas('proceso', fn (Builder $q) => $q->visiblePara($actor));
+        // Versión reducida: activos de las infraestructuras visibles. Transición: también por el proceso, hasta eliminarlo.
+        $visibles = app(AlcanceInfraestructura::class)->visibles($actor);
+        if ($visibles === null) {
+            return;
+        }
+        $consulta->where(fn (Builder $q) => $q->whereIn($q->qualifyColumn('infraestructura_id'), $visibles ?: [0])
+            ->orWhereHas('proceso', fn (Builder $p) => $p->visiblePara($actor)));
     }
 
     /**

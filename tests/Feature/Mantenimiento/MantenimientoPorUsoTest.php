@@ -673,16 +673,13 @@ class MantenimientoPorUsoTest extends TestCase
 
         // Sin asignación: cada ruta directa se deniega y los listados no muestran el expediente.
         $sinAsignacion = User::factory()->rol('auditor')->create();
-        foreach ($rutas as $ruta) {
-            $this->actingAs($sinAsignacion)->get($ruta)->assertForbidden();
+        // Versión reducida: el Auditor consulta todas las infraestructuras y sus activos (docs/SIGO_VERSION_REDUCIDA.md §3).
+        // La medición sigue al activo; los planes preventivos anteriores (módulo que se elimina) conservan su regla por proceso.
+        foreach (array_slice($rutas, 0, -1) as $ruta) {
+            $this->actingAs($sinAsignacion)->get($ruta)->assertOk();
         }
-        $this->actingAs($sinAsignacion)->get(route('alertas-condicion.index'))->assertOk()->assertDontSee('GEN-01');
-        $this->actingAs($sinAsignacion)->get(route('planes.index'))->assertOk()->assertDontSee('PM-GEN-USO');
-        // Asignado a otro proceso: tampoco.
-        $otroProceso = $this->proceso(['codigo' => 'HID', 'area_id' => $this->area->id]);
-        $otroProceso->usuarios()->attach($sinAsignacion, ['activo' => true]);
-        $this->actingAs($sinAsignacion)->get(route('lecturas.show', $lectura))->assertForbidden();
         $this->actingAs($sinAsignacion)->get(route('planes.show', $plan))->assertForbidden();
+        $this->actingAs($sinAsignacion)->get(route('planes.index'))->assertOk()->assertDontSee('PM-GEN-USO');
 
         // Con asignación vigente: consulta, incluido el historial del plan, sin facultades de escritura.
         foreach ($rutas as $ruta) {
@@ -699,11 +696,11 @@ class MantenimientoPorUsoTest extends TestCase
             $this->actingAs($this->ana)->get($ruta)->assertOk();
         }
 
-        // Revocación: el acceso desaparece en la siguiente solicitud.
+        // Revocar el proceso ya no limita al Auditor sobre activos y medición; el plan anterior conserva su regla.
         DB::table('proceso_usuario')->where('proceso_id', $this->elec->id)->where('user_id', $this->ana->id)->update(['activo' => false]);
-        foreach ($rutas as $ruta) {
-            $this->actingAs($this->ana)->get($ruta)->assertForbidden();
+        foreach (array_slice($rutas, 0, -1) as $ruta) {
+            $this->actingAs($this->ana)->get($ruta)->assertOk();
         }
-        $this->actingAs($this->ana)->get(route('alertas-condicion.index'))->assertOk()->assertDontSee('GEN-01');
+        $this->actingAs($this->ana)->get(route('planes.show', $plan))->assertForbidden();
     }
 }

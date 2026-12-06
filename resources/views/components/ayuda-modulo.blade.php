@@ -18,7 +18,7 @@
             'Abrir un mantenimiento correctivo cuando la falla lo requiere.',
             'Verificar la resolución y recibir la calificación de quien reportó.']],
         'proyectos.index' => ['Proyectos', 'Obras y trabajos mayores con cronograma, contratos y entregables. Cada proyecto tiene una orden de trabajo central.', [
-            'Registrar proyectos internos, externos o mixtos.',
+            'Proyectos internos, externos o mixtos, con su cronograma.',
             'Planificar hitos y entregables y asignar quién los ejecuta (personal o proveedor).',
             'Ejecutar las tareas del proyecto solo con la orden autorizada y en ejecución.']],
         'mantenimientos.index' => ['Mantenimientos', 'Trabajos preventivos, correctivos y predictivos sobre un activo. Un mantenimiento no depende de una orden de trabajo: avanza a medida que su responsable completa sus tareas.', [
@@ -33,12 +33,12 @@
             'Indicar en qué procesos, tipos de activo o activos aplican.',
             'Editar crea una versión nueva; lo ya ejecutado conserva su versión.']],
         'activos.index' => ['Activos', 'Equipos individuales con su tipo, proceso, ubicación y estado técnico.', [
-            'Registrar activos dentro de una infraestructura y un proceso habilitado para su tipo.',
+            'Alta de activos dentro de una infraestructura, con su tipo.',
             'Consultar su historial técnico, documentos y QR.']],
         'tipos-activo.index' => ['Tipos de activo', 'Clasificación de los equipos y en qué procesos puede usarse cada tipo.', [
             'Crear tipos y habilitarlos en los procesos donde se registrarán activos de ese tipo.']],
         'infraestructuras.index' => ['Infraestructuras críticas', 'Instalaciones o sistemas que agrupan activos: plantas, redes, edificios.', [
-            'Registrar la infraestructura, su área y criticidad.',
+            'Alta de la infraestructura con su criticidad.',
             'Ver los activos que contiene.']],
         'recursos.index' => ['Recursos y reservas', 'Equipos y herramientas compartidos que se reservan por período.', [
             'Reservar un recurso, entregarlo y devolverlo sin solapamientos.',
@@ -53,7 +53,7 @@
             'Definir preguntas, valor esperado y si exigen foto.',
             'Marcar una plantilla como permiso de trabajo obligatorio.']],
         'proveedores.index' => ['Proveedores', 'Empresas externas que ejecutan trabajos o suministran.', [
-            'Registrar proveedores con su documentación.',
+            'Alta de proveedores con su documentación.',
             'Homologarlos para los procesos donde pueden contratarse.']],
         'trabajo-hoy' => ['¿Qué vas a trabajar hoy?', 'Punto de partida del técnico: elige el proceso, la ubicación y el activo para ver su trabajo del día.', [
             'Ver tus tareas, actividades y mantenimientos pendientes.',

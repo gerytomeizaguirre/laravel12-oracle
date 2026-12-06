@@ -15,6 +15,7 @@ use App\Models\Mantenimiento;
 use App\Models\TareaTrabajo;
 use App\Models\User;
 use App\Queries\Inspecciones\PermisoTrabajo;
+use App\Support\Organizacion\AlcanceInfraestructura;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
@@ -216,10 +217,18 @@ class GestionMantenimientos
     public function operadorApto(int $usuarioId, Activo $activo): User
     {
         $usuario = User::query()->where('activo', true)->find($usuarioId);
+        // Versión reducida: un operador que trabaja en la infraestructura del activo (base o préstamo vigente) o su
+        // Supervisor en funciones. Transición: también el criterio anterior por proceso asignado.
+        $alcance = app(AlcanceInfraestructura::class);
+        $enInfraestructura = $usuario && $activo->infraestructura_id !== null && match ($usuario->rolDefinido()) {
+            Rol::Operador => in_array((int) $activo->infraestructura_id, $alcance->deTrabajo($usuario), true),
+            Rol::Supervisor => $alcance->gestiona($usuario, (int) $activo->infraestructura_id),
+            default => false,
+        };
         $apto = $usuario && in_array($usuario->rolDefinido(), [Rol::Operador, Rol::Supervisor], true)
-            && $usuario->tieneProcesoAsignado((int) $activo->proceso_id);
+            && ($enInfraestructura || $usuario->tieneProcesoAsignado((int) $activo->proceso_id));
         if (! $apto) {
-            throw ValidationException::withMessages(['responsable_id' => 'El responsable debe ser un Operador o Supervisor activo con acceso al proceso del activo.']);
+            throw ValidationException::withMessages(['responsable_id' => 'El responsable debe ser un operador de la infraestructura del activo o su Supervisor.']);
         }
 
         return $usuario;

@@ -7,6 +7,7 @@ use App\Enums\Rol;
 use App\Models\Activo;
 use App\Models\Mantenimiento;
 use App\Models\User;
+use App\Support\Organizacion\AlcanceInfraestructura;
 use App\Support\RevisionAsesor;
 
 /**
@@ -42,7 +43,16 @@ class MantenimientoPolicy
             return $proceso !== null && $proceso->area_id !== null && $activo->activo;
         }
 
-        return $this->create($actor) && $proceso !== null && $proceso->area_id !== null && $activo->activo
+        if (! $this->create($actor) || ! $activo->activo) {
+            return false;
+        }
+        // Versión reducida: solo el Supervisor en funciones de la infraestructura del activo. Transición: también el
+        // criterio anterior (proceso asignado y área supervisada), hasta eliminar áreas y procesos.
+        if ($activo->infraestructura_id !== null && app(AlcanceInfraestructura::class)->gestiona($actor, (int) $activo->infraestructura_id)) {
+            return true;
+        }
+
+        return $proceso !== null && $proceso->area_id !== null
             && $actor->tieneProcesoAsignado((int) $proceso->id) && $actor->supervisaArea((int) $proceso->area_id);
     }
 

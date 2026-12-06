@@ -7,6 +7,7 @@ use App\Enums\PeriodicidadMantenimiento;
 use App\Enums\Prioridad;
 use App\Enums\Rol;
 use App\Enums\TipoMantenimiento;
+use App\Support\Organizacion\AlcanceInfraestructura;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -94,8 +95,12 @@ class Mantenimiento extends Model
         return match ($actor->puedeAcceder() ? $actor->rolDefinido() : null) {
             Rol::Administrador => $consulta,
             Rol::Auditor => $consulta->whereHas('activo', fn ($q) => $q->whereIn('proceso_id', $actor->consultaProcesosAsignados())),
-            Rol::Supervisor => $consulta->whereHas('activo', fn ($q) => $q->whereIn('proceso_id', $actor->consultaProcesosAsignados())
-                ->whereHas('proceso', fn ($p) => $p->whereIn('area_id', $actor->idsAreasSupervisadas() ?: [0]))),
+            // Versión reducida: el Supervisor ve los mantenimientos de sus infraestructuras (el financiero, todos). Transición:
+            // también por proceso y área, hasta eliminarlos.
+            Rol::Supervisor => $actor->supervisor_financiero ? $consulta : $consulta->whereHas('activo', fn ($q) => $q
+                ->where(fn ($w) => $w->whereIn('infraestructura_id', app(AlcanceInfraestructura::class)->visibles($actor) ?: [0])
+                    ->orWhere(fn ($l) => $l->whereIn('proceso_id', $actor->consultaProcesosAsignados())
+                        ->whereHas('proceso', fn ($p) => $p->whereIn('area_id', $actor->idsAreasSupervisadas() ?: [0]))))),
             Rol::Operador => $consulta->where(fn ($q) => $q->where('responsable_id', $actor->id)
                 ->orWhereHas('tareas', fn ($t) => $t->where('responsable_id', $actor->id))),
             default => $consulta->whereRaw('1 = 0'),

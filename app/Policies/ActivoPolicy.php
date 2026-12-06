@@ -6,6 +6,7 @@ use App\Enums\Rol;
 use App\Models\Activo;
 use App\Models\User;
 use App\Queries\Medicion\FacultadesMedicion;
+use App\Support\Organizacion\AlcanceInfraestructura;
 
 class ActivoPolicy
 {
@@ -43,6 +44,7 @@ class ActivoPolicy
         }
 
         return $actor->tienePermiso('activos.administrar')
+            || ($activo->infraestructura_id !== null && app(AlcanceInfraestructura::class)->gestiona($actor, (int) $activo->infraestructura_id))
             || ($actor->rolDefinido() === Rol::Supervisor && $activo->proceso !== null
                 && $actor->supervisaArea((int) $activo->proceso->area_id) && $actor->tieneProcesoAsignado((int) $activo->proceso_id));
     }

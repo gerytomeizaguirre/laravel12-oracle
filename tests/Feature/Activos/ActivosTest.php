@@ -216,11 +216,15 @@ class ActivosTest extends TestCase
         $visible = $this->activo($permitido, $tipo, ['nombre' => 'Equipo permitido']);
         $oculto = $this->activo($ajeno, $tipo, ['nombre' => 'Equipo secreto', 'responsable_id' => $usuario->id]);
 
-        $this->actingAs($usuario)->get(route('activos.index'))->assertOk()->assertSee('Equipo permitido')->assertDontSee('Equipo secreto')
-            ->assertDontSee('+ Registrar activo');
+        // Versión reducida: el Auditor consulta todas las infraestructuras y sus activos (docs/SIGO_VERSION_REDUCIDA.md §3).
+        $listado = $this->actingAs($usuario)->get(route('activos.index'))->assertOk()->assertSee('Equipo permitido')->assertDontSee('+ Registrar activo');
+        $rol === 'auditor' ? $listado->assertSee('Equipo secreto') : $listado->assertDontSee('Equipo secreto');
         $this->get(route('activos.show', $visible))->assertOk()->assertDontSee('Editar ficha');
-        $this->get(route('activos.show', $oculto))->assertForbidden();
-        $this->get(route('activos.index', ['proceso_id' => $ajeno->id]))->assertOk()->assertDontSee('Equipo secreto')->assertSee('No hay activos para mostrar');
+        $rol === 'auditor' ? $this->get(route('activos.show', $oculto))->assertOk()->assertDontSee('Editar ficha')
+            : $this->get(route('activos.show', $oculto))->assertForbidden();
+        if ($rol !== 'auditor') {
+            $this->get(route('activos.index', ['proceso_id' => $ajeno->id]))->assertOk()->assertDontSee('Equipo secreto')->assertSee('No hay activos para mostrar');
+        }
         foreach (['activos.create' => [], 'activos.edit' => [$visible]] as $ruta => $p) {
             $this->get(route($ruta, $p))->assertForbidden();
         }
@@ -228,8 +232,14 @@ class ActivosTest extends TestCase
         $this->put(route('activos.update', $visible), ['nombre' => 'Ataque'])->assertForbidden();
         $this->patch(route('activos.desactivar', $visible))->assertForbidden();
         $this->patch(route('activos.activar', $oculto))->assertForbidden();
-        $this->assertSame([$visible->id], Activo::query()->visiblePara($usuario)->pluck('id')->all());
         $this->assertDatabaseCount('eventos_auditoria', 0);
+        if ($rol === 'auditor') {
+            // El Auditor consulta todos los activos y la revocación de un proceso ya no limita su consulta.
+            $this->assertEqualsCanonicalizing([$visible->id, $oculto->id], Activo::query()->visiblePara($usuario)->pluck('id')->all());
+
+            return;
+        }
+        $this->assertSame([$visible->id], Activo::query()->visiblePara($usuario)->pluck('id')->all());
 
         // Revocar el acceso al proceso retira la visibilidad.
         $permitido->usuarios()->updateExistingPivot($usuario->id, ['activo' => false]);
@@ -263,7 +273,8 @@ class ActivosTest extends TestCase
                 'estado_tecnico' => $i === 1 ? 'averiado' : 'operativo', 'activo' => $i !== 2, 'numero_serie' => $i === 5 ? 'SERIE-XYZ' : null]);
         }
         $this->activo($ajeno, $servidor, ['codigo' => 'SRV-001', 'estado_tecnico' => 'averiado']);
-        $auditor = $this->lectorCon('auditor', $proceso);
+        // El alcance por proceso se comprueba con un operador: el Auditor ahora consulta todas las infraestructuras.
+        $auditor = $this->lectorCon('operador', $proceso);
 
         $this->actingAs($auditor)->get(route('activos.index'))->assertOk()->assertSee('Mostrando 1–15 de 17 activos')
             ->assertSee(['PR-A', 'SUB-A', 'Bombas de agua'])->assertDontSee('PR-SECRETO')->assertDontSee('SUB-SECRETA')->assertDontSee('Servidores secretos')

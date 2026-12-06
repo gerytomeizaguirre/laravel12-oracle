@@ -538,7 +538,8 @@ class IntervencionesTest extends TestCase
         $this->actingAs($this->pedro)->get(route('actividades.evidencias.show', [$actividad, $evidencia]))->assertOk();
         // Auditor asignado consulta; un auditor sin el proceso no ve el activo.
         $this->actingAs($this->ana)->get(route('activos.show', $this->tablero))->assertOk()->assertSee(['Conexiones flojas', 'termografia.jpg']);
-        $this->actingAs(User::factory()->rol('auditor')->create())->get(route('activos.show', $this->tablero))->assertForbidden();
+        // Versión reducida: el Auditor consulta todas las infraestructuras y sus activos (docs/SIGO_VERSION_REDUCIDA.md §3).
+        $this->actingAs(User::factory()->rol('auditor')->create())->get(route('activos.show', $this->tablero))->assertOk();
     }
 
     public function test_evidencia_real_sin_storage_fake_queda_en_disco_temporal_aislado(): void

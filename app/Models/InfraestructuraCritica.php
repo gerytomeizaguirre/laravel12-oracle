@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Enums\Criticidad;
 use App\Enums\EstadoInfraestructura;
 use App\Enums\Rol;
+use App\Support\Organizacion\AlcanceInfraestructura;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -59,11 +60,20 @@ class InfraestructuraCritica extends Model
      */
     public function scopeVisiblePara(Builder $consulta, User $actor): Builder
     {
-        return match ($actor->puedeAcceder() ? $actor->rolDefinido() : null) {
-            Rol::Administrador, Rol::Auditor => $consulta,
-            Rol::Supervisor => $consulta->whereIn('area_id', $actor->idsAreasSupervisadas() ?: [0]),
-            Rol::Operador => $consulta->whereHas('activos', fn ($q) => $q->whereIn('proceso_id', $actor->consultaProcesosAsignados())),
-            default => $consulta->whereRaw('1 = 0'),
-        };
+        // Versión reducida: alcance por infraestructura (titular, sustituto vigente, base u operador prestado). Transición:
+        // también la regla anterior por área y proceso, hasta eliminar áreas y procesos.
+        if (! $actor->puedeAcceder()) {
+            return $consulta->whereRaw('1 = 0');
+        }
+        $visibles = app(AlcanceInfraestructura::class)->visibles($actor);
+        if ($visibles === null) {
+            return $consulta;
+        }
+
+        return $consulta->where(fn (Builder $q) => $q->whereIn($q->qualifyColumn('id'), $visibles ?: [0])->orWhere(fn (Builder $l) => match ($actor->rolDefinido()) {
+            Rol::Supervisor => $l->whereIn('area_id', $actor->idsAreasSupervisadas() ?: [0]),
+            Rol::Operador => $l->whereHas('activos', fn ($a) => $a->whereIn('proceso_id', $actor->consultaProcesosAsignados())),
+            default => $l->whereRaw('1 = 0'),
+        }));
     }
 }

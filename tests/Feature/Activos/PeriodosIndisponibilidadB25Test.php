@@ -118,8 +118,9 @@ class PeriodosIndisponibilidadB25Test extends TestCase
         $this->proceso->usuarios()->attach($auditor, ['activo' => true]);
         $this->actingAs($auditor)->get(route('activos.indisponibilidad.index', $this->activo))->assertOk()->assertSee('Equipo sin energía');
         $this->patch(route('activos.indisponibilidad.cerrar', [$this->activo, $periodo]), ['token_cierre' => (string) Str::uuid()])->assertForbidden();
+        // Versión reducida: el Auditor consulta todas las infraestructuras y sus activos (docs/SIGO_VERSION_REDUCIDA.md §3).
         $this->proceso->usuarios()->updateExistingPivot($auditor->id, ['activo' => false]);
-        $this->get(route('activos.indisponibilidad.index', $this->activo))->assertForbidden();
+        $this->get(route('activos.indisponibilidad.index', $this->activo))->assertOk();
     }
 
     public function test_proceso_inactivo_no_admite_apertura_pero_supervisor_puede_cerrar_periodo_existente(): void
