@@ -99,7 +99,7 @@ class InteraccionesB26B31Test extends TestCase
             '2028_12_10_000001_crear_politicas_sla', '2028_12_11_000001_agregar_verificacion_dos_pasos',
             '2028_12_12_000001_crear_documentos_activo', '2028_12_13_000001_agregar_permiso_trabajo',
             '2028_12_14_000001_crear_especialidades_tecnicas', '2028_12_15_000001_crear_encuestas_y_origenes_compra',
-            '2028_12_16_000001_agregar_sla_mantenimientos', '2029_01_01_000001_organizar_por_infraestructura', '2029_01_02_000001_ciclo_mantenimiento_revision', '2029_01_03_000001_operadores_tarea_trabajo', '2029_01_04_000001_tickets_simplificados', '2029_01_05_000001_inventario_por_infraestructura', '2029_01_06_000001_solicitudes_material', '2029_01_07_000001_defectos_material', '2029_01_08_000001_transferencias_solicitadas', '2029_01_09_000001_reclamos_proveedor'],
+            '2028_12_16_000001_agregar_sla_mantenimientos', '2029_01_01_000001_organizar_por_infraestructura', '2029_01_02_000001_ciclo_mantenimiento_revision', '2029_01_03_000001_operadores_tarea_trabajo', '2029_01_04_000001_tickets_simplificados', '2029_01_05_000001_inventario_por_infraestructura', '2029_01_06_000001_solicitudes_material', '2029_01_07_000001_defectos_material', '2029_01_08_000001_transferencias_solicitadas', '2029_01_09_000001_reclamos_proveedor', '2029_01_10_000001_finanzas_por_infraestructura'],
             DB::table('migrations')->where('migration', '>=', '2028_07_01')->orderBy('id')->pluck('migration')->all());
         $this->assertTrue(DB::table('migrations')->where('migration', '2028_03_02_000001_contratacion_independiente_d06')->exists());
         $this->assertTrue(\Schema::hasColumn('proveedores', 'tipo'));

@@ -7,6 +7,8 @@ use App\Contracts\Operaciones\ControlIncidenciasOrden;
 use App\Contracts\Proyectos\ControlConformidadEntregables;
 use App\Contracts\Proyectos\ControlPreparacionProyecto;
 use App\Contracts\Proyectos\IndicadoresFinancierosProyecto;
+use App\Enums\Rol;
+use App\Models\ReasignacionPresupuesto;
 use App\Models\User;
 use App\Queries\Medicion\CatalogoVariables;
 use App\Queries\Operaciones\IncidenciasSinVinculo;
@@ -15,6 +17,7 @@ use App\Queries\Proyectos\ConformidadEntregablesProyecto;
 use App\Queries\Proyectos\FinanzasProyectoNoDisponibles;
 use App\Queries\Proyectos\PreparacionModalidadProyecto;
 use App\Support\Mantenimientos\AvisosTareas;
+use App\Support\Organizacion\AlcanceInfraestructura;
 use Illuminate\Auth\Events\Login;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
@@ -55,6 +58,13 @@ class AppServiceProvider extends ServiceProvider
         foreach (['perfil.ver', 'perfil.actualizar', 'perfil.contrasena', 'usuarios.administrar', 'presupuestos.consultar', 'presupuestos.gestionar', 'presupuestos.administrar'] as $permiso) {
             Gate::define($permiso, fn (User $usuario) => $usuario->tienePermiso($permiso));
         }
+
+        // Versión reducida, etapa 6: finanzas por infraestructura. El Administrador no ve importes.
+        Gate::define('finanzas.ver', fn (User $u) => $u->puedeAcceder() && ($u->rolDefinido() === Rol::Auditor
+            || ($u->rolDefinido() === Rol::Supervisor && ($u->supervisor_financiero || app(AlcanceInfraestructura::class)->gestionadas($u) !== []))));
+        Gate::define('finanzas.gestionar', fn (User $u) => $u->puedeAcceder() && $u->rolDefinido() === Rol::Supervisor && (bool) $u->supervisor_financiero);
+        Gate::define('finanzas.decidirReasignacion', fn (User $u, ReasignacionPresupuesto $r) => $u->puedeAcceder() && ! $u->supervisor_financiero
+            && app(AlcanceInfraestructura::class)->gestiona($u, (int) $r->origen_infraestructura_id));
 
         // Avisos internos de tareas pendientes de hoy y atrasadas al iniciar sesión (idempotentes; nunca bloquean el acceso).
         Event::listen(Login::class, function (Login $evento): void {
