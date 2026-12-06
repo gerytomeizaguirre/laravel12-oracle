@@ -99,6 +99,12 @@ class MaterialController extends Controller
                 ->orderByDesc('id')->paginate(25)->withQueryString(),
             'verCostos' => $request->user()->can('verCostos', $material),
             'token' => (string) Str::uuid(),
+            // Versión reducida: materiales de otras infraestructuras de los que se puede pedir una transferencia.
+            'origenesTransferencia' => $request->user()->can('registrarMovimiento', $material)
+                ? Material::query()->where('activo', true)->whereKeyNot($material->id)->where('existencia', '>', 0)->where('moneda_id', $material->moneda_id)
+                    ->where('controla_lotes', $material->controla_lotes)->with('infraestructura:id,codigo')->orderBy('codigo')->get(['id', 'codigo', 'nombre', 'unidad', 'existencia', 'infraestructura_id'])
+                    ->filter(fn (Material $m) => mb_strtolower(trim($m->unidad)) === mb_strtolower(trim($material->unidad)))->values()
+                : collect(),
             'defectos' => ReporteDefectoMaterial::query()->whereIn('lote_material_id', $material->lotes()->select('id'))
                 ->with(['lote:id,lote,estado', 'reportadoPor:id,name', 'decididoPor:id,name', 'tarea:id,descripcion'])->orderByDesc('id')->limit(30)->get(),
         ]);

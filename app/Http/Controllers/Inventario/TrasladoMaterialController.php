@@ -64,6 +64,22 @@ class TrasladoMaterialController extends Controller
         ]);
     }
 
+    /** Versión reducida: el Supervisor de destino pide una transferencia para su material. */
+    public function solicitar(Request $request, Material $material, GestionTraslados $traslados): RedirectResponse
+    {
+        $traslado = $traslados->solicitar($request->user(), $material, $request->input('material_origen_id'), $request->input('cantidad'),
+            $request->input('motivo'), $request->input('token_envio'));
+
+        return redirect()->route('traslados-material.show', $traslado)->with('status', 'Transferencia '.$traslado->codigo.' solicitada al Supervisor de origen.');
+    }
+
+    public function decidir(Request $request, TrasladoMaterial $traslado, GestionTraslados $traslados): RedirectResponse
+    {
+        $actual = $traslados->decidir($request->user(), $traslado, $request->input('cantidad'), $request->input('motivo_rechazo'));
+
+        return back()->with('status', $actual->estado === EstadoTraslado::Rechazado ? 'Transferencia rechazada.' : 'Transferencia autorizada: el material está en tránsito.');
+    }
+
     public function recibir(Request $request, TrasladoMaterial $traslado, GestionTraslados $traslados): RedirectResponse
     {
         Gate::authorize('recibir', $traslado);

@@ -110,6 +110,22 @@
         </section>
     @endif
 
+    @if($origenesTransferencia->isNotEmpty())
+        <section class="panel mb-6" aria-labelledby="pedir-transferencia-titulo" data-pedir-transferencia>
+            <h2 id="pedir-transferencia-titulo" class="text-lg font-semibold">Pedir transferencia desde otra infraestructura</h2>
+            <p class="ayuda">El Supervisor de origen la autoriza total o parcialmente, o la rechaza; tú la recibes en este material.</p>
+            <form method="POST" action="{{ route('traslados-material.solicitar', $material) }}" class="mt-3 grid gap-3 md:grid-cols-3">
+                @csrf
+                <input type="hidden" name="token_envio" value="{{ (string) Str::uuid() }}">
+                <div><label for="origen-transferencia" class="mb-1 block text-sm font-medium">Material de origen</label>
+                    <select id="origen-transferencia" name="material_origen_id" class="campo" required><option value="">Elige el origen</option>@foreach($origenesTransferencia as $o)<option value="{{ $o->id }}">{{ $o->codigo }} · {{ $o->nombre }}{{ $o->infraestructura ? ' ('.$o->infraestructura->codigo.')' : '' }} · {{ (float) $o->existencia }} {{ $o->unidad }}</option>@endforeach</select></div>
+                <div><label for="cantidad-transferencia" class="mb-1 block text-sm font-medium">Cantidad</label><input id="cantidad-transferencia" name="cantidad" inputmode="decimal" class="campo" required></div>
+                <div><label for="motivo-transferencia" class="mb-1 block text-sm font-medium">Para qué</label><input id="motivo-transferencia" name="motivo" minlength="10" maxlength="1000" class="campo" required></div>
+                <div class="md:col-span-3 flex justify-end"><button class="boton-secundario" type="submit">Pedir transferencia</button></div>
+            </form>
+        </section>
+    @endif
+
     @if($defectos->isNotEmpty())
         <section class="panel mb-6" aria-labelledby="defectos-titulo" data-defectos-material>
             <h2 id="defectos-titulo" class="text-lg font-semibold">Reportes de defecto</h2>

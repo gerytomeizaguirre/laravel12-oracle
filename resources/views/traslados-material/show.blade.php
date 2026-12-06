@@ -25,6 +25,21 @@
     @endif
     @if($traslado->motivo_cancelacion)<p class="mb-6 rounded-lg bg-slate-50 p-3 text-sm">Cancelado por {{ $traslado->canceladoPor?->name }}: {{ $traslado->motivo_cancelacion }}</p>@endif
 
+    @if($traslado->cantidad_solicitada !== null)
+        <p class="mb-4 text-sm text-slate-600" data-transferencia-solicitada>Solicitado: {{ (float) $traslado->cantidad_solicitada }} {{ $traslado->origen?->unidad }}@if($traslado->estado !== App\Enums\EstadoTraslado::Solicitado) · autorizado: {{ (float) $traslado->cantidad }}@endif.@if($traslado->motivo_rechazo) Motivo del rechazo: {{ $traslado->motivo_rechazo }}@endif</p>
+    @endif
+    @can('decidir', $traslado)
+        <section class="panel mb-6" aria-labelledby="decidir-titulo" data-decidir-transferencia>
+            <h2 id="decidir-titulo" class="text-lg font-semibold">Decidir la transferencia</h2>
+            <p class="ayuda">Autoriza entre cero y lo solicitado; lo autorizado sale de tu inventario y queda en tránsito. Con cero se rechaza.</p>
+            <form method="POST" action="{{ route('traslados-material.decidir', $traslado) }}" class="mt-3 grid gap-3 md:grid-cols-3">
+                @csrf @method('PATCH')
+                <div><label for="cantidad-decidir" class="mb-1 block text-sm font-medium">Cantidad autorizada</label><input id="cantidad-decidir" name="cantidad" value="{{ old('cantidad', (float) $traslado->cantidad_solicitada) }}" inputmode="decimal" class="campo" required>@error('cantidad')<p class="error-campo">{{ $message }}</p>@enderror</div>
+                <div class="md:col-span-2"><label for="motivo-rechazo" class="mb-1 block text-sm font-medium">Motivo (si rechazas)</label><input id="motivo-rechazo" name="motivo_rechazo" maxlength="1000" class="campo" value="{{ old('motivo_rechazo') }}">@error('motivo_rechazo')<p class="error-campo">{{ $message }}</p>@enderror</div>
+                <div class="md:col-span-3 flex justify-end"><button class="boton" type="submit">Guardar decisión</button></div>
+            </form>
+        </section>
+    @endcan
     @can('recibir', $traslado)
         <section class="panel mb-6" aria-labelledby="recibir-titulo">
             <h2 id="recibir-titulo" class="text-lg font-semibold">Recibir en {{ $traslado->areaDestino?->nombre }}</h2>
@@ -35,7 +50,7 @@
                     <label for="material_destino_id" class="mb-2 block text-sm font-medium">Material de destino</label>
                     <select id="material_destino_id" name="material_destino_id" class="campo" required @error('material_destino_id') aria-invalid="true" aria-describedby="material_destino_id-error" @enderror>
                         <option value="">Selecciona un material</option>
-                        @foreach($destinos as $m)<option value="{{ $m->id }}" @selected((string) old('material_destino_id') === (string) $m->id)>{{ $m->codigo }} · {{ $m->nombre }}</option>@endforeach
+                        @foreach($destinos as $m)<option value="{{ $m->id }}" @selected((string) old('material_destino_id', $traslado->material_destino_id) === (string) $m->id)>{{ $m->codigo }} · {{ $m->nombre }}</option>@endforeach
                     </select>
                     @error('material_destino_id')<p id="material_destino_id-error" class="error-campo">{{ $message }}</p>@enderror
                 </div>

@@ -41,6 +41,8 @@ Route::middleware('can:viewAny,App\Models\Material')->whereNumber(['almacen', 't
     Route::post('/materiales/{material}/traslados', [TrasladoMaterialController::class, 'store'])->name('traslados-material.store');
     Route::get('/traslados-material/{traslado}', [TrasladoMaterialController::class, 'show'])->name('traslados-material.show');
     Route::post('/traslados-material/{traslado}/recibir', [TrasladoMaterialController::class, 'recibir'])->name('traslados-material.recibir');
+    Route::post('/materiales/{material}/transferencias', [TrasladoMaterialController::class, 'solicitar'])->name('traslados-material.solicitar');
+    Route::patch('/traslados-material/{traslado}/decidir', [TrasladoMaterialController::class, 'decidir'])->name('traslados-material.decidir');
     Route::post('/traslados-material/{traslado}/cancelar', [TrasladoMaterialController::class, 'cancelar'])->name('traslados-material.cancelar');
 
     Route::get('/conteos-inventario', [ConteoInventarioController::class, 'index'])->name('conteos-inventario.index');

@@ -82,6 +82,84 @@ class GestionTraslados
         return $traslado;
     }
 
+    /**
+     * Versión reducida: el Supervisor de destino pide una cantidad de un material de otra infraestructura (o área) para
+     * su material de destino. No mueve existencias hasta que el origen la autorice.
+     */
+    public function solicitar(User $actor, Material $destino, mixed $origenId, mixed $cantidad, mixed $motivo, mixed $token): TrasladoMaterial
+    {
+        Gate::forUser($actor)->authorize('registrarMovimiento', $destino);
+        $token = is_string($token) && Str::isUuid($token) ? strtolower($token)
+            : throw ValidationException::withMessages(['token_envio' => 'El formulario no es válido. Actualiza la página e inténtalo de nuevo.']);
+        $cantidad = Dinero::cantidad($cantidad)
+            ?? throw ValidationException::withMessages(['cantidad' => 'Indica una cantidad mayor que cero, con punto decimal y hasta 3 decimales.']);
+        $motivo = $this->motivo($motivo, 'motivo', 'Explica para qué se necesita (de 10 a 1000 caracteres).');
+        $origen = Material::query()->whereKey(is_numeric($origenId) ? (int) $origenId : 0)->where('activo', true)->first();
+        if ($origen === null || (int) $origen->id === (int) $destino->id) {
+            throw ValidationException::withMessages(['material_origen_id' => 'Elige el material de origen, distinto del tuyo.']);
+        }
+        $this->compatibles($origen, $destino);
+
+        return DB::transaction(function () use ($actor, $destino, $origen, $cantidad, $motivo, $token) {
+            $previo = TrasladoMaterial::query()->where('token_envio', $token)->first();
+            if ($previo !== null) {
+                return (int) $previo->solicitado_por_id === $actor->id ? $previo
+                    : throw ValidationException::withMessages(['token_envio' => 'Este envío ya se utilizó. Actualiza la página e inténtalo de nuevo.']);
+            }
+            $traslado = (new TrasladoMaterial)->forceFill([
+                'material_origen_id' => $origen->id, 'area_destino_id' => $destino->area_id, 'material_destino_id' => $destino->id,
+                'cantidad' => $cantidad, 'cantidad_solicitada' => $cantidad, 'estado' => EstadoTraslado::Solicitado, 'motivo' => $motivo,
+                // Quien envía se fija al autorizar; mientras tanto figura quien pidió.
+                'enviado_por_id' => $actor->id, 'solicitado_por_id' => $actor->id, 'version' => 1, 'token_envio' => $token,
+            ]);
+            $traslado->save();
+            $traslado->forceFill(['codigo' => sprintf('TR-%d-%06d', now(Operacion::ZONA)->year, $traslado->id)])->save();
+            $this->auditoria->registrarInventario('traslado.solicitado', $traslado, $actor, ['codigo', 'material_origen_id', 'area_destino_id', 'cantidad', 'estado', 'motivo'], [
+                'codigo' => ['antes' => null, 'despues' => $traslado->codigo], 'material_origen_id' => ['antes' => null, 'despues' => $origen->id],
+                'area_destino_id' => ['antes' => null, 'despues' => $destino->area_id], 'cantidad' => ['antes' => null, 'despues' => $cantidad],
+                'estado' => ['antes' => null, 'despues' => 'solicitado'],
+            ]);
+
+            return $traslado;
+        });
+    }
+
+    /**
+     * El Supervisor de origen autoriza una cantidad entre cero y lo pedido (sale del origen y queda en tránsito) o,
+     * con cero, la rechaza con motivo. Ejemplo: pedidas 20, autorizadas 12.
+     */
+    public function decidir(User $actor, TrasladoMaterial $traslado, mixed $cantidad, mixed $motivoRechazo): TrasladoMaterial
+    {
+        return DB::transaction(function () use ($actor, $traslado, $cantidad, $motivoRechazo) {
+            $traslado = TrasladoMaterial::query()->with('origen')->lockForUpdate()->findOrFail($traslado->id);
+            Gate::forUser($actor)->authorize('decidir', $traslado);
+            $texto = is_string($cantidad) ? trim($cantidad) : (is_int($cantidad) ? (string) $cantidad : '');
+            $autorizada = preg_match('/^0(\.0{1,3})?$/', $texto) ? '0.000' : Dinero::cantidad($texto);
+            if ($autorizada === null || Cantidades::mayorQue($autorizada, $traslado->cantidad_solicitada)) {
+                throw ValidationException::withMessages(['cantidad' => 'Autoriza entre cero y lo solicitado.']);
+            }
+            if (! Cantidades::mayorQue($autorizada, 0)) {
+                $motivo = $this->motivo($motivoRechazo, 'motivo_rechazo', 'Explica por qué se rechaza (de 10 a 1000 caracteres).');
+                $traslado->forceFill(['estado' => EstadoTraslado::Rechazado, 'cantidad' => '0.000', 'decidido_por_id' => $actor->id, 'decidido_at' => now(),
+                    'motivo_rechazo' => $motivo, 'version' => $traslado->version + 1])->save();
+                $this->auditoria->registrarInventario('traslado.rechazado', $traslado, $actor, ['estado', 'motivo'], [
+                    'estado' => ['antes' => 'solicitado', 'despues' => 'rechazado']]);
+
+                return $traslado;
+            }
+            $traslado->forceFill(['cantidad' => $autorizada, 'estado' => EstadoTraslado::EnTransito, 'enviado_por_id' => $actor->id,
+                'decidido_por_id' => $actor->id, 'decidido_at' => now(), 'version' => $traslado->version + 1])->save();
+            $salida = $this->inventario->trasladoSalida($actor, $traslado->origen, $traslado, $autorizada);
+            $traslado->forceFill(['costo_unitario' => $salida->costo_unitario])->save();
+            $this->auditoria->registrarInventario('traslado.enviado', $traslado, $actor, ['cantidad', 'estado', 'movimiento'], [
+                'cantidad' => ['antes' => (string) Cantidades::de($traslado->cantidad_solicitada), 'despues' => $autorizada],
+                'estado' => ['antes' => 'solicitado', 'despues' => 'en_transito'], 'movimiento_id' => ['antes' => null, 'despues' => $salida->id],
+            ]);
+
+            return $traslado;
+        });
+    }
+
     public function recibir(User $actor, TrasladoMaterial $traslado, mixed $materialDestinoId): TrasladoMaterial
     {
         $destinoId = is_string($materialDestinoId) && ctype_digit($materialDestinoId) ? (int) $materialDestinoId : (is_int($materialDestinoId) ? $materialDestinoId : 0);

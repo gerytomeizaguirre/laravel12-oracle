@@ -18,7 +18,7 @@ class TrasladoMaterial extends Model
 
     protected function casts(): array
     {
-        return ['estado' => EstadoTraslado::class, 'recibido_at' => 'datetime', 'cancelado_at' => 'datetime', 'version' => 'integer'];
+        return ['estado' => EstadoTraslado::class, 'recibido_at' => 'datetime', 'cancelado_at' => 'datetime', 'decidido_at' => 'datetime', 'version' => 'integer'];
     }
 
     /** @return BelongsTo<Material, $this> */

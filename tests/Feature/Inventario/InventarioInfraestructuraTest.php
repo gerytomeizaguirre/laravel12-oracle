@@ -13,6 +13,7 @@ use App\Models\Operacion;
 use App\Models\ReporteDefectoMaterial;
 use App\Models\SolicitudMaterial;
 use App\Models\TareaTrabajo;
+use App\Models\TrasladoMaterial;
 use App\Models\User;
 use App\Support\Inventario\Cantidades;
 use Carbon\CarbonImmutable;
@@ -273,5 +274,45 @@ class InventarioInfraestructuraTest extends TestCase
         $this->actingAs($this->supervisor)->patch(route('defectos-material.decidir', $reporte), ['decision' => 'liberar', 'motivo' => 'El contenido está en buen estado'])
             ->assertSessionHasNoErrors();
         $this->assertSame(['disponible', 'liberado'], [$lote->fresh()->estado->value, $reporte->fresh()->estado]);
+    }
+
+    public function test_transferencia_solicitada_autorizada_parcial_20_a_12_y_rechazo(): void
+    {
+        $destino = $this->material();
+        $this->actingAs($this->supervisorOtra)->post(route('materiales.store'), ['codigo' => 'BAT-PL', 'nombre' => 'Batería 12 V (planta)', 'unidad' => 'unidades',
+            'area_id' => $this->planta->area_id, 'infraestructura_id' => $this->planta->id, 'token_envio' => (string) Str::uuid()])->assertSessionHasNoErrors();
+        $origen = Material::query()->where('codigo', 'BAT-PL')->firstOrFail();
+        $this->actingAs($this->supervisorOtra)->post(route('materiales.entrada', $origen), ['cantidad' => '50', 'costo_unitario' => '10',
+            'token_envio' => (string) Str::uuid()])->assertSessionHasNoErrors();
+
+        // El Supervisor de destino pide 20 desde su material.
+        $this->actingAs($this->supervisor)->get(route('materiales.show', $destino))->assertOk()->assertSee('data-pedir-transferencia', false)->assertSee('BAT-PL');
+        $pedir = fn () => $this->actingAs($this->supervisor)->post(route('traslados-material.solicitar', $destino), ['material_origen_id' => $origen->id,
+            'cantidad' => '20', 'motivo' => 'Reposición urgente del banco de baterías', 'token_envio' => (string) Str::uuid()]);
+        $pedir()->assertRedirect();
+        $traslado = TrasladoMaterial::query()->latest('id')->firstOrFail();
+        $this->assertSame(['solicitado', '50.000'], [$traslado->estado->value, (string) Cantidades::de($origen->fresh()->existencia)]);
+
+        // Decide el Supervisor de origen: quien pidió y los operadores no pueden.
+        $this->actingAs($this->supervisor)->patch(route('traslados-material.decidir', $traslado), ['cantidad' => '20'])->assertForbidden();
+        $this->actingAs($this->operadorOtra)->patch(route('traslados-material.decidir', $traslado), ['cantidad' => '20'])->assertForbidden();
+        $this->actingAs($this->supervisorOtra)->get(route('traslados-material.show', $traslado))->assertOk()->assertSee('data-decidir-transferencia', false);
+        $this->actingAs($this->supervisorOtra)->patch(route('traslados-material.decidir', $traslado), ['cantidad' => '25'])->assertSessionHasErrors('cantidad');
+        $this->actingAs($this->supervisorOtra)->patch(route('traslados-material.decidir', $traslado), ['cantidad' => '12'])->assertSessionHasNoErrors();
+        $this->assertSame(['en_transito', '12.000', '38.000'], [$traslado->fresh()->estado->value, (string) Cantidades::de($traslado->fresh()->cantidad),
+            (string) Cantidades::de($origen->fresh()->existencia)]);
+
+        // El destino recibe las 12.
+        $this->actingAs($this->supervisor)->post(route('traslados-material.recibir', $traslado), ['material_destino_id' => $destino->id])->assertSessionHasNoErrors();
+        $this->assertSame(['recibido', '12.000'], [$traslado->fresh()->estado->value, (string) Cantidades::de($destino->fresh()->existencia)]);
+        $this->actingAs($this->supervisor)->get(route('traslados-material.show', $traslado))->assertOk()->assertSee('Solicitado: 20');
+
+        // Rechazo: exige motivo y no mueve existencias.
+        $pedir()->assertRedirect();
+        $otro = TrasladoMaterial::query()->latest('id')->firstOrFail();
+        $this->actingAs($this->supervisorOtra)->patch(route('traslados-material.decidir', $otro), ['cantidad' => '0'])->assertSessionHasErrors('motivo_rechazo');
+        $this->actingAs($this->supervisorOtra)->patch(route('traslados-material.decidir', $otro), ['cantidad' => '0', 'motivo_rechazo' => 'Se necesitan para la planta este mes'])
+            ->assertSessionHasNoErrors();
+        $this->assertSame(['rechazado', '38.000'], [$otro->fresh()->estado->value, (string) Cantidades::de($origen->fresh()->existencia)]);
     }
 }
