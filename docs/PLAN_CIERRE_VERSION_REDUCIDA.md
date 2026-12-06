@@ -141,9 +141,8 @@ Resueltas con el documento de diseño «SIGO versión reducida: infraestructura 
 
 Siguen pendientes:
 
-- **Correspondencia de datos existentes:** si hay datos reales que conservar, hace falta asignar cada área y proceso a
-  una infraestructura. Si la nueva versión arranca con base vacía o con la demostración, no hace falta.
-- **Presupuesto histórico por área:** conservarlo exportado o descartarlo (solo importa si hay datos reales).
+- **Datos existentes (resuelto 2026-12-06):** la nueva versión arranca con base vacía. No hay correspondencias que hacer
+  ni presupuesto histórico por área que conservar: la parte 2 borra áreas, subáreas y procesos sin migrar datos.
 - **Matriz de permisos y estados:** el documento la marca «Para aprobar» por el asesor (fase 7).
 
 ## Brechas frente al plan de etapas 0–9 (revisión del código local, 2026-12-06)

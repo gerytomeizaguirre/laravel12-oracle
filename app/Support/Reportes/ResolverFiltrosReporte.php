@@ -2,8 +2,7 @@
 
 namespace App\Support\Reportes;
 
-use App\Models\Area;
-use App\Models\Proceso;
+use App\Models\InfraestructuraCritica;
 use App\Models\User;
 use App\Support\Zona;
 use Carbon\CarbonImmutable;
@@ -40,13 +39,10 @@ class ResolverFiltrosReporte
             throw self::error($reporte, 'El período no puede superar '.CatalogoReportes::MAX_DIAS.' días. Reduce el rango de fechas.');
         }
 
-        $area = isset($datos['area']) ? Area::query()->visiblePara($actor)->find($datos['area']) : null;
-        $proceso = isset($datos['proceso']) ? Proceso::query()->visiblePara($actor)->find($datos['proceso']) : null;
-        if ((isset($datos['area']) && ! $area) || (isset($datos['proceso']) && ! $proceso)) {
-            throw self::error($reporte, 'El área o el proceso no está disponible para tu cuenta.');
-        }
-        if ($area && $proceso && (int) $proceso->area_id !== $area->id) {
-            throw self::error($reporte, 'El proceso seleccionado no pertenece al área seleccionada.');
+        $infraestructura = isset($datos['infraestructura'])
+            ? InfraestructuraCritica::query()->visiblePara($actor)->find($datos['infraestructura']) : null;
+        if (isset($datos['infraestructura']) && ! $infraestructura) {
+            throw self::error($reporte, 'La infraestructura no está disponible para tu cuenta.');
         }
 
         $estado = $datos['estado'] ?? null;
@@ -58,7 +54,7 @@ class ResolverFiltrosReporte
             throw self::error($reporte, 'El tipo no es válido para este reporte.');
         }
 
-        return new FiltrosReporte($fecha, $desde, $hasta, $area, $proceso, $estado, $tipo);
+        return new FiltrosReporte($fecha, $desde, $hasta, $infraestructura, $estado, $tipo);
     }
 
     private static function error(DefinicionReporte $reporte, string $mensaje): ValidationException

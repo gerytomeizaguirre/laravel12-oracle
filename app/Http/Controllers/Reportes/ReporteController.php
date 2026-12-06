@@ -5,8 +5,7 @@ namespace App\Http\Controllers\Reportes;
 use App\Actions\Seguridad\RegistrarAuditoria;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Reportes\ConsultarReporteSolicitud;
-use App\Models\Area;
-use App\Models\Proceso;
+use App\Models\InfraestructuraCritica;
 use App\Models\User;
 use App\Support\Concurrencia\LecturaConsistente;
 use App\Support\Reportes\CatalogoReportes;
@@ -58,8 +57,8 @@ class ReporteController extends Controller
             'paginas' => $paginas, 'totales' => $totales, 'descripcionFiltros' => $filtros->descripcion($reporte),
             'alcance' => CatalogoReportes::alcance($actor), 'generado' => CarbonImmutable::now(Zona::ZONA),
             'exportar' => fn (string $formato) => route('reportes.exportar', ['reporte' => $clave, 'formato' => $formato] + $filtros->consulta()),
-            'areas' => in_array('area', $reporte->filtros(), true) ? Area::query()->visiblePara($actor)->orderBy('nombre')->get(['id', 'codigo', 'nombre']) : collect(),
-            'procesos' => in_array('proceso', $reporte->filtros(), true) ? Proceso::query()->visiblePara($actor)->orderBy('nombre')->get(['id', 'area_id', 'codigo', 'nombre']) : collect(),
+            'infraestructuras' => in_array('infraestructura', $reporte->filtros(), true)
+                ? InfraestructuraCritica::query()->visiblePara($actor)->orderBy('nombre')->get(['id', 'codigo', 'nombre']) : collect(),
         ]);
     }
 

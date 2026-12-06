@@ -14,6 +14,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Tests\Feature\Activos\ContextoActivos;
+use Tests\Feature\Organizacion\ContextoInfraestructura;
 use Tests\TestCase;
 
 /**
@@ -23,7 +24,7 @@ use Tests\TestCase;
  */
 class ReportesVersionReducidaTest extends TestCase
 {
-    use ContextoActivos, LecturaDocumentos, RefreshDatabase;
+    use ContextoActivos, ContextoInfraestructura, LecturaDocumentos, RefreshDatabase;
 
     private const PERMITIDOS = ['mantenimiento', 'tickets', 'inventario', 'compras', 'tiempo', 'confiabilidad'];
 
@@ -122,16 +123,17 @@ class ReportesVersionReducidaTest extends TestCase
     public function test_filtros_invalidos_y_fuera_de_alcance_se_rechazan(): void
     {
         $base = ['reporte' => 'mantenimiento'];
-        foreach ([['desde' => '2026-13-01'], ['hasta' => 'x'], ['area' => 'x'], ['proceso' => '-1'], ['tipo' => '<script>'], ['fecha' => 'drop table']] as $q) {
+        foreach ([['desde' => '2026-13-01'], ['hasta' => 'x'], ['infraestructura' => 'x'], ['infraestructura' => '-1'], ['tipo' => '<script>'], ['fecha' => 'drop table']] as $q) {
             $this->actingAs($this->admin)->get(route('reportes.index', $base + $q))->assertSessionHasErrors();
             $this->actingAs($this->admin)->get($this->exportar('pdf', $q))->assertSessionHasErrors();
         }
-        foreach ([['desde' => '2027-12-31', 'hasta' => '2027-12-01'], ['desde' => '2027-01-01', 'hasta' => '2028-01-02'], ['tipo' => 'registrado'], ['area' => 999999]] as $q) {
+        foreach ([['desde' => '2027-12-31', 'hasta' => '2027-12-01'], ['desde' => '2027-01-01', 'hasta' => '2028-01-02'], ['tipo' => 'registrado'], ['infraestructura' => 999999]] as $q) {
             $this->actingAs($this->admin)->get(route('reportes.index', $base + $q))->assertSessionHasErrors('filtros');
         }
-        // Un Supervisor no amplía su alcance con un área ajena.
-        $this->actingAs($this->supervisor)->get(route('reportes.index', $base + $this->consulta(['area' => $this->otra->id])))->assertSessionHasErrors('filtros');
-        $this->actingAs($this->supervisor)->get($this->exportar('xlsx', ['area' => $this->otra->id]))->assertSessionHasErrors('filtros');
+        // Un Supervisor no amplía su alcance con una infraestructura ajena.
+        $ajena = $this->crearInfraestructura(null, ['area_id' => $this->otra->id]);
+        $this->actingAs($this->supervisor)->get(route('reportes.index', $base + $this->consulta(['infraestructura' => $ajena->id])))->assertSessionHasErrors('filtros');
+        $this->actingAs($this->supervisor)->get($this->exportar('xlsx', ['infraestructura' => $ajena->id]))->assertSessionHasErrors('filtros');
     }
 
     public function test_pdf_y_xlsx_reales_con_las_mismas_filas_y_texto_literal(): void

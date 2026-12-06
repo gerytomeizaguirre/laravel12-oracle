@@ -12,7 +12,7 @@ use App\Models\User;
 abstract class DefinicionReporte
 {
     /** Filtros admitidos por el sistema de reportes (lista permitida). */
-    public const FILTROS = ['area', 'proceso', 'estado', 'tipo'];
+    public const FILTROS = ['infraestructura', 'estado', 'tipo'];
 
     abstract public function clave(): string;
 

@@ -49,7 +49,7 @@ class ReporteConfiabilidad extends ReporteConsulta
 
     public function filtros(): array
     {
-        return ['area', 'proceso'];
+        return ['infraestructura'];
     }
 
     public function fechas(): array
@@ -61,7 +61,7 @@ class ReporteConfiabilidad extends ReporteConsulta
     public function columnas(User $actor): array
     {
         return [
-            new Columna('codigo', 'Activo', 'codigo', 14), new Columna('nombre', 'Nombre', 'texto', 24), new Columna('area', 'Área', 'texto', 18),
+            new Columna('codigo', 'Activo', 'codigo', 14), new Columna('nombre', 'Nombre', 'texto', 24), new Columna('infraestructura', 'Infraestructura', 'texto', 18),
             new Columna('correctivos', 'Correctivos finalizados', 'entero', 12), new Columna('horas_reparacion', 'Horas-persona de reparación', 'cantidad', 12),
             new Columna('mttr', 'MTTR (h-persona)', 'cantidad', 11), new Columna('duracion_media', 'Duración media (h)', 'cantidad', 11),
             new Columna('fallas', 'Fallas', 'entero', 8), new Columna('horas_fuera', 'Horas fuera de servicio', 'cantidad', 12),
@@ -90,8 +90,7 @@ class ReporteConfiabilidad extends ReporteConsulta
         [$inicio, $fin] = $filtros->limitesUtc();
 
         return Activo::query()->visiblePara($actor)
-            ->when($filtros->proceso, fn (Builder $q) => $q->where('activos.proceso_id', $filtros->proceso->id))
-            ->when($filtros->area, fn (Builder $q) => $q->whereHas('proceso', fn (Builder $p) => $p->where('area_id', $filtros->area->id)))
+            ->when($filtros->infraestructura, fn (Builder $q) => $q->where('activos.infraestructura_id', $filtros->infraestructura->id))
             ->where(fn (Builder $q) => $q
                 ->whereHas('mantenimientos', fn (Builder $m) => $m->where('tipo', TipoMantenimiento::Correctivo->value)
                     ->where('estado', EstadoMantenimiento::Finalizado->value)->where('finalizado_at', '>=', $inicio)->where('finalizado_at', '<', $fin))
@@ -121,7 +120,7 @@ class ReporteConfiabilidad extends ReporteConsulta
         $filtros = $this->filtrosActuales;
         [$inicio, $finConsulta] = $filtros->limitesUtc();
         [, $fin] = self::ventana($filtros);
-        $a->loadMissing('proceso.area:id,nombre');
+        $a->loadMissing('infraestructura:id,nombre');
 
         $correctivos = Mantenimiento::query()->where('activo_id', $a->id)->where('tipo', TipoMantenimiento::Correctivo->value)
             ->where('estado', EstadoMantenimiento::Finalizado->value)->where('finalizado_at', '>=', $inicio)->where('finalizado_at', '<', $finConsulta)
@@ -140,7 +139,7 @@ class ReporteConfiabilidad extends ReporteConsulta
         $horas = fn (float $h) => number_format($h, 3, '.', '');
 
         return array_filter([
-            'codigo' => $a->codigo, 'nombre' => $a->nombre, 'area' => $a->proceso?->area?->nombre,
+            'codigo' => $a->codigo, 'nombre' => $a->nombre, 'infraestructura' => $a->infraestructura?->nombre,
             'correctivos' => $correctivos->count(),
             'horas_reparacion' => $horas($minutos / 60),
             'mttr' => $correctivos->isNotEmpty() && $minutos > 0 ? $horas($minutos / 60 / $correctivos->count()) : null,

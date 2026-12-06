@@ -44,7 +44,7 @@ class ReporteInventario extends ReporteConsulta
 
     public function filtros(): array
     {
-        return ['area', 'proceso', 'tipo'];
+        return ['infraestructura', 'tipo'];
     }
 
     public function fechas(): array
@@ -66,7 +66,7 @@ class ReporteInventario extends ReporteConsulta
     {
         return array_values(array_filter([
             new Columna('fecha', 'Fecha', 'fecha_hora', 16), new Columna('material_codigo', 'Código', 'codigo', 14),
-            new Columna('material', 'Material', 'texto', 26), new Columna('area', 'Área', 'texto', 16), new Columna('almacen', 'Almacén', 'codigo', 12),
+            new Columna('material', 'Material', 'texto', 26), new Columna('infraestructura', 'Infraestructura', 'texto', 16), new Columna('almacen', 'Almacén', 'codigo', 12),
             new Columna('tipo', 'Movimiento', 'texto', 16), new Columna('entrada', 'Entra', 'cantidad', 10), new Columna('salida', 'Sale', 'cantidad', 10),
             new Columna('unidad', 'Unidad', 'texto', 10), new Columna('saldo', 'Saldo', 'cantidad', 11), new Columna('lotes', 'Lotes', 'texto', 18),
             new Columna('origen', 'Trabajo / referencia', 'codigo', 18), new Columna('actor', 'Registró', 'texto', 18),
@@ -87,8 +87,7 @@ class ReporteInventario extends ReporteConsulta
     protected function consulta(User $actor, FiltrosReporte $filtros): Builder
     {
         $materiales = Material::query()->visiblePara($actor)->select('materiales.id')
-            ->when($filtros->area, fn (Builder $q) => $q->where('area_id', $filtros->area->id))
-            ->when($filtros->proceso, fn (Builder $q) => $q->where('proceso_id', $filtros->proceso->id));
+            ->when($filtros->infraestructura, fn (Builder $q) => $q->where('infraestructura_id', $filtros->infraestructura->id));
         $consulta = MovimientoMaterial::query()->whereIn('movimientos_material.material_id', $materiales)
             ->when($filtros->tipo, fn (Builder $q, string $t) => $q->where('movimientos_material.tipo', $t))
             ->orderBy('movimientos_material.created_at')->orderBy('movimientos_material.id');
@@ -98,7 +97,7 @@ class ReporteInventario extends ReporteConsulta
 
     protected function transformar(User $actor, Collection $modelos): array
     {
-        $modelos->load(['material:id,codigo,nombre,unidad,area_id,almacen_id,moneda_id', 'material.area:id,nombre', 'material.almacen:id,codigo',
+        $modelos->load(['material:id,codigo,nombre,unidad,infraestructura_id,almacen_id,moneda_id', 'material.infraestructura:id,nombre', 'material.almacen:id,codigo',
             'material.moneda:id,codigo', 'actor:id,name', 'mantenimiento:id,codigo', 'traslado:id,codigo', 'conteo:id,codigo',
             'lotes:lotes_material.id,lotes_material.lote']);
         $costos = self::costos($actor);
@@ -108,7 +107,7 @@ class ReporteInventario extends ReporteConsulta
 
             return array_filter([
                 'fecha' => Formato::local($m->created_at), 'material_codigo' => $m->material?->codigo, 'material' => $m->material?->nombre,
-                'area' => $m->material?->area?->nombre, 'almacen' => $m->material?->almacen?->codigo, 'tipo' => $m->tipo->etiqueta(),
+                'infraestructura' => $m->material?->infraestructura?->nombre, 'almacen' => $m->material?->almacen?->codigo, 'tipo' => $m->tipo->etiqueta(),
                 'entrada' => $m->tipo->suma() ? $cantidad : null, 'salida' => $m->tipo->suma() ? null : $cantidad,
                 'unidad' => $m->material?->unidad, 'saldo' => (string) Cantidades::de($m->existencia_resultante),
                 'lotes' => $m->lotes->isEmpty() ? null : $m->lotes->map(fn ($l) => $l->lote)->implode(', '),

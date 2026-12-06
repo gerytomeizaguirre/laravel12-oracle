@@ -2,8 +2,7 @@
 
 namespace App\Support\Reportes;
 
-use App\Models\Area;
-use App\Models\Proceso;
+use App\Models\InfraestructuraCritica;
 use App\Support\Zona;
 use Carbon\CarbonImmutable;
 
@@ -17,8 +16,7 @@ final readonly class FiltrosReporte
         public string $fecha,
         public string $desde,
         public string $hasta,
-        public ?Area $area = null,
-        public ?Proceso $proceso = null,
+        public ?InfraestructuraCritica $infraestructura = null,
         public ?string $estado = null,
         public ?string $tipo = null,
     ) {}
@@ -41,7 +39,7 @@ final readonly class FiltrosReporte
     {
         return array_filter([
             'fecha' => $this->fecha, 'desde' => $this->desde, 'hasta' => $this->hasta,
-            'area' => $this->area?->id, 'proceso' => $this->proceso?->id, 'estado' => $this->estado,
+            'infraestructura' => $this->infraestructura?->id, 'estado' => $this->estado,
             'tipo' => $this->tipo,
         ], fn ($v) => $v !== null);
     }
@@ -57,8 +55,7 @@ final readonly class FiltrosReporte
         $criterio = $reporte->fechas()[$this->fecha];
         $lineas = [$criterio['etiqueta'].': del '.$civil($this->desde).' al '.$civil($this->hasta)
             .(isset($criterio['aclaracion']) ? ' ('.$criterio['aclaracion'].')' : '')];
-        $lineas[] = 'Área: '.($this->area ? "{$this->area->codigo} · {$this->area->nombre}" : 'todas las autorizadas');
-        $lineas[] = 'Proceso: '.($this->proceso ? "{$this->proceso->codigo} · {$this->proceso->nombre}" : 'todos los autorizados');
+        $lineas[] = 'Infraestructura: '.($this->infraestructura ? "{$this->infraestructura->codigo} · {$this->infraestructura->nombre}" : 'todas las autorizadas');
         if ($this->estado !== null) {
             $lineas[] = 'Estado: '.$reporte->estados()[$this->estado];
         }

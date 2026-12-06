@@ -13,7 +13,7 @@
             <p class="mt-1 text-sm text-slate-600"><span class="font-medium">Tu alcance:</span> {{ $alcance }}</p>
         </header>
 
-        @foreach(['filtros', 'exportacion', 'desde', 'hasta', 'area', 'proceso', 'estado', 'tipo', 'fecha', 'reporte', 'page'] as $error)
+        @foreach(['filtros', 'exportacion', 'desde', 'hasta', 'infraestructura', 'estado', 'tipo', 'fecha', 'reporte', 'page'] as $error)
             @error($error)<p role="alert" class="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800">{{ $message }}</p>@enderror
         @endforeach
 
@@ -30,7 +30,7 @@
             if ($sinCategoria !== []) {
                 $categorias['Otros reportes'] = $sinCategoria;
             }
-            $nombresFiltros = ['area' => 'área', 'proceso' => 'proceso', 'estado' => 'estado', 'tipo' => 'tipo'];
+            $nombresFiltros = ['infraestructura' => 'infraestructura', 'estado' => 'estado', 'tipo' => 'tipo'];
             $verMatriz = auth()->user()->can('viewAny', App\Models\Mantenimiento::class);
         @endphp
         <nav aria-labelledby="catalogo-titulo" class="rounded-2xl border border-slate-200 bg-white p-5" data-catalogo-reportes>
@@ -93,16 +93,10 @@
                         <input id="desde" name="desde" type="date" required value="{{ $filtros->desde }}" min="2000-01-01" max="2099-12-31" class="{{ $campo }}"></div>
                     <div><label for="hasta" class="mb-1 block text-sm font-medium">Hasta <span class="font-normal text-slate-500">(máx. {{ CatalogoReportes::MAX_DIAS }} días)</span></label>
                         <input id="hasta" name="hasta" type="date" required value="{{ $filtros->hasta }}" min="2000-01-01" max="2099-12-31" class="{{ $campo }}"></div>
-                    @if(in_array('area', $reporte->filtros(), true))
-                        <div><label for="area" class="mb-1 block text-sm font-medium">Área</label>
-                            <select id="area" name="area" class="{{ $campo }}"><option value="">Todas las autorizadas</option>
-                                @foreach($areas as $opcion)<option value="{{ $opcion->id }}" @selected($filtros->area?->id === $opcion->id)>{{ $opcion->nombre }}</option>@endforeach
-                            </select></div>
-                    @endif
-                    @if(in_array('proceso', $reporte->filtros(), true))
-                        <div><label for="proceso" class="mb-1 block text-sm font-medium">Proceso</label>
-                            <select id="proceso" name="proceso" class="{{ $campo }}"><option value="">Todos los autorizados</option>
-                                @foreach($procesos as $opcion)<option value="{{ $opcion->id }}" @selected($filtros->proceso?->id === $opcion->id)>{{ $opcion->nombre }}</option>@endforeach
+                    @if(in_array('infraestructura', $reporte->filtros(), true))
+                        <div><label for="infraestructura" class="mb-1 block text-sm font-medium">Infraestructura</label>
+                            <select id="infraestructura" name="infraestructura" class="{{ $campo }}"><option value="">Todas las autorizadas</option>
+                                @foreach($infraestructuras as $opcion)<option value="{{ $opcion->id }}" @selected($filtros->infraestructura?->id === $opcion->id)>{{ $opcion->codigo }} · {{ $opcion->nombre }}</option>@endforeach
                             </select></div>
                     @endif
                     @if($reporte->estados() !== [])

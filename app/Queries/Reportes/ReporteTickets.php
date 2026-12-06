@@ -31,7 +31,7 @@ class ReporteTickets extends ReporteConsulta
 
     public function descripcion(): string
     {
-        return 'Tickets de tu alcance con tipo, prioridad asignada, estado, proceso, responsable, fechas y orden derivada.';
+        return 'Tickets de tu alcance con tipo, prioridad asignada, estado, infraestructura, responsable, fechas y mantenimiento correctivo.';
     }
 
     public function autorizado(User $actor): bool
@@ -41,7 +41,7 @@ class ReporteTickets extends ReporteConsulta
 
     public function filtros(): array
     {
-        return ['area', 'proceso', 'estado', 'tipo'];
+        return ['infraestructura', 'estado', 'tipo'];
     }
 
     public function fechas(): array
@@ -66,7 +66,7 @@ class ReporteTickets extends ReporteConsulta
     {
         return [
             new Columna('codigo', 'Código', 'codigo', 22), new Columna('titulo', 'Título', 'texto', 32), new Columna('tipo', 'Tipo', 'texto', 12),
-            new Columna('prioridad', 'Prioridad', 'texto', 12), new Columna('estado', 'Estado', 'texto', 20), new Columna('proceso', 'Proceso', 'texto', 18),
+            new Columna('prioridad', 'Prioridad', 'texto', 12), new Columna('estado', 'Estado', 'texto', 20), new Columna('infraestructura', 'Infraestructura', 'texto', 18),
             new Columna('responsable', 'Responsable', 'texto', 20), new Columna('recibido', 'Recibido', 'fecha_hora', 16),
             new Columna('cerrado', 'Cerrado', 'fecha_hora', 16), new Columna('orden', 'Mantenimiento correctivo', 'codigo', 18),
         ];
@@ -83,8 +83,7 @@ class ReporteTickets extends ReporteConsulta
     protected function consulta(User $actor, FiltrosReporte $filtros): Builder
     {
         $consulta = Ticket::query()->visiblePara($actor)
-            ->when($filtros->proceso, fn (Builder $q) => $q->where('tickets.proceso_id', $filtros->proceso->id))
-            ->when($filtros->area, fn (Builder $q) => $q->whereHas('proceso', fn (Builder $p) => $p->where('area_id', $filtros->area->id)))
+            ->when($filtros->infraestructura, fn (Builder $q) => $q->where('tickets.infraestructura_id', $filtros->infraestructura->id))
             ->when($filtros->estado, fn (Builder $q, string $e) => $q->where('tickets.estado', $e))
             ->when($filtros->tipo, fn (Builder $q, string $t) => $q->where('tickets.tipo', $t));
         self::rango($consulta, $filtros->fecha === 'cierre' ? 'tickets.cerrado_at' : 'tickets.created_at', $filtros, true);
@@ -94,13 +93,13 @@ class ReporteTickets extends ReporteConsulta
 
     protected function transformar(User $actor, Collection $modelos): array
     {
-        $modelos->load(['proceso:id,codigo,nombre', 'responsable:id,name', 'mantenimiento:id,codigo']);
+        $modelos->load(['infraestructura:id,codigo,nombre', 'responsable:id,name', 'mantenimiento:id,codigo']);
 
         return $modelos->map(function (Ticket $t) {
             return [
                 'codigo' => $t->codigo, 'titulo' => $t->titulo, 'tipo' => $t->tipo->etiqueta(),
                 'prioridad' => $t->prioridad?->etiqueta() ?? 'Sin clasificar', 'estado' => $t->estado->etiqueta(),
-                'proceso' => $t->proceso?->nombre, 'responsable' => $t->responsable?->name ?? 'Sin asignar',
+                'infraestructura' => $t->infraestructura?->nombre, 'responsable' => $t->responsable?->name ?? 'Sin asignar',
                 'recibido' => Formato::local($t->created_at), 'cerrado' => Formato::local($t->cerrado_at),
                 // Versión reducida: el mantenimiento correctivo generado desde el ticket.
                 'orden' => $t->mantenimiento?->codigo,

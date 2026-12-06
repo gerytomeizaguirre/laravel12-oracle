@@ -43,7 +43,7 @@ class ReporteMantenimiento extends DefinicionReporte
 
     public function filtros(): array
     {
-        return ['area', 'proceso', 'tipo'];
+        return ['infraestructura', 'tipo'];
     }
 
     public function fechas(): array
@@ -102,8 +102,7 @@ class ReporteMantenimiento extends DefinicionReporte
     private function consulta(User $actor, FiltrosReporte $filtros): Builder
     {
         return Mantenimiento::query()->visiblePara($actor)
-            ->when($filtros->proceso, fn (Builder $q) => $q->whereHas('activo', fn (Builder $a) => $a->where('proceso_id', $filtros->proceso->id)))
-            ->when($filtros->area, fn (Builder $q) => $q->whereHas('activo.proceso', fn (Builder $p) => $p->where('area_id', $filtros->area->id)))
+            ->when($filtros->infraestructura, fn (Builder $q) => $q->whereHas('activo', fn (Builder $a) => $a->where('infraestructura_id', $filtros->infraestructura->id)))
             ->when($filtros->tipo, fn (Builder $q, string $tipo) => $q->where('tipo', $tipo))
             ->whereBetween('fecha_programada', [$filtros->desde, $filtros->hasta]);
     }

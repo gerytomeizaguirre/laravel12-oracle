@@ -39,7 +39,7 @@ class ReporteTiempo extends ReporteConsulta
 
     public function filtros(): array
     {
-        return ['area', 'proceso'];
+        return ['infraestructura'];
     }
 
     public function fechas(): array
@@ -51,7 +51,7 @@ class ReporteTiempo extends ReporteConsulta
     {
         return [
             new Columna('inicio', 'Inicio', 'fecha_hora', 16), new Columna('fin', 'Fin', 'fecha_hora', 16), new Columna('persona', 'Persona', 'texto', 20),
-            new Columna('area', 'Área', 'texto', 18), new Columna('trabajo', 'Mantenimiento / proyecto', 'codigo', 16), new Columna('tipo', 'Tipo', 'texto', 14),
+            new Columna('infraestructura', 'Infraestructura', 'texto', 18), new Columna('trabajo', 'Mantenimiento / proyecto', 'codigo', 16), new Columna('tipo', 'Tipo', 'texto', 14),
             new Columna('tarea', 'Tarea', 'texto', 24), new Columna('activo', 'Activo', 'codigo', 14), new Columna('minutos', 'Minutos', 'entero', 10),
             new Columna('horas', 'Horas', 'cantidad', 10),
         ];
@@ -65,12 +65,9 @@ class ReporteTiempo extends ReporteConsulta
     protected function consulta(User $actor, FiltrosReporte $filtros): Builder
     {
         $consulta = RegistroTiempo::query()->visiblePara($actor)->vigentes()->whereNotNull('registros_tiempo.fin')
-            ->when($filtros->area || $filtros->proceso, fn (Builder $q) => $q->where(fn (Builder $w) => $w
-                ->whereHas('mantenimiento.activo', fn (Builder $a) => $a->when($filtros->proceso, fn ($p) => $p->where('proceso_id', $filtros->proceso->id))
-                    ->when($filtros->area, fn ($p) => $p->whereHas('proceso', fn ($pr) => $pr->where('area_id', $filtros->area->id))))
-                // Tareas de proyectos de infraestructura: solo admiten el filtro por área (de la infraestructura).
-                ->when(! $filtros->proceso, fn (Builder $w2) => $w2->orWhere(fn (Builder $p) => $p->whereNull('registros_tiempo.mantenimiento_id')
-                    ->whereHas('tarea.proyectoInfraestructura.infraestructura', fn (Builder $i) => $i->where('area_id', $filtros->area->id))))))
+            ->when($filtros->infraestructura, fn (Builder $q) => $q->where(fn (Builder $w) => $w
+                ->whereHas('mantenimiento.activo', fn (Builder $a) => $a->where('infraestructura_id', $filtros->infraestructura->id))
+                ->orWhereHas('tarea.proyectoInfraestructura', fn (Builder $p) => $p->where('infraestructura_id', $filtros->infraestructura->id))))
             ->orderBy('registros_tiempo.inicio')->orderBy('registros_tiempo.id');
 
         return self::rango($consulta, 'registros_tiempo.inicio', $filtros, true);
@@ -79,16 +76,15 @@ class ReporteTiempo extends ReporteConsulta
     protected function transformar(User $actor, Collection $modelos): array
     {
         $modelos->load(['usuario:id,name', 'tarea:id,descripcion,proyecto_infraestructura_id', 'mantenimiento:id,codigo,tipo,activo_id', 'mantenimiento.activo:id,codigo,proceso_id',
-            'mantenimiento.activo.proceso:id,area_id', 'mantenimiento.activo.proceso.area:id,nombre',
-            'tarea.proyectoInfraestructura:id,codigo,infraestructura_id', 'tarea.proyectoInfraestructura.infraestructura:id,area_id',
-            'tarea.proyectoInfraestructura.infraestructura.area:id,nombre']);
+            'mantenimiento.activo.infraestructura:id,nombre',
+            'tarea.proyectoInfraestructura:id,codigo,infraestructura_id', 'tarea.proyectoInfraestructura.infraestructura:id,nombre']);
 
         return $modelos->map(function (RegistroTiempo $r) {
             $minutos = $r->minutos();
 
             return array_filter([
                 'inicio' => Formato::local($r->inicio), 'fin' => Formato::local($r->fin), 'persona' => $r->usuario?->name,
-                'area' => $r->mantenimiento?->activo?->proceso?->area?->nombre ?? $r->tarea?->proyectoInfraestructura?->infraestructura?->area?->nombre,
+                'infraestructura' => $r->mantenimiento?->activo?->infraestructura?->nombre ?? $r->tarea?->proyectoInfraestructura?->infraestructura?->nombre,
                 'trabajo' => $r->mantenimiento?->codigo ?? $r->tarea?->proyectoInfraestructura?->codigo,
                 'tipo' => $r->mantenimiento ? $r->mantenimiento->tipo?->etiqueta() : 'Proyecto',
                 'tarea' => $r->tarea?->descripcion, 'activo' => $r->mantenimiento?->activo?->codigo,

@@ -69,9 +69,9 @@ class CatalogoReportes
     public static function alcance(User $actor): string
     {
         return match ($actor->rolDefinido()) {
-            Rol::Administrador => 'Administrador: todas las áreas y procesos.',
-            Rol::Auditor => 'Auditor: consulta de los procesos asignados explícitamente, sin modificar registros.',
-            Rol::Supervisor => 'Supervisor: áreas a tu cargo y procesos asignados explícitamente.',
+            Rol::Administrador => 'Administrador: todas las infraestructuras, sin importes.',
+            Rol::Auditor => 'Auditor: todas las infraestructuras, en solo lectura.',
+            Rol::Supervisor => 'Supervisor: las infraestructuras a tu cargo (como titular o sustituto vigente).',
             Rol::Operador => 'Operador: registros vinculados a tu trabajo asignado, sin información económica.',
             default => 'Sin alcance.',
         };

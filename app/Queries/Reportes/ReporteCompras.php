@@ -44,7 +44,7 @@ class ReporteCompras extends ReporteConsulta
 
     public function filtros(): array
     {
-        return ['area', 'proceso', 'estado'];
+        return ['estado'];
     }
 
     public function estados(): array
@@ -89,8 +89,6 @@ class ReporteCompras extends ReporteConsulta
     protected function consulta(User $actor, FiltrosReporte $filtros): Builder
     {
         $consulta = OrdenCompra::query()->visiblePara($actor)
-            ->when($filtros->area, fn (Builder $q) => $q->where('ordenes_compra.area_id', $filtros->area->id))
-            ->when($filtros->proceso, fn (Builder $q) => $q->where('ordenes_compra.proceso_id', $filtros->proceso->id))
             ->when($filtros->estado, fn (Builder $q, string $e) => $q->where('ordenes_compra.estado', $e))
             ->orderBy('ordenes_compra.emitida_at')->orderBy('ordenes_compra.id');
 
