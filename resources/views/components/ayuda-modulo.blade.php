@@ -63,9 +63,6 @@
         'tareas-trabajo.index' => ['Tareas', 'Tareas concretas de mantenimientos y proyectos, cada una con su responsable y fecha.', [
             'El responsable registra su avance (pendiente, en progreso, completada) con evidencia.',
             'Las tareas de proyecto se vinculan a una actividad de la orden y solo se ejecutan con la orden autorizada.']],
-        'cuadrillas.index' => ['Cuadrillas', 'Equipos de técnicos y su disponibilidad.', [
-            'Formar cuadrillas, registrar ausencias y ver la carga de trabajo.',
-            'Repartir el trabajo del día en el planificador.']],
         'calendario' => ['Calendario', 'Vista por fechas del trabajo programado.', [
             'Ver mantenimientos, actividades y tareas por día y el cronograma Gantt.']],
         'solicitudes-compra.index' => ['Compras', 'Solicitudes y órdenes de compra.', [

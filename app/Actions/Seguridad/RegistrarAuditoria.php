@@ -6,17 +6,14 @@ use App\Models\Actividad;
 use App\Models\Activo;
 use App\Models\Almacen;
 use App\Models\Area;
-use App\Models\Ausencia;
 use App\Models\CatalogoActividad;
 use App\Models\CategoriaPresupuestaria;
 use App\Models\CierreFinanciero;
 use App\Models\CompromisoPresupuestario;
 use App\Models\ConteoInventario;
 use App\Models\Contrato;
-use App\Models\Cuadrilla;
 use App\Models\DocumentoActivo;
 use App\Models\EncuestaTicket;
-use App\Models\Especialidad;
 use App\Models\GarantiaContrato;
 use App\Models\Gasto;
 use App\Models\InfraestructuraCritica;
@@ -359,22 +356,10 @@ class RegistrarAuditoria
         $this->insertar($accion, 'registro_tiempo', $registro->id, null, $actor->id, $campos, $valores);
     }
 
-    /** Equipos de campo, etapa 2: cuadrilla (alta, cambios, integrantes) o ausencia. */
-    public function registrarCampo(string $accion, Cuadrilla|Ausencia $registro, User $actor, array $campos = [], array $valores = []): void
-    {
-        $this->insertar($accion, $registro instanceof Cuadrilla ? 'cuadrilla' : 'ausencia', $registro->id, null, $actor->id, $campos, $valores);
-    }
-
     /** Encuesta de satisfacción de un ticket. */
     public function registrarEncuesta(EncuestaTicket $encuesta, User $actor, array $campos, array $valores): void
     {
         $this->insertar('ticket.encuesta_respondida', 'encuesta_ticket', $encuesta->id, null, $actor->id, $campos, $valores);
-    }
-
-    /** Especialidades técnicas: alta o cambio de estado del catálogo. */
-    public function registrarEspecialidad(string $accion, Especialidad $especialidad, User $actor, array $campos = [], array $valores = []): void
-    {
-        $this->insertar($accion, 'especialidad', $especialidad->id, null, $actor->id, $campos, $valores);
     }
 
     /** Documentos del activo: alta o retiro. */
