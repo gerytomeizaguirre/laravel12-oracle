@@ -29,7 +29,6 @@ use App\Models\RecepcionOrden;
 use App\Models\Recurso;
 use App\Models\Tarea;
 use App\Models\User;
-use App\Queries\Despacho\ContextoDespacho;
 use App\Queries\Operaciones\AutorizacionOrden;
 use App\Queries\Operaciones\HistorialAuditoriaOperacion;
 use App\Queries\Operaciones\IncidenciasOrdenGeneral;
@@ -66,11 +65,7 @@ class OperacionController extends Controller
         ]);
     }
 
-    /**
-     * M5.2: con ?desde=despacho se precarga el contexto elegido en F1.4. Se relee de la sesión y se revalida
-     * completo (ContextoDespacho::resolver); la URL no lleva IDs. Nada se crea hasta confirmar el formulario.
-     */
-    public function create(Request $request, OpcionesContextoOrden $opciones, ContextoDespacho $despacho): View
+    public function create(Request $request, OpcionesContextoOrden $opciones): View
     {
         Gate::authorize('create', Operacion::class);
         $actor = $request->user();
@@ -81,24 +76,6 @@ class OperacionController extends Controller
         ]);
 
         $origen = null;
-        if ($request->query('desde') === 'despacho') {
-            $contexto = $despacho->resolver($actor, $request->session()->get(ContextoDespacho::SESION, []));
-            $origen = ['valido' => $contexto['proceso'] !== null, 'plantilla' => $contexto['plantilla'], 'descripcion' => $contexto['descripcion'] !== null];
-            if ($proceso = $contexto['proceso']) {
-                $version = $contexto['plantilla']?->versionActual;
-                $operacion->forceFill(array_filter([
-                    'proceso_id' => $proceso->id,
-                    'subarea_id' => $contexto['subareaEfectiva']?->id,
-                    'activo_id' => $contexto['activo']?->id,
-                    // Área del proceso solo si existe esa relación y la cuenta gestiona el área; nunca una arbitraria.
-                    'area_id' => $proceso->area_id !== null && $areas->contains('id', $proceso->area_id) ? $proceso->area_id : null,
-                    // Plantilla: sugiere nombre y objetivo de la versión vigente. Descripción libre: solo la descripción.
-                    'nombre' => $version ? mb_substr($version->nombre, 0, 150) : null,
-                    'objetivo' => $version?->objetivo ? mb_substr($version->objetivo, 0, 2000) : null,
-                    'descripcion' => $contexto['descripcion'],
-                ], fn ($valor) => $valor !== null));
-            }
-        }
 
         return view('operaciones.crear', [
             'operacion' => $operacion,

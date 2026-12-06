@@ -149,7 +149,7 @@ class DemoSeederTest extends TestCase
         $this->seed(DemoInfraestructuraSeeder::class);
         $hoy = '2026-12-02';
 
-        // Quien ejecuta (Operadores y Supervisores) tiene tareas propias para hoy, en «¿Qué vas a trabajar hoy?» y en Tareas.
+        // Quien ejecuta (Operadores y Supervisores) tiene tareas propias para hoy, en «Tareas por ejecutar» y en Tareas.
         foreach (['operador@demo.sigo', 'operador2@demo.sigo', 'operador3@demo.sigo', 'supervisor@demo.sigo', 'supervisor2@demo.sigo'] as $correo) {
             $u = User::query()->where('email', $correo)->firstOrFail();
             $this->assertGreaterThan(0, TareaTrabajo::query()->where('responsable_id', $u->id)->whereDate('fecha_prevista', $hoy)->count(), $correo);

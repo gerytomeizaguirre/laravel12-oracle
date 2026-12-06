@@ -13,7 +13,7 @@ use Illuminate\Http\Request;
 use Illuminate\View\View;
 
 /**
- * «¿Qué vas a trabajar hoy?»: tareas propias de hoy, atrasadas y próximas, con su mantenimiento o proyecto.
+ * «Tareas por ejecutar» (antes «¿Qué vas a trabajar hoy?»): tareas propias de hoy, atrasadas y próximas, con su mantenimiento o proyecto.
  * El Supervisor ve además, aparte y con su responsable, las tareas pendientes de los mantenimientos que supervisa (las
  * mismas por las que recibe avisos de atraso). Nunca se muestran tareas ajenas solo para no dejar la pantalla vacía.
  * Las tareas eliminadas lógicamente quedan fuera por el alcance de SoftDeletes.

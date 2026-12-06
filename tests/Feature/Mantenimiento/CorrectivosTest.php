@@ -520,32 +520,4 @@ class CorrectivosTest extends TestCase
             $this->actingAs($this->laura)->get(route('activos.show', $equipo))->assertOk()->assertDontSee($orden->codigo);
         }
     }
-
-    public function test_despacho_precarga_el_contexto_y_ordenes_generales_conservan_su_flujo(): void
-    {
-        // Despacho F1.4: la acción solo se ofrece a quien puede crear órdenes; el contexto se revalida.
-        $this->actingAs($this->laura);
-        $this->post(route('despacho.seleccionar'), ['paso' => 'proceso', 'proceso_id' => $this->elec->id]);
-        $this->post(route('despacho.seleccionar'), ['paso' => 'subarea', 'subarea_id' => $this->sala->id]);
-        $this->post(route('despacho.seleccionar'), ['paso' => 'activo', 'activo_id' => $this->ups->id]);
-        $this->post(route('despacho.seleccionar'), ['paso' => 'actividad', 'seleccion' => 'descripcion', 'descripcion' => 'La UPS emite alarma continua']);
-        $this->get(route('despacho', ['paso' => 'accion']))->assertOk()
-            ->assertSee(['Registrar mantenimiento correctivo', route('correctivos.create', ['desde' => 'despacho'])], false);
-        $formulario = $this->get(route('correctivos.create', ['desde' => 'despacho']))->assertOk()->assertSee('Contexto precargado');
-        $this->assertMatchesRegularExpression('#<option value="'.$this->ups->id.'"[^>]*selected#', $formulario->getContent());
-        $this->assertStringContainsString('La UPS emite alarma continua', $formulario->getContent());
-        $this->assertSame(0, Operacion::query()->count());
-
-        // Orden general de M5 (sin plan ni reporte): sin intervención obligatoria; admite inspección sin falla detectada.
-        $general = Operacion::factory()->en($this->area, $this->laura)->create(['proceso_id' => $this->elec->id, 'subarea_id' => $this->sala->id]);
-        Actividad::factory()->en($general, $this->pedro)->create();
-        $this->autorizarAlcanceVigente($general);
-        $general->forceFill(['estado' => EstadoOperacion::EnEjecucion])->save();
-        $this->travelTo(CarbonImmutable::create(2027, 3, 2, 12, 0, 0, Operacion::ZONA));
-        $this->assertSame(['actividades', 'tareas', 'evidencias', 'autorizacion'],
-            collect(app(RequisitosOrden::class)->ejecucion($general->fresh()))->pluck('clave')->all());
-        $this->actingAs($this->pedro)->post(route('operaciones.intervencion.store', $general), $this->intervencion(['tipo' => 'inspeccion', 'falla_detectada' => '']))
-            ->assertSessionHasNoErrors();
-        $this->actingAs($this->laura)->get(route('operaciones.show', $general))->assertDontSee('Mantenimiento correctivo ·');
-    }
 }

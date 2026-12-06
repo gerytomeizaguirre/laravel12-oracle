@@ -55,9 +55,9 @@
         'proveedores.index' => ['Proveedores', 'Empresas externas que ejecutan trabajos o suministran.', [
             'Alta de proveedores con su documentación.',
             'Homologarlos para los procesos donde pueden contratarse.']],
-        'trabajo-hoy' => ['¿Qué vas a trabajar hoy?', 'Punto de partida del técnico: elige el proceso, la ubicación y el activo para ver su trabajo del día.', [
-            'Ver tus tareas, actividades y mantenimientos pendientes.',
-            'Ir directo a registrar el trabajo.']],
+        'trabajo-hoy' => ['Tareas por ejecutar', 'Las tareas que te tocan: las de hoy, las atrasadas y las próximas, con el mantenimiento o proyecto al que pertenecen.', [
+            'Ver qué hacer hoy y qué está atrasado.',
+            'Ir directo a registrar el avance de cada tarea.']],
         'mi-jornada' => ['Mi jornada', 'Registro de tus tiempos de trabajo.', [
             'Iniciar, pausar y cerrar el tiempo dedicado a cada trabajo.']],
         'tareas-trabajo.index' => ['Tareas', 'Tareas concretas de mantenimientos y proyectos, cada una con su responsable y fecha.', [

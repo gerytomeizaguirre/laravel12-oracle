@@ -21,7 +21,7 @@ use Illuminate\Support\Str;
 use Tests\Feature\Activos\ContextoActivos;
 use Tests\TestCase;
 
-/** Fase 1, bloque C: avance por tareas, entidad obligatoria y «¿Qué vas a trabajar hoy?». */
+/** Fase 1, bloque C: avance por tareas, entidad obligatoria y «Tareas por ejecutar». */
 class MantenimientosTareasFase1Test extends TestCase
 {
     use ContextoActivos, RefreshDatabase;

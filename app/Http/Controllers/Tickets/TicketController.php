@@ -2,7 +2,6 @@
 
 namespace App\Http\Controllers\Tickets;
 
-use App\Models\EncuestaTicket;
 use App\Actions\Tickets\AsignarTicket;
 use App\Actions\Tickets\ClasificarTicket;
 use App\Actions\Tickets\RegistrarTicket;
@@ -19,14 +18,15 @@ use App\Http\Requests\Tickets\ClasificarTicketSolicitud;
 use App\Http\Requests\Tickets\ListarTicketsSolicitud;
 use App\Http\Requests\Tickets\RegistrarTicketSolicitud;
 use App\Models\Activo;
+use App\Models\EncuestaTicket;
 use App\Models\Operacion;
 use App\Models\Proceso;
 use App\Models\Proyecto;
 use App\Models\ReportePublico;
+use App\Models\SolicitudCompra;
 use App\Models\Subarea;
 use App\Models\Ticket;
 use App\Models\User;
-use App\Queries\Despacho\ContextoDespacho;
 use App\Queries\Mantenimiento\OpcionesCorrectivo;
 use App\Queries\Operaciones\IncidenciasOrdenGeneral;
 use App\Queries\Tickets\BandejaTickets;
@@ -106,24 +106,12 @@ class TicketController extends Controller
         ]);
     }
 
-    public function create(Request $request, ContextoDespacho $despacho): View
+    public function create(Request $request): View
     {
         Gate::authorize('create', Ticket::class);
         $actor = $request->user();
         $valores = [];
         $origen = null;
-        if ($request->query('desde') === 'despacho') {
-            $contexto = $despacho->resolver($actor, $request->session()->get(ContextoDespacho::SESION, []));
-            $origen = ['valido' => $contexto['proceso'] !== null];
-            if ($origen['valido']) {
-                $valores = array_filter([
-                    'proceso_id' => $contexto['proceso']->id,
-                    'subarea_id' => $contexto['subareaEfectiva']?->id,
-                    'activo_id' => $contexto['activo']?->id,
-                    'descripcion' => $contexto['descripcion'],
-                ]);
-            }
-        }
         // B-13: registrar una incidencia desde una orden precarga su contexto (solo si la cuenta puede consultar la orden).
         // No crea la asociación: la decide el Supervisor del proceso al clasificar y asignar (VincularTicketOrden).
         if ($request->query('desde') === 'orden') {
@@ -292,8 +280,8 @@ class TicketController extends Controller
             // Plazos de atención (SLA, D-34 provisional).
             'sla' => app(SlaTicket::class)->evaluar($ticket),
             // Compras pedidas desde este trabajo (solo las que la cuenta puede ver).
-            'comprasTrabajo' => \App\Models\SolicitudCompra::query()->visiblePara($request->user())
-                ->whereIn('id', \Illuminate\Support\Facades\DB::table('origenes_solicitud_compra')->where('ticket_id', $ticket->id)->select('solicitud_compra_id'))
+            'comprasTrabajo' => SolicitudCompra::query()->visiblePara($request->user())
+                ->whereIn('id', DB::table('origenes_solicitud_compra')->where('ticket_id', $ticket->id)->select('solicitud_compra_id'))
                 ->latest('id')->get(['id', 'codigo', 'estado']),
             'vinculoProyecto' => $vinculoProyectoVisible, 'puedeVincularProyecto' => $puedeVincularProyecto,
             'historialProyectos' => $historialProyectos,

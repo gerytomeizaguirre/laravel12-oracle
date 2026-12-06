@@ -25,7 +25,6 @@ use App\Models\Presupuesto;
 use App\Models\Proceso;
 use App\Models\Proyecto;
 use App\Models\VinculoTicketProyecto;
-use App\Queries\Despacho\ContextoDespacho;
 use App\Queries\Presupuestos\GastosReales;
 use App\Queries\Presupuestos\PagosRealizados;
 use App\Queries\Proyectos\ConformidadEntregablesProyecto;
@@ -91,11 +90,7 @@ class ProyectoController extends Controller
         ]);
     }
 
-    /**
-     * Con ?desde=despacho se precarga el contexto de «¿Qué va a trabajar hoy?», releído de la sesión y revalidado; la
-     * URL no lleva IDs. Nada se crea hasta confirmar el formulario.
-     */
-    public function create(Request $request, OpcionesProyecto $opciones, ContextoDespacho $despacho): View
+    public function create(Request $request, OpcionesProyecto $opciones): View
     {
         Gate::authorize('create', Proyecto::class);
         $actor = $request->user();
@@ -104,15 +99,6 @@ class ProyectoController extends Controller
             'fecha_inicio' => Operacion::hoy(), 'fecha_limite' => Operacion::hoy()];
 
         $origen = null;
-        if ($request->query('desde') === 'despacho') {
-            $contexto = $despacho->resolver($actor, $request->session()->get(ContextoDespacho::SESION, []));
-            $proceso = $contexto['proceso'];
-            $origen = ['valido' => $proceso !== null && $opcionesFormulario['procesos']->contains('id', $proceso->id)];
-            if ($origen['valido']) {
-                $valores += array_filter(['proceso_id' => $proceso->id, 'subarea_id' => $contexto['subareaEfectiva']?->id,
-                    'activo_id' => $contexto['activo']?->id]);
-            }
-        }
 
         return view('proyectos.crear', [
             ...$opcionesFormulario,

@@ -1,4 +1,4 @@
-{{-- Lista de tareas de «¿Qué vas a trabajar hoy?» y del panel: qué hacer, cuándo, a qué pertenece, estado y acción.
+{{-- Lista de tareas de «Tareas por ejecutar» y del panel: qué hacer, cuándo, a qué pertenece, estado y acción.
      Fase 2: tarjetas con franja de color según el momento (atrasada, hoy, próxima o completada) y texto equivalente. --}}
 <ul class="mt-3 space-y-2">
     @forelse($lista as $t)

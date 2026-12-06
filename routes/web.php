@@ -15,7 +15,6 @@ use App\Http\Controllers\Calendario\CalendarioController;
 use App\Http\Controllers\Catalogo\AplicacionCatalogoController;
 use App\Http\Controllers\Catalogo\CatalogoActividadController;
 use App\Http\Controllers\Dashboard\DashboardController;
-use App\Http\Controllers\Despacho\DespachoController;
 use App\Http\Controllers\Mantenimiento\CorrectivoController;
 use App\Http\Controllers\Mantenimiento\IntervencionController;
 use App\Http\Controllers\Mantenimiento\PlanMantenimientoController;
@@ -168,11 +167,6 @@ Route::middleware('cuenta.privada')->group(function () {
         });
 
         // F1.4: navegación «¿Qué va a trabajar hoy?». Solo consulta; el alcance lo da proceso_usuario.
-        Route::middleware('can:viewAny,'.Proceso::class)->prefix('despacho')->controller(DespachoController::class)->group(function () {
-            Route::get('/', 'index')->name('despacho');
-            Route::post('/', 'seleccionar')->name('despacho.seleccionar');
-            Route::post('/reiniciar', 'reiniciar')->name('despacho.reiniciar');
-        });
 
         // Administración de usuarios: solo Administrador. Cada acción vuelve a autorizar con UserPolicy.
         Route::middleware('can:viewAny,'.User::class)->prefix('usuarios')->name('usuarios.')

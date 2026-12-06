@@ -8,7 +8,6 @@ use App\Enums\Rol;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Mantenimiento\GuardarCorrectivoSolicitud;
 use App\Models\Operacion;
-use App\Queries\Despacho\ContextoDespacho;
 use App\Queries\Mantenimiento\OpcionesCorrectivo;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -22,11 +21,7 @@ use Illuminate\View\View;
  */
 class CorrectivoController extends Controller
 {
-    /**
-     * Con ?desde=despacho se precarga el contexto elegido en F1.4, releído de la sesión y revalidado
-     * (ContextoDespacho::resolver); la URL no lleva IDs. Nada se crea hasta confirmar el formulario.
-     */
-    public function create(Request $request, OpcionesCorrectivo $opciones, ContextoDespacho $despacho): View
+    public function create(Request $request, OpcionesCorrectivo $opciones): View
     {
         Gate::authorize('create', Operacion::class);
         $actor = $request->user();
@@ -35,15 +30,6 @@ class CorrectivoController extends Controller
             'fecha_reporte' => now(Operacion::ZONA)->format('Y-m-d\TH:i'), 'fecha_inicio' => Operacion::hoy(), 'fecha_limite' => Operacion::hoy()];
 
         $origen = null;
-        if ($request->query('desde') === 'despacho') {
-            $contexto = $despacho->resolver($actor, $request->session()->get(ContextoDespacho::SESION, []));
-            $proceso = $contexto['proceso'];
-            $origen = ['valido' => $proceso !== null && $opcionesFormulario['procesos']->contains('id', $proceso->id)];
-            if ($origen['valido']) {
-                $valores += array_filter(['proceso_id' => $proceso->id, 'subarea_id' => $contexto['subareaEfectiva']?->id,
-                    'activo_id' => $contexto['activo']?->id, 'falla_reportada' => $contexto['descripcion']]);
-            }
-        }
 
         return view('mantenimiento.correctivos.crear', [
             ...$opcionesFormulario,

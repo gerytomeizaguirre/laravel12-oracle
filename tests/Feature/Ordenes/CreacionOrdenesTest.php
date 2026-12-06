@@ -13,7 +13,6 @@ use App\Models\Recurso;
 use App\Models\Reserva;
 use App\Models\Subarea;
 use App\Models\User;
-use App\Queries\Despacho\ContextoDespacho;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -23,7 +22,7 @@ use Tests\Feature\Catalogo\ContextoCatalogo;
 use Tests\TestCase;
 
 /**
- * M5.2: creación de órdenes desde el despacho F1.4 y desde el formulario de operaciones, actividades del
+ * M5.2: creación de órdenes desde el formulario de operaciones, actividades del
  * catálogo con versión histórica, ficha con contexto y alcance por proceso.
  */
 class CreacionOrdenesTest extends TestCase
@@ -59,21 +58,6 @@ class CreacionOrdenesTest extends TestCase
         foreach ([$this->laura, $this->pedro] as $usuario) {
             $this->proceso->usuarios()->attach($usuario, ['activo' => true]);
         }
-    }
-
-    private function elegir(array $datos): TestResponse
-    {
-        return $this->post(route('despacho.seleccionar'), $datos)->assertSessionHasNoErrors();
-    }
-
-    /** Recorre el despacho: proceso → subárea → activo → plantilla o descripción. */
-    private function recorrer(User $actor, ?Subarea $subarea, ?Activo $activo, array $actividad): void
-    {
-        $this->actingAs($actor);
-        $this->elegir(['paso' => 'proceso', 'proceso_id' => $this->proceso->id]);
-        $this->elegir(['paso' => 'subarea', 'subarea_id' => $subarea?->id ?? 0]);
-        $this->elegir(['paso' => 'activo', 'activo_id' => $activo?->id ?? 0]);
-        $this->elegir(['paso' => 'actividad'] + $actividad);
     }
 
     /** Valor seleccionado en un <select> del formulario ('' si ninguno). */
@@ -117,71 +101,11 @@ class CreacionOrdenesTest extends TestCase
         return $orden;
     }
 
-    public function test_desde_el_despacho_con_contexto_completo_y_plantilla_hasta_la_actividad(): void
-    {
-        $this->recorrer($this->laura, $this->subarea, $this->equipo, ['seleccion' => 'plantilla-'.$this->inspeccion->id]);
-        $antes = [Operacion::query()->count(), Actividad::query()->count()];
-
-        // La acción aparece habilitada y solo enlaza al formulario: elegirla no crea nada.
-        $this->get(route('despacho'))->assertOk()->assertSee(['Registrar', 'Crear orden de trabajo'])
-            ->assertSee(route('operaciones.create', ['desde' => 'despacho']), false);
-        $formulario = $this->get(route('operaciones.create', ['desde' => 'despacho']))->assertOk()
-            ->assertSee(['Datos precargados desde', 'INSP-VIS', 'Inspección visual del generador', 'Detectar fugas y daños visibles en el equipo.', 'name="_token"'], false);
-        $this->assertSame([(string) $this->proceso->id, (string) $this->subarea->id, (string) $this->equipo->id, (string) $this->area->id],
-            [$this->seleccionado($formulario, 'proceso_id'), $this->seleccionado($formulario, 'subarea_id'), $this->seleccionado($formulario, 'activo_id'), $this->seleccionado($formulario, 'area_id')]);
-        $formulario->assertSee('name="plantilla_sugerida" value="'.$this->inspeccion->id.'"', false);
-        $this->assertSame($antes, [Operacion::query()->count(), Actividad::query()->count()]);
-
-        // Confirmar crea la orden con el contexto revalidado y continúa en el registro de la actividad.
-        $respuesta = $this->post(route('operaciones.store'), $this->datosOrden(['proceso_id' => $this->proceso->id, 'subarea_id' => $this->subarea->id,
-            'activo_id' => $this->equipo->id, 'plantilla_sugerida' => $this->inspeccion->id, 'token_envio' => $this->token($formulario)]));
-        $orden = $this->ultima();
-        $respuesta->assertSessionHasNoErrors()->assertRedirect(route('actividades.create', ['operacion' => $orden->id, 'plantilla' => $this->inspeccion->id]));
-        $this->assertSame([$this->proceso->id, $this->subarea->id, $this->equipo->id], [(int) $orden->proceso_id, (int) $orden->subarea_id, (int) $orden->activo_id]);
-        $this->assertNull($orden->getAttributes()['catalogo_actividad_id'] ?? null, 'La orden no guarda la plantilla');
-
-        // Formulario de actividad existente: plantilla aplicable preseleccionada y criterios solo como referencia.
-        $actividadForm = $this->get(route('actividades.create', ['operacion' => $orden->id, 'plantilla' => $this->inspeccion->id]))->assertOk()
-            ->assertSee(['Criterios de INSP-VIS', 'no se convierten en tareas', 'Criterio de INSP-VIS', 'Recorrido visual completo del generador y su tablero.']);
-        $this->assertSame((string) $this->inspeccion->id, $this->seleccionado($actividadForm, 'catalogo_actividad_id'));
-        $this->assertStringNotContainsString('Criterio de INSP-VIS', $this->textareaTareas($actividadForm));
-
-        // Se publica la versión 2 antes de guardar: el servidor fija la vigente al registrar (no la del cliente).
-        $this->actingAs($this->admin)->put(route('catalogo.update', $this->inspeccion), $this->datosEdicion($this->inspeccion, ['nombre' => 'Inspección ampliada']))->assertSessionHasNoErrors();
-        $this->actingAs($this->laura)->post(route('actividades.store'), $this->datosActividad(['operacion_id' => $orden->id, 'catalogo_actividad_id' => $this->inspeccion->id,
-            'token_envio' => $this->token($actividadForm)]))->assertSessionHasNoErrors();
-        $actividad = Actividad::query()->latest('id')->firstOrFail();
-        $this->assertSame([$this->inspeccion->id, 2], [(int) $actividad->catalogo_actividad_id, $actividad->versionCatalogo->numero]);
-        $this->assertSame(0, $actividad->tareas()->count(), 'Los criterios no se convierten en tareas');
-
-        // Ficha de la orden y de la actividad: contexto, plantilla y versión histórica.
-        $this->get(route('operaciones.show', $orden))->assertOk()
-            ->assertSee(['Contexto de trabajo', 'ELEC · Servicios eléctricos', 'TAB · Tableros', 'GEN-001 · Generador principal', 'INSP-VIS', 'versión 2']);
-        $this->get(route('actividades.show', $actividad))->assertOk()->assertSee(['Actividad del catálogo', 'INSP-VIS', 'versión 2', 'Inspección ampliada']);
-    }
-
     private function textareaTareas(TestResponse $respuesta): string
     {
         preg_match('/<textarea id="tareas".*?<\/textarea>/s', $respuesta->getContent(), $m);
 
         return $m[0] ?? '';
-    }
-
-    public function test_desde_el_despacho_sin_subarea_ni_activo_y_con_descripcion_libre(): void
-    {
-        $this->recorrer($this->laura, null, null, ['seleccion' => 'descripcion', 'descripcion' => 'Revisar fuga en la sala de bombas']);
-        $formulario = $this->get(route('operaciones.create', ['desde' => 'despacho']))->assertOk()
-            ->assertSee(['Revisar fuga en la sala de bombas', 'sin asociar ninguna plantilla del catálogo'])->assertDontSee('name="plantilla_sugerida"', false);
-        $this->assertSame([(string) $this->proceso->id, '', ''], [$this->seleccionado($formulario, 'proceso_id'),
-            $this->seleccionado($formulario, 'subarea_id'), $this->seleccionado($formulario, 'activo_id')]);
-        $this->assertDoesNotMatchRegularExpression('/<input[^>]*name="nombre"[^>]*value="[^"]+"/', $formulario->getContent(), 'No se inventa un nombre');
-
-        $this->post(route('operaciones.store'), $this->datosOrden(['proceso_id' => $this->proceso->id, 'subarea_id' => '', 'activo_id' => '',
-            'descripcion' => 'Revisar fuga en la sala de bombas']))->assertSessionHasNoErrors();
-        $orden = $this->ultima();
-        $this->assertSame([$this->proceso->id, null, null], [(int) $orden->proceso_id, $orden->subarea_id, $orden->activo_id]);
-        $this->assertSame('Revisar fuga en la sala de bombas', $orden->descripcion);
-        $this->assertSame(0, $orden->actividades()->count());
     }
 
     public function test_formulario_de_operaciones_ofrece_solo_procesos_asignados_y_contexto_opcional(): void
@@ -193,52 +117,9 @@ class CreacionOrdenesTest extends TestCase
         $this->assertSame(['', '', ''], [$this->seleccionado($formulario, 'proceso_id'), $this->seleccionado($formulario, 'area_id'), $this->seleccionado($formulario, 'activo_id')]);
         $formulario->assertSee('data-proceso="'.$this->proceso->id.'" data-subarea="'.$this->subarea->id.'"', false);
 
-        // Proceso sin área: la precarga desde el despacho no inventa un área.
-        $this->proceso->forceFill(['area_id' => null])->save();
-        $this->recorrer($this->laura, null, null, ['seleccion' => 'descripcion', 'descripcion' => 'Trabajo sin área asociada']);
-        $this->assertSame('', $this->seleccionado($this->get(route('operaciones.create', ['desde' => 'despacho'])), 'area_id'));
-
         // Sin contexto, la orden sigue siendo válida (compatibilidad con las anteriores).
         $this->post(route('operaciones.store'), $this->datosOrden())->assertSessionHasNoErrors();
         $this->assertNull($this->ultima()->proceso_id);
-    }
-
-    public function test_contexto_cruzado_o_manipulado_se_rechaza_sin_revelar_nombres(): void
-    {
-        // Sesión manipulada con un proceso ajeno: no se precarga nada ni se muestra su nombre.
-        $this->actingAs($this->laura)->withSession([ContextoDespacho::SESION => ['proceso_id' => $this->ajeno->id, 'subarea_id' => 0, 'activo_id' => $this->equipoAjeno->id, 'descripcion' => 'xxxxx']]);
-        $formulario = $this->get(route('operaciones.create', ['desde' => 'despacho', 'proceso_id' => $this->ajeno->id]))->assertOk()
-            ->assertSee('La selección del despacho ya no está disponible')->assertDontSee(['SECRETO', 'ACT-SECRETO']);
-        $this->assertSame('', $this->seleccionado($formulario, 'proceso_id'));
-
-        $antes = Operacion::query()->count();
-        $casos = [
-            [['proceso_id' => $this->ajeno->id], 'proceso_id'],
-            [['proceso_id' => $this->proceso->id, 'activo_id' => $this->equipoAjeno->id], 'activo_id'],
-            [['proceso_id' => $this->proceso->id, 'subarea_id' => 99999], 'subarea_id'],
-            [['activo_id' => $this->equipo->id], 'proceso_id'],
-            [['plantilla_sugerida' => 'INSP'], 'plantilla_sugerida'],
-            [['token_envio' => 'no-es-un-uuid'], 'token_envio'],
-        ];
-        foreach ($casos as [$datos, $campo]) {
-            $this->post(route('operaciones.store'), $this->datosOrden($datos))->assertSessionHasErrors($campo);
-            $this->assertStringNotContainsString('secret', mb_strtolower(implode(' ', session('errors')->all())));
-        }
-        $this->assertSame($antes, Operacion::query()->count());
-
-        // Plantilla sugerida no aplicable: se crea la orden, pero el formulario de actividad no la preselecciona y el servidor la rechaza.
-        $otra = $this->plantilla('LIMP');
-        $this->regla($otra, NivelAplicacion::Proceso, $this->ajeno);
-        $this->post(route('operaciones.store'), $this->datosOrden(['proceso_id' => $this->proceso->id, 'subarea_id' => $this->subarea->id, 'plantilla_sugerida' => $otra->id]));
-        $orden = $this->ultima();
-        $form = $this->get(route('actividades.create', ['operacion' => $orden->id, 'plantilla' => $otra->id]))->assertOk()->assertDontSee('LIMP');
-        $this->assertSame('', $this->seleccionado($form, 'catalogo_actividad_id'));
-        $this->post(route('actividades.store'), $this->datosActividad(['operacion_id' => $orden->id, 'catalogo_actividad_id' => $otra->id]))
-            ->assertSessionHasErrors('catalogo_actividad_id');
-        // La versión nunca se acepta del cliente.
-        $this->post(route('actividades.store'), $this->datosActividad(['operacion_id' => $orden->id, 'catalogo_actividad_id' => $this->inspeccion->id,
-            'version_catalogo_actividad_id' => $this->inspeccion->versionActual->id]))->assertSessionHasErrors('version_catalogo_actividad_id');
-        $this->assertSame(0, $orden->actividades()->count());
     }
 
     public function test_usuario_sin_acceso_al_proceso_no_consulta_ni_gestiona_la_orden(): void
@@ -300,12 +181,8 @@ class CreacionOrdenesTest extends TestCase
         $operador = $this->pedro;
         foreach ([$operador, $this->auditor, $sinAreas] as $usuario) {
             $this->actingAs($usuario)->get(route('operaciones.create'))->assertForbidden();
-            $this->get(route('operaciones.create', ['desde' => 'despacho']))->assertForbidden();
             $this->post(route('operaciones.store'), $this->datosOrden(['proceso_id' => $this->proceso->id]))->assertForbidden();
         }
-        // En el despacho la acción no se ofrece a quien no puede crear.
-        $this->recorrer($operador, null, null, ['seleccion' => 'descripcion', 'descripcion' => 'Trabajo del operador']);
-        $this->get(route('despacho'))->assertOk()->assertDontSee('Crear orden de trabajo');
         $this->assertSame(1, Operacion::query()->count());
     }
 

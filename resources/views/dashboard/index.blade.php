@@ -27,7 +27,7 @@
                         </p>
                     </div>
                 </div>
-                <a class="boton" href="{{ route('trabajo-hoy') }}">¿Qué vas a trabajar hoy?<x-icono nombre="flecha" class="h-4 w-4" /></a>
+                <a class="boton" href="{{ route('trabajo-hoy') }}">Tareas por ejecutar<x-icono nombre="flecha" class="h-4 w-4" /></a>
             </section>
         @endif
 

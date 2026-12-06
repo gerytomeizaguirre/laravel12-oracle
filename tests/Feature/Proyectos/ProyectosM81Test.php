@@ -21,7 +21,6 @@ use App\Models\SolicitudAutorizacion;
 use App\Models\Subarea;
 use App\Models\User;
 use App\Models\VersionProyecto;
-use App\Queries\Despacho\ContextoDespacho;
 use App\Queries\Operaciones\RequisitosOrden;
 use Carbon\CarbonImmutable;
 use Illuminate\Auth\Access\AuthorizationException;
@@ -617,24 +616,6 @@ class ProyectosM81Test extends TestCase
 
     // Despacho (F1.4) y ficha de la orden.
 
-    public function test_despacho_ofrece_crear_proyecto_con_contexto_revalidado(): void
-    {
-        $this->actingAs($this->laura)->withSession([ContextoDespacho::SESION => ['proceso_id' => $this->elec->id,
-            'subarea_id' => $this->sala->id, 'activo_id' => ContextoDespacho::SIN, 'descripcion' => 'Mejorar el tablero']]);
-        $this->get(route('despacho'))->assertOk()->assertSee('Crear proyecto')->assertSee(route('proyectos.create', ['desde' => 'despacho']), false);
-        $this->get(route('proyectos.create', ['desde' => 'despacho']))->assertOk()
-            ->assertSee('Contexto precargado desde')->assertViewHas('valores', fn ($v) => $v['proceso_id'] === $this->elec->id && $v['subarea_id'] === $this->sala->id && ! isset($v['activo_id']));
-
-        // Una selección no autorizada en la sesión no precarga nada.
-        $this->actingAs($this->laura)->withSession([ContextoDespacho::SESION => ['proceso_id' => $this->hidro->id]])
-            ->get(route('proyectos.create', ['desde' => 'despacho']))->assertOk()
-            ->assertSee('no está disponible para registrar proyectos')->assertViewHas('valores', fn ($v) => ! isset($v['proceso_id']));
-
-        // Operador y Auditor no ven la acción.
-        $this->actingAs($this->pedro)->withSession([ContextoDespacho::SESION => ['proceso_id' => $this->elec->id, 'subarea_id' => 0, 'activo_id' => 0, 'descripcion' => 'x']])
-            ->get(route('despacho'))->assertOk()->assertDontSee(route('proyectos.create', ['desde' => 'despacho']), false);
-    }
-
     public function test_formulario_de_alta_muestra_solo_opciones_autorizadas(): void
     {
         $this->actingAs($this->laura)->get(route('proyectos.create'))->assertOk()
@@ -645,7 +626,7 @@ class ProyectosM81Test extends TestCase
     public function test_menu_y_rutas_aplican_los_mismos_permisos(): void
     {
         foreach ([$this->administrador, $this->laura, $this->pedro, $this->ana] as $usuario) {
-            $this->actingAs($usuario)->get(route('despacho'))->assertSee(route('proyectos.index'), false);
+            $this->actingAs($usuario)->get(route('dashboard'))->assertSee(route('proyectos.index'), false);
             $this->actingAs($usuario)->get(route('proyectos.index'))->assertOk();
         }
         // Solo quien puede registrar ve el acceso al alta.

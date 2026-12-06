@@ -3,7 +3,7 @@
         <h1 class="titulo-pagina">Tareas</h1>
         <p class="subtitulo">Qué hay que hacer, cuándo y a qué mantenimiento o proyecto pertenece. Las atrasadas se marcan en rojo con la palabra «Atrasada».</p></div>
         <div class="flex flex-wrap gap-3">
-            <a class="boton-secundario" href="{{ route('trabajo-hoy') }}"><x-icono nombre="hoy" />¿Qué vas a trabajar hoy?</a>
+            <a class="boton-secundario" href="{{ route('trabajo-hoy') }}"><x-icono nombre="hoy" />Tareas por ejecutar</a>
             @if($puedeCrear)<a class="boton" href="{{ route('tareas-trabajo.create') }}" data-nueva-tarea><x-icono nombre="mas" />Nueva tarea</a>@endif
         </div></div>
     <x-avisos />

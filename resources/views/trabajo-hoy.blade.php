@@ -1,8 +1,8 @@
-<x-layouts.cuenta title="¿Qué vas a trabajar hoy?" seccion="¿Qué vas a trabajar hoy?">
+<x-layouts.cuenta title="Tareas por ejecutar" seccion="Mantenimiento">
     <div class="encabezado-pagina">
         <div>
             <p class="antetitulo">Inicio · {{ \Carbon\Carbon::parse($hoy)->locale('es')->isoFormat('dddd D [de] MMMM [de] YYYY') }}</p>
-            <h1 class="titulo-pagina">¿Qué vas a trabajar hoy?</h1>
+            <h1 class="titulo-pagina">Tareas por ejecutar</h1>
             @if($consulta)
                 <p class="subtitulo" data-trabajo-alcance>Consulta del trabajo de tu alcance: tareas atrasadas, de hoy y de los próximos 7 días de todos los responsables, con su mantenimiento o proyecto. Tu rol no ejecuta tareas.</p>
             @else

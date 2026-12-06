@@ -72,7 +72,7 @@ class SesionController extends Controller
             $auditoria->registrar('acceso.iniciado', $usuario, $dosPasos ? ['dos_pasos'] : []);
         });
 
-        // RF-030: tras acceder se muestra «¿Qué va a trabajar hoy?» (los cuatro roles consultan procesos).
+        // Tras acceder se muestra el Panel de control.
         return redirect()->intended(route('dashboard'));
     }
 
