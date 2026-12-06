@@ -32,6 +32,22 @@ class InfraestructuraCritica extends Model
         return $this->belongsTo(Subarea::class);
     }
 
+    /** Supervisor titular (versión reducida): responsable único de la infraestructura. */
+    public function supervisor(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'supervisor_id');
+    }
+
+    public function operadores(): HasMany
+    {
+        return $this->hasMany(User::class, 'infraestructura_base_id');
+    }
+
+    public function sustituciones(): HasMany
+    {
+        return $this->hasMany(SustitucionSupervisor::class, 'infraestructura_id');
+    }
+
     public function activos(): HasMany
     {
         return $this->hasMany(Activo::class, 'infraestructura_id');

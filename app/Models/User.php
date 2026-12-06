@@ -64,7 +64,20 @@ class User extends Authenticatable
             'dos_pasos_recuperacion' => 'encrypted:array',
             'dos_pasos_confirmado_at' => 'datetime',
             'dos_pasos_ultimo_paso' => 'integer',
+            'supervisor_financiero' => 'boolean',
         ];
+    }
+
+    /** Versión reducida: infraestructura base del operador (una sola; para trabajar en otra se usa el préstamo). */
+    public function infraestructuraBase(): BelongsTo
+    {
+        return $this->belongsTo(InfraestructuraCritica::class, 'infraestructura_base_id');
+    }
+
+    /** Supervisor financiero: designación exclusiva sobre un Supervisor activo, nunca titular de una infraestructura. */
+    public function esSupervisorFinanciero(): bool
+    {
+        return $this->supervisor_financiero && $this->rol === Rol::Supervisor->value && $this->activo;
     }
 
     /** @return BelongsTo<User, $this> */

@@ -2,8 +2,12 @@
 
 namespace App\Queries\Reportes;
 
+use App\Enums\EstadoMantenimiento;
 use App\Enums\EstadoOcurrencia;
+use App\Enums\EstadoTareaTrabajo;
+use App\Enums\TipoMantenimiento;
 use App\Models\IntervencionMantenimiento;
+use App\Models\Mantenimiento;
 use App\Models\OcurrenciaMantenimiento;
 use App\Models\Operacion;
 use App\Models\PlanMantenimiento;
@@ -19,7 +23,9 @@ use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Support\Collection;
 
 /**
- * R3 (RF-090, RF-094): mantenimiento en tres secciones, en este orden y sin mezclarlas:
+ * R3 (RF-090, RF-094): mantenimiento en cuatro secciones, en este orden y sin mezclarlas:
+ * 0. mantenimientos registrados en el módulo «Mantenimientos» (preventivos, correctivos y predictivos, códigos MNT) por
+ *    fecha programada, con su responsable y sus tareas completadas;
  * 1. ocurrencias preventivas registradas (M6) por fecha programada, con su orden generada si existe;
  * 2. órdenes correctivas por fecha de reporte de la falla;
  * 3. fechas previstas calculadas con CalendarioPreventivo (las mismas del calendario M11.2): no son órdenes ni trabajo.
@@ -44,12 +50,12 @@ class ReporteMantenimiento extends DefinicionReporte
 
     public function descripcion(): string
     {
-        return 'Ocurrencias preventivas registradas, órdenes correctivas y fechas previstas calculadas, con orden e intervención registrada.';
+        return 'Mantenimientos registrados (preventivos, correctivos y predictivos), ocurrencias de planes preventivos, órdenes correctivas y fechas previstas calculadas.';
     }
 
     public function autorizado(User $actor): bool
     {
-        return $actor->can('viewAny', PlanMantenimiento::class) || $actor->can('viewAny', Operacion::class);
+        return $actor->can('viewAny', Mantenimiento::class) || $actor->can('viewAny', PlanMantenimiento::class) || $actor->can('viewAny', Operacion::class);
     }
 
     public function filtros(): array
@@ -60,12 +66,13 @@ class ReporteMantenimiento extends DefinicionReporte
     public function fechas(): array
     {
         return ['programada' => ['etiqueta' => 'Fecha programada o de reporte',
-            'descripcion' => 'Preventivo: fecha programada de la ocurrencia o fecha prevista calculada. Correctivo: fecha en que se reportó la falla.']];
+            'descripcion' => 'Mantenimiento registrado: fecha programada. Plan preventivo: fecha programada de la ocurrencia o fecha prevista calculada. Orden correctiva: fecha en que se reportó la falla.']];
     }
 
     public function tipos(): array
     {
-        return ['preventivo' => 'Preventivo registrado', 'correctivo' => 'Correctivo', 'previsto' => 'Previsto (calculado, no generado)'];
+        return ['registrado' => 'Mantenimiento registrado (módulo Mantenimientos)', 'preventivo' => 'Ocurrencia de plan preventivo', 'correctivo' => 'Orden correctiva',
+            'previsto' => 'Previsto (calculado, no generado)'];
     }
 
     public function columnas(User $actor): array
@@ -75,6 +82,7 @@ class ReporteMantenimiento extends DefinicionReporte
             new Columna('fecha', 'Fecha', 'fecha', 12), new Columna('estado', 'Estado', 'texto', 20), new Columna('orden', 'Orden', 'codigo', 16),
             new Columna('estado_orden', 'Estado de la orden', 'texto', 14), new Columna('intervencion', 'Intervención', 'texto', 14),
             new Columna('fin_intervencion', 'Intervención finalizada', 'fecha_hora', 16), new Columna('resultado', 'Resultado registrado', 'texto', 16),
+            new Columna('responsable', 'Responsable', 'texto', 18), new Columna('tareas', 'Tareas completadas', 'texto', 12),
         ];
     }
 
@@ -116,6 +124,20 @@ class ReporteMantenimiento extends DefinicionReporte
     {
         $s = $this->secciones($actor, $filtros);
         $totales = [self::total('Total de registros', $this->contar($actor, $filtros))];
+        if (isset($s['registrado'])) {
+            $registrados = $s['registrado']['consulta']();
+            $totales[] = self::total('Mantenimientos registrados', (clone $registrados)->count());
+            $porTipo = (clone $registrados)->toBase()->selectRaw('tipo, count(*) as total')->groupBy('tipo')->pluck('total', 'tipo');
+            foreach (TipoMantenimiento::cases() as $t) {
+                $totales[] = self::total('Mantenimiento · '.$t->etiqueta(), (int) ($porTipo[$t->value] ?? 0));
+            }
+            $porEstado = (clone $registrados)->toBase()->selectRaw('estado, count(*) as total')->groupBy('estado')->pluck('total', 'estado');
+            foreach (EstadoMantenimiento::cases() as $e) {
+                $totales[] = self::total('Mantenimiento · '.$e->etiqueta(), (int) ($porEstado[$e->value] ?? 0));
+            }
+            $totales[] = self::total('Mantenimientos vencidos sin finalizar', (clone $registrados)->where('fecha_programada', '<', Operacion::hoy())
+                ->whereIn('estado', [EstadoMantenimiento::Programado->value, EstadoMantenimiento::EnEjecucion->value])->count());
+        }
         if (isset($s['preventivo'])) {
             $ocurrencias = $s['preventivo']['consulta']();
             $totales[] = self::total('Ocurrencias preventivas registradas', (clone $ocurrencias)->count());
@@ -149,6 +171,14 @@ class ReporteMantenimiento extends DefinicionReporte
     {
         $secciones = [];
         $tipo = $filtros->tipo;
+        if ($actor->can('viewAny', Mantenimiento::class) && ($tipo === null || $tipo === 'registrado')) {
+            $consulta = fn () => Mantenimiento::query()->visiblePara($actor)
+                ->when($filtros->proceso, fn (Builder $q) => $q->whereHas('activo', fn (Builder $a) => $a->where('proceso_id', $filtros->proceso->id)))
+                ->when($filtros->area, fn (Builder $q) => $q->whereHas('activo.proceso', fn (Builder $p) => $p->where('area_id', $filtros->area->id)))
+                ->whereBetween('fecha_programada', [$filtros->desde, $filtros->hasta]);
+            $secciones['registrado'] = ['consulta' => $consulta, 'contar' => fn () => $consulta()->count(),
+                'filas' => fn (int $d, int $n) => $this->filasRegistrados($consulta()->orderBy('fecha_programada')->orderBy('mantenimientos.id')->skip($d)->take($n)->get())];
+        }
         if ($actor->can('viewAny', PlanMantenimiento::class)) {
             $planes = fn () => PlanMantenimiento::query()->visiblePara($actor)
                 ->when($filtros->proceso, fn (Builder $q) => $q->where('proceso_id', $filtros->proceso->id))
@@ -178,9 +208,33 @@ class ReporteMantenimiento extends DefinicionReporte
                 'filas' => fn (int $d, int $n) => $this->filasCorrectivas($consulta()->orderBy('operaciones.id')->skip($d)->take($n)->get())];
         }
 
-        // Orden fijo de las secciones: preventivo registrado, correctivo, previsto.
-        return array_filter(['preventivo' => $secciones['preventivo'] ?? null, 'correctivo' => $secciones['correctivo'] ?? null,
+        // Orden fijo de las secciones: mantenimiento registrado, ocurrencia preventiva, correctivo, previsto.
+        return array_filter(['registrado' => $secciones['registrado'] ?? null, 'preventivo' => $secciones['preventivo'] ?? null, 'correctivo' => $secciones['correctivo'] ?? null,
             'previsto' => $secciones['previsto'] ?? null]);
+    }
+
+    private function filasRegistrados(Collection $mantenimientos): array
+    {
+        $mantenimientos->load(['activo:id,codigo,nombre', 'responsable:id,name'])->loadCount([
+            'tareas as tareas_total',
+            'tareas as tareas_completadas' => fn (Builder $q) => $q->where('estado', EstadoTareaTrabajo::Completada->value),
+        ]);
+        $hoy = Operacion::hoy();
+
+        return $mantenimientos->map(function (Mantenimiento $m) use ($hoy) {
+            $vencido = ! $m->estado->cerrado() && $m->getRawOriginal('fecha_programada') < $hoy;
+
+            return [
+                'origen' => 'Mantenimiento '.mb_strtolower($m->tipo->etiqueta()), 'referencia' => "{$m->codigo} · {$m->nombre}",
+                'activo' => $m->activo ? "{$m->activo->codigo} · {$m->activo->nombre}" : null,
+                'responsable' => $m->responsable?->name ?? 'Sin responsable',
+                'tareas' => $m->tareas_total > 0 ? "{$m->tareas_completadas} de {$m->tareas_total}" : 'Sin tareas',
+                'fecha' => Formato::civil($m->getRawOriginal('fecha_programada')), 'estado' => $m->estado->etiqueta().($vencido ? ' · vencido' : ''),
+                'orden' => null, 'estado_orden' => null, 'intervencion' => null, 'fin_intervencion' => null,
+                'resultado' => $m->resultado ? mb_strimwidth((string) $m->resultado, 0, 120, '…') : null,
+                '_url' => route('mantenimientos.show', $m->id),
+            ];
+        })->all();
     }
 
     private function filasOcurrencias(User $actor, Collection $ocurrencias): array

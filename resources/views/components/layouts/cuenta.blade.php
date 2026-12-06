@@ -150,7 +150,7 @@
                 </details>
             </div>
         </header>
-        <main id="contenido" tabindex="-1" class="mx-auto max-w-7xl px-4 py-6 focus:outline-none sm:px-6 sm:py-8 lg:px-10">{{ $slot }}</main>
+        <main id="contenido" tabindex="-1" class="mx-auto max-w-7xl px-4 py-6 focus:outline-none sm:px-6 sm:py-8 lg:px-10"><x-ayuda-modulo />{{ $slot }}</main>
     </div>
 </body>
 </html>

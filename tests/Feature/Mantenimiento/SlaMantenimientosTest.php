@@ -132,6 +132,33 @@ class SlaMantenimientosTest extends TestCase
         }
     }
 
+    public function test_el_reporte_de_mantenimiento_incluye_los_mantenimientos_registrados(): void
+    {
+        // Antes el reporte solo leía planes y órdenes correctivas: un mantenimiento MNT del módulo no aparecía.
+        $correctivo = $this->correctivo('alta');
+        $preventivo = $this->correctivo(null, 'preventivo');
+        $reporte = app(CatalogoReportes::class)->obtener('mantenimiento');
+        $filtros = new FiltrosReporte('programada', '2027-05-01', '2027-05-31');
+
+        $filas = collect($reporte->filas($this->supervisor, $filtros, 0, 50))->keyBy(fn ($f) => Str::before((string) $f['referencia'], ' · '));
+        $this->assertSame('Mantenimiento correctivo', $filas[$correctivo->codigo]['origen']);
+        $this->assertSame('Mantenimiento preventivo', $filas[$preventivo->codigo]['origen']);
+        $this->assertSame($this->operador->name, $filas[$correctivo->codigo]['responsable']);
+        $this->assertSame('Sin tareas', $filas[$correctivo->codigo]['tareas']);
+        $this->assertSame('2027-05-03', $filas[$correctivo->codigo]['fecha']);
+        $totales = collect($reporte->totales($this->supervisor, $filtros))->pluck('valor', 'etiqueta');
+        $this->assertSame(2, (int) $totales['Mantenimientos registrados']);
+        $this->assertSame(1, (int) $totales['Mantenimiento · Correctivo']);
+        // Filtro por tipo y alcance: el supervisor de otra área no los ve.
+        $this->assertCount(2, $reporte->filas($this->supervisor, new FiltrosReporte('programada', '2027-05-01', '2027-05-31', tipo: 'registrado'), 0, 50));
+        $this->assertSame([], $reporte->filas($this->ajeno, $filtros, 0, 50));
+
+        $consulta = ['fecha' => 'programada', 'desde' => '2027-05-01', 'hasta' => '2027-05-31'];
+        $this->actingAs($this->supervisor)->get(route('reportes.index', ['reporte' => 'mantenimiento'] + $consulta))->assertOk()->assertSee($correctivo->codigo);
+        $xlsx = $this->actingAs($this->supervisor)->get(route('reportes.exportar', ['reporte' => 'mantenimiento', 'formato' => 'xlsx'] + $consulta))->assertOk();
+        $this->assertStringStartsWith('PK', (string) $xlsx->getContent());
+    }
+
     public function test_prioridad_solo_en_correctivos_y_version_vigente_al_fijarla(): void
     {
         $this->politica('mantenimiento', 'media', 4, 24)->assertSessionHasNoErrors();
