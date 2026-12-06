@@ -22,7 +22,6 @@ use App\Models\SolicitudCompra;
 use App\Models\User;
 use App\Policies\PresupuestoAnualPolicy;
 use App\Queries\Inventario\MaterialesDelTrabajo;
-use App\Queries\Mantenimientos\SlaMantenimiento;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -53,7 +52,6 @@ class MantenimientoController extends Controller
                 ->orWhereHas('activo', fn ($a) => $a->where('nombre', 'like', '%'.$v.'%')->orWhere('codigo', 'like', '%'.$v.'%'))));
 
         return view('mantenimientos.index', [
-            'politicasSla' => SlaMantenimiento::politicas(),
             'mantenimientos' => $consulta->with(['activo:id,codigo,nombre,infraestructura_id,proceso_id,activo', 'activo.proceso:id,area_id,activo', 'activo.infraestructura:id,codigo,nombre', 'responsable:id,name'])
                 ->withCount(['tareas', 'tareas as tareas_completadas_count' => fn ($q) => $q->where('estado', EstadoTareaTrabajo::Completada->value)])
                 ->orderByRaw("case estado when 'en_ejecucion' then 0 when 'programado' then 1 else 2 end")->orderBy('fecha_programada')
@@ -150,7 +148,6 @@ class MantenimientoController extends Controller
             'tiposMovimiento' => TipoMovimientoPresupuesto::operativos(),
             // Equipos de campo: horas-persona vigentes registradas con el cronómetro (no es dato económico).
             // Permiso de trabajo (D-36).
-            'sla' => app(SlaMantenimiento::class)->evaluar($mantenimiento),
             // Compras pedidas desde este trabajo (solo las que la cuenta puede ver).
             'comprasTrabajo' => SolicitudCompra::query()->visiblePara($request->user())
                 ->whereIn('id', DB::table('origenes_solicitud_compra')->where('mantenimiento_id', $mantenimiento->id)->select('solicitud_compra_id'))

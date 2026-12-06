@@ -37,8 +37,7 @@
                     <td class="whitespace-nowrap px-4 py-3 tabular-nums">{{ $m->fecha_programada->format('d/m/Y') }}</td>
                     <td class="px-4 py-3">{{ $m->responsable?->name ?? 'Sin asignar' }}</td>
                     <td class="px-4 py-3">@if($m->tareas_count)@php($pct = (int) round($m->tareas_completadas_count * 100 / $m->tareas_count))<span class="whitespace-nowrap tabular-nums">{{ $m->tareas_completadas_count }}/{{ $m->tareas_count }} · {{ $pct }} %</span><span class="barra mt-1 block h-1.5 w-20" aria-hidden="true"><span class="barra-relleno block {{ $pct === 100 ? 'bg-emerald-600' : '' }}" style="width: {{ $pct }}%"></span></span>@else<span class="text-slate-500">Sin tareas</span>@endif</td>
-                    <td class="px-4 py-3">@if($m->trashed())<span class="etiqueta etiqueta-peligro">Eliminado</span>@else<x-mantenimientos.estado :estado="$m->estado" />@endif
-                        @if(App\Queries\Mantenimientos\SlaMantenimiento::politicaPara($m, $politicasSla))@php($slaM = app(App\Queries\Mantenimientos\SlaMantenimiento::class)->evaluar($m, $politicasSla))<div class="mt-1"><span class="whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-semibold {{ $slaM['estado']->clase() }}" data-sla-fila="{{ $slaM['estado']->value }}" title="Plazos de atención">SLA · {{ $slaM['estado']->etiqueta() }}</span></div>@endif</td>
+                    <td class="px-4 py-3">@if($m->trashed())<span class="etiqueta etiqueta-peligro">Eliminado</span>@else<x-mantenimientos.estado :estado="$m->estado" />@endif</td>
                     <td class="px-4 py-3"><div class="flex flex-nowrap justify-end gap-2" data-acciones-mantenimiento>
                         <x-boton-icono icono="ver" :etiqueta="'Ver '.$m->codigo" :href="route('mantenimientos.show', $m)" />
                         @if($m->trashed())

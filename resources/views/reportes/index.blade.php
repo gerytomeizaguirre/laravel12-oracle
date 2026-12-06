@@ -21,8 +21,8 @@
              filtros y formatos. Solo aparecen los que la cuenta puede generar (se vuelven a autorizar al consultar y descargar). --}}
         @php
             $categorias = [
-                'Operación y mantenimiento' => ['operaciones', 'actividades', 'mantenimiento', 'slamantenimientos', 'tiempo', 'confiabilidad'],
-                'Tickets e incidencias' => ['tickets', 'sla', 'satisfaccion'],
+                'Operación y mantenimiento' => ['operaciones', 'actividades', 'mantenimiento', 'tiempo', 'confiabilidad'],
+                'Tickets e incidencias' => ['tickets'],
                 'Proyectos y recursos' => ['proyectos', 'reservas'],
                 'Inventario y compras' => ['inventario', 'compras'],
                 'Finanzas' => ['economico'],

@@ -80,8 +80,6 @@
         'usuarios.index' => ['Usuarios', 'Cuentas, roles y área de cada persona.', [
             'Dar de alta usuarios y asignar su rol y área.',
             'Activar o desactivar cuentas.']],
-        'politicas-sla.index' => ['Plazos de atención (SLA)', 'Horas de respuesta y de resolución por prioridad para tickets y correctivos.', [
-            'Registrar plazos; cada cambio crea una versión nueva.']],
         'actividades.index' => ['Actividades', 'Actividades de las órdenes de trabajo con sus tareas y su avance.', [
             'Registrar el avance y las tareas de cada actividad.']],
     ];

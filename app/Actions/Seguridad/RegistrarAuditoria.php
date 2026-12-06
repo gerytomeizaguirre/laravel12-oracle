@@ -13,7 +13,6 @@ use App\Models\CompromisoPresupuestario;
 use App\Models\ConteoInventario;
 use App\Models\Contrato;
 use App\Models\DocumentoActivo;
-use App\Models\EncuestaTicket;
 use App\Models\GarantiaContrato;
 use App\Models\Gasto;
 use App\Models\InfraestructuraCritica;
@@ -23,7 +22,6 @@ use App\Models\Operacion;
 use App\Models\OrdenCompra;
 use App\Models\Pago;
 use App\Models\PlanMantenimiento;
-use App\Models\PoliticaSla;
 use App\Models\Presupuesto;
 use App\Models\Proceso;
 use App\Models\Proveedor;
@@ -356,22 +354,10 @@ class RegistrarAuditoria
         $this->insertar($accion, 'registro_tiempo', $registro->id, null, $actor->id, $campos, $valores);
     }
 
-    /** Encuesta de satisfacción de un ticket. */
-    public function registrarEncuesta(EncuestaTicket $encuesta, User $actor, array $campos, array $valores): void
-    {
-        $this->insertar('ticket.encuesta_respondida', 'encuesta_ticket', $encuesta->id, null, $actor->id, $campos, $valores);
-    }
-
     /** Documentos del activo: alta o retiro. */
     public function registrarDocumentoActivo(string $accion, DocumentoActivo $documento, User $actor, array $campos = [], array $valores = []): void
     {
         $this->insertar($accion, 'documento_activo', $documento->id, null, $actor->id, $campos, $valores);
-    }
-
-    /** Plazos de atención (SLA): versión registrada de la política de una prioridad. */
-    public function registrarSla(string $accion, PoliticaSla $politica, User $actor, array $campos = [], array $valores = []): void
-    {
-        $this->insertar($accion, 'politica_sla', $politica->id, null, $actor->id, $campos, $valores);
     }
 
     /** Evento sobre un recurso o una de sus reservas (alta, cambio, reserva, entrega, liberación, cancelación). */

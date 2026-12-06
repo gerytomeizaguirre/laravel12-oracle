@@ -334,8 +334,6 @@
             @endif
         </div>
     </section>
-    @include('tickets.partials.sla', ['sla' => $sla])
-    @include('tickets.partials.encuesta', ['ticket' => $ticket])
     @include('solicitudes-compra.partials.compras-trabajo', ['compras' => $comprasTrabajo, 'parametro' => ['ticket' => $ticket->id]])
     @include('tickets.partials.ciclo')
 

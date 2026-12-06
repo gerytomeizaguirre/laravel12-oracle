@@ -2,7 +2,6 @@
 
 namespace App\Policies;
 
-use App\Models\EncuestaTicket;
 use App\Enums\EstadoTicket;
 use App\Enums\Rol;
 use App\Models\Operacion;
@@ -106,17 +105,6 @@ class TicketPolicy
     public function proponerResolucion(User $actor, Ticket $ticket): bool
     {
         return $this->operadorResponsable($actor, $ticket);
-    }
-
-    /**
-     * Encuesta de satisfacción: la responde una vez quien registró el ticket, cerrado, dentro de los
-     * EncuestaTicket::DIAS_PARA_RESPONDER días siguientes al cierre.
-     */
-    public function calificar(User $actor, Ticket $ticket): bool
-    {
-        return $actor->puedeAcceder() && (int) $ticket->creado_por_id === $actor->id && $ticket->estado === EstadoTicket::Cerrado
-            && $ticket->cerrado_at !== null && $ticket->cerrado_at->gte(now()->subDays(EncuestaTicket::DIAS_PARA_RESPONDER))
-            && ! $ticket->encuesta()->exists();
     }
 
     public function verificarResolucion(User $actor, Ticket $ticket): bool

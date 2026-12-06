@@ -96,7 +96,7 @@
         <p class="mt-4 text-sm text-slate-600" data-tiempo-trabajado>Tiempo trabajado registrado: <strong>{{ intdiv($minutosTrabajados, 60) }} h {{ $minutosTrabajados % 60 }} min</strong> (horas-persona del cronómetro de Mi jornada) · <a class="enlace" href="{{ route('registros-tiempo.index') }}">Ver tiempos registrados</a></p>
     </section>
 
-    @include('mantenimientos.partials.sla', ['m' => $m, 'sla' => $sla])
+    @include('mantenimientos.partials.prioridad', ['m' => $m])
 
     @include('solicitudes-compra.partials.compras-trabajo', ['compras' => $comprasTrabajo, 'parametro' => ['mantenimiento' => $m->id]])
 
