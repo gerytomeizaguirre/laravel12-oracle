@@ -511,12 +511,6 @@ class RegistrarAuditoria
         $this->insertar($accion, $tipo, $entidadId, null, $actor->id, $campos, $valores);
     }
 
-    /** Fase 5 (mejora 2): plantilla de inspección (alta, versión, estado) o inspección registrada. */
-    public function registrarInspeccion(string $accion, string $tipo, int $entidadId, User $actor, array $campos = [], array $valores = []): void
-    {
-        $this->insertar($accion, $tipo, $entidadId, null, $actor->id, $campos, $valores);
-    }
-
     private function insertar(string $accion, string $tipo, ?int $entidadId, ?int $usuarioId, ?int $actorId, array $campos, array $valores): void
     {
         // Nunca registrar credenciales, tokens, cookies ni datos personales.

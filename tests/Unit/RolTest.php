@@ -28,12 +28,11 @@ class RolTest extends TestCase
         $concedidos = array_unique(array_merge(...array_map(fn (Rol $r) => array_keys($r->permisos()), Rol::cases())));
         $this->assertEqualsCanonicalizing(array_keys(Rol::PERMISOS), $concedidos);
         // M5.3: operaciones.autorizar es exclusivo del Supervisor (ser Administrador no concede aprobar).
-        // Fase 5: el Administrador gestiona las plantillas, pero no registra inspecciones (inspecciones.registrar).
         // B-03/B-23: el Administrador no gestiona ni consulta detalle económico.
         // B-22/B-30 (D-02 §2.4, D-07 §4.4.1): no gestiona órdenes ni actividades ni hace triage de tickets por su rol.
         // Ronda 1 (decisión 5; B-30/B-17): tampoco recursos físicos, planes preventivos, proyectos ni contratos; conserva
         // la custodia de M9 (recursos.custodia) y la regularización de alcance de proveedores históricos (B-31).
-        $this->assertSame(array_values(array_diff(array_keys(Rol::PERMISOS), ['operaciones.gestionar', 'actividades.gestionar', 'actividades.ejecutar', 'operaciones.autorizar', 'recursos.gestionar', 'mantenimiento.gestionar', 'tickets.gestionar', 'tickets.supervisar', 'tickets.atender', 'proyectos.gestionar', 'contratos.gestionar', 'inspecciones.registrar', 'presupuestos.gestionar', 'presupuestos.consultar', 'proveedores.gestionar'])), array_keys(Rol::Administrador->permisos()));
+        $this->assertSame(array_values(array_diff(array_keys(Rol::PERMISOS), ['operaciones.gestionar', 'actividades.gestionar', 'actividades.ejecutar', 'operaciones.autorizar', 'recursos.gestionar', 'mantenimiento.gestionar', 'tickets.gestionar', 'tickets.supervisar', 'tickets.atender', 'proyectos.gestionar', 'contratos.gestionar', 'presupuestos.gestionar', 'presupuestos.consultar', 'proveedores.gestionar'])), array_keys(Rol::Administrador->permisos()));
         foreach (['operaciones.gestionar', 'actividades.gestionar', 'tickets.gestionar', 'tickets.supervisar', 'recursos.gestionar', 'mantenimiento.gestionar', 'proyectos.gestionar', 'contratos.gestionar'] as $operativo) {
             $this->assertSame([Rol::Supervisor], array_values(array_filter(Rol::cases(), fn (Rol $r) => $r->permite($operativo))), $operativo);
         }

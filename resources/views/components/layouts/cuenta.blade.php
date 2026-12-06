@@ -2,7 +2,7 @@
 @php
     // Menú principal ordenado según la revisión del asesor (referencia: estructura funcional de una plataforma de
     // facility management): Inicio; Órdenes de trabajo; Mantenimiento preventivo; Gestión de activos; Gestión de
-    // inventario; Checklists e inspecciones; Gestión de proveedores; Gestión de equipos de campo; Adquisiciones;
+    // inventario; Gestión de proveedores; Gestión de equipos de campo; Adquisiciones;
     // Análisis e informes; Configuración. Cada enlace aplica el mismo permiso que su ruta o su controlador.
     $u = auth()->user();
     $verTickets = $u->can('viewAny', \App\Models\Ticket::class);
@@ -19,8 +19,6 @@
         ['grupo' => 'Gestión de activos', 'ruta' => 'infraestructuras.index', 'activa' => 'infraestructuras.*', 'texto' => 'Infraestructuras críticas', 'icono' => 'infraestructura', 'visible' => $u->can('viewAny', \App\Models\InfraestructuraCritica::class)],
         ['grupo' => 'Gestión de inventario', 'ruta' => 'recursos.index', 'activa' => ['recursos.*', 'prestamos.*'], 'texto' => 'Recursos y reservas', 'icono' => 'subarea', 'visible' => $u->can('viewAny', \App\Models\Recurso::class)],
         ['grupo' => 'Gestión de inventario', 'ruta' => 'materiales.index', 'activa' => 'materiales.*', 'texto' => 'Materiales', 'icono' => 'caja', 'visible' => $u->can('viewAny', \App\Models\Material::class)],
-        ['grupo' => 'Checklists e inspecciones', 'ruta' => 'inspecciones.index', 'activa' => 'inspecciones.*', 'texto' => 'Inspecciones', 'icono' => 'exito', 'visible' => $u->can('viewAny', \App\Models\Inspeccion::class)],
-        ['grupo' => 'Checklists e inspecciones', 'ruta' => 'plantillas-inspeccion.index', 'activa' => 'plantillas-inspeccion.*', 'texto' => 'Plantillas de inspección', 'icono' => 'reportes', 'visible' => $u->can('viewAny', \App\Models\PlantillaInspeccion::class)],
         ['grupo' => 'Gestión de proveedores', 'ruta' => 'proveedores.index', 'activa' => 'proveedores.*', 'texto' => 'Proveedores', 'icono' => 'usuarios', 'visible' => $u->can('viewAny', \App\Models\Proveedor::class)],
         ['grupo' => 'Gestión de equipos de campo', 'ruta' => 'trabajo-hoy', 'activa' => 'trabajo-hoy', 'texto' => 'Tareas por ejecutar', 'icono' => 'hoy', 'visible' => $u->puedeAcceder()],
         // Equipos de campo, etapa 1: «Mi jornada» solo para quien ejecuta trabajo (Operador y Supervisor).

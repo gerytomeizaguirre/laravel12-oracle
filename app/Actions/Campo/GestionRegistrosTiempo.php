@@ -9,7 +9,6 @@ use App\Models\Mantenimiento;
 use App\Models\RegistroTiempo;
 use App\Models\TareaTrabajo;
 use App\Models\User;
-use App\Queries\Inspecciones\PermisoTrabajo;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -73,10 +72,6 @@ class GestionRegistrosTiempo
                     }
                 }
 
-                // Permiso de trabajo (D-36): registrar tiempo también es empezar el trabajo.
-                if ($mantenimiento !== null && ! PermisoTrabajo::estado($mantenimiento)['cumple']) {
-                    throw ValidationException::withMessages(['trabajo' => 'Falta el permiso de trabajo conforme de '.$mantenimiento->codigo.': regístralo desde la ficha del mantenimiento antes de iniciar.']);
-                }
                 $registro = (new RegistroTiempo)->forceFill([
                     'user_id' => $actor->id, 'tarea_trabajo_id' => $tarea?->id, 'mantenimiento_id' => $mantenimiento?->id, 'proyecto_id' => $proyectoId,
                     'inicio' => now(), 'abierto_user_id' => $actor->id, 'token_envio' => $token,

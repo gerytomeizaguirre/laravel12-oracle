@@ -46,12 +46,6 @@
         'materiales.index' => ['Materiales', 'Inventario de repuestos e insumos por almacén.', [
             'Registrar entradas, salidas y traslados; controlar lotes y vencimientos.',
             'Ver existencias y alertas de mínimo o vencimiento.']],
-        'inspecciones.index' => ['Inspecciones', 'Checklists realizados sobre un activo, incluido el permiso de trabajo antes de un mantenimiento.', [
-            'Registrar una inspección con su plantilla y sus respuestas.',
-            'Consultar resultados conformes y no conformes.']],
-        'plantillas-inspeccion.index' => ['Plantillas de inspección', 'Formularios de checklist por tipo de activo.', [
-            'Definir preguntas, valor esperado y si exigen foto.',
-            'Marcar una plantilla como permiso de trabajo obligatorio.']],
         'proveedores.index' => ['Proveedores', 'Empresas externas que ejecutan trabajos o suministran.', [
             'Alta de proveedores con su documentación.',
             'Homologarlos para los procesos donde pueden contratarse.']],

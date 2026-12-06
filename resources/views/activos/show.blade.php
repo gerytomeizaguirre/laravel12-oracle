@@ -27,8 +27,6 @@
         <a class="boton-secundario boton-sm" href="{{ route('activos.informe', $activo) }}"><x-icono nombre="descargar" class="h-4 w-4" />Informe PDF</a>
         <a class="boton-secundario boton-sm" href="{{ route('medicion.show', $activo) }}"><x-icono nombre="reportes" class="h-4 w-4" />Medidores y lecturas</a>
         <a class="boton-secundario boton-sm" href="{{ route('activos.indisponibilidad.index', $activo) }}"><x-icono nombre="reloj" class="h-4 w-4" />Indisponibilidad</a>
-        @can('viewAny', App\Models\Inspeccion::class)<a class="boton-secundario boton-sm" href="{{ route('inspecciones.index', ['activo' => $activo->id]) }}"><x-icono nombre="buscar" class="h-4 w-4" />Inspecciones</a>@endcan
-        @can('create', App\Models\Inspeccion::class)<a class="boton-secundario boton-sm" href="{{ route('inspecciones.create', ['activo' => $activo->id]) }}"><x-icono nombre="mas" class="h-4 w-4" />Registrar inspección</a>@endcan
         @can('gestionar', [App\Models\CodigoQr::class, $activo])<a class="boton-secundario boton-sm" href="{{ route('qr.activo', $activo) }}"><x-icono nombre="qr" class="h-4 w-4" />Código QR</a>@endcan
     </nav>
     <x-avisos />

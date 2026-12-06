@@ -22,7 +22,6 @@ class AuditarDescargaPrivada
         'operaciones.presupuesto.gastos.comprobantes.download' => ['comprobantes_gasto', 'comprobante', 'contractual_economica', null],
         'operaciones.presupuesto.pagos.comprobantes.download' => ['comprobantes_pago', 'comprobante', 'contractual_economica', null],
         'operaciones.presupuesto.evidencias-correccion.download' => ['evidencias_correccion_economica', 'evidencia', 'contractual_economica', null],
-        'inspecciones.foto' => ['fotos_inspeccion', 'foto', 'operativa', null],
         'activos.documentos.descargar' => ['documentos_activo', 'documento', 'operativa', null],
     ];
 
