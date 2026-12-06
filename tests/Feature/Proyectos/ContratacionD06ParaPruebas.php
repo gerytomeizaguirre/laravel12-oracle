@@ -2,44 +2,30 @@
 
 namespace Tests\Feature\Proyectos;
 
-use App\Actions\Proyectos\GestionarDesignacionContractual;
-use App\Actions\Proyectos\GestionContratos;
 use App\Actions\Proyectos\GestionHomologaciones;
 use App\Actions\Proyectos\GestionProveedores;
-use App\Enums\EstadoContrato;
-use App\Enums\FacultadContractual;
 use App\Models\Area;
-use App\Models\Contrato;
-use App\Models\DesignacionContractual;
 use App\Models\Proceso;
 use App\Models\Proveedor;
 use App\Models\User;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Str;
 
-/** Fixtures M8 con el circuito D-06 real; los tests de otros módulos conservan su foco. */
+/**
+ * Fixtures de proveedores de la versión reducida: las facultades contractuales nacen de supervisar el área y tener
+ * asignado el proceso (FacultadesContractuales), sin designaciones ni contratos del módulo anterior.
+ */
 trait ContratacionD06ParaPruebas
 {
     protected function designarContratoParaPrueba(User $admin, User $gestor, User $responsable, Area $area, Proceso $proceso): void
     {
-        foreach ([[$gestor, FacultadContractual::Gestor], [$responsable, FacultadContractual::Responsable]] as [$usuario, $facultad]) {
+        foreach ([$gestor, $responsable] as $usuario) {
             if (! $usuario->supervisaArea($area)) {
                 $area->supervisores()->syncWithoutDetaching([$usuario->id]);
             }
             if (! $usuario->tieneProcesoAsignado($proceso->id)) {
                 $proceso->usuarios()->syncWithoutDetaching([$usuario->id => ['activo' => true]]);
             }
-            if (DesignacionContractual::query()->where('user_id', $usuario->id)->where('facultad', $facultad->value)
-                ->where('area_id', $area->id)->where('proceso_id', $proceso->id)->where('activa', true)->exists()) {
-                continue;
-            }
-            app(GestionarDesignacionContractual::class)->designar($admin, [
-                'user_id' => $usuario->id, 'facultad' => $facultad->value,
-                'area_id' => $area->id, 'proceso_id' => $proceso->id,
-                'vigente_desde' => now()->format('Y-m-d H:i:s'),
-                'vigente_hasta' => now()->addYear()->format('Y-m-d H:i:s'),
-                'motivo' => 'Designación contractual para preservar regresión M8.',
-            ]);
         }
     }
 
@@ -66,20 +52,5 @@ trait ContratacionD06ParaPruebas
         ]);
 
         return $proveedor;
-    }
-
-    protected function formalizarContratoParaPrueba(User $gestor, User $responsable, Contrato $contrato,
-        string $fechaFormalizacion): Contrato
-    {
-        $this->actingAs($gestor)->post(route('contratos.documentos.store', $contrato), [
-            'version' => $contrato->version, 'token_envio' => (string) Str::uuid(), 'tipo' => 'contrato',
-            'archivo' => UploadedFile::fake()->create('contrato-firmado.pdf', 20, 'application/pdf'),
-        ])->assertRedirect()->assertSessionHasNoErrors();
-        $documento = $contrato->documentos()->where('version_contrato', $contrato->version)->latest('id')->firstOrFail();
-        app(GestionContratos::class)->cambiarEstado($responsable, $contrato, $contrato->version,
-            EstadoContrato::Formalizado, 'Formalización independiente documentada', $fechaFormalizacion,
-            $documento->id, 'Las firmas de ambas partes fueron verificadas.', true);
-
-        return $contrato->fresh();
     }
 }

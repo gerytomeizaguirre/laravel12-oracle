@@ -42,7 +42,7 @@ class MiJornadaController extends Controller
             'ejecuta' => $ejecuta,
             'tareas' => $ejecuta ? TareaTrabajo::query()->asignadaA($actor->id)->where('estado', '!=', EstadoTareaTrabajo::Completada->value)
                 ->whereDate('fecha_prevista', '<=', $hoy)
-                ->with(['mantenimiento:id,codigo,nombre,activo_id,estado', 'mantenimiento.activo:id,codigo,nombre,ubicacion', 'proyecto:id,codigo,operacion_id', 'proyecto.operacion:id,nombre'])
+                ->with(['mantenimiento:id,codigo,nombre,activo_id,estado', 'mantenimiento.activo:id,codigo,nombre,ubicacion', 'proyectoInfraestructura:id,codigo,nombre'])
                 ->orderBy('fecha_prevista')->orderBy('id')->get() : collect(),
             'mantenimientos' => $ejecuta ? Mantenimiento::query()->where('responsable_id', $actor->id)
                 ->whereIn('estado', [EstadoMantenimiento::Programado->value, EstadoMantenimiento::EnEjecucion->value])

@@ -38,8 +38,7 @@
                     <td class="px-4 py-3 font-medium text-slate-900"><a class="enlace" href="{{ route('tareas-trabajo.show', $t) }}">{{ $t->descripcion }}</a></td>
                     <td class="px-4 py-3">
                         @if($t->mantenimiento)<a class="enlace" href="{{ route('mantenimientos.show', $t->mantenimiento) }}">{{ $t->mantenimiento->codigo }}</a> · {{ $t->mantenimiento->activo?->nombre }}
-                        @elseif($t->proyecto)@can('view', $t->proyecto)<a class="enlace" href="{{ route('obra-proyecto.show', $t->proyecto) }}">Proyecto {{ $t->proyecto->codigo }}</a>@else Proyecto {{ $t->proyecto->codigo }} @endcan · {{ $t->proyecto->operacion?->nombre }}
-                            @include('tareas-trabajo.partials.vinculo', ['tarea' => $t]) @endif
+                        @elseif($t->proyectoInfraestructura)@can('view', $t->proyectoInfraestructura)<a class="enlace" href="{{ route('proyectos-infraestructura.show', $t->proyectoInfraestructura) }}">Proyecto {{ $t->proyectoInfraestructura->codigo }}</a>@else Proyecto {{ $t->proyectoInfraestructura->codigo }} @endcan · {{ $t->proyectoInfraestructura->nombre }} @endif
                     </td>
                     <td class="px-4 py-3">{{ $t->responsable?->name }}</td>
                     @php($atrasada = ! $t->trashed() && $t->atrasada())
@@ -52,7 +51,7 @@
                         @can('update', $t)<x-boton-icono icono="editar" :etiqueta="'Editar la tarea '.$t->descripcion" :href="route('tareas-trabajo.edit', $t)" />@endcan
                         @can('delete', $t)<x-boton-icono icono="papelera" tono="peligro" :etiqueta="'Eliminar la tarea '.$t->descripcion" :href="route('tareas-trabajo.show', ['tarea' => $t, 'eliminar' => $t->id])" />@endcan
                         @can('restore', $t)<x-boton-icono icono="restaurar" :etiqueta="'Restaurar la tarea '.$t->descripcion" :href="route('tareas-trabajo.show', $t)" />@endcan</div>
-                        @can('avanzar', $t)@include('tareas-trabajo.partials.ejecucion', ['tarea' => $t, 'motivo' => $motivosEjecucion[$t->id] ?? null, 'clase' => 'boton-secundario boton-sm whitespace-nowrap']) @endcan
+                        @can('avanzar', $t)<button type="button" class="boton-secundario boton-sm whitespace-nowrap" data-abrir-modal="avance-{{ $t->id }}">Registrar avance</button> @endcan
                     </div></td>
                 </tr>
             @empty
@@ -64,7 +63,7 @@
     <div class="mt-4">{{ $tareas->links() }}</div>
     @foreach($tareas as $t)
         @continue($t->trashed())
-        @if(auth()->user()->can('avanzar', $t) && ! isset($motivosEjecucion[$t->id]))
+        @if(auth()->user()->can('avanzar', $t))
             @php($bag = $errors->getBag('avance'.$t->id))
             <x-modal :id="'avance-'.$t->id" titulo="Registrar avance de la tarea" :abrir="$bag->any() || request()->integer('avance') === (int) $t->id">
                 <form method="POST" action="{{ route('tareas-trabajo.avance', $t) }}" enctype="multipart/form-data" class="space-y-4">

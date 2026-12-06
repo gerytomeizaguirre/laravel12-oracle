@@ -22,9 +22,6 @@ Route::middleware('can:viewAny,App\Models\Material')->group(function () {
     Route::post('/materiales/{material}/ajustes', [MaterialController::class, 'ajuste'])->name('materiales.ajuste');
 });
 
-// Consumo y devolución desde el trabajo: los autoriza la política de la actividad o del mantenimiento.
-Route::post('/actividades/{actividad}/materiales/{operacion}', [MaterialUsadoController::class, 'actividad'])
-    ->whereIn('operacion', ['consumo', 'devolucion'])->whereNumber('actividad')->name('actividades.materiales');
 Route::post('/mantenimientos/{mantenimiento}/materiales/{operacion}', [MaterialUsadoController::class, 'mantenimiento'])
     ->whereIn('operacion', ['consumo', 'devolucion'])->whereNumber('mantenimiento')->name('mantenimientos.materiales');
 

@@ -76,10 +76,10 @@ class ReporteMantenimientoTest extends TestCase
         $this->assertSame('Sin tareas', $filas[$correctivo->codigo]['tareas']);
         $this->assertSame('2027-05-03', $filas[$correctivo->codigo]['fecha']);
         $totales = collect($reporte->totales($this->supervisor, $filtros))->pluck('valor', 'etiqueta');
-        $this->assertSame(2, (int) $totales['Mantenimientos registrados']);
+        $this->assertSame(2, (int) $totales['Total de registros']);
         $this->assertSame(1, (int) $totales['Mantenimiento · Correctivo']);
         // Filtro por tipo y alcance: el supervisor de otra área no los ve.
-        $this->assertCount(2, $reporte->filas($this->supervisor, new FiltrosReporte('programada', '2027-05-01', '2027-05-31', tipo: 'registrado'), 0, 50));
+        $this->assertCount(1, $reporte->filas($this->supervisor, new FiltrosReporte('programada', '2027-05-01', '2027-05-31', tipo: 'correctivo'), 0, 50));
         $this->assertSame([], $reporte->filas($this->ajeno, $filtros, 0, 50));
 
         $consulta = ['fecha' => 'programada', 'desde' => '2027-05-01', 'hasta' => '2027-05-31'];

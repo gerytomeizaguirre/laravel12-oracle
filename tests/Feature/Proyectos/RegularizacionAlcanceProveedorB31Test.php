@@ -2,17 +2,13 @@
 
 namespace Tests\Feature\Proyectos;
 
-use App\Actions\Proyectos\GestionContratos;
 use App\Actions\Proyectos\GestionHomologaciones;
 use App\Actions\Proyectos\RegularizarAlcanceProveedor;
-use App\Enums\EstadoContrato;
 use App\Enums\TipoProveedor;
 use App\Models\Area;
 use App\Models\DocumentoProveedor;
-use App\Models\Operacion;
 use App\Models\Proceso;
 use App\Models\Proveedor;
-use App\Models\Proyecto;
 use App\Models\User;
 use App\Models\VersionProveedor;
 use Illuminate\Auth\Access\AuthorizationException;
@@ -21,7 +17,6 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
-use Illuminate\Validation\ValidationException;
 use Tests\TestCase;
 
 /**
@@ -234,7 +229,7 @@ class RegularizacionAlcanceProveedorB31Test extends TestCase
         $this->assertSame(0, DB::table('solicitudes_homologacion')->count());
     }
 
-    public function test_gestor_completa_el_tipo_despues_con_version_rehomologa_y_sin_homologacion_no_formaliza(): void
+    public function test_gestor_completa_el_tipo_despues_con_version_y_rehomologa(): void
     {
         $historico = $this->historico();
         // Antes de regularizar, el Gestor no puede fijar el tipo.
@@ -260,18 +255,8 @@ class RegularizacionAlcanceProveedorB31Test extends TestCase
         $this->assertSame(['antes' => null, 'despues' => 'empresa'],
             json_decode((string) DB::table('eventos_auditoria')->where('accion', 'proveedor.actualizado')->sole()->valores, true)['tipo']);
 
-        // Sin homologación vigente, un contrato con el proveedor no se formaliza.
+        // Sin homologación vigente todavía.
         $this->assertFalse(GestionHomologaciones::homologadoPara($fresco, $this->area->id, $this->proceso->id));
-        $contrato = app(GestionContratos::class)->crear($this->gestor, $this->proyecto(), [
-            'token_envio' => (string) Str::uuid(), 'referencia' => 'B31-REG-1', 'objeto' => 'Servicio regularizado', 'alcance' => 'Servicio',
-            'valor' => '100.00', 'moneda' => 'HNL', 'fecha_inicio' => now()->subDay()->toDateString(),
-            'fecha_vencimiento' => now()->addDays(30)->toDateString(), 'proveedor_ids' => [$historico->id], 'requiere_garantia' => false]);
-        try {
-            $this->formalizarContratoParaPrueba($this->gestor, $this->responsable, $contrato, now()->toDateTimeString());
-            $this->fail('Sin homologación vigente no se formaliza.');
-        } catch (ValidationException) {
-            $this->assertSame(EstadoContrato::Borrador, $contrato->fresh()->estado);
-        }
 
         // Homologación sobre la versión vigente (3), con evidencia privada en el expediente (DOC-02), por el Responsable;
         // un cambio de tipo posterior la deja sin efecto.
@@ -285,8 +270,6 @@ class RegularizacionAlcanceProveedorB31Test extends TestCase
         $this->actingAs($this->gestor)->put(route('proveedores.update', $historico), $base + ['version' => 3, 'tipo' => 'persona',
             'motivo' => 'Se acreditó que es un profesional individual.'])->assertSessionHasNoErrors();
         $this->assertFalse(GestionHomologaciones::homologadoPara($historico->fresh(), $this->area->id, $this->proceso->id));
-        // La regularización administrativa no alteró el contrato existente.
-        $this->assertSame(EstadoContrato::Borrador, $contrato->fresh()->estado);
     }
 
     public function test_b09_la_ficha_aplica_las_reglas_generales_de_homologacion_sin_listas_por_tipo(): void
@@ -295,17 +278,5 @@ class RegularizacionAlcanceProveedorB31Test extends TestCase
         $this->actingAs($this->gestor)->get(route('proveedores.show', $proveedor))->assertOk()
             ->assertSee('data-reglas-homologacion', false)->assertSee('Aplican las reglas generales de homologación')
             ->assertDontSee('debe ratificar los documentos mínimos');
-    }
-
-    private function proyecto(): Proyecto
-    {
-        $orden = Operacion::factory()->create(['area_id' => $this->area->id, 'proceso_id' => $this->proceso->id, 'supervisor_id' => $this->gestor->id]);
-        $proyecto = (new Proyecto)->forceFill([
-            'codigo' => 'PRY-B31R-'.Str::random(4), 'token_envio' => (string) Str::uuid(), 'operacion_id' => $orden->id,
-            'alcance' => 'Proyecto para regularización B-31', 'modalidad' => 'externa', 'version' => 1, 'creado_por_id' => $this->gestor->id,
-        ]);
-        $proyecto->save();
-
-        return $proyecto;
     }
 }

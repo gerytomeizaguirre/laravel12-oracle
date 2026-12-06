@@ -2,22 +2,9 @@
 
 namespace Tests\Feature\Integracion;
 
-use App\Actions\Activos\GestionarIndisponibilidad;
-use App\Actions\Proyectos\GestionarDesignacionContractual;
-use App\Actions\Proyectos\GestionProveedores;
-use App\Enums\EstadoOperacion;
-use App\Enums\FacultadContractual;
-use App\Models\Actividad;
-use App\Models\Area;
-use App\Models\Operacion;
-use App\Models\User;
-use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
-use Illuminate\Support\Str;
-use Tests\Feature\Activos\ContextoActivos;
-use Tests\Feature\Operaciones\ConAutorizacionTecnica;
 use Tests\TestCase;
 
 /**
@@ -27,59 +14,7 @@ use Tests\TestCase;
  */
 class InteraccionesB26B31Test extends TestCase
 {
-    use ConAutorizacionTecnica, ContextoActivos, RefreshDatabase;
-
-    public function test_bitacora_conserva_las_claves_de_cada_entrega_sin_textos_libres_ni_cruces(): void
-    {
-        $this->travelTo(CarbonImmutable::create(2027, 3, 1, 8, 0, 0, Operacion::ZONA));
-        $admin = User::factory()->administrador()->create();
-        $area = Area::factory()->create();
-        $proceso = $this->proceso(['area_id' => $area->id]);
-        $bomba = $this->activo($proceso, $this->tipo([$proceso]));
-        $laura = User::factory()->rol('supervisor')->create(['area_id' => $area->id]);
-        $area->supervisores()->attach($laura->id);
-        $pedro = User::factory()->rol('operador')->create(['area_id' => $area->id]);
-        foreach ([$laura, $pedro] as $persona) {
-            $proceso->usuarios()->attach($persona, ['activo' => true]);
-        }
-
-        // B-26: período B-25 e intervención vinculada.
-        $periodo = app(GestionarIndisponibilidad::class)->abrir($laura, $bomba,
-            ['causa' => 'Fuga en el sello de la bomba', 'programada' => '0', 'token_apertura' => (string) Str::uuid()]);
-        $orden = Operacion::factory()->en($area, $laura)->create(['proceso_id' => $proceso->id, 'activo_id' => $bomba->id]);
-        Actividad::factory()->en($orden, $pedro)->create();
-        $this->autorizarAlcanceVigente($orden);
-        $orden->forceFill(['estado' => EstadoOperacion::EnEjecucion])->save();
-        $this->travelTo(CarbonImmutable::create(2027, 3, 1, 10, 0, 0, Operacion::ZONA));
-        $this->actingAs($pedro)->post(route('operaciones.intervencion.store', $orden), [
-            'tipo' => 'correctiva', 'resultado' => 'resuelta', 'ejecutor_id' => $pedro->id, 'periodo_indisponibilidad_id' => $periodo->id,
-            'inicio_real' => '2027-03-01T08:30', 'fin_real' => '2027-03-01T09:15', 'diagnostico' => 'Sello desgastado en la cara rotativa.',
-            'trabajo_realizado' => 'Cambio del sello y purga de la línea.', 'observaciones' => '', 'recomendaciones' => '',
-        ])->assertSessionHasNoErrors();
-
-        // B-31: proveedor persona individual.
-        app(GestionarDesignacionContractual::class)->designar($admin, ['user_id' => $laura->id, 'facultad' => FacultadContractual::Gestor->value,
-            'area_id' => $area->id, 'proceso_id' => $proceso->id, 'vigente_desde' => now()->format('Y-m-d H:i:s'),
-            'vigente_hasta' => now()->addYear()->format('Y-m-d H:i:s'), 'motivo' => 'Designación para la prueba cruzada.']);
-        $proveedor = app(GestionProveedores::class)->crear($laura, ['token_envio' => (string) Str::uuid(), 'tipo' => 'persona',
-            'area_id' => $area->id, 'proceso_id' => $proceso->id, 'razon_social' => 'Rosa Elvira Mejía', 'contacto_comercial' => 'Rosa Mejía',
-            'correo' => 'rmejia@ejemplo.test', 'telefono' => '3333-4444']);
-
-        $intervencion = DB::table('eventos_auditoria')->where('accion', 'operacion.intervencion_registrada')->sole();
-        $alta = DB::table('eventos_auditoria')->where('accion', 'proveedor.creado')->sole();
-        $valoresIntervencion = json_decode((string) $intervencion->valores, true);
-        $valoresAlta = json_decode((string) $alta->valores, true);
-        $this->assertSame(['antes' => null, 'despues' => $periodo->id], $valoresIntervencion['periodo_indisponibilidad_id']);
-        $this->assertSame('persona', $valoresAlta['tipo']);
-        $this->assertSame((int) $proveedor->id, (int) $alta->entidad_id);
-        // Cada entidad conserva solo sus claves: el tipo no aparece en la orden ni el período en el proveedor.
-        $this->assertArrayNotHasKey('tipo', $valoresIntervencion);
-        $this->assertArrayNotHasKey('periodo_indisponibilidad_id', $valoresAlta);
-        $bitacora = DB::table('eventos_auditoria')->get()->toJson(JSON_UNESCAPED_UNICODE);
-        foreach (['Fuga en el sello', 'Sello desgastado', 'Rosa Elvira', 'rmejia', '3333-4444'] as $texto) {
-            $this->assertStringNotContainsString($texto, $bitacora);
-        }
-    }
+    use RefreshDatabase;
 
     public function test_inventario_y_orden_de_migraciones_y_rutas_sin_duplicados(): void
     {
@@ -106,7 +41,7 @@ class InteraccionesB26B31Test extends TestCase
 
         $nombres = collect(Route::getRoutes()->getRoutes())->map(fn ($r) => $r->getName())->filter()->values();
         $this->assertSame([], $nombres->duplicates()->values()->all());
-        foreach (['operaciones.intervencion.store', 'operaciones.intervencion.update', 'activos.indisponibilidad.index',
+        foreach (['activos.indisponibilidad.index',
             'proveedores.store', 'proveedores.update', 'proveedores.show'] as $nombre) {
             $this->assertContains('auth', Route::getRoutes()->getByName($nombre)->gatherMiddleware(), $nombre);
         }

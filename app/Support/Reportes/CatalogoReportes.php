@@ -4,15 +4,10 @@ namespace App\Support\Reportes;
 
 use App\Enums\Rol;
 use App\Models\User;
-use App\Queries\Reportes\ReporteActividades;
 use App\Queries\Reportes\ReporteCompras;
 use App\Queries\Reportes\ReporteConfiabilidad;
-use App\Queries\Reportes\ReporteEconomico;
 use App\Queries\Reportes\ReporteInventario;
 use App\Queries\Reportes\ReporteMantenimiento;
-use App\Queries\Reportes\ReporteOperaciones;
-use App\Queries\Reportes\ReporteProyectos;
-use App\Queries\Reportes\ReporteReservas;
 use App\Queries\Reportes\ReporteTickets;
 use App\Queries\Reportes\ReporteTiempo;
 
@@ -36,13 +31,8 @@ class CatalogoReportes
     public const MAX_DIAS = 366;
 
     private const REPORTES = [
-        'operaciones' => ReporteOperaciones::class,
-        'actividades' => ReporteActividades::class,
         'mantenimiento' => ReporteMantenimiento::class,
         'tickets' => ReporteTickets::class,
-        'proyectos' => ReporteProyectos::class,
-        'reservas' => ReporteReservas::class,
-        'economico' => ReporteEconomico::class,
         'inventario' => ReporteInventario::class,
         'compras' => ReporteCompras::class,
         'tiempo' => ReporteTiempo::class,

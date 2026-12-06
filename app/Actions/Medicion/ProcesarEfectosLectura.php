@@ -2,12 +2,9 @@
 
 namespace App\Actions\Medicion;
 
-use App\Actions\Mantenimiento\EvaluarPlanUso;
 use App\Enums\EstadoLectura;
-use App\Enums\Periodicidad;
 use App\Enums\TipoVariableMedicion;
 use App\Models\LecturaMedidor;
-use App\Models\PlanMantenimiento;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Throwable;
@@ -15,7 +12,6 @@ use Throwable;
 /**
  * Efectos de una lectura VÁLIDA, una sola vez (marca condicional `efectos_at`) y después del commit que la validó:
  * - condición: evaluación de la regla del medidor y alerta interna (EvaluarCondicion), en la misma transacción que la marca;
- * - uso acumulado: evaluación de los planes por uso del medidor (EvaluarPlanUso), cada uno en su transacción.
  * Un fallo aquí nunca revierte la lectura ya confirmada: queda registrado y el programador vuelve a evaluar los planes
  * por uso y las lecturas sin efectos procesados.
  */
@@ -23,7 +19,6 @@ class ProcesarEfectosLectura
 {
     public function __construct(
         private EvaluarCondicion $condicion,
-        private EvaluarPlanUso $planes,
     ) {}
 
     public function despuesDelCommit(LecturaMedidor $lectura): void
@@ -56,18 +51,8 @@ class ProcesarEfectosLectura
 
             return;
         }
-        if ($lectura === null || $lectura->medidor->variable->tipo !== TipoVariableMedicion::UsoAcumulado) {
-            return;
-        }
-        $planes = PlanMantenimiento::query()->where('activo', true)->where('medidor_id', $lectura->medidor_id)
-            ->whereIn('periodicidad', [Periodicidad::Uso->value, Periodicidad::TiempoYUso->value])->orderBy('id')->pluck('id');
-        foreach ($planes as $planId) {
-            try {
-                $this->planes->ejecutar((int) $planId, origen: $origen);
-            } catch (Throwable $error) {
-                Log::warning('Lecturas: no se pudo evaluar un plan por uso.', ['plan_id' => $planId, 'error' => class_basename($error)]);
-            }
-        }
+        // Versión reducida: el uso acumulado alimenta el análisis predictivo (prediccion:avisos); los planes por uso
+        // anteriores se retiraron.
     }
 
     /** Red de seguridad del programador: lecturas válidas cuyos efectos no llegaron a procesarse. */

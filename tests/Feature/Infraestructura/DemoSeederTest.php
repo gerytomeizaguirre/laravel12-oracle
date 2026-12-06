@@ -4,7 +4,6 @@ namespace Tests\Feature\Infraestructura;
 
 use App\Models\Activo;
 use App\Models\Area;
-use App\Models\Contrato;
 use App\Models\InfraestructuraCritica;
 use App\Models\Mantenimiento;
 use App\Models\Moneda;
@@ -13,7 +12,7 @@ use App\Models\Operacion;
 use App\Models\PresupuestoAnual;
 use App\Models\Proceso;
 use App\Models\Proveedor;
-use App\Models\Proyecto;
+use App\Models\ProyectoInfraestructura;
 use App\Models\ReportePublico;
 use App\Models\Subarea;
 use App\Models\TareaTrabajo;
@@ -57,7 +56,7 @@ class DemoSeederTest extends TestCase
         $this->travelTo(CarbonImmutable::create(2026, 12, 2, 9, 0, 0, Operacion::ZONA));
         $this->seed(DemoInfraestructuraSeeder::class);
         $conteos = fn () => [InfraestructuraCritica::count(), Activo::count(), Mantenimiento::count(), TareaTrabajo::count(),
-            MovimientoPresupuesto::count(), ReportePublico::count(), Proyecto::count(), User::count()];
+            MovimientoPresupuesto::count(), ReportePublico::count(), ProyectoInfraestructura::count(), User::count()];
         $primero = $conteos();
         $this->seed(DemoInfraestructuraSeeder::class);
         $this->assertSame($primero, $conteos());
@@ -66,12 +65,12 @@ class DemoSeederTest extends TestCase
         $this->assertGreaterThanOrEqual(7, InfraestructuraCritica::count());
         $this->assertGreaterThanOrEqual(12, Activo::count());
         foreach ([Area::class, Proceso::class, Subarea::class, Ticket::class,
-            Proyecto::class, Contrato::class, Proveedor::class, PresupuestoAnual::class, ReportePublico::class, User::class] as $modelo) {
+            ProyectoInfraestructura::class, Proveedor::class, PresupuestoAnual::class, ReportePublico::class, User::class] as $modelo) {
             $this->assertGreaterThanOrEqual(5, $modelo::count(), $modelo);
         }
         $this->assertSame(1, Moneda::count());
-        $this->assertGreaterThanOrEqual(7, Proyecto::count());
-        $this->assertGreaterThanOrEqual(7, Contrato::count());
+        $this->assertGreaterThanOrEqual(7, ProyectoInfraestructura::count());
+        $this->assertGreaterThanOrEqual(17, TareaTrabajo::query()->whereNotNull('proyecto_infraestructura_id')->count());
         $this->assertGreaterThanOrEqual(6, Ticket::count());
         $this->assertGreaterThanOrEqual(7, ReportePublico::count());
         foreach (Activo::query()->where('codigo', 'like', 'DEMO-%')->get() as $activo) {
@@ -88,11 +87,12 @@ class DemoSeederTest extends TestCase
         $this->assertSame(100.0, $p->porcentajeAsignado());
         $areaA = Area::query()->where('codigo', 'DEMO-A')->firstOrFail();
         $areaC = Area::query()->where('codigo', 'DEMO-C')->firstOrFail();
-        // A: 400,000 − 18,500 (gasto que liquida su compromiso: no se cuenta dos veces) − 42,000 − 8,500 − 65,000.
-        $this->assertSame(26170000, $p->balanceArea($areaA->id)['disponible']);
+        // A: 400,000 − 18,500 (gasto que liquida su compromiso: no se cuenta dos veces) − 42,000 − 8,500.
+        $this->assertSame(32670000, $p->balanceArea($areaA->id)['disponible']);
         $this->assertSame(29035000, $p->balanceArea(Area::query()->where('codigo', 'DEMO-B')->value('id'))['disponible']);
-        $this->assertSame(7890000, $p->balanceArea($areaC->id)['disponible']);
-        foreach (['DEMO-A', 'DEMO-B', 'DEMO-C'] as $codigo) {
+        // C: sin movimientos (los de los proyectos del módulo anterior se retiraron de la demostración).
+        $this->assertSame(25000000, $p->balanceArea($areaC->id)['disponible']);
+        foreach (['DEMO-A', 'DEMO-B'] as $codigo) {
             $area = Area::query()->where('codigo', $codigo)->firstOrFail();
             $this->assertGreaterThanOrEqual(7, MovimientoPresupuesto::query()->where('presupuesto_anual_id', $p->id)
                 ->where('area_id', $area->id)->count(), $codigo);
@@ -121,10 +121,6 @@ class DemoSeederTest extends TestCase
         $this->flushSession();
         $this->actingAs($admin)->get(route('presupuestos-anuales.show', $p))->assertOk()->assertSee('Datos demostrativos');
 
-        // Calendario: mantenimientos (preventivos y correctivos) y tareas de trabajo dentro del alcance.
-        $this->flushSession();
-        $this->actingAs($supervisor)->get(route('calendario', ['vista' => 'agenda', 'fecha' => '2026-12-01', 'hasta' => '2026-12-31']))->assertOk()
-            ->assertSee('Preventivo de bomba centrífuga')->assertSee('Correctivo: switch de piso 3 sin enlace')->assertSee('Prueba de autonomía de baterías');
         // Campana: al menos cinco avisos para operadores y supervisores de la demo.
         foreach (['operador@demo.sigo', 'operador2@demo.sigo', 'operador3@demo.sigo', 'supervisor@demo.sigo', 'supervisor2@demo.sigo',
             'admin@demo.sigo', 'auditor@demo.sigo', 'auditor2@demo.sigo'] as $correo) {

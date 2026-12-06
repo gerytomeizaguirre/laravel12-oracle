@@ -2,20 +2,10 @@
 
 namespace App\Providers;
 
-use App\Contracts\Operaciones\ControlFinancieroOrden;
-use App\Contracts\Operaciones\ControlIncidenciasOrden;
-use App\Contracts\Proyectos\ControlConformidadEntregables;
-use App\Contracts\Proyectos\ControlPreparacionProyecto;
-use App\Contracts\Proyectos\IndicadoresFinancierosProyecto;
 use App\Enums\Rol;
 use App\Models\ReasignacionPresupuesto;
 use App\Models\User;
 use App\Queries\Medicion\CatalogoVariables;
-use App\Queries\Operaciones\IncidenciasSinVinculo;
-use App\Queries\Presupuestos\ControlFinancieroCierre;
-use App\Queries\Proyectos\ConformidadEntregablesProyecto;
-use App\Queries\Proyectos\FinanzasProyectoNoDisponibles;
-use App\Queries\Proyectos\PreparacionModalidadProyecto;
 use App\Support\Mantenimientos\AvisosTareas;
 use App\Support\Organizacion\AlcanceInfraestructura;
 use Illuminate\Auth\Events\Login;
@@ -34,15 +24,6 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        // M7.4 comprueba únicamente tickets vinculados expresamente.
-        $this->app->bind(ControlIncidenciasOrden::class, IncidenciasSinVinculo::class);
-        // B-08: M10 acredita el requisito financiero con un cierre confirmado por un conciliador independiente.
-        $this->app->bind(ControlFinancieroOrden::class, ControlFinancieroCierre::class);
-        // M8.2–M8.3: preparación contractual, operativa y de ejecutores antes de iniciar la ejecución.
-        $this->app->bind(ControlPreparacionProyecto::class, PreparacionModalidadProyecto::class);
-        // M8.4: conformidad individual de entregables como requisito de la recepción técnica global M5 (no la decide).
-        $this->app->bind(ControlConformidadEntregables::class, ConformidadEntregablesProyecto::class);
-        $this->app->bind(IndicadoresFinancierosProyecto::class, FinanzasProyectoNoDisponibles::class);
         // Fase 4 (D-03): catálogo de variables de medición, leído una vez por petición.
         $this->app->scoped(CatalogoVariables::class);
     }

@@ -188,14 +188,13 @@ class MantenimientosTareasFase1Test extends TestCase
 
         $html = $this->contenidoPrincipal($this->actingAs($this->supervisor)->get(route('dashboard'))->assertOk());
         foreach (['data-contador="infraestructuras"', 'data-contador="activos"', 'data-contador="mant_atrasados"', 'data-contador="tareas_atrasadas"',
-            'Atrasos', $m->codigo, 'Revisión atrasada del tablero', 'Incidencias por atender', 'Breaker disparado en planta', route('panel.indicadores')] as $texto) {
+            'Atrasos', $m->codigo, 'Revisión atrasada del tablero', 'Incidencias por atender', 'Breaker disparado en planta'] as $texto) {
             $this->assertStringContainsString($texto, $html);
         }
         // Sin tareas eliminadas ni incidencias de otra área, y sin los bloques heredados del panel anterior.
         foreach (['Tarea atrasada retirada', 'Falla de otra área', 'Total accesible', 'Recursos y reservas', 'Situación financiera', 'Órdenes abiertas por fecha límite'] as $texto) {
             $this->assertStringNotContainsString($texto, $html);
         }
-        $this->actingAs($this->supervisor)->get(route('panel.indicadores'))->assertOk()->assertSee('Indicadores detallados')->assertSee('Total accesible');
 
         // Operador: sus atrasos, sin datos ajenos; Administrador y Auditor (versión reducida: consulta todo) sin error.
         $this->actingAs($this->operador)->get(route('dashboard'))->assertOk()->assertSee('Revisión atrasada del tablero')->assertDontSee('Falla de otra área');

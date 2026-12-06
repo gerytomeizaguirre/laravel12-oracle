@@ -6,17 +6,12 @@ use App\Actions\Mantenimientos\GestionMantenimientos;
 use App\Actions\Mantenimientos\GestionReportesPublicos;
 use App\Actions\Mantenimientos\GestionTareasTrabajo;
 use App\Actions\Presupuestos\GestionPresupuestoAnual;
-use App\Actions\Proyectos\CrearProyecto;
-use App\Actions\Proyectos\GestionarDesignacionContractual;
-use App\Actions\Proyectos\GestionContratos;
 use App\Actions\Proyectos\GestionProveedores;
 use App\Actions\Tickets\GestionTickets;
 use App\Enums\EstadoTareaTrabajo;
 use App\Models\Activo;
 use App\Models\Area;
 use App\Models\CategoriaPresupuestaria;
-use App\Models\Contrato;
-use App\Models\DesignacionContractual;
 use App\Models\InfraestructuraCritica;
 use App\Models\Mantenimiento;
 use App\Models\Moneda;
@@ -25,7 +20,6 @@ use App\Models\Operacion;
 use App\Models\PresupuestoAnual;
 use App\Models\Proceso;
 use App\Models\Proveedor;
-use App\Models\Proyecto;
 use App\Models\ReportePublico;
 use App\Models\Subarea;
 use App\Models\Ticket;
@@ -48,6 +42,8 @@ use RuntimeException;
  */
 class DemoAmpliacionSeeder extends Seeder
 {
+    use CreaProyectosDemo;
+
     private User $admin;
 
     private User $laura;
@@ -244,45 +240,19 @@ class DemoAmpliacionSeeder extends Seeder
             }
         }
 
-        // Proyectos (cinco en total) con tareas de obra; algunos con compromiso en el presupuesto.
-        $crearProyecto = app(CrearProyecto::class);
-        $proyectos = [
-            ['Ampliación de la red de agua potable (demo)', 'externa', $hidro, $this->carlos, -6, 4],
-            ['Instalación de paneles solares en biblioteca (demo)', 'mixta', $elec, $this->laura, 2, 6],
-            ['Modernización del sistema de videovigilancia (demo)', 'externa', $tic, $this->carlos, -3, 3],
-            ['Remodelación de laboratorios de química (demo)', 'interna', $obras, $this->laura, 5, 8],
-        ];
-        foreach ($proyectos as [$nombre, $modalidad, $proceso, $sup, $inicioDias, $meses]) {
-            if (Proyecto::query()->whereHas('operacion', fn ($q) => $q->where('nombre', $nombre))->exists()) {
-                continue;
-            }
-            $proyecto = $crearProyecto->ejecutar($sup, ['nombre' => $nombre, 'objetivo' => 'Objetivo demostrativo: '.mb_strtolower($nombre),
-                'alcance' => 'Diseño, adquisición, ejecución y puesta en marcha (demo).', 'modalidad' => $modalidad, 'proceso_id' => $proceso->id,
-                'subarea_id' => null, 'activo_id' => null, 'supervisor_id' => $sup->id, 'coordinador_id' => null, 'prioridad' => 'media',
-                'fecha_inicio' => $h->addDays($inicioDias)->toDateString(), 'fecha_limite' => $h->addMonths($meses)->toDateString()], (string) Str::uuid());
-            $operador = match ($proceso->codigo) {
-                'DEMO-HIDRO' => $this->maria, 'DEMO-TIC' => $this->jose, default => $this->pedro
-            };
-            foreach ([['Levantamiento en sitio', 0], ['Especificaciones técnicas', 1], ['Cotizaciones de proveedores', 5]] as [$d, $dias]) {
-                $tareas->crearEnProyecto($sup, $proyecto, ['descripcion' => $d.' (demo)', 'responsable_id' => $operador->id, 'fecha_prevista' => $h->addDays($dias)->toDateString()]);
-            }
-            if ($proceso->codigo === 'DEMO-ELEC') {
-                $presupuestos->registrarMovimiento($sup, $proyecto, ['tipo' => 'compromiso', 'descripcion' => 'Anticipo de paneles solares (demo)',
-                    'fecha' => $h->toDateString(), 'monto' => '65000']);
-            }
+        // Proyectos de infraestructura (cinco en total con el de la subestación) con tareas de personal propio.
+        $infraFrio = InfraestructuraCritica::query()->where('codigo', 'DEMO-INF-REFRI')->firstOrFail();
+        foreach ([
+            ['Ampliación de la red de agua potable (demo)', 'hibrida', $infraHidro, $this->carlos, $this->maria],
+            ['Instalación de paneles solares en biblioteca (demo)', 'hibrida', $infraElec, $this->laura, $this->pedro],
+            ['Modernización del sistema de videovigilancia (demo)', 'hibrida', $infraSeg, $this->carlos, $this->jose],
+            ['Remodelación de laboratorios de química (demo)', 'interna', $infraFrio, $this->laura, $this->pedro],
+        ] as [$nombre, $modalidad, $infra, $sup, $operador]) {
+            $this->proyectoDemo($sup, $nombre, $modalidad, $infra,
+                [['Levantamiento en sitio (demo)', 0], ['Especificaciones técnicas (demo)', 1], ['Cotizaciones de proveedores (demo)', 5]], $operador, $h);
         }
 
-        // Contratación: designación de gestor contractual, proveedores y contratos en proyectos no internos.
-        $designaciones = app(GestionarDesignacionContractual::class);
-        foreach ([[$this->laura, 'DEMO-C', $obras], [$this->laura, 'DEMO-A', $elec], [$this->carlos, 'DEMO-D', $hidro], [$this->carlos, 'DEMO-E', $tic]] as [$sup, $codigoArea, $proceso]) {
-            $area = Area::query()->where('codigo', $codigoArea)->firstOrFail();
-            $clave = implode('|', [$sup->id, 'gestor', $area->id, $proceso->id]);
-            if (! DesignacionContractual::query()->where('clave_alcance', $clave)->exists()) {
-                $designaciones->designar($this->admin, ['user_id' => $sup->id, 'facultad' => 'gestor', 'area_id' => $area->id, 'proceso_id' => $proceso->id,
-                    'vigente_desde' => now()->format('Y-m-d H:i:s'), 'vigente_hasta' => now()->addYear()->format('Y-m-d H:i:s'),
-                    'motivo' => 'Designación demostrativa para la presentación académica.']);
-            }
-        }
+        // Proveedores y contratistas de la demostración.
         $proveedores = app(GestionProveedores::class);
         $listaProveedores = [
             ['Constructora Valle Verde S. de R.L. (demo)', $this->laura, $obras, 'DEMO-C'],
@@ -299,25 +269,6 @@ class DemoAmpliacionSeeder extends Seeder
                     'correo' => 'contacto'.($i + 1).'@proveedor-demo.test', 'telefono' => '2200-00'.str_pad((string) ($i + 1), 2, '0', STR_PAD_LEFT),
                     'direccion' => 'Tegucigalpa (demo)', 'tipo' => 'empresa', 'area_id' => Area::query()->where('codigo', $codigoArea)->value('id'), 'proceso_id' => $proceso->id]);
         }
-        $contratos = app(GestionContratos::class);
-        $porNombre = fn (string $n) => Proyecto::query()->whereHas('operacion', fn ($q) => $q->where('nombre', $n))->firstOrFail();
-        foreach ([
-            ['CT-OBRA-01', 'Obra civil de la subestación', 'Construcción de subestación eléctrica (demo)', 'Constructora Valle Verde S. de R.L. (demo)', $this->laura, '120000', -15, 150],
-            ['CT-ELEC-01', 'Suministro de transformador', 'Construcción de subestación eléctrica (demo)', 'Electro Soluciones del Norte (demo)', $this->laura, '85000', 3, 60],
-            ['CT-HIDRO-01', 'Tubería y accesorios para red de agua', 'Ampliación de la red de agua potable (demo)', 'Hidráulica Centroamericana (demo)', $this->carlos, '64000', 1, 90],
-            ['CT-SEG-01', 'Cámaras IP y grabador NVR', 'Modernización del sistema de videovigilancia (demo)', 'Seguridad Integral Andina (demo)', $this->carlos, '47000', 0, 45],
-            ['CT-SOLAR-01', 'Paneles solares e inversores', 'Instalación de paneles solares en biblioteca (demo)', 'Energía Solar Tropical (demo)', $this->laura, '98000', 7, 120],
-        ] as [$ref, $objeto, $nombreProyecto, $razon, $sup, $valor, $inicio, $duracion]) {
-            $proyecto = $porNombre($nombreProyecto);
-            if (Contrato::query()->where('proyecto_id', $proyecto->id)->where('referencia', $ref)->exists()) {
-                continue;
-            }
-            $contratos->crear($sup, $proyecto, ['token_envio' => (string) Str::uuid(), 'proveedor_ids' => [$prov[$razon]->id], 'referencia' => $ref,
-                'objeto' => $objeto.' (demo)', 'alcance' => 'Alcance demostrativo: '.mb_strtolower($objeto).', entrega e instalación.',
-                'valor' => $valor, 'moneda' => 'HNL', 'fecha_inicio' => $h->addDays($inicio)->toDateString(),
-                'fecha_vencimiento' => $h->addDays($inicio + $duracion)->toDateString(), 'requiere_garantia' => false]);
-        }
-
         // Avisos de supervisión del presupuesto (administradores y auditores), también de los movimientos ya cargados.
         foreach (MovimientoPresupuesto::query()->whereIn('tipo', ['compromiso', 'gasto', 'ingreso'])->orderBy('id')->get() as $movimiento) {
             app(AvisosPresupuesto::class)->movimiento($movimiento);

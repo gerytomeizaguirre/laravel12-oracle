@@ -2,18 +2,11 @@
 
 namespace Tests\Feature\Proyectos;
 
-use App\Actions\Proyectos\GestionarDesignacionContractual;
-use App\Actions\Proyectos\GestionContratos;
 use App\Actions\Proyectos\GestionHomologaciones;
-use App\Enums\EstadoContrato;
-use App\Enums\FacultadContractual;
 use App\Enums\TipoProveedor;
 use App\Models\Area;
-use App\Models\DesignacionContractual;
-use App\Models\Operacion;
 use App\Models\Proceso;
 use App\Models\Proveedor;
-use App\Models\Proyecto;
 use App\Models\User;
 use App\Models\VersionProveedor;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -22,7 +15,6 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
-use Illuminate\Validation\ValidationException;
 use Tests\TestCase;
 
 /**
@@ -144,7 +136,7 @@ class TipoProveedorB31Test extends TestCase
         $this->assertSame(TipoProveedor::Persona, $proveedor->fresh()->tipo);
     }
 
-    public function test_persona_individual_recorre_homologacion_contrato_y_formalizacion(): void
+    public function test_persona_individual_recorre_la_homologacion(): void
     {
         $this->alta()->assertSessionHasNoErrors();
         $persona = Proveedor::query()->sole();
@@ -154,14 +146,8 @@ class TipoProveedorB31Test extends TestCase
         $solicitud = app(GestionHomologaciones::class)->solicitar($this->gestor, $persona, ['version' => $persona->version,
             'token_envio' => (string) Str::uuid(), 'procesos' => [$this->proceso->id], 'motivo' => 'Homologación del profesional para el proceso.']);
         app(GestionHomologaciones::class)->decidir($this->responsable, $solicitud, ['resultado' => 'aprobada', 'motivo' => 'Identidad y registro verificados.']);
-        $contrato = app(GestionContratos::class)->crear($this->gestor, $this->proyecto(), [
-            'token_envio' => (string) Str::uuid(), 'referencia' => 'B31-PER-1', 'objeto' => 'Consultoría eléctrica',
-            'alcance' => 'Diagnóstico de tableros', 'valor' => '1500.00', 'moneda' => 'HNL',
-            'fecha_inicio' => now()->subDay()->toDateString(), 'fecha_vencimiento' => now()->addDays(60)->toDateString(),
-            'proveedor_ids' => [$persona->id], 'requiere_garantia' => false]);
-        $formalizado = $this->formalizarContratoParaPrueba($this->gestor, $this->responsable, $contrato, now()->toDateTimeString());
-        $this->assertSame(EstadoContrato::Formalizado, $formalizado->estado);
-        $this->actingAs($this->gestor)->get(route('contratos.show', $contrato))->assertOk()->assertSee('María José Ávila Núñez')->assertSee('Persona individual');
+        $this->assertTrue(GestionHomologaciones::homologadoPara($persona->fresh(), $this->area->id, $this->proceso->id));
+        $this->actingAs($this->gestor)->get(route('proveedores.show', $persona))->assertOk()->assertSee('María José Ávila Núñez')->assertSee('Persona individual');
     }
 
     public function test_historico_sin_tipo_se_conserva_sin_deducirlo_ni_habilitar_actos(): void
@@ -179,22 +165,12 @@ class TipoProveedorB31Test extends TestCase
                 ->assertForbidden();
         }
         $this->assertSame([null, 1, 0], [$historico->fresh()->getRawOriginal('tipo'), $historico->fresh()->version, VersionProveedor::query()->count()]);
-        // Puede figurar en un borrador, pero sin homologación no se formaliza: no gana facultades por carecer de tipo.
+        // Sin homologación no gana facultades por carecer de tipo.
         $this->assertFalse(GestionHomologaciones::homologadoPara($historico, $this->area->id, $this->proceso->id));
-        $contrato = app(GestionContratos::class)->crear($this->gestor, $this->proyecto(), [
-            'token_envio' => (string) Str::uuid(), 'referencia' => 'B31-HIS-1', 'objeto' => 'Servicio heredado', 'alcance' => 'Servicio',
-            'valor' => '100.00', 'moneda' => 'HNL', 'fecha_inicio' => now()->subDay()->toDateString(),
-            'fecha_vencimiento' => now()->addDays(30)->toDateString(), 'proveedor_ids' => [$historico->id], 'requiere_garantia' => false]);
-        try {
-            $this->formalizarContratoParaPrueba($this->gestor, $this->responsable, $contrato, now()->toDateTimeString());
-            $this->fail('Un contrato con una parte no homologada no se formaliza.');
-        } catch (ValidationException) {
-            $this->assertSame(EstadoContrato::Borrador, $contrato->fresh()->estado);
-        }
         $this->assertNull($historico->fresh()->getRawOriginal('tipo'));
     }
 
-    public function test_alta_denegada_sin_designacion_y_ficha_ajena_protegida(): void
+    public function test_alta_denegada_sin_facultad_y_ficha_ajena_protegida(): void
     {
         foreach ([$this->admin, User::factory()->rol('auditor')->create(), User::factory()->rol('operador')->create(['area_id' => $this->area->id]),
             User::factory()->rol('supervisor')->create(['area_id' => $this->area->id])] as $actor) {
@@ -209,26 +185,12 @@ class TipoProveedorB31Test extends TestCase
         $otraArea->supervisores()->attach($ajeno->id);
         $this->actingAs($ajeno)->get(route('proveedores.show', $persona))->assertForbidden();
         $this->actingAs($ajeno)->get(route('proveedores.edit', $persona))->assertForbidden();
-        // Revocada la designación, el gestor ya no cambia el tipo.
-        DB::table('designaciones_contractuales')->where('user_id', $this->gestor->id)->get()->each(fn ($d) => app(GestionarDesignacionContractual::class)
-            ->revocar($this->admin, DesignacionContractual::findOrFail($d->id), 'Revocación documentada de la designación.'));
+        // Retirada la supervisión del área, el gestor ya no cambia el tipo.
+        $this->area->supervisores()->detach($this->gestor->id);
         $this->actingAs($this->gestor)->put(route('proveedores.update', $persona), ['version' => 1, 'tipo' => 'empresa', 'motivo' => 'Cambio tras revocación.',
             'razon_social' => $persona->razon_social, 'contacto_comercial' => 'María José Ávila', 'correo' => 'mjavila@ejemplo.test', 'telefono' => '9999-0000'])
             ->assertForbidden();
         $this->assertSame(TipoProveedor::Persona, $persona->fresh()->tipo);
         $this->assertFalse($this->admin->can('create', Proveedor::class));
-        $this->assertSame(FacultadContractual::Gestor->value, DB::table('designaciones_contractuales')->where('user_id', $this->gestor->id)->value('facultad'));
-    }
-
-    private function proyecto(): Proyecto
-    {
-        $orden = Operacion::factory()->create(['area_id' => $this->area->id, 'proceso_id' => $this->proceso->id, 'supervisor_id' => $this->gestor->id]);
-        $proyecto = (new Proyecto)->forceFill([
-            'codigo' => 'PRY-B31-'.Str::random(4), 'token_envio' => (string) Str::uuid(), 'operacion_id' => $orden->id,
-            'alcance' => 'Proyecto para proveedores B-31', 'modalidad' => 'externa', 'version' => 1, 'creado_por_id' => $this->gestor->id,
-        ]);
-        $proyecto->save();
-
-        return $proyecto;
     }
 }

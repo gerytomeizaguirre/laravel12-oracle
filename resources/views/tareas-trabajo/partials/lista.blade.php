@@ -1,5 +1,4 @@
-{{-- Tareas de un mantenimiento o proyecto con acciones cortas en modales. Requiere $tareas y $responsables; $motivosEjecucion (etapa 3) es opcional. --}}
-@php($motivosEjecucion ??= [])
+{{-- Tareas de un mantenimiento o proyecto con acciones cortas en modales. Requiere $tareas y $responsables. --}}
 <div class="tabla-contenedor md:overflow-x-auto">
 <table class="tabla-apilable mt-4 w-full text-left text-sm md:min-w-[760px]" data-lista-tareas>
     <thead class="text-xs uppercase text-slate-500"><tr><th class="py-2">Tarea</th><th>Responsable</th><th>Fecha prevista</th><th>Estado</th><th>Comentario / evidencia</th><th class="text-right">Acciones</th></tr></thead>
@@ -7,7 +6,6 @@
     @forelse($tareas as $t)
         <tr @class(['opacity-60' => $t->trashed()])>
             <td class="py-2 pr-3 font-medium text-slate-900" data-etiqueta="Tarea">{{ $t->descripcion }}
-                @if($t->proyecto_id !== null)@include('tareas-trabajo.partials.vinculo', ['tarea' => $t]) @endif
                 @if($t->trashed())<div class="text-xs text-red-700">Eliminada: {{ $t->motivo_eliminacion }}</div>@endif</td>
             <td class="py-2 pr-3" data-etiqueta="Responsable">{{ $t->responsable?->name }}@if($t->operadores->isNotEmpty())<span class="block text-xs text-slate-500" data-operadores-tarea>Con {{ $t->operadores->pluck('name')->implode(', ') }}</span>@endif</td>
             <td data-etiqueta="Fecha prevista" @class(['py-2 pr-3 tabular-nums', 'font-semibold text-red-700' => ! $t->trashed() && $t->atrasada()])>{{ $t->fecha_prevista->format('d/m/Y') }}{{ ! $t->trashed() && $t->atrasada() ? ' · atrasada' : '' }}</td>
@@ -19,7 +17,7 @@
                     @can('restore', $t)<form method="POST" action="{{ route('tareas-trabajo.restore', $t) }}" class="inline">@csrf @method('PATCH')<x-boton-icono icono="restaurar" tipo="submit" :etiqueta="'Restaurar la tarea '.$t->descripcion" /></form>@endcan
                 @else
                     @can('delete', $t)<div class="flex flex-nowrap gap-2"><x-boton-icono icono="papelera" tono="peligro" :etiqueta="'Eliminar la tarea '.$t->descripcion" data-abrir-modal="eliminar-tarea-{{ $t->id }}" /></div>@endcan
-                    <div class="flex flex-wrap gap-2 md:justify-end">@can('avanzar', $t)@include('tareas-trabajo.partials.ejecucion', ['tarea' => $t, 'motivo' => $motivosEjecucion[$t->id] ?? null, 'clase' => 'boton boton-sm'])@else @if($motivoSinAvance = $t->impedimentoEjecucionProyecto())<span class="text-xs text-slate-500" data-tarea-solo-consulta>{{ $motivoSinAvance }}</span>@endif @endcan
+                    <div class="flex flex-wrap gap-2 md:justify-end">@can('avanzar', $t)<button type="button" class="boton boton-sm" data-abrir-modal="avance-{{ $t->id }}">Registrar avance</button>@endcan
                     @can('gestionar', $t)<button type="button" class="boton-secundario boton-sm" data-abrir-modal="reasignar-{{ $t->id }}">Reasignar</button>@endcan</div>
                 @endif
             </div></td>
@@ -32,7 +30,7 @@
 </div>
 @foreach($tareas as $t)
     @continue($t->trashed())
-    @if(auth()->user()->can('avanzar', $t) && ! isset($motivosEjecucion[$t->id]))
+    @if(auth()->user()->can('avanzar', $t))
         @php($bag = $errors->getBag('avance'.$t->id))
         <x-modal :id="'avance-'.$t->id" titulo="Registrar avance de la tarea" :abrir="$bag->any()">
             <form method="POST" action="{{ route('tareas-trabajo.avance', $t) }}" enctype="multipart/form-data" class="space-y-4">
@@ -44,12 +42,8 @@
                     </select></div>
                 <div><label class="mb-2 block text-sm font-medium" for="comentario-{{ $t->id }}">Comentario</label>
                     <textarea id="comentario-{{ $t->id }}" name="comentario" rows="3" maxlength="1000" class="campo">{{ $t->comentario }}</textarea></div>
-                @if($t->proyecto_id !== null && $t->evidencia_ruta !== null)
-                    <p class="text-sm text-slate-600" data-evidencia-conservada>{{ App\Models\TareaTrabajo::EVIDENCIA_REGISTRADA }}</p>
-                @else
-                    <div><label class="mb-2 block text-sm font-medium" for="evidencia-{{ $t->id }}">Evidencia (JPG, PNG o PDF · 10 MB)</label>
-                        <input id="evidencia-{{ $t->id }}" name="evidencia" type="file" accept=".jpg,.jpeg,.png,.pdf" class="text-sm"></div>
-                @endif
+                <div><label class="mb-2 block text-sm font-medium" for="evidencia-{{ $t->id }}">Evidencia (JPG, PNG o PDF · 10 MB)</label>
+                    <input id="evidencia-{{ $t->id }}" name="evidencia" type="file" accept=".jpg,.jpeg,.png,.pdf" class="text-sm"></div>
                 @foreach($bag->all() as $error)<p class="text-sm text-red-700">{{ $error }}</p>@endforeach
                 <div class="flex justify-end gap-3"><button type="button" class="enlace" data-cerrar-modal>Cancelar</button><button class="boton" type="submit">Guardar avance</button></div>
             </form>

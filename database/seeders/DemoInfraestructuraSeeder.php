@@ -6,8 +6,6 @@ use App\Actions\Mantenimientos\GestionMantenimientos;
 use App\Actions\Mantenimientos\GestionReportesPublicos;
 use App\Actions\Mantenimientos\GestionTareasTrabajo;
 use App\Actions\Presupuestos\GestionPresupuestoAnual;
-use App\Actions\Proyectos\CrearInfraestructuraDesdeProyecto;
-use App\Actions\Proyectos\CrearProyecto;
 use App\Enums\EstadoTareaTrabajo;
 use App\Models\Activo;
 use App\Models\Area;
@@ -18,7 +16,6 @@ use App\Models\MovimientoPresupuesto;
 use App\Models\Operacion;
 use App\Models\PresupuestoAnual;
 use App\Models\Proceso;
-use App\Models\Proyecto;
 use App\Models\ReportePublico;
 use App\Models\TipoActivo;
 use App\Models\User;
@@ -38,6 +35,8 @@ use RuntimeException;
  */
 class DemoInfraestructuraSeeder extends Seeder
 {
+    use CreaProyectosDemo;
+
     private static ?string $contrasena = null;
 
     /**
@@ -185,24 +184,9 @@ class DemoInfraestructuraSeeder extends Seeder
             }
         }
 
-        // Proyecto de construcción (modalidad mixta) con tareas y compromiso en el presupuesto del área C.
-        $proyecto = Proyecto::query()->whereHas('operacion', fn ($q) => $q->where('nombre', 'Construcción de subestación eléctrica (demo)'))->first();
-        if (! $proyecto) {
-            $proyecto = app(CrearProyecto::class)->ejecutar($this->supervisor, [
-                'nombre' => 'Construcción de subestación eléctrica (demo)', 'objetivo' => 'Construir una subestación para el nuevo bloque de aulas.',
-                'alcance' => 'Obra civil, montaje electromecánico, pruebas y puesta en marcha.', 'modalidad' => 'mixta', 'proceso_id' => $obras->id,
-                'subarea_id' => null, 'activo_id' => null, 'supervisor_id' => $this->supervisor->id, 'coordinador_id' => null, 'prioridad' => 'alta',
-                'fecha_inicio' => $hoy->subDays(20)->toDateString(), 'fecha_limite' => $hoy->addMonths(5)->toDateString(),
-            ], (string) Str::uuid());
-            app(CrearInfraestructuraDesdeProyecto::class)->guardarUbicacion($this->supervisor, $proyecto, 'Lote norte del campus');
-            foreach ([['Replanteo topográfico', $hoy->subDays(2)], ['Excavación de cimientos', $hoy], ['Pedido de transformador', $hoy->addDays(6)]] as [$d, $f]) {
-                $tareas->crearEnProyecto($this->supervisor, $proyecto, ['descripcion' => $d.' (demo)', 'responsable_id' => $this->operador->id, 'fecha_prevista' => $f->toDateString()]);
-            }
-            $presupuestos->registrarMovimiento($this->supervisor, $proyecto, ['tipo' => 'compromiso', 'descripcion' => 'Contrato de obra civil (demo)',
-                'fecha' => $hoy->subDays(15)->toDateString(), 'monto' => '120000']);
-            $presupuestos->registrarMovimiento($this->supervisor, $proyecto, ['tipo' => 'gasto', 'descripcion' => 'Anticipo de obra civil (demo)',
-                'fecha' => $hoy->subDays(5)->toDateString(), 'monto' => '40000']);
-        }
+        // Proyecto de construcción (híbrido) dentro de la infraestructura eléctrica, con tareas de personal propio.
+        $this->proyectoDemo($this->supervisor, 'Construcción de subestación eléctrica (demo)', 'hibrida', $infraElec,
+            [['Replanteo topográfico (demo)', -2], ['Excavación de cimientos (demo)', 0], ['Pedido de transformador (demo)', 6]], $this->operador, $hoy);
 
         // Ampliación: al menos cinco registros en cada pantalla del menú.
         $this->call(DemoAmpliacionSeeder::class);

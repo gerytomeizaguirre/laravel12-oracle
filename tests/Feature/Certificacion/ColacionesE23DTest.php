@@ -2,9 +2,7 @@
 
 namespace Tests\Feature\Certificacion;
 
-use App\Actions\Proyectos\GestionarDesignacionContractual;
 use App\Actions\Proyectos\GestionProveedores;
-use App\Enums\FacultadContractual;
 use App\Http\Controllers\Areas\AreaController;
 use App\Models\Area;
 use App\Models\Proceso;
@@ -44,13 +42,6 @@ class ColacionesE23DTest extends TestCase
             $this->gestorContractual = User::factory()->rol('supervisor')->create(['area_id' => $this->areaContractual->id]);
             $this->areaContractual->supervisores()->attach($this->gestorContractual->id);
             $this->procesoContractual->usuarios()->attach($this->gestorContractual->id, ['activo' => true]);
-            app(GestionarDesignacionContractual::class)->designar($admin, [
-                'user_id' => $this->gestorContractual->id, 'facultad' => FacultadContractual::Gestor->value,
-                'area_id' => $this->areaContractual->id, 'proceso_id' => $this->procesoContractual->id,
-                'vigente_desde' => now()->format('Y-m-d H:i:s'),
-                'vigente_hasta' => now()->addYear()->format('Y-m-d H:i:s'),
-                'motivo' => 'Designación contractual para comparar colaciones.',
-            ]);
         }
 
         return app(GestionProveedores::class)->crear($this->gestorContractual, [

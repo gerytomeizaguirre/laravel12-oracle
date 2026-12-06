@@ -19,11 +19,7 @@
             <ul class="mt-3 space-y-2 text-sm">
                 @foreach($coincidencias as $ficha)
                     <li>
-                        @if($ficha instanceof App\Models\Activo)
-                            <a class="enlace" href="{{ route('activos.show', $ficha) }}">Activo {{ $ficha->codigo }} · {{ $ficha->nombre }}</a>
-                        @else
-                            <a class="enlace" href="{{ route('recursos.show', $ficha) }}">Recurso {{ $ficha->codigo }} · {{ $ficha->nombre }}</a>
-                        @endif
+                        <a class="enlace" href="{{ route('activos.show', $ficha) }}">Activo {{ $ficha->codigo }} · {{ $ficha->nombre }}</a>
                     </li>
                 @endforeach
             </ul>

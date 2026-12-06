@@ -5,20 +5,16 @@ namespace App\Http\Controllers\Dashboard;
 use App\Enums\EstadoMantenimiento;
 use App\Enums\EstadoTareaTrabajo;
 use App\Http\Controllers\Controller;
-use App\Models\Area;
 use App\Models\Mantenimiento;
 use App\Models\Operacion;
-use App\Models\Proceso;
 use App\Models\ReportePublico;
 use App\Models\TareaTrabajo;
 use App\Models\Ticket;
 use App\Queries\Dashboard\EstadoInfraestructuras;
-use App\Queries\Dashboard\PanelOperativo;
 use App\Queries\Mantenimientos\GraficosPanel;
 use App\Queries\Mantenimientos\ResumenInfraestructura;
 use App\Queries\Tickets\BandejaTickets;
 use Illuminate\Http\Request;
-use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
 class DashboardController extends Controller
@@ -42,7 +38,7 @@ class DashboardController extends Controller
         $tareasAtrasadas = TareaTrabajo::query()->visiblePara($actor)
             ->where('estado', '!=', EstadoTareaTrabajo::Completada->value)->whereDate('fecha_prevista', '<', $hoy)
             ->with(['responsable:id,name', 'mantenimiento:id,codigo,nombre,activo_id,estado', 'mantenimiento.activo:id,codigo,nombre',
-                'proyecto:id,codigo,operacion_id', 'proyecto.operacion:id,nombre'])
+                'proyectoInfraestructura:id,codigo,nombre'])
             ->orderBy('fecha_prevista')->orderBy('id')->limit(self::LIMITE_LISTAS)->get();
         $mantenimientosAtrasados = Mantenimiento::query()->visiblePara($actor)
             ->whereIn('estado', $abiertos)->whereDate('fecha_programada', '<', $hoy)
@@ -60,36 +56,6 @@ class DashboardController extends Controller
             'incidencias' => $verTickets || $verQr ? $bandeja->paginar($actor, 'pendientes', null, $verTickets, $verQr, self::LIMITE_LISTAS) : null,
             'verTickets' => $verTickets,
             'graficos' => $graficos->consultar($actor),
-            'corte' => now(),
-        ]);
-    }
-
-    /**
-     * Indicadores detallados (M11.1 anterior: órdenes, actividades, proyectos, planes, recursos y situación financiera).
-     * Fase 1 (J): salen del Panel de control, pero se conservan íntegros (consulta, filtros, alcance y privacidad
-     * económica) en esta página secundaria, enlazada desde el panel.
-     */
-    public function indicadores(Request $request, PanelOperativo $panel): View
-    {
-        $actor = $request->user();
-        $datos = $request->validate([
-            'area' => ['nullable', 'integer', 'min:1'],
-            'proceso' => ['nullable', 'integer', 'min:1'],
-        ]);
-        $area = isset($datos['area']) ? Area::query()->visiblePara($actor)->find($datos['area']) : null;
-        $proceso = isset($datos['proceso']) ? Proceso::query()->visiblePara($actor)->find($datos['proceso']) : null;
-        if ((isset($datos['area']) && ! $area) || (isset($datos['proceso']) && ! $proceso)
-            || ($area && $proceso && $proceso->area_id !== $area->id)) {
-            throw ValidationException::withMessages(['filtros' => 'El área o proceso no está disponible para tu cuenta.']);
-        }
-
-        return view('dashboard.indicadores', [
-            'indicadores' => $panel->consultar($actor, $area?->id, $proceso?->id),
-            'areas' => Area::query()->visiblePara($actor)->orderBy('nombre')->get(['id', 'nombre']),
-            'procesos' => Proceso::query()->visiblePara($actor)->when($area, fn ($q) => $q->where('area_id', $area->id))
-                ->orderBy('nombre')->get(['id', 'area_id', 'nombre']),
-            'area' => $area,
-            'proceso' => $proceso,
             'corte' => now(),
         ]);
     }

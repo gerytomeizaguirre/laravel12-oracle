@@ -23,14 +23,14 @@ class AvisosTareas
         }
         $hoy = now(Operacion::ZONA)->toDateString();
         $tareas = TareaTrabajo::query()->asignadaA($usuario->id)->where('estado', '!=', EstadoTareaTrabajo::Completada->value)
-            ->whereDate('fecha_prevista', '<=', $hoy)->with(['mantenimiento:id,codigo', 'proyecto:id,codigo'])->limit(50)->get();
+            ->whereDate('fecha_prevista', '<=', $hoy)->with(['mantenimiento:id,codigo', 'proyectoInfraestructura:id,codigo'])->limit(50)->get();
         $enviados = 0;
         foreach ($tareas as $tarea) {
             $atrasada = $tarea->fecha_prevista->toDateString() < $hoy;
             [$tipo, $clave, $titulo] = $atrasada
                 ? ['tarea.atrasada', "tarea.atrasada:{$tarea->id}:{$usuario->id}", 'Tarea atrasada']
                 : ['tarea.hoy', "tarea.hoy:{$tarea->id}:{$usuario->id}:{$hoy}", 'Tarea para hoy'];
-            [$entidadTipo, $entidadId] = $tarea->mantenimiento_id ? ['mantenimiento', $tarea->mantenimiento_id] : ['proyecto', (int) $tarea->proyecto_id];
+            [$entidadTipo, $entidadId] = $tarea->mantenimiento_id ? ['mantenimiento', $tarea->mantenimiento_id] : ['proyecto_infraestructura', (int) $tarea->proyecto_infraestructura_id];
             $usuario->notify(new AvisoInterno($tipo, $clave, $titulo,
                 mb_substr($tarea->descripcion, 0, 200).' · '.$tarea->contexto().' · prevista '.$tarea->fecha_prevista->format('d/m/Y'),
                 $entidadTipo, $entidadId));

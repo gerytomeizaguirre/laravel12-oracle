@@ -74,7 +74,7 @@
                         <td class="p-2">{{ $periodo->programada ? 'Programada' : 'No programada' }} · {{ $periodo->causa }}</td>
                         <td class="p-2">{{ $periodo->registradoPor?->name }}@if($periodo->restablecidoPor) / {{ $periodo->restablecidoPor->name }}@endif</td>
                         <td class="p-2" data-intervenciones-periodo="{{ $periodo->id }}">@forelse($periodo->intervenciones as $vinculada)
-                            @if($vinculada->operacion && auth()->user()->can('view', $vinculada->operacion))<a class="enlace" href="{{ route('operaciones.show', $vinculada->operacion) }}#intervencion">{{ $vinculada->operacion->codigo }}</a>@else{{ $vinculada->operacion?->codigo ?? 'Orden no disponible' }}@endif{{ $loop->last ? '' : ', ' }}
+                            {{ $vinculada->operacion?->codigo ?? 'Orden no disponible' }}{{ $loop->last ? '' : ', ' }}
                         @empty — @endforelse</td>
                         <td class="p-2">{{ $periodo->correcciones->count() }}
                             @can('corregirIndisponibilidad', $activo)

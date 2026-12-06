@@ -21,11 +21,9 @@
              filtros y formatos. Solo aparecen los que la cuenta puede generar (se vuelven a autorizar al consultar y descargar). --}}
         @php
             $categorias = [
-                'Operación y mantenimiento' => ['operaciones', 'actividades', 'mantenimiento', 'tiempo', 'confiabilidad'],
+                'Operación y mantenimiento' => ['mantenimiento', 'tiempo', 'confiabilidad'],
                 'Tickets e incidencias' => ['tickets'],
-                'Proyectos y recursos' => ['proyectos', 'reservas'],
                 'Inventario y compras' => ['inventario', 'compras'],
-                'Finanzas' => ['economico'],
             ];
             // Un reporte del catálogo sin categoría asignada nunca queda oculto: se muestra en «Otros reportes».
             $sinCategoria = array_values(array_diff(array_keys($disponibles), array_merge(...array_values($categorias))));
@@ -34,17 +32,16 @@
             }
             $nombresFiltros = ['area' => 'área', 'proceso' => 'proceso', 'proyecto' => 'proyecto', 'estado' => 'estado', 'tipo' => 'tipo'];
             $verMatriz = auth()->user()->can('viewAny', App\Models\Mantenimiento::class);
-            $verTendencias = app(App\Support\Tendencias\CatalogoTendencias::class)->disponiblesPara(auth()->user()) !== [];
         @endphp
         <nav aria-labelledby="catalogo-titulo" class="rounded-2xl border border-slate-200 bg-white p-5" data-catalogo-reportes>
             <h2 id="catalogo-titulo" class="text-lg font-semibold">Catálogo de reportes</h2>
             <p class="mt-1 text-sm text-slate-600">Elige un reporte para ver la vista previa, ajustar el período y los filtros, y descargarlo.</p>
-            @if($disponibles === [] && ! $verMatriz && ! $verTendencias)
+            @if($disponibles === [] && ! $verMatriz)
                 <p class="mt-2 text-sm text-slate-600">Tu cuenta no tiene reportes disponibles.</p>
             @endif
             @foreach($categorias as $categoria => $claves)
                 @php($enCategoria = array_intersect_key($disponibles, array_flip($claves)))
-                @php($extras = $categoria === 'Operación y mantenimiento' ? array_filter(['matriz' => $verMatriz, 'tendencias' => $verTendencias]) : [])
+                @php($extras = $categoria === 'Operación y mantenimiento' ? array_filter(['matriz' => $verMatriz]) : [])
                 @continue($enCategoria === [] && $extras === [])
                 <section class="mt-5" aria-label="{{ $categoria }}" data-categoria-reportes="{{ \Illuminate\Support\Str::slug($categoria) }}">
                     <h3 class="text-sm font-semibold uppercase tracking-wide text-slate-500">{{ $categoria }}</h3>
@@ -68,13 +65,6 @@
                                 <span class="mt-1 block text-sm text-slate-600">Infraestructuras, activos, preventivos y tareas por semana real del año (Ruta de trabajo).</span>
                                 <span class="mt-2 block text-xs text-slate-500">Período: año · alcance: tus áreas autorizadas</span>
                                 <span class="mt-3 flex flex-wrap items-center gap-2"><span class="etiqueta etiqueta-neutra">Excel .xlsx</span><span class="ml-auto text-sm font-semibold text-blue-800">Generar →</span></span></a></li>
-                        @endif
-                        @if($extras['tendencias'] ?? false)
-                            <li><a href="{{ route('tendencias.index') }}" class="flex h-full flex-col rounded-xl border border-slate-200 p-4 hover:border-blue-300 focus-visible:outline-2 focus-visible:outline-blue-700" data-enlace-tendencias>
-                                <span class="block font-semibold text-blue-800">Tendencias e indicadores</span>
-                                <span class="mt-1 block text-sm text-slate-600">Evolución histórica de los indicadores autorizados, con gráficas.</span>
-                                <span class="mt-2 block text-xs text-slate-500">Período por meses · filtros según el indicador</span>
-                                <span class="mt-3 flex flex-wrap items-center gap-2"><span class="etiqueta etiqueta-neutra">En pantalla</span><span class="ml-auto text-sm font-semibold text-blue-800">Consultar →</span></span></a></li>
                         @endif
                     </ul>
                 </section>

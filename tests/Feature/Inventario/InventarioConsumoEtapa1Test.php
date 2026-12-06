@@ -2,17 +2,13 @@
 
 namespace Tests\Feature\Inventario;
 
-use App\Enums\EstadoActividad;
 use App\Enums\EstadoMantenimiento;
-use App\Enums\EstadoOperacion;
 use App\Enums\TipoMovimientoMaterial;
-use App\Models\Actividad;
 use App\Models\Area;
 use App\Models\Mantenimiento;
 use App\Models\Material;
 use App\Models\Moneda;
 use App\Models\MovimientoMaterial;
-use App\Models\Operacion;
 use App\Models\Proceso;
 use App\Models\User;
 use App\Support\Inventario\Cantidades;
@@ -87,14 +83,6 @@ class InventarioConsumoEtapa1Test extends TestCase
         ]));
     }
 
-    private function actividad(EstadoActividad $estado = EstadoActividad::EnEjecucion, ?Area $area = null, ?Proceso $proceso = null): Actividad
-    {
-        $operacion = Operacion::factory()->en($area ?? $this->areaA, $this->supervisor)->estado(EstadoOperacion::EnEjecucion)->create();
-        $operacion->forceFill(['proceso_id' => ($proceso ?? $this->elec)->id])->save();
-
-        return Actividad::factory()->en($operacion, $this->operador)->estado($estado)->create();
-    }
-
     private function mantenimiento(): Mantenimiento
     {
         $tipo = $this->tipo([$this->elec]);
@@ -107,11 +95,9 @@ class InventarioConsumoEtapa1Test extends TestCase
         return Mantenimiento::query()->latest('id')->firstOrFail();
     }
 
-    private function usar(object $contexto, Material $material, string $operacion, string $cantidad, ?User $actor = null, ?string $token = null)
+    private function usar(Mantenimiento $contexto, Material $material, string $operacion, string $cantidad, ?User $actor = null, ?string $token = null)
     {
-        $ruta = $contexto instanceof Actividad ? 'actividades.materiales' : 'mantenimientos.materiales';
-
-        return $this->actingAs($actor ?? $this->operador)->post(route($ruta, [$contexto, $operacion]), [
+        return $this->actingAs($actor ?? $this->operador)->post(route('mantenimientos.materiales', [$contexto, $operacion]), [
             'material_id' => $material->id, 'cantidad' => $cantidad, 'token_envio' => $token ?? (string) Str::uuid(),
         ]);
     }
@@ -220,25 +206,25 @@ class InventarioConsumoEtapa1Test extends TestCase
         $this->actingAs($this->operador)->get(route('materiales.index'))->assertRedirect();
     }
 
-    public function test_operador_consume_y_devuelve_desde_su_actividad_sin_superar_saldo_ni_lo_usado(): void
+    public function test_operador_consume_y_devuelve_desde_su_mantenimiento_sin_superar_saldo_ni_lo_usado(): void
     {
         $material = $this->crearMaterial($this->supervisor);
         $this->entrada($material, '10', '100');
-        $actividad = $this->actividad();
+        $mantenimiento = $this->mantenimiento();
 
-        $this->actingAs($this->operador)->get(route('actividades.show', $actividad))->assertOk()
+        $this->actingAs($this->operador)->get(route('mantenimientos.show', $mantenimiento))->assertOk()
             ->assertSee('Materiales usados')->assertSee('Registrar consumo')->assertDontSee('Costo de materiales');
-        $this->usar($actividad, $material, 'consumo', '4')->assertRedirect()->assertSessionHasNoErrors();
-        $this->usar($actividad, $material, 'consumo', '7')->assertSessionHasErrors('cantidad', null, 'consumo');
-        $this->usar($actividad, $material, 'devolucion', '5')->assertSessionHasErrors('cantidad', null, 'devolucion');
-        $this->usar($actividad, $material, 'devolucion', '1.5')->assertSessionHasNoErrors();
+        $this->usar($mantenimiento, $material, 'consumo', '4')->assertRedirect()->assertSessionHasNoErrors();
+        $this->usar($mantenimiento, $material, 'consumo', '7')->assertSessionHasErrors('cantidad', null, 'consumo');
+        $this->usar($mantenimiento, $material, 'devolucion', '5')->assertSessionHasErrors('cantidad', null, 'devolucion');
+        $this->usar($mantenimiento, $material, 'devolucion', '1.5')->assertSessionHasNoErrors();
 
         $material->refresh();
         $this->assertSame('7.500', (string) Cantidades::de($material->existencia));
         $this->assertSame((string) Cantidades::de($material->existencia), $this->saldoDelLibro($material));
-        $this->assertSame(2, MovimientoMaterial::query()->where('actividad_id', $actividad->id)->count());
+        $this->assertSame(2, MovimientoMaterial::query()->where('mantenimiento_id', $mantenimiento->id)->count());
 
-        $this->actingAs($this->supervisor)->get(route('actividades.show', $actividad))->assertOk()
+        $this->actingAs($this->supervisor)->get(route('mantenimientos.show', $mantenimiento))->assertOk()
             ->assertSee('Costo de materiales')->assertSee('250.00'); // 2.5 × 100
     }
 
@@ -249,21 +235,22 @@ class InventarioConsumoEtapa1Test extends TestCase
         $ajenoMaterial = $this->crearMaterial($this->ajeno, ['codigo' => 'HID-01', 'area_id' => $this->areaB->id, 'proceso_id' => $this->hidro->id]);
         $this->entrada($ajenoMaterial, '10', null, $this->ajeno);
 
-        $actividad = $this->actividad();
+        $mantenimiento = $this->mantenimiento();
         // Material de otra área por manipulación del ID.
-        $this->usar($actividad, $ajenoMaterial, 'consumo', '1')->assertSessionHasErrors('material_id', null, 'consumo');
+        $this->usar($mantenimiento, $ajenoMaterial, 'consumo', '1')->assertSessionHasErrors('material_id', null, 'consumo');
         // Otro operador (no responsable) y Auditor.
         $otro = User::factory()->rol('operador')->create(['area_id' => $this->areaA->id]);
         $this->elec->usuarios()->attach($otro, ['activo' => true]);
-        $this->usar($actividad, $material, 'consumo', '1', $otro)->assertForbidden();
-        $this->usar($actividad, $material, 'consumo', '1', $this->auditor)->assertForbidden();
-        // Actividad terminal.
-        $cerrada = $this->actividad(EstadoActividad::Completada);
+        $this->usar($mantenimiento, $material, 'consumo', '1', $otro)->assertForbidden();
+        $this->usar($mantenimiento, $material, 'consumo', '1', $this->auditor)->assertForbidden();
+        // Mantenimiento cerrado.
+        $cerrada = $this->mantenimiento();
+        $cerrada->forceFill(['estado' => EstadoMantenimiento::Finalizado])->save();
         $this->usar($cerrada, $material, 'consumo', '1')->assertForbidden();
         // Material inactivo.
         $this->actingAs($this->supervisor)->patch(route('materiales.estado', $material), ['activo' => 0, 'motivo' => 'Producto descontinuado'])->assertSessionHasNoErrors();
-        $this->usar($actividad, $material, 'consumo', '1')->assertSessionHasErrors('material_id', null, 'consumo');
-        $this->assertSame(0, MovimientoMaterial::query()->whereNotNull('actividad_id')->count());
+        $this->usar($mantenimiento, $material, 'consumo', '1')->assertSessionHasErrors('material_id', null, 'consumo');
+        $this->assertSame(0, MovimientoMaterial::query()->whereNotNull('mantenimiento_id')->count());
     }
 
     public function test_consumo_desde_mantenimiento_del_responsable_y_bloqueo_al_cerrar(): void
@@ -286,12 +273,12 @@ class InventarioConsumoEtapa1Test extends TestCase
     {
         $material = $this->crearMaterial($this->supervisor); // reorden 5
         $this->entrada($material, '8', '10');
-        $actividad = $this->actividad();
+        $mantenimiento = $this->mantenimiento();
 
-        $this->usar($actividad, $material, 'consumo', '2')->assertSessionHasNoErrors(); // queda 6
+        $this->usar($mantenimiento, $material, 'consumo', '2')->assertSessionHasNoErrors(); // queda 6
         $this->assertSame(0, $this->supervisor->notifications()->count());
-        $this->usar($actividad, $material, 'consumo', '2')->assertSessionHasNoErrors(); // queda 4: cruza
-        $this->usar($actividad, $material, 'consumo', '1')->assertSessionHasNoErrors(); // sigue debajo: no repite
+        $this->usar($mantenimiento, $material, 'consumo', '2')->assertSessionHasNoErrors(); // queda 4: cruza
+        $this->usar($mantenimiento, $material, 'consumo', '1')->assertSessionHasNoErrors(); // sigue debajo: no repite
         $this->assertSame(1, $this->supervisor->notifications()->where('type', 'material.reorden')->count());
         $this->assertSame(0, $this->ajeno->notifications()->count());
 

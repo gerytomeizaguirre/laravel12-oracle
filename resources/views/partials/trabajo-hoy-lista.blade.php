@@ -7,15 +7,15 @@
             $completada = $t->estado === \App\Enums\EstadoTareaTrabajo::Completada;
             $esHoy = $t->fecha_prevista?->isSameDay(now(\App\Models\Operacion::ZONA));
             $momento = match (true) { $completada => ['Completada', 'border-l-emerald-500'], $atrasada => ['Atrasada', 'border-l-red-600'], (bool) $esHoy => ['Hoy', 'border-l-marca-600'], default => ['Próxima', 'border-l-slate-300'] };
-            $verProyecto = $t->proyecto && auth()->user()->can('view', $t->proyecto);
-            $destino = $t->mantenimiento ? route('mantenimientos.show', $t->mantenimiento) : ($verProyecto ? route('obra-proyecto.show', $t->proyecto) : route('tareas-trabajo.index', ['alcance' => 'mias', 'avance' => $t->id]));
+            $verProyecto = $t->proyectoInfraestructura && auth()->user()->can('view', $t->proyectoInfraestructura);
+            $destino = $t->mantenimiento ? route('mantenimientos.show', $t->mantenimiento) : ($verProyecto ? route('proyectos-infraestructura.show', $t->proyectoInfraestructura) : route('tareas-trabajo.index', ['alcance' => 'mias', 'avance' => $t->id]));
         @endphp
         <li class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-l-4 border-slate-200 {{ $momento[1] }} bg-white px-4 py-3 text-sm" data-tarea-momento="{{ \Illuminate\Support\Str::slug($momento[0]) }}">
             <div class="min-w-0 flex-[1_1_16rem]">
                 <p class="font-semibold text-slate-900">{{ $t->descripcion }}</p>
                 <p class="mt-0.5 break-words text-slate-600">
                     @if($t->mantenimiento)<span class="text-xs font-semibold uppercase tracking-wide text-slate-500">Mantenimiento</span> <a class="enlace" href="{{ route('mantenimientos.show', $t->mantenimiento) }}">{{ $t->mantenimiento->codigo }} · {{ $t->mantenimiento->nombre }}</a>@if($t->mantenimiento->activo) · {{ $t->mantenimiento->activo->nombre }}@endif
-                    @elseif($t->proyecto)<span class="text-xs font-semibold uppercase tracking-wide text-slate-500">Proyecto</span> @if($verProyecto)<a class="enlace" href="{{ route('obra-proyecto.show', $t->proyecto) }}">{{ $t->proyecto->codigo }} · {{ $t->proyecto->operacion?->nombre }}</a>@else{{ $t->proyecto->codigo }} · {{ $t->proyecto->operacion?->nombre }}@endif @endif
+                    @elseif($t->proyectoInfraestructura)<span class="text-xs font-semibold uppercase tracking-wide text-slate-500">Proyecto</span> @if($verProyecto)<a class="enlace" href="{{ route('proyectos-infraestructura.show', $t->proyectoInfraestructura) }}">{{ $t->proyectoInfraestructura->codigo }} · {{ $t->proyectoInfraestructura->nombre }}</a>@else{{ $t->proyectoInfraestructura->codigo }} · {{ $t->proyectoInfraestructura->nombre }}@endif @endif
                 </p>
                 <p class="mt-0.5 text-xs text-slate-500">Responsable: {{ $t->responsable?->name ?? 'Sin asignar' }} · Estado: {{ $t->estado->etiqueta() }}</p>
             </div>

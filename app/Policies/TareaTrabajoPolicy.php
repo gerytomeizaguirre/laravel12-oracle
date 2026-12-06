@@ -2,12 +2,10 @@
 
 namespace App\Policies;
 
-use App\Enums\EstadoOperacion;
 use App\Enums\EstadoProyectoInfraestructura;
 use App\Enums\EstadoTareaTrabajo;
 use App\Enums\Rol;
 use App\Models\Mantenimiento;
-use App\Models\Proyecto;
 use App\Models\TareaTrabajo;
 use App\Models\User;
 
@@ -33,7 +31,7 @@ class TareaTrabajoPolicy
 
             return $proyecto !== null && ! $proyecto->estado->terminal() && $actor->puedeAcceder() && (int) $proyecto->supervisor_id === $actor->id;
         }
-        $contenedor = $tarea->mantenimiento_id !== null ? $tarea->mantenimiento()->withTrashed()->first() : $tarea->proyecto;
+        $contenedor = $tarea->mantenimiento_id !== null ? $tarea->mantenimiento()->withTrashed()->first() : null;
 
         return $contenedor !== null && $this->gestionarEn($actor, $contenedor);
     }
@@ -42,15 +40,13 @@ class TareaTrabajoPolicy
      * Crear o gestionar tareas dentro de un mantenimiento o proyecto: quien gestiona el contenedor (B-30) y, mientras dure
      * la revisión del asesor (config/revision.php), también el Administrador activo.
      */
-    public function gestionarEn(User $actor, Mantenimiento|Proyecto $contenedor): bool
+    public function gestionarEn(User $actor, Mantenimiento $contenedor): bool
     {
         if (self::administradorEnRevision($actor)) {
-            return $contenedor instanceof Mantenimiento
-                ? ! $contenedor->trashed() && ! $contenedor->estado->cerrado()
-                : $contenedor->operacion !== null && $contenedor->operacion->estado !== EstadoOperacion::Cancelada;
+            return ! $contenedor->trashed() && ! $contenedor->estado->cerrado();
         }
 
-        return $contenedor instanceof Mantenimiento ? $actor->can('update', $contenedor) : $actor->can('gestionarObra', $contenedor);
+        return $actor->can('update', $contenedor);
     }
 
     public static function administradorEnRevision(User $actor): bool
@@ -66,10 +62,6 @@ class TareaTrabajoPolicy
             return false;
         }
         if ($tarea->mantenimiento_id !== null && $tarea->mantenimiento()->withTrashed()->first()?->estado->cerrado()) {
-            return false;
-        }
-        // Etapa 1: proyecto con la orden central finalizada o cancelada, o tarea completada: solo consulta.
-        if ($tarea->impedimentoEjecucionProyecto() !== null) {
             return false;
         }
         // Versión reducida: en un proyecto de infraestructura, el avance se registra con el proyecto en ejecución.

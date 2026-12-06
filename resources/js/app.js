@@ -615,23 +615,11 @@ document.addEventListener('change', (evento) => {
     contexto.querySelector('[data-infra-criticidad]').textContent = opcion.dataset.criticidad || 'según la infraestructura';
 });
 
-// Fase 2 (Tareas): la tarea pertenece a un mantenimiento o a un proyecto; se muestra solo el selector elegido y los
-// responsables con acceso al proceso del trabajo (el servidor vuelve a validar ambos).
+// Tareas: responsables con acceso al proceso del mantenimiento elegido (el servidor vuelve a validar ambos).
 const filtrarResponsablesTarea = (formulario) => {
-    const elegido = formulario.querySelector('input[name=pertenece_a]:checked')?.value;
-    formulario.querySelectorAll('[data-solo-contenedor]').forEach((bloque) => { bloque.hidden = bloque.dataset.soloContenedor !== elegido; });
-    const contenedor = formulario.querySelector(elegido === 'proyecto' ? '#proyecto_id' : '#mantenimiento_id');
-    const proceso = contenedor?.selectedOptions[0]?.dataset.proceso;
+    const proceso = formulario.querySelector('#mantenimiento_id')?.selectedOptions[0]?.dataset.proceso;
     formulario.querySelectorAll('#responsable_id option[data-procesos]').forEach((opcion) => {
         const visible = !proceso || opcion.dataset.procesos.split(',').includes(proceso);
-        opcion.hidden = !visible;
-        opcion.disabled = !visible;
-        if (!visible && opcion.selected) opcion.selected = false;
-    });
-    // Etapa 2: solo las actividades de la orden central del proyecto elegido; se reinicia si deja de corresponder.
-    const proyecto = formulario.querySelector('#proyecto_id')?.value;
-    formulario.querySelectorAll('[data-tarea-actividad] option[data-proyecto]').forEach((opcion) => {
-        const visible = elegido === 'proyecto' && opcion.dataset.proyecto === proyecto;
         opcion.hidden = !visible;
         opcion.disabled = !visible;
         if (!visible && opcion.selected) opcion.selected = false;
@@ -640,6 +628,6 @@ const filtrarResponsablesTarea = (formulario) => {
 document.querySelectorAll('[data-tarea-nueva]').forEach((formulario) => {
     filtrarResponsablesTarea(formulario);
     formulario.addEventListener('change', (evento) => {
-        if (evento.target.matches('[data-elige-contenedor], [data-tarea-contenedor]')) filtrarResponsablesTarea(formulario);
+        if (evento.target.matches('[data-tarea-contenedor]')) filtrarResponsablesTarea(formulario);
     });
 });

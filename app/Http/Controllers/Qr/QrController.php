@@ -8,7 +8,6 @@ use App\Http\Requests\Qr\BuscarCodigoSolicitud;
 use App\Http\Requests\Qr\MotivoCodigoQrSolicitud;
 use App\Models\Activo;
 use App\Models\CodigoQr;
-use App\Models\Recurso;
 use App\Queries\Qr\ResolverCodigoQr;
 use App\Support\Qr\CodificadorQr;
 use Illuminate\Http\RedirectResponse;
@@ -18,7 +17,7 @@ use Illuminate\Support\Facades\Gate;
 use Illuminate\View\View;
 
 /**
- * Fase 5 (D-09, B-14): QR autenticado de activos y recursos. La ruta exige sesión (grupo autenticado): escanear sin
+ * Fase 5 (D-09, B-14): QR autenticado de activos. La ruta exige sesión (grupo autenticado): escanear sin
  * sesión lleva al inicio de sesión y, tras ingresar, de vuelta al QR. La ficha se abre solo si su Policy lo permite.
  */
 class QrController extends Controller
@@ -31,7 +30,7 @@ class QrController extends Controller
         // Inexistente, invalidado o sin permiso: la misma respuesta 404, sin datos de la ficha.
         abort_if($ficha === null, 404);
 
-        return redirect()->route($ficha instanceof Activo ? 'activos.show' : 'recursos.show', $ficha);
+        return redirect()->route('activos.show', $ficha);
     }
 
     public function manual(): View
@@ -48,7 +47,7 @@ class QrController extends Controller
         if ($fichas->count() === 1) {
             $ficha = $fichas->first();
 
-            return redirect()->route($ficha instanceof Activo ? 'activos.show' : 'recursos.show', $ficha);
+            return redirect()->route('activos.show', $ficha);
         }
 
         return view('qr.buscar', ['coincidencias' => $fichas]);
@@ -59,19 +58,9 @@ class QrController extends Controller
         return $this->etiqueta($activo);
     }
 
-    public function etiquetaRecurso(Recurso $recurso): View
-    {
-        return $this->etiqueta($recurso);
-    }
-
     public function svgActivo(Activo $activo): Response
     {
         return $this->svg($activo);
-    }
-
-    public function svgRecurso(Recurso $recurso): Response
-    {
-        return $this->svg($recurso);
     }
 
     public function generarActivo(MotivoCodigoQrSolicitud $request, Activo $activo, GestionCodigosQr $gestion): RedirectResponse
@@ -79,39 +68,29 @@ class QrController extends Controller
         return $this->generar($request, $activo, $gestion);
     }
 
-    public function generarRecurso(MotivoCodigoQrSolicitud $request, Recurso $recurso, GestionCodigosQr $gestion): RedirectResponse
-    {
-        return $this->generar($request, $recurso, $gestion);
-    }
-
     public function invalidarActivo(MotivoCodigoQrSolicitud $request, Activo $activo, GestionCodigosQr $gestion): RedirectResponse
     {
         return $this->invalidar($request, $activo, $gestion);
     }
 
-    public function invalidarRecurso(MotivoCodigoQrSolicitud $request, Recurso $recurso, GestionCodigosQr $gestion): RedirectResponse
-    {
-        return $this->invalidar($request, $recurso, $gestion);
-    }
-
-    private function etiqueta(Activo|Recurso $ficha): View
+    private function etiqueta(Activo $ficha): View
     {
         Gate::authorize('gestionar', [CodigoQr::class, $ficha]);
-        $columna = $ficha instanceof Activo ? 'activo_id' : 'recurso_id';
+        $columna = 'activo_id';
         $historial = CodigoQr::query()->where($columna, $ficha->id)->with(['generadoPor:id,name', 'invalidadoPor:id,name'])
             ->orderByDesc('id')->get();
         $vigente = $historial->first(fn (CodigoQr $c) => $c->vigente());
 
         return view('qr.etiqueta', [
             'ficha' => $ficha,
-            'tipo' => $ficha instanceof Activo ? 'activo' : 'recurso',
+            'tipo' => 'activo',
             'vigente' => $vigente,
             'historial' => $historial,
             'svg' => $vigente ? CodificadorQr::codificar(route('qr.resolver', $vigente->tokenParaEtiqueta()))->svg(6, 'Código QR de '.$ficha->codigo) : null,
         ]);
     }
 
-    private function svg(Activo|Recurso $ficha): Response
+    private function svg(Activo $ficha): Response
     {
         Gate::authorize('gestionar', [CodigoQr::class, $ficha]);
         $vigente = CodigoQr::query()->where('clave_vigente', CodigoQr::clave($ficha))->first();
@@ -127,20 +106,20 @@ class QrController extends Controller
         ]);
     }
 
-    private function generar(MotivoCodigoQrSolicitud $request, Activo|Recurso $ficha, GestionCodigosQr $gestion): RedirectResponse
+    private function generar(MotivoCodigoQrSolicitud $request, Activo $ficha, GestionCodigosQr $gestion): RedirectResponse
     {
         $tenia = CodigoQr::query()->where('clave_vigente', CodigoQr::clave($ficha))->exists();
         $gestion->generar($request->user(), $ficha, $request->validated('motivo'));
 
-        return redirect()->route('qr.'.($ficha instanceof Activo ? 'activo' : 'recurso'), $ficha)
+        return redirect()->route('qr.activo', $ficha)
             ->with('status', $tenia ? 'Código QR regenerado. El anterior ya no abre la ficha.' : 'Código QR generado.');
     }
 
-    private function invalidar(MotivoCodigoQrSolicitud $request, Activo|Recurso $ficha, GestionCodigosQr $gestion): RedirectResponse
+    private function invalidar(MotivoCodigoQrSolicitud $request, Activo $ficha, GestionCodigosQr $gestion): RedirectResponse
     {
         $gestion->invalidar($request->user(), $ficha, $request->validated('motivo'));
 
-        return redirect()->route('qr.'.($ficha instanceof Activo ? 'activo' : 'recurso'), $ficha)
+        return redirect()->route('qr.activo', $ficha)
             ->with('status', 'Código QR invalidado. La etiqueta impresa ya no abre la ficha.');
     }
 }

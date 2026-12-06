@@ -17,7 +17,6 @@ use App\Models\Ticket;
 use App\Queries\Activos\CoberturaPreventiva;
 use App\Queries\Activos\ListadoActivos;
 use App\Queries\Activos\OpcionesActivo;
-use App\Queries\Mantenimiento\HistorialTecnicoActivo;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -70,7 +69,7 @@ class ActivoController extends Controller
         return redirect()->route('activos.show', $activo)->with('status', 'Activo registrado.');
     }
 
-    public function show(Request $request, Activo $activo, ListadoActivos $listado, HistorialTecnicoActivo $tecnico): View
+    public function show(Request $request, Activo $activo, ListadoActivos $listado): View
     {
         Gate::authorize('view', $activo);
         $activo->load(['tipo:id,codigo,nombre,activo', 'proceso:id,codigo,nombre,activo,area_id', 'proceso.area:id,nombre', 'subarea:id,proceso_id,codigo,nombre,activo',
@@ -80,8 +79,6 @@ class ActivoController extends Controller
             'activo' => $activo,
             'mantenimientos' => Mantenimiento::query()->where('activo_id', $activo->id)->visiblePara($request->user())
                 ->with('responsable:id,name')->withCount('tareas')->orderByDesc('fecha_programada')->get(),
-            // M6.3: historial técnico con las órdenes, evidencias y planes que la cuenta puede consultar.
-            'tecnico' => $tecnico->consultar($activo, $request->user()),
             // Documentos del activo y cobertura preventiva.
             'documentos' => DocumentoActivo::query()->vigentes()->where('activo_id', $activo->id)->with('subidoPor:id,name')->orderBy('tipo')->orderBy('titulo')->get(),
             'puedeGestionarDocumentos' => $request->user()->can('gestionarDocumentos', $activo),

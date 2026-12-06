@@ -9,7 +9,6 @@
                 <p class="subtitulo">Situación actual de las infraestructuras, activos y trabajos que puedes consultar.</p>
                 <p class="mt-1 text-xs text-slate-500">Actualizado el {{ $corte->timezone(App\Models\Operacion::ZONA)->format('d/m/Y H:i') }}</p>
             </div>
-            <a class="boton-secundario" href="{{ route('panel.indicadores') }}" data-enlace-indicadores><x-icono nombre="reportes" />Ver indicadores detallados</a>
         </header>
 
         @if($estadoInfraestructuras !== [])

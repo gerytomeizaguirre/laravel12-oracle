@@ -27,7 +27,7 @@ class TrabajoHoyController extends Controller
         $hoy = now(Operacion::ZONA)->toDateString();
         $limite = now(Operacion::ZONA)->addDays(7)->toDateString();
         $relaciones = ['responsable:id,name', 'mantenimiento:id,codigo,nombre,activo_id,estado', 'mantenimiento.activo:id,codigo,nombre',
-            'proyecto:id,codigo,operacion_id', 'proyecto.operacion:id,nombre'];
+            'proyectoInfraestructura:id,codigo,nombre,estado,supervisor_id,infraestructura_id'];
         $esSupervisor = $actor->rolDefinido() === Rol::Supervisor;
         // Administrador y Auditor no ejecutan trabajo: en lugar de una página siempre vacía consultan, sin acciones, el
         // trabajo del día de su alcance (mismo visiblePara que Tareas y Mantenimientos; no se amplía ningún acceso).

@@ -13,7 +13,7 @@
         <nav aria-label="Accesos directos" class="flex flex-wrap gap-2">
             @can('viewAny', \App\Models\TareaTrabajo::class)<a class="boton-secundario boton-sm" href="{{ route('tareas-trabajo.index') }}"><x-icono nombre="tareas" class="h-4 w-4" />{{ $consulta ? 'Tareas' : 'Todas mis tareas' }}</a>@endcan
             @can('viewAny', \App\Models\Mantenimiento::class)<a class="boton-secundario boton-sm" href="{{ route('mantenimientos.index') }}"><x-icono nombre="mantenimiento" class="h-4 w-4" />Mantenimientos</a>@endcan
-            <a class="boton-secundario boton-sm" href="{{ route('calendario') }}"><x-icono nombre="calendario" class="h-4 w-4" />Calendario</a>
+            <a class="boton-secundario boton-sm" href="{{ route('plan-ejecucion') }}"><x-icono nombre="calendario" class="h-4 w-4" />Plan de ejecución</a>
         </nav>
     </div>
     <x-avisos />

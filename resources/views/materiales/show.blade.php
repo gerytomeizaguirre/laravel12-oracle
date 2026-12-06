@@ -213,7 +213,7 @@
                     <td class="py-2 text-sm">{{ $mov->created_at?->timezone(App\Models\Operacion::ZONA)->format('d/m/Y H:i') }}</td>
                     <td class="text-sm">{{ $mov->tipo->etiqueta() }}@if($mov->motivo)<span class="block text-xs text-slate-500">{{ $mov->motivo }}</span>@endif</td>
                     <td class="text-sm">
-                        @if($mov->actividad)@can('view', $mov->actividad)<a class="enlace" href="{{ route('actividades.show', $mov->actividad) }}">{{ $mov->actividad->codigo }}</a>@else{{ $mov->actividad->codigo }}@endcan
+                        @if($mov->actividad){{ $mov->actividad->codigo }}
                         @elseif($mov->mantenimiento)@can('view', $mov->mantenimiento)<a class="enlace" href="{{ route('mantenimientos.show', $mov->mantenimiento) }}">{{ $mov->mantenimiento->codigo }}</a>@else{{ $mov->mantenimiento->codigo }}@endcan
                         @elseif($mov->traslado)<a class="enlace" href="{{ route('traslados-material.show', $mov->traslado) }}">{{ $mov->traslado->codigo }}</a>
                         @elseif($mov->conteo)@can('view', $mov->conteo)<a class="enlace" href="{{ route('conteos-inventario.show', $mov->conteo) }}">{{ $mov->conteo->codigo }}</a>@else{{ $mov->conteo->codigo }}@endcan

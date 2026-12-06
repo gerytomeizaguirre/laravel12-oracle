@@ -4,7 +4,6 @@ namespace App\Queries\Qr;
 
 use App\Models\Activo;
 use App\Models\CodigoQr;
-use App\Models\Recurso;
 use App\Models\User;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Gate;
@@ -17,21 +16,23 @@ class ResolverCodigoQr
 {
     public const PATRON_TOKEN = '[A-Za-z0-9_-]{43}';
 
-    public function porToken(User $actor, string $token): Activo|Recurso|null
+    public function porToken(User $actor, string $token): ?Activo
     {
         if (preg_match('/^'.self::PATRON_TOKEN.'$/', $token) !== 1) {
             return null;
         }
         $codigo = CodigoQr::query()->where('token', $token)->where('estado', CodigoQr::VIGENTE)->first();
 
-        return $codigo && Gate::forUser($actor)->allows('resolver', $codigo) ? $codigo->ficha() : null;
+        $ficha = $codigo && Gate::forUser($actor)->allows('resolver', $codigo) ? $codigo->ficha() : null;
+
+        return $ficha instanceof Activo ? $ficha : null;
     }
 
     /**
-     * Entrada manual: la URL o el identificador impreso, o el código de negocio (TAG) del activo o recurso, con las
+     * Entrada manual: la URL o el identificador impreso, o el código de negocio (TAG) del activo, con las
      * mismas comprobaciones de alcance que la consulta de cada ficha.
      *
-     * @return Collection<int, Activo|Recurso>
+     * @return Collection<int, Activo>
      */
     public function porEntrada(User $actor, string $entrada): Collection
     {
@@ -44,8 +45,7 @@ class ResolverCodigoQr
         }
         $codigo = mb_strtoupper($entrada);
         $activos = Activo::query()->visiblePara($actor)->whereRaw('upper(activos.codigo) = ?', [$codigo])->limit(5)->get();
-        $recursos = Recurso::query()->visiblePara($actor)->whereRaw('upper(recursos.codigo) = ?', [$codigo])->limit(5)->get();
 
-        return $activos->concat($recursos)->filter(fn ($ficha) => Gate::forUser($actor)->allows('view', $ficha))->values();
+        return $activos->filter(fn ($ficha) => Gate::forUser($actor)->allows('view', $ficha))->values();
     }
 }

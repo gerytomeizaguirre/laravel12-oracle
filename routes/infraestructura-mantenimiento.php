@@ -10,7 +10,6 @@ use App\Http\Controllers\Mantenimientos\RevisionReportePublicoController;
 use App\Http\Controllers\Mantenimientos\TareaTrabajoController;
 use App\Http\Controllers\Mantenimientos\TrabajoHoyController;
 use App\Http\Controllers\Presupuestos\PresupuestoAnualController;
-use App\Http\Controllers\Proyectos\ObraProyectoController;
 use Illuminate\Support\Facades\Route;
 
 // Incluido dentro del grupo auth + cuenta.activa + auth.session de routes/web.php.
@@ -73,13 +72,6 @@ Route::get('/presupuestos-anuales/{presupuesto}', [PresupuestoAnualController::c
 Route::put('/presupuestos-anuales/{presupuesto}/distribucion', [PresupuestoAnualController::class, 'distribuir'])->name('presupuestos-anuales.distribuir');
 Route::post('/presupuestos-anuales/{presupuesto}/reasignaciones', [PresupuestoAnualController::class, 'reasignar'])->name('presupuestos-anuales.reasignar');
 Route::post('/presupuestos-anuales/{presupuesto}/retiros', [PresupuestoAnualController::class, 'retirar'])->name('presupuestos-anuales.retirar');
-
-// Proyectos de construcción: obra, tareas, presupuesto e infraestructura resultante.
-Route::get('/proyectos/{proyecto}/obra', [ObraProyectoController::class, 'show'])->name('obra-proyecto.show');
-Route::patch('/proyectos/{proyecto}/obra/ubicacion', [ObraProyectoController::class, 'ubicacion'])->name('obra-proyecto.ubicacion');
-Route::post('/proyectos/{proyecto}/obra/tareas', [ObraProyectoController::class, 'tarea'])->name('obra-proyecto.tareas.store');
-Route::post('/proyectos/{proyecto}/obra/movimientos', [ObraProyectoController::class, 'movimiento'])->name('obra-proyecto.movimientos.store');
-Route::post('/proyectos/{proyecto}/obra/infraestructura', [ObraProyectoController::class, 'infraestructura'])->name('obra-proyecto.infraestructura');
 
 // Reportes públicos recibidos por QR (sección de «Tickets»).
 Route::get('/reportes-qr', [RevisionReportePublicoController::class, 'index'])->name('reportes-qr.index');

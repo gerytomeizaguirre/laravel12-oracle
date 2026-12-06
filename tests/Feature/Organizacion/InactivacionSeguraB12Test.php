@@ -3,25 +3,28 @@
 namespace Tests\Feature\Organizacion;
 
 use App\Actions\Procesos\CambiarEstado;
-use App\Actions\Recursos\CrearReserva;
 use App\Models\Area;
 use App\Models\Proceso;
 use App\Models\Subarea;
-use Carbon\CarbonImmutable;
+use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
-use Tests\Feature\Recursos\ContextoRecursos;
 use Tests\TestCase;
 
 class InactivacionSeguraB12Test extends TestCase
 {
-    use ContextoRecursos, RefreshDatabase;
+    use RefreshDatabase;
+
+    private User $admin;
+
+    private Area $area;
 
     protected function setUp(): void
     {
         parent::setUp();
-        $this->prepararRecursos();
+        $this->admin = User::factory()->administrador()->create();
+        $this->area = Area::factory()->create();
     }
 
     private function proceso(Area $area): Proceso
@@ -51,26 +54,6 @@ class InactivacionSeguraB12Test extends TestCase
         app(CambiarEstado::class)->ejecutar($this->admin, $proceso, true, 'Área reactivada para nuevas operaciones.');
         $this->assertFalse($subarea->fresh()->activo);
         $this->assertSame(1, Proceso::query()->seleccionablesPara($this->admin)->count());
-    }
-
-    public function test_orden_existente_de_proceso_inactivado_no_admite_reserva_nueva(): void
-    {
-        $proceso = $this->proceso($this->area);
-        $proceso->usuarios()->attach($this->laura, ['activo' => true]);
-        $this->operacion->forceFill(['proceso_id' => $proceso->id])->save();
-        app(CambiarEstado::class)->ejecutar($this->admin, $proceso, false, 'Proceso inactivado para nuevas reservas.');
-        try {
-            app(CrearReserva::class)->ejecutar($this->laura, $this->taladro->id, [
-                'operacion_id' => $this->operacion->id, 'actividad_id' => null, 'cantidad' => 1,
-                'inicio' => CarbonImmutable::parse('2026-12-02 08:00', $this->operacion::ZONA)->utc(),
-                'fin' => CarbonImmutable::parse('2026-12-02 10:00', $this->operacion::ZONA)->utc(),
-            ]);
-            $this->fail('No deben crearse reservas nuevas sobre procesos inactivos.');
-        } catch (ValidationException $e) {
-            $this->assertArrayHasKey('operacion_id', $e->errors());
-        }
-        $this->assertDatabaseCount('reservas_recursos', 0);
-        $this->assertTrue($proceso->fresh()->usuarios()->whereKey($this->laura->id)->exists());
     }
 
     public function test_cambio_de_estado_exige_motivo_y_lo_conserva_en_auditoria(): void

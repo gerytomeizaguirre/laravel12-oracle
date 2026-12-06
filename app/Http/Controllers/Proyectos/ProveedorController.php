@@ -8,7 +8,6 @@ use App\Enums\Rol;
 use App\Enums\TipoProveedor;
 use App\Http\Controllers\Controller;
 use App\Models\Area;
-use App\Models\Contrato;
 use App\Models\DocumentoProveedor;
 use App\Models\Proceso;
 use App\Models\Proveedor;
@@ -82,15 +81,11 @@ class ProveedorController extends Controller
                 ->with(['alcances' => fn ($a) => $a->whereIn('proceso_id', $procesosVisibles)])->orderByDesc('id'),
             'documentos' => fn ($q) => $actor->can('descargarDocumento', $proveedor)
                 ? $q->orderByDesc('id') : $q->whereRaw('1 = 0')]);
-        $contratos = request()->user()->can('viewAny', Contrato::class)
-            ? $proveedor->contratos()->whereHas('proyecto', fn ($q) => $q->visiblePara(request()->user()))
-                ->with('proyecto.operacion')->get()
-            : collect();
 
         $procesos = Proceso::query()->where('activo', true)->whereIn('id', request()->user()->consultaProcesosAsignados())
             ->orderBy('nombre')->get(['id', 'nombre', 'area_id']);
 
-        return view('proveedores.show', compact('proveedor', 'contratos', 'procesos'));
+        return view('proveedores.show', compact('proveedor', 'procesos'));
     }
 
     public function edit(Proveedor $proveedor): View

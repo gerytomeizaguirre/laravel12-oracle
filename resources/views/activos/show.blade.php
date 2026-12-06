@@ -184,6 +184,5 @@
             @endcan
         @endif
     </section>
-    @include('activos.partials.historial-tecnico')
     @include('activos.partials.historial')
 </x-layouts.cuenta>

@@ -11,18 +11,6 @@
         @error('ids')<p role="alert" class="alerta alerta-error mb-0"><x-icono nombre="alerta" />{{ $message }}</p>@enderror
         @error('ids.*')<p role="alert" class="alerta alerta-error mb-0"><x-icono nombre="alerta" />{{ $message }}</p>@enderror
 
-        @if($recordatorios !== null)
-            <section aria-labelledby="recordatorios-titulo" class="rounded-2xl border border-amber-200 bg-amber-50 p-5">
-                <h2 id="recordatorios-titulo" class="text-lg font-semibold">Recordatorios de fechas</h2>
-                <p class="mt-1 text-xs text-slate-600">Calculados al consultar con tus actividades abiertas; no generan notificaciones ni se envían automáticamente.</p>
-                <ul class="mt-3 space-y-1 text-sm">
-                    <li>Actividades con fecha límite vencida: <strong>{{ $recordatorios['atrasadas'] }}</strong></li>
-                    <li>Actividades que vencen en los próximos 7 días: <strong>{{ $recordatorios['proximas'] }}</strong></li>
-                </ul>
-                <a href="{{ route('calendario', ['vista' => 'agenda', 'tipos' => ['actividad']]) }}" class="enlace mt-3 inline-block text-sm">Ver mis fechas en la agenda</a>
-            </section>
-        @endif
-
         <form method="GET" action="{{ route('notificaciones.index') }}" class="panel grid gap-4 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] sm:items-end" aria-label="Filtros de notificaciones">
             <div class="min-w-0"><label for="estado" class="mb-2 block text-sm font-medium">Mostrar</label>
                 <select id="estado" name="estado" class="campo">

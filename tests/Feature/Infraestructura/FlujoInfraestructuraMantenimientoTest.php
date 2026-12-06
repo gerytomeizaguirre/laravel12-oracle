@@ -2,7 +2,6 @@
 
 namespace Tests\Feature\Infraestructura;
 
-use App\Enums\EstadoOperacion;
 use App\Enums\EstadoTareaTrabajo;
 use App\Models\Activo;
 use App\Models\Area;
@@ -14,7 +13,6 @@ use App\Models\MovimientoPresupuesto;
 use App\Models\Operacion;
 use App\Models\PresupuestoAnual;
 use App\Models\Proceso;
-use App\Models\Proyecto;
 use App\Models\ReportePublico;
 use App\Models\TareaTrabajo;
 use App\Models\TipoActivo;
@@ -33,11 +31,11 @@ use Tests\TestCase;
 
 /**
  * Flujo principal de la demostración: infraestructura → activo → mantenimiento preventivo con tareas → costo en el
- * presupuesto anual del área; más QR público, proyecto de construcción, matriz Excel, avisos y predictivo.
+ * presupuesto anual del área; más QR público, matriz Excel, avisos y predictivo.
  */
 class FlujoInfraestructuraMantenimientoTest extends TestCase
 {
-    use ContextoActivos, ContextoEjecucionProyecto, RefreshDatabase;
+    use ContextoActivos, RefreshDatabase;
 
     private User $admin;
 
@@ -504,83 +502,6 @@ class FlujoInfraestructuraMantenimientoTest extends TestCase
         $this->assertSame('X', $filas[5][14]);
         // Fuera de alcance: el supervisor ajeno obtiene una matriz sin filas.
         $this->actingAs($this->ajeno)->get(route('matriz-mantenimiento.index', ['anio' => 2026]))->assertOk()->assertSee('Sin mantenimientos preventivos');
-    }
-
-    public function test_proyecto_de_construccion_tareas_presupuesto_e_infraestructura_unica(): void
-    {
-        $this->actingAs($this->supervisor)->post(route('proyectos.store'), [
-            'nombre' => 'Construcción de subestación', 'objetivo' => 'Construir una subestación nueva para el edificio B.',
-            'alcance' => 'Obra civil, montaje electromecánico y pruebas.', 'modalidad' => 'mixta', 'proceso_id' => $this->elec->id,
-            'subarea_id' => '', 'activo_id' => '', 'supervisor_id' => $this->supervisor->id, 'coordinador_id' => '', 'prioridad' => 'alta',
-            'fecha_inicio' => '2026-03-10', 'fecha_limite' => '2026-09-30', 'token_envio' => (string) Str::uuid(),
-        ])->assertSessionHasNoErrors();
-        $proyecto = Proyecto::query()->firstOrFail();
-        $p = $this->presupuesto();
-
-        $this->actingAs($this->supervisor)->get(route('obra-proyecto.show', $proyecto))->assertOk()->assertSee('Construcción de subestación');
-        $this->actingAs($this->supervisor)->patch(route('obra-proyecto.ubicacion', $proyecto), ['ubicacion_prevista' => 'Lote norte'])->assertSessionHasNoErrors();
-        $this->actingAs($this->supervisor)->post(route('obra-proyecto.tareas.store', $proyecto), ['descripcion' => 'Replanteo topográfico',
-            'responsable_id' => $this->operador->id, 'fecha_prevista' => '2026-03-12'])->assertSessionHasNoErrors();
-        $this->actingAs($this->supervisor)->post(route('obra-proyecto.movimientos.store', $proyecto), ['tipo' => 'compromiso', 'descripcion' => 'Contrato de obra civil',
-            'fecha' => '2026-03-10', 'monto' => '150000'])->assertSessionHasNoErrors();
-        $this->assertSame(25000000, $p->fresh(['asignaciones', 'movimientos'])->balanceArea($this->areaA->id)['disponible']);
-        $this->actingAs($this->operador)->post(route('obra-proyecto.tareas.store', $proyecto), ['descripcion' => 'x', 'responsable_id' => $this->operador->id, 'fecha_prevista' => '2026-03-12'])
-            ->assertForbidden();
-
-        // Infraestructura solo al finalizar y una sola vez.
-        $this->actingAs($this->supervisor)->post(route('obra-proyecto.infraestructura', $proyecto), ['codigo' => 'SUB-B', 'nombre' => 'Subestación B', 'criticidad' => 'alta'])
-            ->assertSessionHasErrors('codigo');
-        $proyecto->operacion->forceFill(['estado' => EstadoOperacion::Finalizada])->saveQuietly();
-        $this->actingAs($this->supervisor)->post(route('obra-proyecto.infraestructura', $proyecto), ['codigo' => 'SUB-B', 'nombre' => 'Subestación B', 'criticidad' => 'alta'])
-            ->assertRedirect();
-        $infra = InfraestructuraCritica::query()->where('codigo', 'SUB-B')->firstOrFail();
-        $this->assertSame('Lote norte', $infra->ubicacion);
-        $this->assertSame($this->areaA->id, $infra->area_id);
-        $this->actingAs($this->supervisor)->post(route('obra-proyecto.infraestructura', $proyecto), ['codigo' => 'SUB-C', 'nombre' => 'Otra', 'criticidad' => 'alta'])
-            ->assertSessionHasErrors('codigo');
-        $this->assertSame(1, InfraestructuraCritica::query()->where('codigo', 'like', 'SUB-%')->count());
-    }
-
-    public function test_operador_puede_avanzar_su_tarea_de_proyecto_sin_abrir_una_ficha_no_autorizada(): void
-    {
-        $this->actingAs($this->supervisor)->post(route('proyectos.store'), [
-            'nombre' => 'Proyecto con tarea asignada', 'objetivo' => 'Construir una instalación nueva.',
-            'alcance' => 'Obra y pruebas.', 'modalidad' => 'interna', 'proceso_id' => $this->elec->id,
-            'subarea_id' => '', 'activo_id' => '', 'supervisor_id' => $this->supervisor->id, 'coordinador_id' => '',
-            'prioridad' => 'alta', 'fecha_inicio' => '2026-03-02', 'fecha_limite' => '2026-04-30',
-            'token_envio' => (string) Str::uuid(),
-        ])->assertSessionHasNoErrors();
-        $proyecto = Proyecto::query()->firstOrFail();
-        $this->actingAs($this->supervisor)->post(route('obra-proyecto.tareas.store', $proyecto), [
-            'descripcion' => 'Tarea del operador', 'responsable_id' => $this->operador->id,
-            'fecha_prevista' => '2026-03-03',
-        ])->assertSessionHasNoErrors();
-        $tarea = TareaTrabajo::query()->firstOrFail();
-        // Etapa 3: ejecutar exige actividad vinculada en ejecución y autorización vigente de la orden central.
-        $tarea->forceFill(['actividad_id' => $this->prepararEjecucion($proyecto, $this->operador)->id])->save();
-
-        $obra = route('obra-proyecto.show', $proyecto);
-        $this->actingAs($this->operador)->get($obra)->assertForbidden();
-        $agenda = $this->contenidoPrincipal($this->actingAs($this->operador)->get(route('trabajo-hoy'))->assertOk());
-        $this->assertStringNotContainsString($obra, $agenda);
-        $this->assertStringContainsString('avance='.$tarea->id, $agenda);
-
-        $lista = $this->contenidoPrincipal($this->actingAs($this->operador)->get(route('tareas-trabajo.index', [
-            'alcance' => 'mias', 'avance' => $tarea->id,
-        ]))->assertOk());
-        $this->assertStringNotContainsString($obra, $lista);
-        $this->assertStringContainsString('data-abrir-al-cargar', $lista);
-        $this->assertStringContainsString('data-abrir-modal="avance-'.$tarea->id.'"', $lista);
-        $ajena = $this->contenidoPrincipal($this->actingAs($this->ajeno)->get(route('tareas-trabajo.index', [
-            'alcance' => 'todas', 'avance' => $tarea->id,
-        ]))->assertOk());
-        $this->assertStringNotContainsString('Tarea del operador', $ajena);
-        $this->assertStringNotContainsString('data-abrir-al-cargar', $ajena);
-
-        $this->actingAs($this->operador)->patch(route('tareas-trabajo.avance', $tarea), [
-            'estado' => EstadoTareaTrabajo::EnProgreso->value, 'comentario' => 'Avance registrado por el responsable.',
-        ])->assertRedirect();
-        $this->assertSame(EstadoTareaTrabajo::EnProgreso, $tarea->fresh()->estado);
     }
 
     public function test_trabajo_de_hoy_y_avisos_sin_duplicados(): void

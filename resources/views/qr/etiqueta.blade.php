@@ -1,7 +1,7 @@
 <x-layouts.cuenta :title="'Código QR de '.$ficha->codigo" seccion="Activos y equipos">
     @php
         $zona = App\Models\Operacion::ZONA;
-        $rutaFicha = $tipo === 'activo' ? route('activos.show', $ficha) : route('recursos.show', $ficha);
+        $rutaFicha = route('activos.show', $ficha);
     @endphp
     <p class="mb-4 text-sm text-slate-500">
         <a class="enlace" href="{{ $rutaFicha }}">{{ $tipo === 'activo' ? 'Activo' : 'Recurso' }} {{ $ficha->codigo }}</a>

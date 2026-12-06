@@ -3,16 +3,14 @@
 namespace App\Http\Controllers\Notificaciones;
 
 use App\Http\Controllers\Controller;
-use App\Models\Actividad;
 use App\Models\AlertaCondicion;
 use App\Models\ConteoInventario;
 use App\Models\LecturaMedidor;
 use App\Models\Mantenimiento;
 use App\Models\Material;
-use App\Models\Operacion;
 use App\Models\OrdenCompra;
 use App\Models\PresupuestoAnual;
-use App\Models\Proyecto;
+use App\Models\ProyectoInfraestructura;
 use App\Models\SolicitudCompra;
 use App\Models\Ticket;
 use App\Models\TrasladoMaterial;
@@ -33,15 +31,13 @@ class NotificacionController extends Controller
 {
     /** Entidades enlazables: modelo y ruta interna de su ficha. */
     public const ENTIDADES = [
-        'actividad' => [Actividad::class, 'actividades.show'],
         'ticket' => [Ticket::class, 'tickets.show'],
-        'operacion' => [Operacion::class, 'operaciones.show'],
         // Fase 4: lecturas pendientes de revisión y alertas de condición.
         'lectura_medidor' => [LecturaMedidor::class, 'lecturas.show'],
         'alerta_condicion' => [AlertaCondicion::class, 'alertas-condicion.show'],
-        // Avisos de tareas: se abre su mantenimiento o la obra del proyecto.
+        // Avisos de tareas: se abre su mantenimiento.
         'mantenimiento' => [Mantenimiento::class, 'mantenimientos.show'],
-        'proyecto' => [Proyecto::class, 'obra-proyecto.show'],
+        'proyecto_infraestructura' => [ProyectoInfraestructura::class, 'proyectos-infraestructura.show'],
         'presupuesto_anual' => [PresupuestoAnual::class, 'presupuestos-anuales.show'],
         'material' => [Material::class, 'materiales.show'],
         'solicitud_compra' => [SolicitudCompra::class, 'solicitudes-compra.show'],
@@ -65,24 +61,12 @@ class NotificacionController extends Controller
             ->when($tipo, fn ($q, string $t) => $q->where('type', $t))
             ->latest()->orderByDesc('id')->paginate(20)->withQueryString();
 
-        // Recordatorios calculados al consultar (sin guardar ni programar nada): actividades propias abiertas.
-        $recordatorios = null;
-        if ($actor->can('viewAny', Actividad::class)) {
-            $propias = Actividad::query()->visiblePara($actor)->where('responsable_id', $actor->id)->noTerminales();
-            $hoy = Operacion::hoy();
-            $recordatorios = [
-                'atrasadas' => (clone $propias)->where('fecha_limite', '<', $hoy)->count(),
-                'proximas' => (clone $propias)->whereBetween('fecha_limite', [$hoy, now(Operacion::ZONA)->addDays(7)->toDateString()])->count(),
-            ];
-        }
-
         return view('notificaciones.index', [
             'notificaciones' => $notificaciones,
             'estado' => $estado,
             'tipo' => $tipo,
             'total' => $actor->notifications()->count(),
             'noLeidas' => $actor->unreadNotifications()->count(),
-            'recordatorios' => $recordatorios,
         ]);
     }
 

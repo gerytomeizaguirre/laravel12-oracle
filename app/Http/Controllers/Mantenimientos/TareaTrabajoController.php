@@ -13,12 +13,10 @@ use App\Models\LoteMaterial;
 use App\Models\Mantenimiento;
 use App\Models\Material;
 use App\Models\Operacion;
-use App\Models\Proyecto;
 use App\Models\SolicitudMaterial;
 use App\Models\TareaTrabajo;
 use App\Models\User;
 use App\Queries\Mantenimientos\OpcionesTareaTrabajo;
-use App\Queries\Proyectos\EjecucionTareaProyecto;
 use App\Support\ArchivosPrivados;
 use Closure;
 use Illuminate\Http\RedirectResponse;
@@ -33,7 +31,7 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 /** Tareas de mantenimientos y proyectos (nunca independientes). */
 class TareaTrabajoController extends Controller
 {
-    public function __construct(private GestionTareasTrabajo $gestion, private OpcionesTareaTrabajo $opciones, private EjecucionTareaProyecto $ejecucion) {}
+    public function __construct(private GestionTareasTrabajo $gestion, private OpcionesTareaTrabajo $opciones) {}
 
     public function index(Request $request): View
     {
@@ -58,17 +56,14 @@ class TareaTrabajoController extends Controller
             ->when($filtros['estado'] ?? null, fn ($q, $v) => $q->where('estado', $v))
             ->when($filtros['buscar'] ?? null, fn ($q, $v) => $q->where('descripcion', 'like', '%'.$v.'%'))
             ->when(($filtros['pertenece_a'] ?? null) === 'mantenimiento', fn ($q) => $q->whereNotNull('mantenimiento_id'))
-            ->when(($filtros['pertenece_a'] ?? null) === 'proyecto', fn ($q) => $q->whereNotNull('proyecto_id'))
+            ->when(($filtros['pertenece_a'] ?? null) === 'proyecto', fn ($q) => $q->whereNotNull('proyecto_infraestructura_id'))
             ->when($filtros['responsable_id'] ?? null, fn ($q, $v) => $q->where('responsable_id', $v))
             ->with(['responsable:id,name', 'mantenimiento' => fn ($q) => $q->withTrashed()->select('id', 'codigo', 'nombre', 'activo_id', 'estado', 'deleted_at'),
-                'mantenimiento.activo:id,codigo,nombre', 'proyecto:id,codigo,operacion_id',
-                // Columnas que usan ProyectoPolicy (editar/eliminar) y el motivo de solo consulta, sin consultas por fila.
-                'proyecto.operacion:id,nombre,estado,area_id,proceso_id,supervisor_id', ...EjecucionTareaProyecto::relaciones()])
+                'mantenimiento.activo:id,codigo,nombre', 'proyectoInfraestructura:id,codigo,nombre,estado,supervisor_id'])
             ->when($filtros['avance'] ?? null, fn ($q, $id) => $q->orderByRaw('case when tareas_trabajo.id = ? then 0 else 1 end', [$id]))
             ->orderByRaw("case estado when 'completada' then 1 else 0 end")->orderBy('fecha_prevista')->paginate(25)->withQueryString();
 
         return view('tareas-trabajo.index', ['tareas' => $tareas, 'filtros' => $filtros + ['alcance' => $alcance], 'hoy' => $hoy,
-            'motivosEjecucion' => $this->ejecucion->motivos($tareas),
             'puedeCrear' => $this->opciones->puedeCrear($actor),
             // Solo responsables de tareas que la cuenta ya puede consultar.
             'responsablesFiltro' => User::query()->whereIn('id', TareaTrabajo::withTrashed()->visiblePara($actor)->select('responsable_id'))
@@ -79,38 +74,27 @@ class TareaTrabajoController extends Controller
     {
         $actor = $request->user();
         $mantenimientos = $this->opciones->mantenimientos($actor);
-        $proyectos = $this->opciones->proyectos($actor);
-        abort_if($mantenimientos->isEmpty() && $proyectos->isEmpty(), 403, 'No gestionas mantenimientos abiertos ni proyectos en los que puedas crear tareas.');
-        $procesos = $mantenimientos->toBase()->map(fn ($m) => $m->activo?->proceso_id)->merge($proyectos->map(fn ($p) => $p->operacion?->proceso_id))
-            ->filter()->unique()->values()->all();
+        abort_if($mantenimientos->isEmpty(), 403, 'No gestionas mantenimientos abiertos en los que puedas crear tareas.');
+        $procesos = $mantenimientos->toBase()->map(fn ($m) => $m->activo?->proceso_id)->filter()->unique()->values()->all();
 
         return view('tareas-trabajo.crear', [
-            'mantenimientos' => $mantenimientos, 'proyectos' => $proyectos, 'actividades' => $this->opciones->actividades($proyectos),
-            'responsables' => $this->opciones->responsables($procesos),
-            'preseleccion' => ['pertenece_a' => $request->query('mantenimiento') ? 'mantenimiento' : ($request->query('proyecto') ? 'proyecto' : null),
-                'mantenimiento_id' => (int) $request->query('mantenimiento'), 'proyecto_id' => (int) $request->query('proyecto')],
+            'mantenimientos' => $mantenimientos, 'responsables' => $this->opciones->responsables($procesos),
+            'preseleccion' => ['pertenece_a' => 'mantenimiento', 'mantenimiento_id' => (int) $request->query('mantenimiento')],
         ]);
     }
 
+    /** Las tareas de proyectos de infraestructura se crean desde la ficha del proyecto. */
     public function store(GuardarTareaTrabajoSolicitud $request): RedirectResponse
     {
         $actor = $request->user();
         $v = $request->validated();
         $datos = ['descripcion' => $v['descripcion'], 'responsable_id' => (int) $v['responsable_id'], 'fecha_prevista' => $v['fecha_prevista']];
-        if ($v['pertenece_a'] === 'mantenimiento') {
-            // Un ID ajeno o inexistente no revela nada: se trata como una selección no válida.
-            $mantenimiento = Mantenimiento::query()->visiblePara($actor)->find($v['mantenimiento_id']);
-            if (! $mantenimiento || $mantenimiento->estado->cerrado() || $actor->cannot('gestionarEn', [TareaTrabajo::class, $mantenimiento])) {
-                return back()->withInput()->withErrors(['mantenimiento_id' => 'Selecciona un mantenimiento abierto que gestiones.']);
-            }
-            $tarea = $this->gestion->crearEnMantenimiento($actor, $mantenimiento, $datos);
-        } else {
-            $proyecto = Proyecto::query()->visiblePara($actor)->find($v['proyecto_id']);
-            if (! $proyecto || $actor->cannot('gestionarEn', [TareaTrabajo::class, $proyecto])) {
-                return back()->withInput()->withErrors(['proyecto_id' => 'Selecciona un proyecto que gestiones.']);
-            }
-            $tarea = $this->gestion->crearEnProyecto($actor, $proyecto, $datos + ['actividad_id' => $v['actividad_id'] ?? null]);
+        // Un ID ajeno o inexistente no revela nada: se trata como una selección no válida.
+        $mantenimiento = Mantenimiento::query()->visiblePara($actor)->find($v['mantenimiento_id']);
+        if (! $mantenimiento || $mantenimiento->estado->cerrado() || $actor->cannot('gestionarEn', [TareaTrabajo::class, $mantenimiento])) {
+            return back()->withInput()->withErrors(['mantenimiento_id' => 'Selecciona un mantenimiento abierto que gestiones.']);
         }
+        $tarea = $this->gestion->crearEnMantenimiento($actor, $mantenimiento, $datos);
 
         return redirect()->route('tareas-trabajo.show', $tarea)->with('status', 'Tarea creada y asignada a '.$tarea->responsable->name.'.');
     }
@@ -119,12 +103,11 @@ class TareaTrabajoController extends Controller
     {
         Gate::authorize('view', $tarea);
         $tarea->load(['responsable:id,name', 'operadores:id,name', 'creadoPor:id,name', 'eliminadoPor:id,name',
-            'mantenimiento' => fn ($q) => $q->withTrashed()->with('activo:id,codigo,nombre,proceso_id,infraestructura_id'), 'proyecto.operacion:id,codigo,nombre,estado,area_id,proceso_id,supervisor_id', ...EjecucionTareaProyecto::relaciones()]);
+            'mantenimiento' => fn ($q) => $q->withTrashed()->with('activo:id,codigo,nombre,proceso_id,infraestructura_id'), 'proyectoInfraestructura:id,codigo,nombre,estado,supervisor_id']);
         $proceso = $this->opciones->procesoDe($tarea);
 
         return view('tareas-trabajo.show', [
             'tarea' => $tarea,
-            'motivosEjecucion' => $this->ejecucion->motivos([$tarea]),
             'responsables' => $request->user()->can('gestionar', $tarea) ? $this->opciones->responsables($proceso ? [$proceso] : []) : collect(),
             'eventos' => EventoMantenimiento::query()->where('tarea_trabajo_id', $tarea->id)->with('usuario:id,name')
                 ->orderByDesc('created_at')->orderByDesc('id')->limit(30)->get(),
@@ -139,10 +122,8 @@ class TareaTrabajoController extends Controller
     public function edit(TareaTrabajo $tarea): View
     {
         Gate::authorize('update', $tarea);
-        $tarea->load('actividad:id,codigo,nombre');
 
-        return view('tareas-trabajo.editar', ['tarea' => $tarea, 'actividades' => $tarea->proyecto_id === null ? collect()
-            : $this->opciones->actividades(collect([$tarea->proyecto]), $tarea->actividad_id)]);
+        return view('tareas-trabajo.editar', ['tarea' => $tarea]);
     }
 
     public function update(ActualizarTareaTrabajoSolicitud $request, TareaTrabajo $tarea): RedirectResponse

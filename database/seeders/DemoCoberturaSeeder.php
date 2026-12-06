@@ -3,21 +3,15 @@
 namespace Database\Seeders;
 
 use App\Actions\Mantenimientos\GestionReportesPublicos;
-use App\Actions\Mantenimientos\GestionTareasTrabajo;
 use App\Actions\Presupuestos\GestionPresupuestoAnual;
-use App\Actions\Proyectos\CrearProyecto;
-use App\Actions\Proyectos\GestionContratos;
 use App\Actions\Tickets\GestionTickets;
 use App\Models\Activo;
 use App\Models\Area;
-use App\Models\Contrato;
 use App\Models\EventoMantenimiento;
 use App\Models\InfraestructuraCritica;
 use App\Models\Mantenimiento;
 use App\Models\MovimientoPresupuesto;
 use App\Models\Proceso;
-use App\Models\Proveedor;
-use App\Models\Proyecto;
 use App\Models\ReportePublico;
 use App\Models\Ticket;
 use App\Models\TipoActivo;
@@ -31,6 +25,8 @@ use RuntimeException;
 /** Cobertura académica aditiva: nunca modifica ni elimina expedientes anteriores. */
 class DemoCoberturaSeeder extends Seeder
 {
+    use CreaProyectosDemo;
+
     public function run(): void
     {
         if (app()->environment('production') || ! config('demo.seed_autorizado')) {
@@ -123,39 +119,11 @@ class DemoCoberturaSeeder extends Seeder
     private function proyectos(User $supervisor, User $carlos, User $operador, Proceso $obras, Proceso $tic, CarbonImmutable $hoy): void
     {
         foreach ([
-            ['DEMO-SIGO · construcción de centro de control', $obras, 'interna'],
-            ['DEMO-SIGO · ampliación de comunicaciones de emergencia', $tic, 'mixta'],
-        ] as [$nombre, $proceso, $modalidad]) {
-            $gestor = $proceso->id === $tic->id ? $carlos : $supervisor;
-            $proyecto = Proyecto::query()->whereHas('operacion', fn ($q) => $q->where('nombre', $nombre))->first();
-            if ($proyecto === null) {
-                $proyecto = app(CrearProyecto::class)->ejecutar($gestor, [
-                    'nombre' => $nombre, 'objetivo' => 'Crear nueva infraestructura de apoyo académico.',
-                    'alcance' => 'Diseño, construcción, pruebas y entrega de infraestructura ficticia.',
-                    'modalidad' => $modalidad, 'proceso_id' => $proceso->id, 'subarea_id' => null, 'activo_id' => null,
-                    'supervisor_id' => $gestor->id, 'coordinador_id' => null, 'prioridad' => 'media',
-                    'fecha_inicio' => $hoy->toDateString(), 'fecha_limite' => $hoy->addMonths(4)->toDateString(),
-                ], (string) Str::uuid());
-                app(GestionTareasTrabajo::class)->crearEnProyecto($gestor, $proyecto, [
-                    'descripcion' => 'DEMO-SIGO · verificar especificaciones de obra', 'responsable_id' => $operador->id,
-                    'fecha_prevista' => $hoy->addDay()->toDateString(),
-                ]);
-            }
-        }
-        foreach ([
-            ['CT-DEMO-06', 'DEMO-SIGO · estudio de la red hidráulica', 'Ampliación de la red de agua potable (demo)', $carlos, 'Hidráulica Centroamericana (demo)'],
-            ['CT-DEMO-07', 'DEMO-SIGO · instalación del radioenlace', 'DEMO-SIGO · ampliación de comunicaciones de emergencia', $carlos, 'Seguridad Integral Andina (demo)'],
-        ] as [$ref, $objeto, $nombreProyecto, $gestor, $razon]) {
-            $proyecto = Proyecto::query()->whereHas('operacion', fn ($q) => $q->where('nombre', $nombreProyecto))->firstOrFail();
-            if (! Contrato::query()->where('proyecto_id', $proyecto->id)->where('referencia', $ref)->exists()) {
-                $proveedor = Proveedor::query()->where('razon_social', $razon)->firstOrFail();
-                app(GestionContratos::class)->crear($gestor, $proyecto, [
-                    'token_envio' => (string) Str::uuid(), 'proveedor_ids' => [$proveedor->id], 'referencia' => $ref,
-                    'objeto' => $objeto, 'alcance' => 'Contrato ficticio en preparación, sin formalización ni obligación automática.',
-                    'valor' => '12000', 'moneda' => 'HNL', 'fecha_inicio' => $hoy->toDateString(),
-                    'fecha_vencimiento' => $hoy->addMonths(3)->toDateString(), 'requiere_garantia' => false,
-                ]);
-            }
+            ['DEMO-SIGO · construcción de centro de control', 'DEMO-INF-TRANSP', $supervisor, 'interna'],
+            ['DEMO-SIGO · ampliación de comunicaciones de emergencia', 'DEMO-INF-COM', $carlos, 'hibrida'],
+        ] as [$nombre, $codigoInfra, $gestor, $modalidad]) {
+            $this->proyectoDemo($gestor, $nombre, $modalidad, InfraestructuraCritica::query()->where('codigo', $codigoInfra)->firstOrFail(),
+                [['DEMO-SIGO · verificar especificaciones de obra', 1]], $operador, $hoy);
         }
     }
 
@@ -169,17 +137,11 @@ class DemoCoberturaSeeder extends Seeder
             ['DEMO-B', 'Preventivo de cuartos fríos', 'gasto', 'DEMO-SIGO · calibración de termostato', '1700'],
             ['DEMO-B', 'Preventivo de aires acondicionados', 'gasto', 'DEMO-SIGO · limpieza de evaporador', '1300'],
             ['DEMO-B', 'Preventivo de cuartos fríos', 'compromiso', 'DEMO-SIGO · repuesto de compresor', '2800'],
-            ['DEMO-C', 'Construcción de subestación eléctrica (demo)', 'compromiso', 'DEMO-SIGO · planos de subestación', '3200'],
-            ['DEMO-C', 'Construcción de subestación eléctrica (demo)', 'gasto', 'DEMO-SIGO · estudio de suelo', '2400'],
-            ['DEMO-C', 'Remodelación de laboratorios de química (demo)', 'compromiso', 'DEMO-SIGO · materiales de laboratorio', '3600'],
-            ['DEMO-C', 'Remodelación de laboratorios de química (demo)', 'gasto', 'DEMO-SIGO · levantamiento de obra', '1900'],
         ] as [$area, $origen, $tipo, $descripcion, $monto]) {
             if (MovimientoPresupuesto::query()->where('descripcion', $descripcion)->exists()) {
                 continue;
             }
-            $modelo = $area === 'DEMO-C'
-                ? Proyecto::query()->whereHas('operacion', fn ($q) => $q->where('nombre', $origen))->firstOrFail()
-                : Mantenimiento::query()->where('nombre', $origen)->firstOrFail();
+            $modelo = Mantenimiento::query()->where('nombre', $origen)->firstOrFail();
             $presupuestos->registrarMovimiento($supervisor, $modelo, [
                 'tipo' => $tipo, 'descripcion' => $descripcion, 'fecha' => $hoy->toDateString(), 'monto' => $monto,
             ]);

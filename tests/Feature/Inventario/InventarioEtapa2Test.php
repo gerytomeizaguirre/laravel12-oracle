@@ -2,15 +2,13 @@
 
 namespace Tests\Feature\Inventario;
 
-use App\Enums\EstadoActividad;
 use App\Enums\EstadoConteo;
-use App\Enums\EstadoOperacion;
 use App\Enums\EstadoTraslado;
 use App\Enums\TipoMovimientoMaterial;
-use App\Models\Actividad;
 use App\Models\Almacen;
 use App\Models\Area;
 use App\Models\ConteoInventario;
+use App\Models\Mantenimiento;
 use App\Models\Material;
 use App\Models\Moneda;
 use App\Models\MovimientoMaterial;
@@ -99,12 +97,15 @@ class InventarioEtapa2Test extends TestCase
         return $material->fresh()->lotes->mapWithKeys(fn ($l) => [$l->lote => (string) Cantidades::de($l->existencia)])->all();
     }
 
-    private function actividad(): Actividad
+    private function actividad(): Mantenimiento
     {
-        $operacion = Operacion::factory()->en($this->areaA, $this->supervisor)->estado(EstadoOperacion::EnEjecucion)->create();
-        $operacion->forceFill(['proceso_id' => $this->elec->id])->save();
+        $activo = $this->activo($this->elec, $this->tipo([$this->elec]));
+        $this->actingAs($this->supervisor)->post(route('mantenimientos.store'), [
+            'activo_id' => $activo->id, 'tipo' => 'preventivo', 'nombre' => 'Preventivo con lotes', 'periodicidad' => 'mensual',
+            'fecha_programada' => now()->toDateString(), 'responsable_id' => $this->operador->id,
+        ])->assertSessionHasNoErrors();
 
-        return Actividad::factory()->en($operacion, $this->operador)->estado(EstadoActividad::EnEjecucion)->create();
+        return Mantenimiento::query()->latest('id')->firstOrFail();
     }
 
     public function test_almacenes_por_area_y_material_solo_en_almacen_de_su_area(): void
@@ -148,7 +149,7 @@ class InventarioEtapa2Test extends TestCase
 
         // FEFO: el consumo toma primero el lote que vence antes.
         $actividad = $this->actividad();
-        $this->actingAs($this->operador)->post(route('actividades.materiales', [$actividad, 'consumo']), [
+        $this->actingAs($this->operador)->post(route('mantenimientos.materiales', [$actividad, 'consumo']), [
             'material_id' => $material->id, 'cantidad' => '4', 'token_envio' => (string) Str::uuid()])->assertSessionHasNoErrors();
         $this->assertSame(['L-CORTO' => '0.000', 'L-LARGO' => '4.000'], $this->lotes($material));
         $consumo = MovimientoMaterial::query()->where('tipo', TipoMovimientoMaterial::Consumo)->latest('id')->firstOrFail();
@@ -156,14 +157,14 @@ class InventarioEtapa2Test extends TestCase
             $consumo->lotes->mapWithKeys(fn ($l) => [$l->lote => (string) Cantidades::de($l->pivot->cantidad)])->all());
 
         // La devolución vuelve a los lotes consumidos en ese trabajo (primero al que vence después).
-        $this->actingAs($this->operador)->post(route('actividades.materiales', [$actividad, 'devolucion']), [
+        $this->actingAs($this->operador)->post(route('mantenimientos.materiales', [$actividad, 'devolucion']), [
             'material_id' => $material->id, 'cantidad' => '2', 'token_envio' => (string) Str::uuid()])->assertSessionHasNoErrors();
         $this->assertSame('6.000', $this->existencia($material));
         $this->assertSame('6.000', (string) Cantidades::sumar(...array_values($this->lotes($material))));
 
         // Un lote vencido no se consume (aunque haya existencia), pero sí sale en un ajuste.
         DB::table('lotes_material')->where('material_id', $material->id)->update(['vence' => now(Operacion::ZONA)->subDay()->toDateString()]);
-        $this->actingAs($this->operador)->post(route('actividades.materiales', [$actividad, 'consumo']), [
+        $this->actingAs($this->operador)->post(route('mantenimientos.materiales', [$actividad, 'consumo']), [
             'material_id' => $material->id, 'cantidad' => '1', 'token_envio' => (string) Str::uuid()])->assertSessionHasErrors();
         $this->assertSame('6.000', $this->existencia($material));
         $this->actingAs($this->supervisor)->get(route('materiales.index', ['alerta' => 'vence']))->assertOk()->assertSee($material->codigo);

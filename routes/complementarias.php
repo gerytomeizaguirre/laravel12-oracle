@@ -5,11 +5,7 @@
  * (auth, cuenta.activa, auth.session y cuenta.privada). Cada acción vuelve a autorizar con su Policy.
  */
 
-use App\Http\Controllers\Dashboard\CentroMandoController;
-use App\Http\Controllers\Planificacion\GanttController;
 use App\Http\Controllers\Qr\QrController;
-use App\Models\Operacion;
-use App\Models\Proyecto;
 use App\Queries\Qr\ResolverCodigoQr;
 use Illuminate\Support\Facades\Route;
 
@@ -19,26 +15,10 @@ Route::controller(QrController::class)->name('qr.')->group(function () {
     Route::get('/q', 'manual')->name('manual');
     Route::post('/q', 'buscar')->middleware('throttle:30,1')->name('buscar');
     Route::get('/q/{token}', 'resolver')->where('token', ResolverCodigoQr::PATRON_TOKEN)->middleware('throttle:30,1')->name('resolver');
-    Route::whereNumber(['activo', 'recurso'])->group(function () {
+    Route::whereNumber('activo')->group(function () {
         Route::get('/activos/{activo}/qr', 'etiquetaActivo')->name('activo');
         Route::get('/activos/{activo}/qr/etiqueta.svg', 'svgActivo')->name('activo.svg');
         Route::post('/activos/{activo}/qr', 'generarActivo')->name('activo.generar');
         Route::patch('/activos/{activo}/qr/invalidar', 'invalidarActivo')->name('activo.invalidar');
-        Route::get('/recursos/{recurso}/qr', 'etiquetaRecurso')->name('recurso');
-        Route::get('/recursos/{recurso}/qr/etiqueta.svg', 'svgRecurso')->name('recurso.svg');
-        Route::post('/recursos/{recurso}/qr', 'generarRecurso')->name('recurso.generar');
-        Route::patch('/recursos/{recurso}/qr/invalidar', 'invalidarRecurso')->name('recurso.invalidar');
     });
-});
-
-// Mejora 3 (M11, D-11): centro de mando ejecutivo de solo lectura. Cada población aplica su scope visiblePara.
-Route::get('/centro-mando', [CentroMandoController::class, 'index'])->name('centro-mando');
-
-// Mejora 4: planificación visual Gantt (solo lectura) sobre las fechas existentes de M5 y M8.
-Route::controller(GanttController::class)->group(function () {
-    Route::get('/planificacion/gantt', 'cartera')->middleware('can:viewAny,'.Operacion::class)->name('gantt.cartera');
-    Route::get('/operaciones/{operacion}/gantt', 'orden')->whereNumber('operacion')
-        ->middleware('can:viewAny,'.Operacion::class)->name('gantt.orden');
-    Route::get('/proyectos/{proyecto}/gantt', 'proyecto')->whereNumber('proyecto')
-        ->middleware('can:viewAny,'.Proyecto::class)->name('gantt.proyecto');
 });

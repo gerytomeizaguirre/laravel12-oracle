@@ -18,10 +18,9 @@
                 @if($tarea->mantenimiento)
                     Mantenimiento @can('view', $tarea->mantenimiento)<a class="enlace" href="{{ route('mantenimientos.show', $tarea->mantenimiento) }}">{{ $tarea->mantenimiento->codigo }}</a>@else{{ $tarea->mantenimiento->codigo }}@endcan
                     <span class="block text-xs text-slate-500">{{ $tarea->mantenimiento->activo?->nombre }}</span>
-                @elseif($tarea->proyecto)
-                    Proyecto @can('view', $tarea->proyecto)<a class="enlace" href="{{ route('obra-proyecto.show', $tarea->proyecto) }}">{{ $tarea->proyecto->codigo }}</a>@else{{ $tarea->proyecto->codigo }}@endcan
-                    <span class="block text-xs text-slate-500">{{ $tarea->proyecto->operacion?->nombre }}</span>
-                    @include('tareas-trabajo.partials.vinculo', ['tarea' => $tarea])
+                @elseif($tarea->proyectoInfraestructura)
+                    Proyecto @can('view', $tarea->proyectoInfraestructura)<a class="enlace" href="{{ route('proyectos-infraestructura.show', $tarea->proyectoInfraestructura) }}">{{ $tarea->proyectoInfraestructura->codigo }}</a>@else{{ $tarea->proyectoInfraestructura->codigo }}@endcan
+                    <span class="block text-xs text-slate-500">{{ $tarea->proyectoInfraestructura->nombre }}</span>
                 @endif</dd></div>
             <div><dt class="text-xs font-semibold uppercase text-slate-500">Responsable</dt><dd class="mt-1">{{ $tarea->responsable?->name }}</dd></div>
             <div><dt class="text-xs font-semibold uppercase text-slate-500">Fecha prevista</dt><dd class="mt-1 tabular-nums">{{ $tarea->fecha_prevista->format('d/m/Y') }}</dd></div>
@@ -32,7 +31,7 @@
     </section>
     <section class="panel mb-6" aria-labelledby="acciones-tarea-titulo">
         <h2 id="acciones-tarea-titulo" class="text-lg font-semibold">Acciones</h2>
-        @include('tareas-trabajo.partials.lista', ['tareas' => collect([$tarea]), 'responsables' => $responsables, 'motivosEjecucion' => $motivosEjecucion])
+        @include('tareas-trabajo.partials.lista', ['tareas' => collect([$tarea]), 'responsables' => $responsables])
     </section>
     @include('tareas-trabajo.partials.materiales', ['tarea' => $tarea, 'solicitudes' => $solicitudesMaterial, 'materiales' => $materialesTrabajo, 'lotes' => $lotesTrabajo])
     <section class="panel" aria-labelledby="historial-tarea-titulo">
