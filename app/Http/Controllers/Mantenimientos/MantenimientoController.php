@@ -76,7 +76,7 @@ class MantenimientoController extends Controller
             'tipo' => $tipo,
             'activos' => $activos,
             'preseleccion' => (int) $request->query('activo'),
-            'planes' => CatalogoActividad::query()->where('activo', true)->with('versionActual:id,catalogo_actividad_id,nombre,periodicidad')
+            'planes' => CatalogoActividad::query()->where('activo', true)->with('versionActual:versiones_catalogo_actividad.id,versiones_catalogo_actividad.catalogo_actividad_id,nombre,periodicidad')
                 ->orderBy('codigo')->get(['id', 'codigo']),
             'responsables' => $this->responsables($activos->pluck('proceso_id')->unique()->all()),
         ]);
@@ -92,7 +92,7 @@ class MantenimientoController extends Controller
     public function edit(Mantenimiento $mantenimiento): View
     {
         Gate::authorize('editar', $mantenimiento);
-        $mantenimiento->load(['activo:id,codigo,nombre', 'planEjecucion.versionActual:id,catalogo_actividad_id,nombre']);
+        $mantenimiento->load(['activo:id,codigo,nombre', 'planEjecucion.versionActual:versiones_catalogo_actividad.id,versiones_catalogo_actividad.catalogo_actividad_id,nombre']);
 
         return view('mantenimientos.editar', ['mantenimiento' => $mantenimiento]);
     }
