@@ -10,8 +10,10 @@ use App\Http\Requests\Mantenimientos\ActualizarTareaTrabajoSolicitud;
 use App\Http\Requests\Mantenimientos\GuardarTareaTrabajoSolicitud;
 use App\Models\EventoMantenimiento;
 use App\Models\Mantenimiento;
+use App\Models\Material;
 use App\Models\Operacion;
 use App\Models\Proyecto;
+use App\Models\SolicitudMaterial;
 use App\Models\TareaTrabajo;
 use App\Models\User;
 use App\Queries\Mantenimientos\OpcionesTareaTrabajo;
@@ -20,6 +22,7 @@ use App\Support\ArchivosPrivados;
 use Closure;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -115,7 +118,7 @@ class TareaTrabajoController extends Controller
     {
         Gate::authorize('view', $tarea);
         $tarea->load(['responsable:id,name', 'operadores:id,name', 'creadoPor:id,name', 'eliminadoPor:id,name',
-            'mantenimiento' => fn ($q) => $q->withTrashed()->with('activo:id,codigo,nombre,proceso_id'), 'proyecto.operacion:id,codigo,nombre,estado,area_id,proceso_id,supervisor_id', ...EjecucionTareaProyecto::relaciones()]);
+            'mantenimiento' => fn ($q) => $q->withTrashed()->with('activo:id,codigo,nombre,proceso_id,infraestructura_id'), 'proyecto.operacion:id,codigo,nombre,estado,area_id,proceso_id,supervisor_id', ...EjecucionTareaProyecto::relaciones()]);
         $proceso = $this->opciones->procesoDe($tarea);
 
         return view('tareas-trabajo.show', [
@@ -124,6 +127,9 @@ class TareaTrabajoController extends Controller
             'responsables' => $request->user()->can('gestionar', $tarea) ? $this->opciones->responsables($proceso ? [$proceso] : []) : collect(),
             'eventos' => EventoMantenimiento::query()->where('tarea_trabajo_id', $tarea->id)->with('usuario:id,name')
                 ->orderByDesc('created_at')->orderByDesc('id')->limit(30)->get(),
+            // Versión reducida: solicitudes de materiales de la tarea y, para su operador, el inventario del trabajo.
+            'solicitudesMaterial' => SolicitudMaterial::query()->where('tarea_trabajo_id', $tarea->id)->withCount('lineas')->orderByDesc('id')->get(),
+            'materialesTrabajo' => $this->materialesDelTrabajo($request->user(), $tarea),
         ]);
     }
 
@@ -198,6 +204,18 @@ class TareaTrabajoController extends Controller
     }
 
     /** Los errores de negocio de la acción se muestran en el modal de la tarea, que se vuelve a abrir. */
+    /** Materiales que el operador de la tarea puede pedir (inventario de la infraestructura o del área del trabajo). */
+    private function materialesDelTrabajo(User $actor, TareaTrabajo $tarea): Collection
+    {
+        $m = $tarea->mantenimiento;
+        if ($m === null || $actor->rolDefinido() !== Rol::Operador || ! $tarea->asignadaA($actor) || ! $m->estado->admiteAvance()) {
+            return collect();
+        }
+
+        return Material::query()->utilizablesEn((int) $m->areaId(), $m->activo?->proceso_id === null ? null : (int) $m->activo->proceso_id,
+            $m->activo?->infraestructura_id === null ? null : (int) $m->activo->infraestructura_id)->orderBy('codigo')->get(['id', 'codigo', 'nombre', 'unidad', 'existencia']);
+    }
+
     private function enBolsa(string $bolsa, Closure $accion): mixed
     {
         try {

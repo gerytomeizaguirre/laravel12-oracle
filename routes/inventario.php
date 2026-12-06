@@ -4,6 +4,7 @@ use App\Http\Controllers\Inventario\AlmacenController;
 use App\Http\Controllers\Inventario\ConteoInventarioController;
 use App\Http\Controllers\Inventario\MaterialController;
 use App\Http\Controllers\Inventario\MaterialUsadoController;
+use App\Http\Controllers\Inventario\SolicitudMaterialController;
 use App\Http\Controllers\Inventario\TrasladoMaterialController;
 use Illuminate\Support\Facades\Route;
 
@@ -49,4 +50,15 @@ Route::middleware('can:viewAny,App\Models\Material')->whereNumber(['almacen', 't
     Route::post('/conteos-inventario/{conteo}/aprobar', [ConteoInventarioController::class, 'aprobar'])->name('conteos-inventario.aprobar');
     Route::post('/conteos-inventario/{conteo}/{accion}', [ConteoInventarioController::class, 'cerrar'])->whereIn('accion', ['devolver', 'anular'])
         ->name('conteos-inventario.cerrar');
+});
+
+// Versión reducida: solicitudes de materiales desde la tarea.
+Route::post('/tareas-trabajo/{tarea}/solicitudes-material', [SolicitudMaterialController::class, 'store'])->whereNumber('tarea')
+    ->middleware('throttle:seguimiento')->name('solicitudes-material.store');
+Route::controller(SolicitudMaterialController::class)->prefix('solicitudes-material')->name('solicitudes-material.')->whereNumber('solicitud')->group(function () {
+    Route::get('/', 'index')->name('index');
+    Route::get('/{solicitud}', 'show')->name('show');
+    Route::patch('/{solicitud}/decidir', 'decidir')->name('decidir');
+    Route::post('/{solicitud}/entregar', 'entregar')->name('entregar');
+    Route::post('/{solicitud}/uso', 'uso')->name('uso');
 });

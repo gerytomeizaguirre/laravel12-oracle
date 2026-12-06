@@ -10,6 +10,8 @@ use App\Models\Mantenimiento;
 use App\Models\Material;
 use App\Models\Moneda;
 use App\Models\Operacion;
+use App\Models\SolicitudMaterial;
+use App\Models\TareaTrabajo;
 use App\Models\User;
 use App\Support\Inventario\Cantidades;
 use Carbon\CarbonImmutable;
@@ -126,5 +128,79 @@ class InventarioInfraestructuraTest extends TestCase
 
         $this->expectException(ValidationException::class);
         app(RegistrarMovimientoMaterial::class)->consumo($this->operador, $material->fresh(), $m, ['cantidad' => '3', 'token_envio' => (string) Str::uuid()]);
+    }
+
+    protected function tareaDe(Mantenimiento $m): TareaTrabajo
+    {
+        $this->actingAs($this->supervisor)->post(route('mantenimientos.tareas.store', $m), ['descripcion' => 'Reemplazar baterías',
+            'responsable_id' => $this->operador->id, 'fecha_prevista' => '2026-03-02'])->assertSessionHasNoErrors();
+
+        return TareaTrabajo::query()->latest('id')->firstOrFail();
+    }
+
+    public function test_solicitud_de_materiales_autorizada_parcial_entregada_y_cerrada_con_devolucion(): void
+    {
+        $bateria = $this->material();
+        $cable = $this->material(['nombre' => 'Cable de poder', 'unidad' => 'metros']);
+        $this->entrada($bateria, '20');
+        $m = $this->correctivo();
+        $tarea = $this->tareaDe($m);
+
+        // El operador de la tarea pide desde ella; el Supervisor no pide.
+        $this->actingAs($this->operador)->get(route('tareas-trabajo.show', $tarea))->assertOk()->assertSee('data-formulario-solicitud-material', false);
+        $pedir = fn (User $actor, array $lineas) => $this->actingAs($actor)->post(route('solicitudes-material.store', $tarea),
+            ['lineas' => $lineas, 'motivo' => 'Cambio del banco', 'token_envio' => (string) Str::uuid()]);
+        $pedir($this->supervisor, [['material_id' => $bateria->id, 'cantidad' => '10']])->assertSessionHasErrors('solicitud');
+        $pedir($this->operador, [['material_id' => $bateria->id, 'cantidad' => '0']])->assertSessionHasErrors('lineas.0.cantidad');
+        $pedir($this->operador, [['material_id' => $bateria->id, 'cantidad' => '10'], ['material_id' => $cable->id, 'cantidad' => '5']])->assertRedirect();
+        $solicitud = SolicitudMaterial::query()->sole();
+        $this->assertSame('solicitada', $solicitud->estado->value);
+        [$lBat, $lCab] = $solicitud->lineas->all();
+
+        // Decide el Supervisor del mantenimiento: parcial (6 de 10 y el cable en cero).
+        $this->actingAs($this->operador)->patch(route('solicitudes-material.decidir', $solicitud), ['autorizadas' => [$lBat->id => '10']])->assertForbidden();
+        $this->actingAs($this->supervisorOtra)->get(route('solicitudes-material.show', $solicitud))->assertForbidden();
+        $this->actingAs($this->supervisor)->patch(route('solicitudes-material.decidir', $solicitud), ['autorizadas' => [$lBat->id => '12', $lCab->id => '0']])
+            ->assertSessionHasErrors("autorizadas.{$lBat->id}");
+        $this->actingAs($this->supervisor)->patch(route('solicitudes-material.decidir', $solicitud), ['autorizadas' => [$lBat->id => '6', $lCab->id => '0']])
+            ->assertSessionHasNoErrors();
+        $this->assertSame('autorizada_parcial', $solicitud->fresh()->estado->value);
+
+        // Entrega: sale del inventario como consumo del mantenimiento.
+        $this->actingAs($this->supervisor)->post(route('solicitudes-material.entregar', $solicitud))->assertSessionHasNoErrors();
+        $this->assertSame(['entregada', '14.000'], [$solicitud->fresh()->estado->value, (string) Cantidades::de($bateria->fresh()->existencia)]);
+
+        // El operador registra 4 consumidas: las 2 sobrantes vuelven al inventario y la solicitud se cierra.
+        $this->actingAs($this->supervisorOtra)->post(route('solicitudes-material.uso', $solicitud), ['consumidas' => [$lBat->id => '4']])->assertForbidden();
+        $this->actingAs($this->operador)->post(route('solicitudes-material.uso', $solicitud), ['consumidas' => [$lBat->id => '7']])
+            ->assertSessionHasErrors("consumidas.{$lBat->id}");
+        $this->actingAs($this->operador)->post(route('solicitudes-material.uso', $solicitud), ['consumidas' => [$lBat->id => '4']])->assertSessionHasNoErrors();
+        $lBat->refresh();
+        $this->assertSame(['cerrada', '16.000', '4.000', '2.000'], [$solicitud->fresh()->estado->value, (string) Cantidades::de($bateria->fresh()->existencia),
+            (string) Cantidades::de($lBat->cantidad_consumida), (string) Cantidades::de($lBat->cantidad_devuelta)]);
+        $this->actingAs($this->supervisor)->get(route('solicitudes-material.index'))->assertOk()->assertSee($solicitud->codigo);
+    }
+
+    public function test_rechazo_con_motivo_y_entrega_sin_existencia(): void
+    {
+        $bateria = $this->material();
+        $m = $this->correctivo();
+        $tarea = $this->tareaDe($m);
+        foreach ([1, 2] as $n) {
+            $this->actingAs($this->operador)->post(route('solicitudes-material.store', $tarea), ['lineas' => [['material_id' => $bateria->id, 'cantidad' => '3']],
+                'token_envio' => (string) Str::uuid()])->assertRedirect();
+        }
+        [$uno, $dos] = SolicitudMaterial::query()->orderBy('id')->get()->all();
+        $linea = $uno->lineas->first();
+        $this->actingAs($this->supervisor)->patch(route('solicitudes-material.decidir', $uno), ['autorizadas' => [$linea->id => '0']])->assertSessionHasErrors('motivo_rechazo');
+        $this->actingAs($this->supervisor)->patch(route('solicitudes-material.decidir', $uno), ['autorizadas' => [$linea->id => '0'], 'motivo_rechazo' => 'Hay repuesto en el sitio'])
+            ->assertSessionHasNoErrors();
+        $this->assertSame('rechazada', $uno->fresh()->estado->value);
+
+        // Sin existencia no se entrega nada: se indica gestionar compra o transferencia.
+        $this->actingAs($this->supervisor)->patch(route('solicitudes-material.decidir', $dos), ['autorizadas' => [$dos->lineas->first()->id => '3']])->assertSessionHasNoErrors();
+        $this->actingAs($this->supervisor)->post(route('solicitudes-material.entregar', $dos))->assertSessionHasErrors('entrega');
+        $this->assertSame('autorizada', $dos->fresh()->estado->value);
+        $this->assertSame('0.000', (string) Cantidades::de($bateria->fresh()->existencia));
     }
 }

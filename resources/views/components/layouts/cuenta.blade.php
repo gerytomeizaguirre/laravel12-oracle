@@ -19,6 +19,7 @@
         ['grupo' => 'Gestión de activos', 'ruta' => 'infraestructuras.index', 'activa' => 'infraestructuras.*', 'texto' => 'Infraestructuras críticas', 'icono' => 'infraestructura', 'visible' => $u->can('viewAny', \App\Models\InfraestructuraCritica::class)],
         ['grupo' => 'Gestión de inventario', 'ruta' => 'recursos.index', 'activa' => ['recursos.*', 'prestamos.*'], 'texto' => 'Recursos y reservas', 'icono' => 'subarea', 'visible' => $u->can('viewAny', \App\Models\Recurso::class)],
         ['grupo' => 'Gestión de inventario', 'ruta' => 'materiales.index', 'activa' => 'materiales.*', 'texto' => 'Materiales', 'icono' => 'caja', 'visible' => $u->can('viewAny', \App\Models\Material::class)],
+        ['grupo' => 'Gestión de inventario', 'ruta' => 'solicitudes-material.index', 'activa' => 'solicitudes-material.*', 'texto' => 'Solicitudes de materiales', 'icono' => 'caja', 'visible' => $u->can('viewAny', \App\Models\SolicitudMaterial::class)],
         ['grupo' => 'Gestión de proveedores', 'ruta' => 'proveedores.index', 'activa' => 'proveedores.*', 'texto' => 'Proveedores', 'icono' => 'usuarios', 'visible' => $u->can('viewAny', \App\Models\Proveedor::class)],
         ['grupo' => 'Gestión de equipos de campo', 'ruta' => 'trabajo-hoy', 'activa' => 'trabajo-hoy', 'texto' => 'Tareas por ejecutar', 'icono' => 'hoy', 'visible' => $u->puedeAcceder()],
         // Equipos de campo, etapa 1: «Mi jornada» solo para quien ejecuta trabajo (Operador y Supervisor).
