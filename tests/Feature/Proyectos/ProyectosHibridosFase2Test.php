@@ -313,6 +313,25 @@ class ProyectosHibridosFase2Test extends TestCase
             ->assertDontSee('Justificación de la ejecución mixta');
     }
 
+    public function test_distribucion_con_entregable_interno_sin_asignaciones_muestra_al_responsable_de_la_actividad(): void
+    {
+        // Sin asignaciones internas, la colección vacía seguía siendo de Eloquent y unique() fallaba al recibir el nombre.
+        $interna = $this->proyecto('interna');
+        $actividad = Actividad::factory()->create(['operacion_id' => $interna->operacion_id, 'responsable_id' => $this->pedro->id,
+            'estado' => EstadoActividad::Pendiente, 'fecha_inicio' => '2027-04-10', 'fecha_limite' => '2027-05-30']);
+        $hito = $this->hito($interna);
+        $this->actingAs($this->laura)->post(route('proyectos.entregables.store', [$interna, $hito]), [
+            'nombre' => 'Acta de pruebas', 'descripcion' => 'Registro de pruebas del alumbrado instalado.',
+            'criterio_aceptacion' => 'Aceptado por la coordinación sin observaciones.', 'fecha_comprometida' => '2027-05-10',
+            'tipo_ejecucion' => 'interna', 'actividad_id' => $actividad->id, 'token_envio' => (string) Str::uuid(),
+        ])->assertSessionHasNoErrors();
+
+        $html = $this->actingAs($this->laura)->get(route('proyectos.show', $interna))->assertOk()->getContent();
+        $this->assertStringContainsString('Pedro Ruiz (actividad '.$actividad->codigo.')', Str::after($html, 'data-grupo-ejecucion="interna"'));
+        // El mismo caso en el diagrama de Gantt del proyecto.
+        $this->actingAs($this->laura)->get(route('gantt.proyecto', $interna))->assertOk()->assertSee('Acta de pruebas')->assertSee('Pedro Ruiz');
+    }
+
     public function test_proyecto_de_otra_area_no_es_visible_ni_gestionable(): void
     {
         $mixto = $this->proyecto('mixta');

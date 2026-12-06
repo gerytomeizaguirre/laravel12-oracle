@@ -59,7 +59,7 @@
                         </tr>
                         @foreach($hito->entregables as $entregable)
                             @php
-                                $responsables = $entregable->asignaciones->map->ejecutor();
+                                $responsables = $entregable->asignaciones->toBase()->map->ejecutor();
                                 if ($entregable->actividad?->responsable) {
                                     $responsables->push($entregable->actividad->responsable->name);
                                 }

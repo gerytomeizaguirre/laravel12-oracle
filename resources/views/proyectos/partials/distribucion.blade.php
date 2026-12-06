@@ -34,7 +34,7 @@
                         <tbody>
                             @foreach($internos as $entregable)
                                 @php([$recepcion, $cubierto] = $estadoEntregable($entregable))
-                                @php($responsables = $entregable->asignaciones->where('tipo', App\Enums\TipoEjecucion::Interna)->map(fn ($a) => $a->usuario?->name)->filter())
+                                @php($responsables = $entregable->asignaciones->where('tipo', App\Enums\TipoEjecucion::Interna)->toBase()->map(fn ($a) => $a->usuario?->name)->filter())
                                 @if($entregable->actividad?->responsable)@php($responsables->push($entregable->actividad->responsable->name.' (actividad '.$entregable->actividad->codigo.')'))@endif
                                 <tr data-distribucion-entregable="{{ $entregable->codigo }}">
                                     <td data-etiqueta="Actividad"><a class="enlace font-medium" href="{{ route('proyectos.entregables.show', [$proyecto, $entregable]) }}">{{ $entregable->nombre }}</a><br><span class="font-mono text-xs text-slate-500">{{ $entregable->codigo }} · {{ $entregable->hito->codigo }}</span></td>

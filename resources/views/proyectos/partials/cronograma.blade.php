@@ -41,7 +41,7 @@
                                         <p><span class="font-mono text-xs text-blue-700">{{ $entregable->codigo }}</span> <a class="enlace font-medium" href="{{ route('proyectos.entregables.show', [$proyecto, $entregable]) }}">{{ $entregable->nombre }}</a> · {{ $entregable->fecha_comprometida->format('d/m/Y') }}</p>
                                         <p class="text-slate-600">
                                             <span class="font-medium">{{ $entregable->tipo_ejecucion === App\Enums\TipoEjecucion::Interna ? 'Interno' : 'Externo' }}:</span>
-                                            @php($responsables = $entregable->asignaciones->map->ejecutor())
+                                            @php($responsables = $entregable->asignaciones->toBase()->map->ejecutor())
                                             @if($entregable->tipo_ejecucion === App\Enums\TipoEjecucion::Interna && $entregable->actividad?->responsable)
                                                 @php($responsables->push($entregable->actividad->responsable->name.' (actividad '.$entregable->actividad->codigo.')'))
                                             @endif
