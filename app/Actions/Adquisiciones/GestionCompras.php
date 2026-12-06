@@ -15,6 +15,7 @@ use App\Models\CotizacionCompra;
 use App\Models\LineaOrdenCompra;
 use App\Models\LineaRecepcionCompra;
 use App\Models\LineaSolicitudCompra;
+use App\Models\Mantenimiento;
 use App\Models\Material;
 use App\Models\MovimientoPresupuesto;
 use App\Models\Operacion;
@@ -23,6 +24,7 @@ use App\Models\PresupuestoAnual;
 use App\Models\Proveedor;
 use App\Models\RecepcionCompra;
 use App\Models\SolicitudCompra;
+use App\Models\Ticket;
 use App\Models\User;
 use App\Policies\SolicitudCompraPolicy;
 use App\Support\Inventario\Cantidades;
@@ -298,30 +300,47 @@ class GestionCompras
             $orden = OrdenCompra::query()->with(['lineas.material', 'movimientosPresupuesto'])->lockForUpdate()->findOrFail($orden->id);
             Gate::forUser($actor)->authorize('recibir', $orden);
             $cantidades = is_array($datos['cantidades'] ?? null) ? $datos['cantidades'] : [];
-            $recibir = [];
-            foreach ($orden->lineas as $linea) {
-                $valor = $cantidades[$linea->id] ?? null;
+            // Versión reducida: lo recibido con defectos se separa (no entra al inventario ni al gasto) y abre un reclamo.
+            $defectuosas = is_array($datos['defectuosas'] ?? null) ? $datos['defectuosas'] : [];
+            $leer = function (mixed $valor, string $campo): string {
                 if ($valor === null || $valor === '' || preg_match('/^0+(\.0+)?$/', (string) $valor)) {
-                    continue;
+                    return '0';
                 }
-                $cantidad = Dinero::cantidad($valor)
-                    ?? throw ValidationException::withMessages(["cantidades.{$linea->id}" => 'Usa una cantidad con punto decimal y hasta 3 decimales.']);
-                if (Cantidades::mayorQue($cantidad, $linea->pendiente())) {
+
+                return Dinero::cantidad($valor) ?? throw ValidationException::withMessages([$campo => 'Usa una cantidad con punto decimal y hasta 3 decimales.']);
+            };
+            $recibir = [];
+            $separar = [];
+            foreach ($orden->lineas as $linea) {
+                $cantidad = $leer($cantidades[$linea->id] ?? null, "cantidades.{$linea->id}");
+                $defecto = $leer($defectuosas[$linea->id] ?? null, "defectuosas.{$linea->id}");
+                if (Cantidades::mayorQue(Cantidades::sumar($cantidad, $defecto), $linea->pendiente())) {
                     throw ValidationException::withMessages(["cantidades.{$linea->id}" => "No puedes recibir más de lo pendiente de «{$linea->descripcion}» ("
-                            .Dinero::formatearCantidad($linea->pendiente())." {$linea->unidad})."]);
+                            .Dinero::formatearCantidad($linea->pendiente())." {$linea->unidad}), sumando lo conforme y lo defectuoso."]);
                 }
-                $recibir[] = [$linea, $cantidad];
+                if (Cantidades::mayorQue($cantidad, 0)) {
+                    $recibir[] = [$linea, $cantidad];
+                }
+                if (Cantidades::mayorQue($defecto, 0)) {
+                    $separar[$linea->id] = $defecto;
+                }
             }
-            if ($recibir === []) {
+            if ($recibir === [] && $separar === []) {
                 throw ValidationException::withMessages(['cantidades' => 'Indica la cantidad recibida de al menos una línea.']);
             }
+            if ($separar !== [] && ($observaciones === null || mb_strlen($observaciones) < 10)) {
+                throw ValidationException::withMessages(['observaciones' => 'Describe el defecto encontrado (al menos 10 caracteres).']);
+            }
+            $conforme = $conforme && $separar === [];
 
             $completa = true;
             $importe = BigDecimal::zero()->toScale(2);
             foreach ($orden->lineas as $linea) {
                 $fila = collect($recibir)->first(fn ($r) => $r[0]->is($linea));
-                $nueva = $fila === null ? '0' : $fila[1];
-                if (Cantidades::mayorQue($linea->pendiente(), $nueva)) {
+                $nueva = Cantidades::sumar($fila === null ? '0' : $fila[1], $separar[$linea->id] ?? '0');
+                // Lo defectuoso sin resolver deja la orden parcial: su compromiso no se liquida hasta el reclamo.
+                if (Cantidades::mayorQue($linea->pendiente(), $nueva) || isset($separar[$linea->id])
+                    || Cantidades::mayorQue($linea->cantidad_defectuosa ?? '0', $linea->cantidad_sustituida ?? '0')) {
                     $completa = false;
                 }
             }
@@ -365,6 +384,18 @@ class GestionCompras
                     'cantidad' => $cantidad, 'movimiento_material_id' => $movimientoMaterial?->id])->save();
                 $linea->forceFill(['cantidad_recibida' => Cantidades::sumar($linea->cantidad_recibida, $cantidad)])->save();
             }
+            foreach ($separar as $lineaId => $defecto) {
+                $linea = $orden->lineas->firstWhere('id', $lineaId);
+                $fila = LineaRecepcionCompra::query()->where('recepcion_compra_id', $recepcion->id)->where('linea_orden_compra_id', $lineaId)->first()
+                    ?? (new LineaRecepcionCompra)->forceFill(['recepcion_compra_id' => $recepcion->id, 'linea_orden_compra_id' => $lineaId, 'cantidad' => '0']);
+                $fila->forceFill(['cantidad_defectuosa' => $defecto])->save();
+                $linea->forceFill(['cantidad_defectuosa' => Cantidades::sumar($linea->cantidad_defectuosa ?? '0', $defecto)])->save();
+                app(GestionReclamos::class)->abrir($actor, [
+                    'orden_compra_id' => $orden->id, 'linea_orden_compra_id' => $linea->id, 'proveedor_id' => $orden->proveedor_id,
+                    'material_id' => $linea->material_id, 'lote' => is_string($datos['lotes'][$linea->id] ?? null) ? mb_substr(trim($datos['lotes'][$linea->id]), 0, 40) : null,
+                    'cantidad' => $defecto, 'motivo' => "Defectuoso en la recepción {$recepcion->codigo}: {$observaciones}",
+                ]);
+            }
 
             $gasto = $centavos > 0 ? $this->movimiento($actor, $orden->presupuesto()->firstOrFail(), $orden, TipoMovimientoPresupuesto::Gasto,
                 $centavos, $compromiso->id, "Recepción {$recepcion->codigo} de {$orden->codigo}") : null;
@@ -382,6 +413,42 @@ class GestionCompras
         $this->avisoPresupuesto($recepcion->relationLoaded('gasto') ? $recepcion->getRelation('gasto') : null);
 
         return $recepcion;
+    }
+
+    /**
+     * Versión reducida: sustitución del proveedor por un reclamo de material defectuoso recibido. Entra al inventario
+     * (con su lote nuevo), cuenta como recibida en la línea, se carga al gasto como una recepción y, si ya no queda nada
+     * pendiente ni defectuoso sin resolver, la orden queda recibida.
+     */
+    public function recibirSustitucion(User $actor, LineaOrdenCompra $linea, string $cantidad, ?string $lote, ?string $vence, string $referencia): void
+    {
+        $orden = OrdenCompra::query()->with(['lineas.material', 'movimientosPresupuesto'])->lockForUpdate()->findOrFail($linea->orden_compra_id);
+        $linea = $orden->lineas->firstWhere('id', $linea->id);
+        // La sustitución se documenta en el reclamo (sin recepción nueva).
+        if ($linea->material !== null) {
+            $mismaMoneda = (int) $linea->material->moneda_id === (int) $orden->moneda_id;
+            $this->inventario->entrada($actor, $linea->material, ['cantidad' => $cantidad,
+                'costo_unitario' => $mismaMoneda ? (string) Cantidades::costo($linea->precio_unitario) : null,
+                'referencia' => "{$orden->codigo} · {$referencia}", 'token_envio' => (string) Str::uuid()]
+                + ($linea->material->controla_lotes ? ['lote' => $lote, 'vence' => $vence] : []));
+        }
+        $linea->forceFill(['cantidad_recibida' => Cantidades::sumar($linea->cantidad_recibida, $cantidad),
+            'cantidad_sustituida' => Cantidades::sumar($linea->cantidad_sustituida ?? '0', $cantidad)])->save();
+        $compromiso = $orden->compromiso();
+        if ($compromiso !== null) {
+            $pendienteCompromiso = PresupuestoAnual::centavos($compromiso->monto)
+                - $orden->movimientosPresupuesto->where('compromiso_origen_id', $compromiso->id)->sum(fn ($m) => PresupuestoAnual::centavos($m->monto));
+            $centavos = min(PresupuestoAnual::centavos((string) Dinero::importe($cantidad, (string) Cantidades::costo($linea->precio_unitario))), $pendienteCompromiso);
+            if ($centavos > 0) {
+                $this->movimiento($actor, $orden->presupuesto()->firstOrFail(), $orden, TipoMovimientoPresupuesto::Gasto, $centavos, $compromiso->id,
+                    "Sustitución {$referencia} de {$orden->codigo}");
+            }
+        }
+        $resuelta = $orden->lineas->every(fn (LineaOrdenCompra $l) => ! Cantidades::mayorQue($l->fresh()->pendiente(), 0)
+            && ! Cantidades::mayorQue($l->fresh()->cantidad_defectuosa, $l->fresh()->cantidad_sustituida));
+        if ($resuelta && $orden->estado === EstadoOrdenCompra::RecibidaParcial) {
+            $orden->forceFill(['estado' => EstadoOrdenCompra::Recibida, 'version' => $orden->version + 1])->save();
+        }
     }
 
     public function cerrar(User $actor, OrdenCompra $orden, ?string $motivo): OrdenCompra
@@ -517,8 +584,8 @@ class GestionCompras
             return null;
         }
         [$modelo, $proceso] = match ($tipo) {
-            'ticket' => [$t = \App\Models\Ticket::query()->find($id), $t?->proceso_id],
-            'mantenimiento' => [$m = \App\Models\Mantenimiento::query()->with('activo:id,proceso_id')->find($id), $m?->activo?->proceso_id],
+            'ticket' => [$t = Ticket::query()->find($id), $t?->proceso_id],
+            'mantenimiento' => [$m = Mantenimiento::query()->with('activo:id,proceso_id')->find($id), $m?->activo?->proceso_id],
             default => [null, null],
         };
         if ($modelo === null || (int) $proceso !== $procesoId || ! Gate::forUser($actor)->allows('view', $modelo)) {

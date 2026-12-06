@@ -135,6 +135,20 @@
                         <p><span class="font-mono">{{ $d->codigo }}</span> · lote {{ $d->lote?->lote }} · {{ $d->etiquetaEstado() }} · {{ $d->reportadoPor?->name }}, {{ $d->created_at->timezone(App\Models\Operacion::ZONA)->format('d/m/Y H:i') }}</p>
                         <p class="text-slate-600">{{ $d->descripcion }}@if($d->evidencia_ruta) · <a class="enlace" href="{{ route('defectos-material.evidencia', $d) }}">Evidencia</a>@endif</p>
                         @if($d->motivo_decision)<p class="text-slate-600">Decisión de {{ $d->decididoPor?->name }}: {{ $d->motivo_decision }}</p>@endif
+                        @if($d->estado === App\Models\ReporteDefectoMaterial::CONFIRMADO)
+                            @php($reclamoDefecto = App\Models\ReclamoProveedor::query()->where('reporte_defecto_material_id', $d->id)->first())
+                            @if($reclamoDefecto)<p class="mt-1">Reclamo: <a class="enlace font-mono" href="{{ route('reclamos.show', $reclamoDefecto) }}">{{ $reclamoDefecto->codigo }}</a></p>
+                            @else
+                                @can('gestiona', $material)
+                                    <form method="POST" action="{{ route('reclamos.desde-defecto', $d) }}" class="mt-2 flex flex-wrap items-end gap-2" data-reclamo-desde-defecto>
+                                        @csrf
+                                        <div><label for="cant-rec-{{ $d->id }}" class="sr-only">Cantidad reclamada</label><input id="cant-rec-{{ $d->id }}" name="cantidad" inputmode="decimal" required class="campo w-28" placeholder="Cantidad"></div>
+                                        <div><label for="prov-rec-{{ $d->id }}" class="sr-only">Proveedor</label><select id="prov-rec-{{ $d->id }}" name="proveedor_id" class="campo"><option value="">Proveedor (opcional)</option>@foreach(App\Models\Proveedor::query()->orderBy('nombre')->get(['id', 'nombre']) as $prov)<option value="{{ $prov->id }}">{{ $prov->nombre }}</option>@endforeach</select></div>
+                                        <button class="boton-secundario" type="submit">Abrir reclamo al proveedor</button>
+                                    </form>
+                                @endcan
+                            @endif
+                        @endif
                         @if($d->estado === App\Models\ReporteDefectoMaterial::ABIERTO)
                             @can('gestiona', $material)
                                 <form method="POST" action="{{ route('defectos-material.decidir', $d) }}" class="mt-2 flex flex-wrap items-end gap-2">

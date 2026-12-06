@@ -3,6 +3,7 @@
 use App\Http\Controllers\Adquisiciones\CotizacionCompraController;
 use App\Http\Controllers\Adquisiciones\FacturaCompraController;
 use App\Http\Controllers\Adquisiciones\OrdenCompraController;
+use App\Http\Controllers\Adquisiciones\ReclamoProveedorController;
 use App\Http\Controllers\Adquisiciones\SolicitudCompraController;
 use Illuminate\Support\Facades\Route;
 
@@ -33,4 +34,15 @@ Route::middleware('can:viewAny,App\Models\SolicitudCompra')->whereNumber(['solic
     Route::post('/facturas-compra/{factura}/pagos', [FacturaCompraController::class, 'pagar'])->name('facturas-compra.pagar');
     Route::post('/facturas-compra/{factura}/anular', [FacturaCompraController::class, 'anular'])->name('facturas-compra.anular');
     Route::get('/facturas-compra/{factura}/documento', [FacturaCompraController::class, 'documento'])->name('facturas-compra.documento');
+});
+
+// Versión reducida: reclamos al proveedor por material defectuoso.
+Route::controller(ReclamoProveedorController::class)->prefix('reclamos')->name('reclamos.')->whereNumber(['reclamo', 'reporte'])->group(function () {
+    Route::get('/', 'index')->name('index');
+    Route::get('/{reclamo}', 'show')->name('show');
+    Route::post('/desde-defecto/{reporte}', 'desdeDefecto')->name('desde-defecto');
+    Route::post('/{reclamo}/enviar', 'enviar')->name('enviar');
+    Route::post('/{reclamo}/respuesta', 'responder')->name('responder');
+    Route::post('/{reclamo}/confirmar-reembolso', 'confirmar')->name('confirmar');
+    Route::post('/{reclamo}/cerrar', 'cerrar')->name('cerrar');
 });
