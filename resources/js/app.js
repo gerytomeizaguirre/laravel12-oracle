@@ -628,6 +628,14 @@ const filtrarResponsablesTarea = (formulario) => {
         opcion.disabled = !visible;
         if (!visible && opcion.selected) opcion.selected = false;
     });
+    // Etapa 2: solo las actividades de la orden central del proyecto elegido; se reinicia si deja de corresponder.
+    const proyecto = formulario.querySelector('#proyecto_id')?.value;
+    formulario.querySelectorAll('[data-tarea-actividad] option[data-proyecto]').forEach((opcion) => {
+        const visible = elegido === 'proyecto' && opcion.dataset.proyecto === proyecto;
+        opcion.hidden = !visible;
+        opcion.disabled = !visible;
+        if (!visible && opcion.selected) opcion.selected = false;
+    });
 };
 document.querySelectorAll('[data-tarea-nueva]').forEach((formulario) => {
     filtrarResponsablesTarea(formulario);

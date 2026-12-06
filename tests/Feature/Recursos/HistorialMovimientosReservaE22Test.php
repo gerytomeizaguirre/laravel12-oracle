@@ -215,7 +215,7 @@ class HistorialMovimientosReservaE22Test extends TestCase
             '2028_10_01_000001_crear_infraestructura_mantenimientos_presupuesto_anual.php',
             '2028_11_01_000001_agregar_responsable_externo_activos.php',
             '2028_12_01_000001_agregar_justificacion_mixta_proyectos.php',
-            '2028_12_02_000001_agregar_infraestructura_tickets.php',
+            '2028_12_02_000001_agregar_infraestructura_tickets.php', '2028_12_03_000001_vincular_tareas_trabajo_con_actividades.php',
             '2028_12_05_000001_crear_inventario_materiales.php', '2028_12_06_000001_crear_adquisiciones.php',
             '2028_12_07_000001_ampliar_inventario_etapa2.php', '2028_12_07_000002_ampliar_adquisiciones_etapa2.php',
             '2028_12_08_000001_crear_registros_tiempo.php', '2028_12_09_000001_crear_cuadrillas_y_ausencias.php',

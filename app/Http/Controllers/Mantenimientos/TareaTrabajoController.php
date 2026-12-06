@@ -15,18 +15,21 @@ use App\Models\Proyecto;
 use App\Models\TareaTrabajo;
 use App\Models\User;
 use App\Queries\Mantenimientos\OpcionesTareaTrabajo;
+use App\Queries\Proyectos\EjecucionTareaProyecto;
 use App\Support\ArchivosPrivados;
+use Closure;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /** Tareas de mantenimientos y proyectos (nunca independientes). */
 class TareaTrabajoController extends Controller
 {
-    public function __construct(private GestionTareasTrabajo $gestion, private OpcionesTareaTrabajo $opciones) {}
+    public function __construct(private GestionTareasTrabajo $gestion, private OpcionesTareaTrabajo $opciones, private EjecucionTareaProyecto $ejecucion) {}
 
     public function index(Request $request): View
     {
@@ -54,11 +57,14 @@ class TareaTrabajoController extends Controller
             ->when(($filtros['pertenece_a'] ?? null) === 'proyecto', fn ($q) => $q->whereNotNull('proyecto_id'))
             ->when($filtros['responsable_id'] ?? null, fn ($q, $v) => $q->where('responsable_id', $v))
             ->with(['responsable:id,name', 'mantenimiento' => fn ($q) => $q->withTrashed()->select('id', 'codigo', 'nombre', 'activo_id', 'estado', 'deleted_at'),
-                'mantenimiento.activo:id,codigo,nombre', 'proyecto:id,codigo,operacion_id', 'proyecto.operacion:id,nombre'])
+                'mantenimiento.activo:id,codigo,nombre', 'proyecto:id,codigo,operacion_id',
+                // Columnas que usan ProyectoPolicy (editar/eliminar) y el motivo de solo consulta, sin consultas por fila.
+                'proyecto.operacion:id,nombre,estado,area_id,proceso_id,supervisor_id', ...EjecucionTareaProyecto::relaciones()])
             ->when($filtros['avance'] ?? null, fn ($q, $id) => $q->orderByRaw('case when tareas_trabajo.id = ? then 0 else 1 end', [$id]))
             ->orderByRaw("case estado when 'completada' then 1 else 0 end")->orderBy('fecha_prevista')->paginate(25)->withQueryString();
 
         return view('tareas-trabajo.index', ['tareas' => $tareas, 'filtros' => $filtros + ['alcance' => $alcance], 'hoy' => $hoy,
+            'motivosEjecucion' => $this->ejecucion->motivos($tareas),
             'puedeCrear' => $this->opciones->puedeCrear($actor),
             // Solo responsables de tareas que la cuenta ya puede consultar.
             'responsablesFiltro' => User::query()->whereIn('id', TareaTrabajo::withTrashed()->visiblePara($actor)->select('responsable_id'))
@@ -75,7 +81,7 @@ class TareaTrabajoController extends Controller
             ->filter()->unique()->values()->all();
 
         return view('tareas-trabajo.crear', [
-            'mantenimientos' => $mantenimientos, 'proyectos' => $proyectos,
+            'mantenimientos' => $mantenimientos, 'proyectos' => $proyectos, 'actividades' => $this->opciones->actividades($proyectos),
             'responsables' => $this->opciones->responsables($procesos),
             'preseleccion' => ['pertenece_a' => $request->query('mantenimiento') ? 'mantenimiento' : ($request->query('proyecto') ? 'proyecto' : null),
                 'mantenimiento_id' => (int) $request->query('mantenimiento'), 'proyecto_id' => (int) $request->query('proyecto')],
@@ -99,7 +105,7 @@ class TareaTrabajoController extends Controller
             if (! $proyecto || $actor->cannot('gestionarEn', [TareaTrabajo::class, $proyecto])) {
                 return back()->withInput()->withErrors(['proyecto_id' => 'Selecciona un proyecto que gestiones.']);
             }
-            $tarea = $this->gestion->crearEnProyecto($actor, $proyecto, $datos);
+            $tarea = $this->gestion->crearEnProyecto($actor, $proyecto, $datos + ['actividad_id' => $v['actividad_id'] ?? null]);
         }
 
         return redirect()->route('tareas-trabajo.show', $tarea)->with('status', 'Tarea creada y asignada a '.$tarea->responsable->name.'.');
@@ -109,11 +115,12 @@ class TareaTrabajoController extends Controller
     {
         Gate::authorize('view', $tarea);
         $tarea->load(['responsable:id,name', 'creadoPor:id,name', 'eliminadoPor:id,name',
-            'mantenimiento' => fn ($q) => $q->withTrashed()->with('activo:id,codigo,nombre,proceso_id'), 'proyecto.operacion:id,codigo,nombre,proceso_id']);
+            'mantenimiento' => fn ($q) => $q->withTrashed()->with('activo:id,codigo,nombre,proceso_id'), 'proyecto.operacion:id,codigo,nombre,estado,area_id,proceso_id,supervisor_id', ...EjecucionTareaProyecto::relaciones()]);
         $proceso = $this->opciones->procesoDe($tarea);
 
         return view('tareas-trabajo.show', [
             'tarea' => $tarea,
+            'motivosEjecucion' => $this->ejecucion->motivos([$tarea]),
             'responsables' => $request->user()->can('gestionar', $tarea) ? $this->opciones->responsables($proceso ? [$proceso] : []) : collect(),
             'eventos' => EventoMantenimiento::query()->where('tarea_trabajo_id', $tarea->id)->with('usuario:id,name')
                 ->orderByDesc('created_at')->orderByDesc('id')->limit(30)->get(),
@@ -123,8 +130,10 @@ class TareaTrabajoController extends Controller
     public function edit(TareaTrabajo $tarea): View
     {
         Gate::authorize('update', $tarea);
+        $tarea->load('actividad:id,codigo,nombre');
 
-        return view('tareas-trabajo.editar', ['tarea' => $tarea]);
+        return view('tareas-trabajo.editar', ['tarea' => $tarea, 'actividades' => $tarea->proyecto_id === null ? collect()
+            : $this->opciones->actividades(collect([$tarea->proyecto]), $tarea->actividad_id)]);
     }
 
     public function update(ActualizarTareaTrabajoSolicitud $request, TareaTrabajo $tarea): RedirectResponse
@@ -141,7 +150,7 @@ class TareaTrabajoController extends Controller
             'comentario' => ['nullable', 'string', 'max:1000'],
             'evidencia' => ['nullable', ...ArchivosPrivados::reglas()],
         ], ArchivosPrivados::mensajes('evidencia'));
-        $this->gestion->avanzar($request->user(), $tarea, $v['estado'], $v['comentario'] ?? null, $request->file('evidencia'));
+        $this->enBolsa('avance'.$tarea->id, fn () => $this->gestion->avanzar($request->user(), $tarea, $v['estado'], $v['comentario'] ?? null, $request->file('evidencia')));
 
         return back()->with('status', 'Avance registrado.');
     }
@@ -149,7 +158,7 @@ class TareaTrabajoController extends Controller
     public function reasignar(Request $request, TareaTrabajo $tarea): RedirectResponse
     {
         $v = $request->validateWithBag('reasignar'.$tarea->id, ['responsable_id' => ['required', 'integer', 'min:1']]);
-        $this->gestion->reasignar($request->user(), $tarea, (int) $v['responsable_id']);
+        $this->enBolsa('reasignar'.$tarea->id, fn () => $this->gestion->reasignar($request->user(), $tarea, (int) $v['responsable_id']));
 
         return back()->with('status', 'Tarea reasignada.');
     }
@@ -177,5 +186,15 @@ class TareaTrabajoController extends Controller
         $mime = array_search($extension, ArchivosPrivados::EXTENSION_POR_MIME, true) ?: 'application/octet-stream';
 
         return ArchivosPrivados::descargar($tarea->evidencia_ruta, $tarea->evidencia_nombre ?? basename($tarea->evidencia_ruta), $mime);
+    }
+
+    /** Los errores de negocio de la acción se muestran en el modal de la tarea, que se vuelve a abrir. */
+    private function enBolsa(string $bolsa, Closure $accion): mixed
+    {
+        try {
+            return $accion();
+        } catch (ValidationException $error) {
+            throw $error->errorBag($bolsa);
+        }
     }
 }

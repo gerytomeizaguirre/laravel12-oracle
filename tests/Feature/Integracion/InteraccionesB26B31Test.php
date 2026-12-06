@@ -92,7 +92,7 @@ class InteraccionesB26B31Test extends TestCase
             // Fase 2: justificación de la ejecución mixta (aditiva, columnas nulas).
             '2028_12_01_000001_agregar_justificacion_mixta_proyectos',
             // Fase 2 (CRUD): infraestructura de la falla reportada en el ticket (aditiva, nula).
-            '2028_12_02_000001_agregar_infraestructura_tickets',
+            '2028_12_02_000001_agregar_infraestructura_tickets', '2028_12_03_000001_vincular_tareas_trabajo_con_actividades',
             '2028_12_05_000001_crear_inventario_materiales', '2028_12_06_000001_crear_adquisiciones',
             '2028_12_07_000001_ampliar_inventario_etapa2', '2028_12_07_000002_ampliar_adquisiciones_etapa2',
             '2028_12_08_000001_crear_registros_tiempo', '2028_12_09_000001_crear_cuadrillas_y_ausencias',

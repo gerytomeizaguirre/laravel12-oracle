@@ -29,6 +29,8 @@ class GuardarTareaTrabajoSolicitud extends FormRequest
             'pertenece_a' => ['required', Rule::in(['mantenimiento', 'proyecto'])],
             'mantenimiento_id' => ['exclude_unless:pertenece_a,mantenimiento', 'required', 'integer', 'min:1'],
             'proyecto_id' => ['exclude_unless:pertenece_a,proyecto', 'required', 'integer', 'min:1'],
+            // Etapa 2: actividad opcional de la orden central del proyecto; ignorada en tareas de mantenimiento.
+            'actividad_id' => ['exclude_unless:pertenece_a,proyecto', 'nullable', 'integer', 'min:1'],
             'descripcion' => ['required', 'string', 'min:3', 'max:255'],
             'responsable_id' => ['required', 'integer', 'min:1'],
             'fecha_prevista' => ['required', 'date_format:Y-m-d', 'after_or_equal:2000-01-01'],
@@ -49,6 +51,6 @@ class GuardarTareaTrabajoSolicitud extends FormRequest
 
     public function attributes(): array
     {
-        return ['descripcion' => 'tarea', 'responsable_id' => 'responsable', 'fecha_prevista' => 'fecha prevista'];
+        return ['descripcion' => 'tarea', 'responsable_id' => 'responsable', 'fecha_prevista' => 'fecha prevista', 'actividad_id' => 'actividad'];
     }
 }

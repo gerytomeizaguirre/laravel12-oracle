@@ -5,6 +5,7 @@ namespace Tests\Feature\Ordenes;
 use App\Enums\EstadoActividad;
 use App\Enums\EstadoOperacion;
 use App\Enums\EstadoSolicitudAutorizacion;
+use App\Enums\EstadoTarea;
 use App\Models\Actividad;
 use App\Models\Operacion;
 use App\Models\Proceso;
@@ -306,6 +307,43 @@ class AutorizacionOrdenesTest extends TestCase
         $this->actingAs($this->pedro)->patch(route('actividades.avance', $this->tarea), ['avance' => 50])->assertSessionHasNoErrors();
         $this->tarea->forceFill(['estado' => EstadoActividad::Completada])->save();
         $this->pasarA('en_revision')->assertSessionHasNoErrors();
+    }
+
+    /** Regresión: GestionarTarea::completar aplica AutorizacionOrden::impedimentoParaContinuar en servidor. */
+    public function test_autorizacion_desactualizada_impide_completar_tareas_m5(): void
+    {
+        $this->aprobada();
+        $this->pasarA('en_ejecucion')->assertSessionHasNoErrors();
+        $this->tarea->forceFill(['estado' => EstadoActividad::EnEjecucion])->save();
+        // Las tareas no forman parte del alcance autorizado: crearlas no invalida la autorización.
+        $primera = Tarea::factory()->create(['actividad_id' => $this->tarea->id]);
+        $segunda = Tarea::factory()->create(['actividad_id' => $this->tarea->id]);
+        $this->actingAs($this->pedro)->patch(route('actividades.tareas.completar', [$this->tarea, $primera]))->assertSessionHasNoErrors();
+        $this->assertSame(EstadoTarea::Completada, $primera->fresh()->estado);
+
+        // Reprogramar la orden cambia el alcance autorizado.
+        $this->actingAs($this->laura)->put(route('operaciones.update', $this->operacion), [
+            'nombre' => $this->operacion->nombre, 'objetivo' => $this->operacion->objetivo, 'supervisor_id' => $this->laura->id,
+            'prioridad' => $this->operacion->prioridad->value, 'fecha_inicio' => '2026-12-01', 'fecha_limite' => '2027-01-15',
+            'proceso_id' => $this->procesoOrden->id, 'motivo_reprogramacion' => 'Ampliación del alcance acordada.',
+        ])->assertSessionHasNoErrors();
+        $this->assertSame('desactualizada', app(AutorizacionOrden::class)->estado($this->operacion->fresh())->value);
+
+        $eventos = DB::table('eventos_auditoria')->where('accion', 'actividad.tarea_completada')->count();
+        $this->actingAs($this->pedro)->from(route('actividades.show', $this->tarea))
+            ->patch(route('actividades.tareas.completar', [$this->tarea, $segunda]))->assertSessionHasErrorsIn('tarea', 'tarea');
+        // TareaController::enBolsa muestra los errores de negocio en la bolsa «tarea», junto a la lista de tareas.
+        $this->assertStringContainsString('No se puede completar tareas: el alcance cambió',
+            (string) session('errors')?->getBag('tarea')->first('tarea'));
+        $this->assertSame(EstadoTarea::Pendiente, $segunda->fresh()->estado);
+        $this->assertNull($segunda->fresh()->cerrada_por_id);
+        $this->assertSame($eventos, DB::table('eventos_auditoria')->where('accion', 'actividad.tarea_completada')->count());
+
+        // Al reautorizar el alcance vigente se puede completar.
+        $this->solicitar($this->laura)->assertSessionHasNoErrors();
+        $this->decidir($this->sofia, $this->ultima(), 'aprobada')->assertSessionHasNoErrors();
+        $this->actingAs($this->pedro)->patch(route('actividades.tareas.completar', [$this->tarea, $segunda]))->assertSessionHasNoErrors();
+        $this->assertSame(EstadoTarea::Completada, $segunda->fresh()->estado);
     }
 
     public function test_una_solicitud_pendiente_desactualizada_se_sustituye_y_no_puede_aprobarse(): void

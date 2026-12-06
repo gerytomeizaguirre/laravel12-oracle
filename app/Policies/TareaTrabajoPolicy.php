@@ -2,8 +2,8 @@
 
 namespace App\Policies;
 
-use App\Enums\EstadoTareaTrabajo;
 use App\Enums\EstadoOperacion;
+use App\Enums\EstadoTareaTrabajo;
 use App\Enums\Rol;
 use App\Models\Mantenimiento;
 use App\Models\Proyecto;
@@ -59,6 +59,10 @@ class TareaTrabajoPolicy
             return false;
         }
         if ($tarea->mantenimiento_id !== null && $tarea->mantenimiento()->withTrashed()->first()?->estado->cerrado()) {
+            return false;
+        }
+        // Etapa 1: proyecto con la orden central finalizada o cancelada, o tarea completada: solo consulta.
+        if ($tarea->impedimentoEjecucionProyecto() !== null) {
             return false;
         }
 

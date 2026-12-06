@@ -37,7 +37,7 @@ use Tests\TestCase;
  */
 class FlujoInfraestructuraMantenimientoTest extends TestCase
 {
-    use ContextoActivos, RefreshDatabase;
+    use ContextoActivos, ContextoEjecucionProyecto, RefreshDatabase;
 
     private User $admin;
 
@@ -551,6 +551,8 @@ class FlujoInfraestructuraMantenimientoTest extends TestCase
             'fecha_prevista' => '2026-03-03',
         ])->assertSessionHasNoErrors();
         $tarea = TareaTrabajo::query()->firstOrFail();
+        // Etapa 3: ejecutar exige actividad vinculada en ejecución y autorización vigente de la orden central.
+        $tarea->forceFill(['actividad_id' => $this->prepararEjecucion($proyecto, $this->operador)->id])->save();
 
         $obra = route('obra-proyecto.show', $proyecto);
         $this->actingAs($this->operador)->get($obra)->assertForbidden();

@@ -25,11 +25,13 @@ class ActualizarTareaTrabajoSolicitud extends FormRequest
             'fecha_prevista' => ['required', 'date_format:Y-m-d', 'after_or_equal:2000-01-01'],
             // Cambiar el contenedor o el responsable no se hace aquí.
             'mantenimiento_id' => ['prohibited'], 'proyecto_id' => ['prohibited'], 'responsable_id' => ['prohibited'],
+            // Etapa 2: solo una tarea de proyecto se vincula con una actividad (vacío = sin actividad).
+            'actividad_id' => $this->route('tarea')?->proyecto_id === null ? ['prohibited'] : ['nullable', 'integer', 'min:1'],
         ];
     }
 
     public function attributes(): array
     {
-        return ['descripcion' => 'tarea', 'fecha_prevista' => 'fecha prevista'];
+        return ['descripcion' => 'tarea', 'fecha_prevista' => 'fecha prevista', 'actividad_id' => 'actividad'];
     }
 }

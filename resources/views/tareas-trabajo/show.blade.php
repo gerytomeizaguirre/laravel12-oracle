@@ -21,6 +21,7 @@
                 @elseif($tarea->proyecto)
                     Proyecto @can('view', $tarea->proyecto)<a class="enlace" href="{{ route('obra-proyecto.show', $tarea->proyecto) }}">{{ $tarea->proyecto->codigo }}</a>@else{{ $tarea->proyecto->codigo }}@endcan
                     <span class="block text-xs text-slate-500">{{ $tarea->proyecto->operacion?->nombre }}</span>
+                    @include('tareas-trabajo.partials.vinculo', ['tarea' => $tarea])
                 @endif</dd></div>
             <div><dt class="text-xs font-semibold uppercase text-slate-500">Responsable</dt><dd class="mt-1">{{ $tarea->responsable?->name }}</dd></div>
             <div><dt class="text-xs font-semibold uppercase text-slate-500">Fecha prevista</dt><dd class="mt-1 tabular-nums">{{ $tarea->fecha_prevista->format('d/m/Y') }}</dd></div>
@@ -31,7 +32,7 @@
     </section>
     <section class="panel mb-6" aria-labelledby="acciones-tarea-titulo">
         <h2 id="acciones-tarea-titulo" class="text-lg font-semibold">Acciones</h2>
-        @include('tareas-trabajo.partials.lista', ['tareas' => collect([$tarea]), 'responsables' => $responsables])
+        @include('tareas-trabajo.partials.lista', ['tareas' => collect([$tarea]), 'responsables' => $responsables, 'motivosEjecucion' => $motivosEjecucion])
     </section>
     <section class="panel" aria-labelledby="historial-tarea-titulo">
         <h2 id="historial-tarea-titulo" class="text-lg font-semibold">Historial</h2>

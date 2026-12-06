@@ -37,6 +37,13 @@
                 @foreach($proyectos as $p)<option value="{{ $p->id }}" data-proceso="{{ $p->operacion?->proceso_id }}" @selected((string) old('proyecto_id', $preseleccion['proyecto_id'] ?? '') === (string) $p->id)>{{ $p->codigo }} · {{ $p->operacion?->nombre }}</option>@endforeach
             </select>
             @error('proyecto_id')<p id="proyecto_id-error" class="error-campo">{{ $message }}</p>@enderror
+            <label for="actividad_id" class="mb-2 mt-4 block text-sm font-medium">Actividad de la orden central <span class="font-normal text-slate-500">(opcional mientras se planifica)</span></label>
+            <select id="actividad_id" name="actividad_id" class="campo" data-tarea-actividad @error('actividad_id') aria-invalid="true" aria-describedby="actividad_id-error" @enderror>
+                <option value="">Sin actividad por ahora</option>
+                @foreach($actividades as $a)<option value="{{ $a->id }}" data-proyecto="{{ $a->proyecto_id }}" @selected((string) old('actividad_id') === (string) $a->id)>{{ $a->codigo }} · {{ $a->nombre }} ({{ $a->fecha_inicio->format('d/m/Y') }} – {{ $a->fecha_limite->format('d/m/Y') }})</option>@endforeach
+            </select>
+            <p class="ayuda">Vincula la tarea con el trabajo autorizado de la orden central. Sin actividad, la tarea queda como planificación y requerirá vinculación para ejecutarse.</p>
+            @error('actividad_id')<p id="actividad_id-error" class="error-campo">{{ $message }}</p>@enderror
         </div>
         <x-campo name="descripcion" label="¿Qué hay que hacer?" maxlength="255" required placeholder="Ej. Revisar el aislamiento del transformador" ayuda="Nombre de la tarea (hasta 255 caracteres). El detalle del trabajo realizado se registra después como avance." />
         <div class="grid gap-5 sm:grid-cols-2">

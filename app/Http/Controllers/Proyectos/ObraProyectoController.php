@@ -15,6 +15,7 @@ use App\Models\PresupuestoAnual;
 use App\Models\Proyecto;
 use App\Models\TareaTrabajo;
 use App\Models\User;
+use App\Queries\Proyectos\EjecucionTareaProyecto;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -27,7 +28,7 @@ use Illuminate\View\View;
  */
 class ObraProyectoController extends Controller
 {
-    public function show(Request $request, Proyecto $proyecto): View
+    public function show(Request $request, Proyecto $proyecto, EjecucionTareaProyecto $ejecucion): View
     {
         Gate::authorize('view', $proyecto);
         $proyecto->load(['operacion.area:id,nombre', 'operacion.proceso:id,codigo,nombre', 'operacion.supervisor:id,name', 'coordinador:id,name']);
@@ -36,9 +37,14 @@ class ObraProyectoController extends Controller
         $fecha = $proyecto->operacion?->fecha_inicio ?? now();
         $presupuesto = PresupuestoAnual::query()->with(['asignaciones', 'movimientos', 'moneda'])->where('anio', (int) date('Y', strtotime((string) $fecha)))->first();
 
+        // Todas son del mismo proyecto (con su orden ya cargada): sin consultas por tarea en Policies, vínculo ni motivos.
+        $tareas = TareaTrabajo::withTrashed()->where('proyecto_id', $proyecto->id)->with(['responsable:id,name', ...EjecucionTareaProyecto::relaciones()])
+            ->orderBy('fecha_prevista')->get()->each(fn (TareaTrabajo $t) => $t->setRelation('proyecto', $proyecto));
+
         return view('obra-proyecto.show', [
             'proyecto' => $proyecto,
-            'tareas' => TareaTrabajo::withTrashed()->where('proyecto_id', $proyecto->id)->with('responsable:id,name')->orderBy('fecha_prevista')->get(),
+            'tareas' => $tareas,
+            'motivosEjecucion' => $ejecucion->motivos($tareas),
             'movimientos' => MovimientoPresupuesto::query()->where('proyecto_id', $proyecto->id)->with('moneda')->orderBy('fecha')->get(),
             'presupuesto' => $presupuesto,
             'balance' => $presupuesto && $areaId ? $presupuesto->balanceArea((int) $areaId) : null,

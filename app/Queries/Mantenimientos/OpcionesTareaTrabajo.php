@@ -2,9 +2,11 @@
 
 namespace App\Queries\Mantenimientos;
 
+use App\Enums\EstadoActividad;
 use App\Enums\EstadoMantenimiento;
 use App\Enums\EstadoOperacion;
 use App\Enums\Rol;
+use App\Models\Actividad;
 use App\Models\Mantenimiento;
 use App\Models\Proyecto;
 use App\Models\TareaTrabajo;
@@ -39,6 +41,29 @@ class OpcionesTareaTrabajo
             ->orderBy('codigo')->get(['id', 'codigo', 'operacion_id'])
             ->filter(fn (Proyecto $p) => $p->operacion?->estado !== EstadoOperacion::Cancelada
                 && $actor->can('gestionarEn', [TareaTrabajo::class, $p]))->values();
+    }
+
+    /**
+     * Etapa 2 (D1): actividades vigentes (pendientes o en ejecución) de la orden central de cada proyecto ofrecido, con
+     * el proyecto al que corresponden en `proyecto_id`. $incluir conserva en la lista el vínculo actual aunque la
+     * actividad ya haya concluido. El servidor revalida pertenencia, estado y fechas al guardar.
+     *
+     * @param  Collection<int, Proyecto>  $proyectos
+     * @return Collection<int, Actividad>
+     */
+    public function actividades(Collection $proyectos, ?int $incluir = null): Collection
+    {
+        $proyectoPorOrden = $proyectos->mapWithKeys(fn (Proyecto $p) => [(int) $p->operacion_id => (int) $p->id]);
+        if ($proyectoPorOrden->isEmpty()) {
+            return collect();
+        }
+
+        return Actividad::query()->whereIn('operacion_id', $proyectoPorOrden->keys()->all())
+            ->where(fn ($q) => $q->whereIn('estado', [EstadoActividad::Pendiente->value, EstadoActividad::EnEjecucion->value])
+                ->when($incluir, fn ($q, $id) => $q->orWhere('id', $id)))
+            ->orderBy('operacion_id')->orderBy('fecha_inicio')->orderBy('id')
+            ->get(['id', 'codigo', 'nombre', 'operacion_id', 'estado', 'fecha_inicio', 'fecha_limite'])
+            ->each(fn (Actividad $a) => $a->setAttribute('proyecto_id', $proyectoPorOrden[(int) $a->operacion_id]));
     }
 
     public function puedeCrear(User $actor): bool

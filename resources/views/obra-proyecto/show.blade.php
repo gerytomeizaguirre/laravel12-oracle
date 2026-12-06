@@ -40,7 +40,7 @@
     <section class="panel mt-6">
         <div class="flex flex-wrap items-center justify-between gap-3"><h2 id="tareas-titulo" class="text-lg font-semibold">Tareas del proyecto</h2>
             @can('gestionarObra', $p)<button type="button" class="boton" data-abrir-modal="modal-tarea">+ Crear tarea</button>@endcan</div>
-        @include('tareas-trabajo.partials.lista', ['tareas' => $tareas, 'responsables' => $responsables])
+        @include('tareas-trabajo.partials.lista', ['tareas' => $tareas, 'responsables' => $responsables, 'motivosEjecucion' => $motivosEjecucion])
     </section>
 
     <section class="panel mt-6" data-presupuesto-proyecto>
