@@ -2,20 +2,20 @@
 
 namespace App\Http\Controllers\Adquisiciones;
 
-use Illuminate\Support\Facades\DB;
-use App\Models\Mantenimiento;
-use App\Models\Ticket;
 use App\Actions\Adquisiciones\GestionCompras;
 use App\Enums\EstadoSolicitudCompra;
 use App\Http\Controllers\Controller;
+use App\Models\Mantenimiento;
 use App\Models\Material;
 use App\Models\Proveedor;
 use App\Models\SolicitudCompra;
-use App\Models\User;
+use App\Models\Ticket;
 use App\Policies\SolicitudCompraPolicy;
+use App\Support\Organizacion\AlcanceInfraestructura;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
@@ -33,7 +33,7 @@ class SolicitudCompraController extends Controller
             'q' => ['nullable', 'string', 'max:50'],
         ]);
         $solicitudes = SolicitudCompra::query()->visiblePara($actor)
-            ->with(['area:id,nombre', 'proceso:id,nombre', 'solicitante:id,name'])->withCount('lineas')
+            ->with(['infraestructura:id,codigo,nombre', 'solicitante:id,name'])->withCount('lineas')
             ->when($filtros['estado'] ?? null, fn (Builder $q, string $e) => $q->where('estado', $e))
             ->when($filtros['q'] ?? null, fn (Builder $q, string $t) => $q->where('codigo', 'like', '%'.addcslashes(mb_strtoupper($t), '%_\\').'%'))
             ->latest('id')->paginate(20)->withQueryString();
@@ -50,39 +50,40 @@ class SolicitudCompraController extends Controller
     {
         Gate::authorize('create', SolicitudCompra::class);
 
-        // Compra pedida desde un trabajo: el origen visible fija el proceso y propone la justificación.
+        // Versión reducida: la compra se pide desde un trabajo (ticket o mantenimiento), que fija la infraestructura.
         $origen = $this->origenSolicitado($request);
-        $solicitud = new SolicitudCompra;
-        if ($origen !== null) {
-            $solicitud->forceFill(['proceso_id' => $origen['proceso_id'], 'justificacion' => $origen['justificacion']]);
-        }
+        abort_if($origen === null, 404);
+        $solicitud = (new SolicitudCompra)->forceFill(['infraestructura_id' => $origen['infraestructura_id'], 'justificacion' => $origen['justificacion']]);
 
-        return view('solicitudes-compra.formulario', $this->datosFormulario($request->user(), $solicitud) + ['origen' => $origen]);
+        return view('solicitudes-compra.formulario', $this->datosFormulario($solicitud) + ['origen' => $origen]);
     }
 
-    /** @return array{tipo: string, id: int, etiqueta: string, proceso_id: int, justificacion: string}|null */
+    /** @return array{tipo: string, id: int, etiqueta: string, infraestructura_id: int, justificacion: string}|null */
     private function origenSolicitado(Request $request): ?array
     {
         $id = filter_var($request->query('ticket') ?? $request->query('mantenimiento'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
         if (! $id) {
             return null;
         }
+        $deTrabajo = app(AlcanceInfraestructura::class)->deTrabajo($request->user());
         if ($request->query('ticket')) {
             $ticket = Ticket::query()->find($id);
 
-            return $ticket && $request->user()->can('view', $ticket) ? ['tipo' => 'ticket', 'id' => $ticket->id, 'etiqueta' => 'Ticket '.$ticket->codigo.' · '.$ticket->titulo,
-                'proceso_id' => (int) $ticket->activo?->proceso_id, 'justificacion' => 'Para atender el ticket '.$ticket->codigo.': '.$ticket->titulo.'.'] : null;
+            return $ticket && $request->user()->can('view', $ticket) && in_array((int) $ticket->infraestructura_id, $deTrabajo, true)
+                ? ['tipo' => 'ticket', 'id' => $ticket->id, 'etiqueta' => 'Ticket '.$ticket->codigo.' · '.$ticket->titulo,
+                    'infraestructura_id' => (int) $ticket->infraestructura_id, 'justificacion' => 'Para atender el ticket '.$ticket->codigo.': '.$ticket->titulo.'.'] : null;
         }
-        $mantenimiento = Mantenimiento::query()->with('activo:id,proceso_id,codigo')->find($id);
+        $mantenimiento = Mantenimiento::query()->with('activo:id,infraestructura_id,codigo')->find($id);
 
-        return $mantenimiento && $request->user()->can('view', $mantenimiento) && $mantenimiento->activo ? ['tipo' => 'mantenimiento', 'id' => $mantenimiento->id,
-            'etiqueta' => 'Mantenimiento '.$mantenimiento->codigo.' · '.$mantenimiento->nombre, 'proceso_id' => (int) $mantenimiento->activo->proceso_id,
-            'justificacion' => 'Para el mantenimiento '.$mantenimiento->codigo.' ('.$mantenimiento->activo->codigo.'): '.$mantenimiento->nombre.'.'] : null;
+        return $mantenimiento && $request->user()->can('view', $mantenimiento) && $mantenimiento->activo
+            && in_array((int) $mantenimiento->activo->infraestructura_id, $deTrabajo, true) ? ['tipo' => 'mantenimiento', 'id' => $mantenimiento->id,
+                'etiqueta' => 'Mantenimiento '.$mantenimiento->codigo.' · '.$mantenimiento->nombre, 'infraestructura_id' => (int) $mantenimiento->activo->infraestructura_id,
+                'justificacion' => 'Para el mantenimiento '.$mantenimiento->codigo.' ('.$mantenimiento->activo->codigo.'): '.$mantenimiento->nombre.'.'] : null;
     }
 
     public function store(Request $request, GestionCompras $compras): RedirectResponse
     {
-        $solicitud = $compras->solicitar($request->user(), $request->only(['proceso_id', 'justificacion', 'lineas', 'token_envio', 'origen_tipo', 'origen_id']));
+        $solicitud = $compras->solicitar($request->user(), $request->only(['justificacion', 'lineas', 'token_envio', 'origen_tipo', 'origen_id']));
 
         return redirect()->route('solicitudes-compra.show', $solicitud)->with('status', "Solicitud {$solicitud->codigo} enviada para aprobación.");
     }
@@ -90,14 +91,14 @@ class SolicitudCompraController extends Controller
     public function show(Request $request, SolicitudCompra $solicitud): View
     {
         Gate::authorize('view', $solicitud);
-        $solicitud->load(['area:id,nombre', 'proceso:id,codigo,nombre', 'solicitante:id,name', 'decididaPor:id,name',
+        $solicitud->load(['infraestructura:id,codigo,nombre', 'solicitante:id,name', 'decididaPor:id,name',
             'lineas.material:id,codigo,nombre,existencia,unidad', 'ordenes.proveedor:id,codigo,razon_social', 'cotizaciones.proveedor:id,codigo,razon_social',
             'cotizaciones.lineas', 'cotizaciones.registradaPor:id,name']);
         $puedeCotizar = $request->user()->can('cotizar', $solicitud);
 
         return view('solicitudes-compra.show', [
             'solicitud' => $solicitud,
-            'verCostos' => SolicitudCompraPolicy::veCostos($request->user(), (int) $solicitud->area_id, (int) $solicitud->proceso_id),
+            'verCostos' => SolicitudCompraPolicy::veCostos($request->user(), (int) $solicitud->infraestructura_id),
             'origen' => DB::table('origenes_solicitud_compra')->where('solicitud_compra_id', $solicitud->id)->first(['ticket_id', 'mantenimiento_id']),
             'proveedores' => $puedeCotizar ? Proveedor::query()->where('activo', true)->orderBy('razon_social')->get() : collect(),
             'token' => (string) Str::uuid(),
@@ -109,7 +110,7 @@ class SolicitudCompraController extends Controller
         Gate::authorize('modificar', $solicitud);
         $solicitud->load('lineas');
 
-        return view('solicitudes-compra.formulario', $this->datosFormulario($request->user(), $solicitud));
+        return view('solicitudes-compra.formulario', $this->datosFormulario($solicitud));
     }
 
     public function update(Request $request, SolicitudCompra $solicitud, GestionCompras $compras): RedirectResponse
@@ -136,13 +137,11 @@ class SolicitudCompraController extends Controller
     }
 
     /** @return array<string, mixed> */
-    private function datosFormulario(User $actor, SolicitudCompra $solicitud): array
+    private function datosFormulario(SolicitudCompra $solicitud): array
     {
-        $procesos = SolicitudCompraPolicy::procesosSolicitables($actor)->with('area:id,nombre')->orderBy('nombre')->get(['id', 'codigo', 'nombre', 'area_id']);
-        $materiales = Material::query()->where('activo', true)->whereIn('area_id', $procesos->pluck('area_id'))
-            ->where(fn (Builder $q) => $q->whereNull('proceso_id')->orWhereIn('proceso_id', $procesos->pluck('id')))
-            ->orderBy('nombre')->get(['id', 'codigo', 'nombre', 'unidad', 'area_id', 'proceso_id', 'existencia']);
+        $materiales = Material::query()->where('activo', true)->where('infraestructura_id', $solicitud->infraestructura_id)
+            ->orderBy('nombre')->get(['id', 'codigo', 'nombre', 'unidad', 'existencia']);
 
-        return ['solicitud' => $solicitud, 'procesos' => $procesos, 'materiales' => $materiales, 'token' => (string) Str::uuid()];
+        return ['solicitud' => $solicitud->loadMissing('infraestructura:id,codigo,nombre'), 'materiales' => $materiales, 'token' => (string) Str::uuid()];
     }
 }

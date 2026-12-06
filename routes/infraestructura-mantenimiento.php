@@ -69,9 +69,6 @@ Route::get('/presupuestos-anuales', [PresupuestoAnualController::class, 'index']
 Route::get('/presupuestos-anuales/crear', [PresupuestoAnualController::class, 'create'])->name('presupuestos-anuales.create');
 Route::post('/presupuestos-anuales', [PresupuestoAnualController::class, 'store'])->name('presupuestos-anuales.store');
 Route::get('/presupuestos-anuales/{presupuesto}', [PresupuestoAnualController::class, 'show'])->name('presupuestos-anuales.show');
-Route::put('/presupuestos-anuales/{presupuesto}/distribucion', [PresupuestoAnualController::class, 'distribuir'])->name('presupuestos-anuales.distribuir');
-Route::post('/presupuestos-anuales/{presupuesto}/reasignaciones', [PresupuestoAnualController::class, 'reasignar'])->name('presupuestos-anuales.reasignar');
-Route::post('/presupuestos-anuales/{presupuesto}/retiros', [PresupuestoAnualController::class, 'retirar'])->name('presupuestos-anuales.retirar');
 
 // Reportes públicos recibidos por QR (sección de «Tickets»).
 Route::get('/reportes-qr', [RevisionReportePublicoController::class, 'index'])->name('reportes-qr.index');

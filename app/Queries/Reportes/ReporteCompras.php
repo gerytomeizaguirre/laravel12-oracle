@@ -34,7 +34,7 @@ class ReporteCompras extends ReporteConsulta
 
     public function descripcion(): string
     {
-        return 'Órdenes de compra emitidas con su proveedor, estado, recepción, facturación y pagos.';
+        return 'Órdenes de compra emitidas con su infraestructura, proveedor, estado, recepción, facturación y pagos.';
     }
 
     public function autorizado(User $actor): bool
@@ -44,7 +44,7 @@ class ReporteCompras extends ReporteConsulta
 
     public function filtros(): array
     {
-        return ['estado'];
+        return ['infraestructura', 'estado'];
     }
 
     public function estados(): array
@@ -66,7 +66,7 @@ class ReporteCompras extends ReporteConsulta
     {
         return array_values(array_filter([
             new Columna('codigo', 'Orden', 'codigo', 16), new Columna('emitida', 'Emitida', 'fecha_hora', 16),
-            new Columna('solicitud', 'Solicitud', 'codigo', 16), new Columna('area', 'Área', 'texto', 16), new Columna('proceso', 'Proceso', 'texto', 18),
+            new Columna('solicitud', 'Solicitud', 'codigo', 16), new Columna('infraestructura', 'Infraestructura', 'texto', 24),
             new Columna('proveedor', 'Proveedor', 'texto', 24), new Columna('entrega', 'Entrega', 'fecha', 11), new Columna('estado', 'Estado', 'texto', 16),
             new Columna('cotizacion', 'Cotización', 'codigo', 14),
             self::costos($actor) ? new Columna('moneda', 'Moneda', 'codigo', 8) : null,
@@ -89,6 +89,7 @@ class ReporteCompras extends ReporteConsulta
     protected function consulta(User $actor, FiltrosReporte $filtros): Builder
     {
         $consulta = OrdenCompra::query()->visiblePara($actor)
+            ->when($filtros->infraestructura, fn (Builder $q, $i) => $q->where('ordenes_compra.infraestructura_id', $i->id))
             ->when($filtros->estado, fn (Builder $q, string $e) => $q->where('ordenes_compra.estado', $e))
             ->orderBy('ordenes_compra.emitida_at')->orderBy('ordenes_compra.id');
 
@@ -97,7 +98,7 @@ class ReporteCompras extends ReporteConsulta
 
     protected function transformar(User $actor, Collection $modelos): array
     {
-        $modelos->load(['area:id,nombre', 'proceso:id,nombre', 'proveedor:id,razon_social', 'moneda:id,codigo', 'solicitud:id,codigo',
+        $modelos->load(['infraestructura:id,codigo,nombre', 'proveedor:id,razon_social', 'moneda:id,codigo', 'solicitud:id,codigo',
             'cotizacion:id,codigo', 'recepciones:id,orden_compra_id,importe', 'facturas.pagos']);
         $costos = self::costos($actor);
 
@@ -108,7 +109,7 @@ class ReporteCompras extends ReporteConsulta
 
             return array_filter([
                 'codigo' => $o->codigo, 'emitida' => Formato::local($o->emitida_at), 'solicitud' => $o->solicitud?->codigo,
-                'area' => $o->area?->nombre, 'proceso' => $o->proceso?->nombre, 'proveedor' => $o->proveedor?->razon_social,
+                'infraestructura' => $o->infraestructura ? $o->infraestructura->codigo.' · '.$o->infraestructura->nombre : null, 'proveedor' => $o->proveedor?->razon_social,
                 'entrega' => $o->fecha_entrega?->toDateString(), 'estado' => $o->estado->etiqueta(), 'cotizacion' => $o->cotizacion?->codigo,
                 'moneda' => $costos ? $o->moneda?->codigo : null,
                 'total' => $costos ? (string) $o->total : null,

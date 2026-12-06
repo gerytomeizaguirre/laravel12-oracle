@@ -7,7 +7,7 @@
                     <a href="{{ route('solicitudes-compra.index', ['estado' => 'enviada']) }}" class="rounded-full bg-amber-100 px-3 py-1 text-xs font-semibold uppercase tracking-wide text-amber-900">{{ $porAprobar }} por aprobar</a>
                 @endif
             </h1>
-            <p class="mt-2 text-sm text-slate-500">Necesidades de compra de cada proceso. Las aprueba un supervisor del área distinto de quien las pide; después se atienden con una orden de compra.</p>
+            <p class="mt-2 text-sm text-slate-500">Compras que los operadores piden desde su trabajo en cada infraestructura. Las autoriza el Supervisor de la infraestructura; después se atienden con una orden de compra.</p>
         </div>
         <div class="flex flex-wrap gap-3">
             <a href="{{ route('ordenes-compra.index') }}" class="boton-secundario">Órdenes de compra</a>
@@ -39,13 +39,13 @@
         <table class="tabla">
             <caption class="sr-only">Solicitudes de compra en tu alcance</caption>
             <thead class="text-xs uppercase text-slate-500">
-                <tr><th scope="col" class="py-2">Código</th><th scope="col">Proceso</th><th scope="col">Solicitante</th><th scope="col">Líneas</th><th scope="col">Fecha</th><th scope="col">Estado</th></tr>
+                <tr><th scope="col" class="py-2">Código</th><th scope="col">Infraestructura</th><th scope="col">Solicitante</th><th scope="col">Líneas</th><th scope="col">Fecha</th><th scope="col">Estado</th></tr>
             </thead>
             <tbody class="divide-y divide-slate-100">
             @forelse($solicitudes as $s)
                 <tr>
                     <td class="py-2 font-mono text-xs"><a class="enlace" href="{{ route('solicitudes-compra.show', $s) }}">{{ $s->codigo }}</a></td>
-                    <td class="text-sm">{{ $s->proceso?->nombre }}<span class="block text-xs text-slate-500">{{ $s->area?->nombre }}</span></td>
+                    <td class="text-sm">{{ $s->infraestructura?->codigo }} · {{ $s->infraestructura?->nombre }}</td>
                     <td class="text-sm">{{ $s->solicitante?->name }}</td>
                     <td class="text-sm">{{ $s->lineas_count }}</td>
                     <td class="text-sm">{{ $s->created_at?->timezone(App\Support\Zona::ZONA)->format('d/m/Y') }}</td>

@@ -2,9 +2,9 @@
 <x-layouts.cuenta :title="'Orden de compra de '.$solicitud->codigo" seccion="Adquisiciones">
     <div class="mb-7"><p class="antetitulo">Adquisiciones · <a class="enlace" href="{{ route('solicitudes-compra.show', $solicitud) }}">{{ $solicitud->codigo }}</a></p>
         <h1 class="titulo-pagina">Emitir orden de compra</h1>
-        <p class="mt-2 text-sm text-slate-500">{{ $solicitud->proceso?->nombre }} · {{ $solicitud->area?->nombre }}.
-            @if($disponible !== null) Saldo disponible del área en el presupuesto {{ $presupuesto->anio }}: <strong>{{ App\Models\PresupuestoAnual::formato($disponible, $presupuesto->moneda) }}</strong>.
-            @else <strong class="text-red-700">No hay presupuesto anual {{ now(App\Support\Zona::ZONA)->year }} con asignación para esta área: no se podrá emitir.</strong>@endif
+        <p class="mt-2 text-sm text-slate-500">{{ $solicitud->infraestructura?->codigo }} · {{ $solicitud->infraestructura?->nombre }}.
+            @if($disponible !== null) Saldo disponible de la infraestructura en el presupuesto {{ $presupuesto->anio }}: <strong>{{ App\Models\PresupuestoAnual::formato($disponible, $presupuesto->moneda) }}</strong>.
+            @else <strong class="text-red-700">No hay presupuesto anual {{ now(App\Support\Zona::ZONA)->year }} asignado a esta infraestructura: no se podrá emitir.</strong>@endif
         </p></div>
     <x-avisos />
     <form method="POST" action="{{ route('ordenes-compra.store', $solicitud) }}" class="panel grid gap-5 md:grid-cols-2" novalidate>
@@ -35,7 +35,7 @@
                 <option value="">Selecciona un proveedor</option>
                 @foreach($proveedores as $p)<option value="{{ $p->id }}" @selected((string) old('proveedor_id') === (string) $p->id)>{{ $p->codigo }} · {{ $p->razon_social }}</option>@endforeach
             </select>
-            @if($proveedores->isEmpty())<p class="ayuda text-red-700">No hay proveedores homologados para este proceso. Solicita la homologación en Proveedores.</p>@endif
+            @if($proveedores->isEmpty())<p class="ayuda text-red-700">No hay proveedores activos. Regístralos en Proveedores y contratistas.</p>@endif
             @error('proveedor_id')<p id="proveedor_id-error" class="error-campo">{{ $message }}</p>@enderror
         </div>
         <x-campo name="fecha_entrega" type="date" label="Fecha de entrega" :value="now(App\Support\Zona::ZONA)->addDays(7)->toDateString()" required />

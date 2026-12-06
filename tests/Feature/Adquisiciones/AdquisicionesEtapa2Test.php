@@ -8,6 +8,8 @@ use App\Enums\TipoMovimientoPresupuesto;
 use App\Models\Area;
 use App\Models\CotizacionCompra;
 use App\Models\FacturaCompra;
+use App\Models\InfraestructuraCritica;
+use App\Models\Mantenimiento;
 use App\Models\Material;
 use App\Models\Moneda;
 use App\Models\MovimientoPresupuesto;
@@ -18,6 +20,7 @@ use App\Models\Proveedor;
 use App\Models\ReclamoProveedor;
 use App\Models\SolicitudCompra;
 use App\Models\User;
+use App\Queries\Finanzas\EstadoCuentaInfraestructura;
 use App\Support\Inventario\Cantidades;
 use App\Support\Zona;
 use Carbon\CarbonImmutable;
@@ -25,6 +28,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Tests\Feature\Activos\ContextoActivos;
+use Tests\Feature\Organizacion\ContextoInfraestructura;
 use Tests\TestCase;
 
 /**
@@ -33,7 +37,7 @@ use Tests\TestCase;
  */
 class AdquisicionesEtapa2Test extends TestCase
 {
-    use ContextoActivos, RefreshDatabase;
+    use ContextoActivos, ContextoInfraestructura, RefreshDatabase;
 
     private User $admin;
 
@@ -46,6 +50,12 @@ class AdquisicionesEtapa2Test extends TestCase
     private User $auditor;
 
     private User $ajeno;
+
+    private User $financiero;
+
+    private InfraestructuraCritica $infra;
+
+    private Mantenimiento $mantenimiento;
 
     private Area $areaA;
 
@@ -70,10 +80,11 @@ class AdquisicionesEtapa2Test extends TestCase
         [$this->areaA, $this->areaB] = [Area::factory()->create(['nombre' => 'Área A']), Area::factory()->create(['nombre' => 'Área B'])];
         $this->elec = $this->proceso(['codigo' => 'ELEC', 'nombre' => 'Eléctrico', 'area_id' => $this->areaA->id]);
         $this->hidro = $this->proceso(['codigo' => 'HIDRO', 'nombre' => 'Hidráulica', 'area_id' => $this->areaB->id]);
-        $this->laura = User::factory()->rol('supervisor')->create(['name' => 'Laura', 'area_id' => $this->areaA->id]);
+        $this->laura = $this->crearSupervisor(['name' => 'Laura', 'area_id' => $this->areaA->id]);
         $this->carlos = User::factory()->rol('supervisor')->create(['name' => 'Carlos', 'area_id' => $this->areaA->id]);
         $this->areaA->supervisores()->attach([$this->laura->id, $this->carlos->id]);
-        $this->operador = User::factory()->rol('operador')->create(['area_id' => $this->areaA->id]);
+        $this->infra = $this->crearInfraestructura($this->laura, ['area_id' => $this->areaA->id]);
+        $this->operador = $this->crearOperador($this->infra, ['area_id' => $this->areaA->id]);
         $this->auditor = User::factory()->rol('auditor')->create();
         foreach ([$this->laura, $this->carlos, $this->operador, $this->auditor] as $u) {
             $this->elec->usuarios()->attach($u, ['activo' => true]);
@@ -81,21 +92,29 @@ class AdquisicionesEtapa2Test extends TestCase
         $this->ajeno = User::factory()->rol('supervisor')->create(['area_id' => $this->areaB->id]);
         $this->areaB->supervisores()->attach($this->ajeno->id);
         $this->hidro->usuarios()->attach($this->ajeno, ['activo' => true]);
+        $this->financiero = $this->crearSupervisor(['name' => 'Finanzas', 'supervisor_financiero' => true]);
         $this->gtq = new Moneda;
         $this->gtq->forceFill(['codigo' => 'GTQ', 'nombre' => 'Quetzal', 'activo' => true, 'creado_por_id' => $this->admin->id])->save();
 
-        // Presupuesto anual 2026: 100 000 con 40 % al área A (40 000).
-        $this->actingAs($this->admin)->post(route('presupuestos-anuales.store'), ['anio' => 2026, 'moneda_id' => $this->gtq->id, 'monto_total' => '100000'])
+        // Presupuesto anual 2026: 100 000; 40 000 asignados a la infraestructura.
+        $this->actingAs($this->financiero)->post(route('presupuestos-anuales.store'), ['anio' => 2026, 'moneda_id' => $this->gtq->id, 'monto_total' => '100000'])
             ->assertSessionHasNoErrors();
-        $this->actingAs($this->admin)->put(route('presupuestos-anuales.distribuir', PresupuestoAnual::query()->firstOrFail()),
-            ['porcentajes' => [$this->areaA->id => 40, $this->areaB->id => 60]])->assertSessionHasNoErrors();
+        $this->actingAs($this->financiero)->post(route('finanzas.distribuir', PresupuestoAnual::query()->firstOrFail()),
+            ['infraestructura_id' => $this->infra->id, 'monto' => '40000'])->assertSessionHasNoErrors();
+
+        $activo = $this->activo($this->elec, $this->tipo([$this->elec]), ['infraestructura_id' => $this->infra->id]);
+        $this->mantenimiento = new Mantenimiento;
+        $this->mantenimiento->forceFill(['activo_id' => $activo->id, 'tipo' => 'correctivo', 'nombre' => 'Revisión de filtros',
+            'periodicidad' => 'unica', 'fecha_programada' => '2026-03-02', 'supervisor_id' => $this->laura->id,
+            'responsable_id' => $this->operador->id, 'estado' => 'en_ejecucion', 'creado_por_id' => $this->laura->id])->save();
+        $this->assertTrue($this->operador->can('view', $this->mantenimiento));
 
         $this->proveedor = $this->proveedorHomologado($this->areaA, $this->elec, 'Suministros Eléctricos Demo');
-        $this->actingAs($this->laura)->post(route('materiales.store'), [
-            'codigo' => 'FIL-01', 'nombre' => 'Filtro de combustible', 'unidad' => 'unidades', 'area_id' => $this->areaA->id,
-            'proceso_id' => $this->elec->id, 'token_envio' => (string) Str::uuid(),
-        ])->assertSessionHasNoErrors();
-        $this->filtro = Material::query()->where('codigo', 'FIL-01')->firstOrFail();
+        $this->filtro = new Material;
+        $this->filtro->forceFill(['codigo' => 'FIL-01', 'nombre' => 'Filtro de combustible', 'unidad' => 'unidades',
+            'area_id' => $this->areaA->id, 'proceso_id' => $this->elec->id, 'infraestructura_id' => $this->infra->id,
+            'moneda_id' => $this->gtq->id, 'existencia' => '0.000', 'activo' => true, 'version' => 1,
+            'token_envio' => (string) Str::uuid(), 'creado_por_id' => $this->laura->id])->save();
         $this->flushSession();
     }
 
@@ -122,7 +141,8 @@ class AdquisicionesEtapa2Test extends TestCase
     private function solicitar(User $actor, array $cambios = []): SolicitudCompra
     {
         $this->como($actor)->post(route('solicitudes-compra.store'), $cambios + [
-            'proceso_id' => $this->elec->id, 'justificacion' => 'Reponer filtros y comprar servicio de calibración.',
+            'origen_tipo' => 'mantenimiento', 'origen_id' => $this->mantenimiento->id,
+            'justificacion' => 'Reponer filtros y comprar servicio de calibración.',
             'lineas' => [
                 ['material_id' => $this->filtro->id, 'cantidad' => '10'],
                 ['descripcion' => 'Calibración de analizador de redes', 'unidad' => 'servicio', 'cantidad' => '1'],
@@ -154,7 +174,7 @@ class AdquisicionesEtapa2Test extends TestCase
 
     private function balanceA(): array
     {
-        return PresupuestoAnual::query()->with(['asignaciones', 'movimientos'])->firstOrFail()->balanceArea($this->areaA->id);
+        return app(EstadoCuentaInfraestructura::class)->calcular(PresupuestoAnual::query()->firstOrFail(), $this->infra->id);
     }
 
     private function cotizar(SolicitudCompra $s, User $actor, Proveedor $proveedor, array $precios, array $cambios = [])
@@ -173,7 +193,7 @@ class AdquisicionesEtapa2Test extends TestCase
         $s = $this->solicitar($this->operador, ['lineas' => [['descripcion' => 'Mantenimiento de tablero', 'unidad' => 'servicio', 'cantidad' => '1']]]);
         $this->como($this->laura)->post(route('solicitudes-compra.decidir', $s), ['decision' => 'aprobar'])->assertSessionHasNoErrors();
         $linea = $s->fresh('lineas')->lineas[0];
-        $this->como($this->carlos)->post(route('ordenes-compra.store', $s), ['proveedor_id' => $this->proveedor->id, 'fecha_entrega' => '2026-03-10',
+        $this->como($this->laura)->post(route('ordenes-compra.store', $s), ['proveedor_id' => $this->proveedor->id, 'fecha_entrega' => '2026-03-10',
             'precios' => [$linea->id => '700'], 'token_envio' => (string) Str::uuid()])->assertSessionHasNoErrors();
         $orden = OrdenCompra::query()->with('lineas')->latest('id')->firstOrFail();
         $this->como($this->laura)->post(route('ordenes-compra.recibir', $orden), ['cantidades' => [$orden->lineas[0]->id => '1'], 'conforme' => '1',
@@ -200,12 +220,12 @@ class AdquisicionesEtapa2Test extends TestCase
         $this->assertSame('3900.00', (string) $barata->total);
 
         // Desde el umbral: sin cotización no se emite; con menos del mínimo tampoco.
-        $this->emitir($s, $this->carlos)->assertSessionHasErrors('cotizacion_id');
-        $this->emitir($s, $this->carlos, ['cotizacion_id' => $barata->id])->assertSessionHasErrors('cotizacion_id');
+        $this->emitir($s, $this->laura)->assertSessionHasErrors('cotizacion_id');
+        $this->emitir($s, $this->laura, ['cotizacion_id' => $barata->id])->assertSessionHasErrors('cotizacion_id');
         config(['compras.minimo_cotizaciones' => 2]);
         // La que no es de menor total exige motivo.
-        $this->emitir($s, $this->carlos, ['cotizacion_id' => $cara->id])->assertSessionHasErrors('motivo_adjudicacion');
-        $this->emitir($s, $this->carlos, ['cotizacion_id' => $cara->id, 'motivo_adjudicacion' => 'Plazo y garantía mejores en la visita técnica.'])
+        $this->emitir($s, $this->laura, ['cotizacion_id' => $cara->id])->assertSessionHasErrors('motivo_adjudicacion');
+        $this->emitir($s, $this->laura, ['cotizacion_id' => $cara->id, 'motivo_adjudicacion' => 'Plazo y garantía mejores en la visita técnica.'])
             ->assertSessionHasNoErrors();
         $orden = OrdenCompra::query()->firstOrFail();
         $this->assertSame((int) $otro->id, (int) $orden->proveedor_id);
@@ -223,11 +243,11 @@ class AdquisicionesEtapa2Test extends TestCase
         $s = $this->aprobada();
         $this->cotizar($s, $this->laura, $this->proveedor, ['140', '2500'])->assertSessionHasNoErrors();
         $c = CotizacionCompra::query()->firstOrFail();
-        $this->como($this->carlos)->post(route('cotizaciones-compra.descartar', $c), ['motivo_descarte' => 'corto'])->assertSessionHasErrors('motivo_descarte', null, 'descarte');
-        $this->como($this->carlos)->post(route('cotizaciones-compra.descartar', $c), ['motivo_descarte' => 'Precio desactualizado por el proveedor'])
+        $this->como($this->laura)->post(route('cotizaciones-compra.descartar', $c), ['motivo_descarte' => 'corto'])->assertSessionHasErrors('motivo_descarte', null, 'descarte');
+        $this->como($this->laura)->post(route('cotizaciones-compra.descartar', $c), ['motivo_descarte' => 'Precio desactualizado por el proveedor'])
             ->assertSessionHasNoErrors();
-        $this->emitir($s, $this->carlos, ['cotizacion_id' => $c->id])->assertSessionHasErrors('cotizacion_id');
-        $this->emitir($s, $this->carlos)->assertSessionHasNoErrors();
+        $this->emitir($s, $this->laura, ['cotizacion_id' => $c->id])->assertSessionHasErrors('cotizacion_id');
+        $this->emitir($s, $this->laura)->assertSessionHasNoErrors();
         $this->assertNull(OrdenCompra::query()->firstOrFail()->cotizacion_compra_id);
     }
 
@@ -247,22 +267,20 @@ class AdquisicionesEtapa2Test extends TestCase
         $factura()->assertSessionHasNoErrors();
         $f = FacturaCompra::query()->firstOrFail();
         $this->assertSame('A-0010001', $f->numero_clave);
-        $this->assertDatabaseHas('notifications', ['notifiable_id' => $this->carlos->id, 'type' => 'compra.factura']);
+        $this->assertDatabaseHas('notifications', ['notifiable_id' => $this->financiero->id, 'type' => 'compra.factura']);
         // Nada más por facturar; el mismo número no se repite para el proveedor.
         $factura(['numero' => 'B-1', 'importe' => '1'])->assertSessionHasErrors('importe', null, 'factura');
 
         $pagar = fn (User $u, string $importe) => $this->como($u)->post(route('facturas-compra.pagar', $f), [
             'fecha' => '2026-03-02', 'importe' => $importe, 'referencia' => 'Transferencia '.$importe, 'token_envio' => (string) Str::uuid()]);
         // Versión reducida: el pago lo confirma por separado el Supervisor financiero.
-        $finanzas = User::factory()->rol('supervisor')->create(['name' => 'Finanzas']);
-        $finanzas->forceFill(['supervisor_financiero' => true])->save();
         $pagar($this->laura, '400')->assertForbidden(); // registró la factura
-        $pagar($this->carlos, '400')->assertForbidden(); // Supervisor del área, no financiero
-        $this->como($finanzas)->get(route('ordenes-compra.show', $orden))->assertOk()->assertSee('Registrar pago');
-        $pagar($finanzas, '400')->assertSessionHasNoErrors();
-        $pagar($finanzas, '300.01')->assertSessionHasErrors('importe', null, 'pago-'.$f->id);
+        $pagar($this->carlos, '400')->assertForbidden(); // Supervisor sin infraestructura, no financiero
+        $this->como($this->financiero)->get(route('ordenes-compra.show', $orden))->assertOk()->assertSee('Registrar pago');
+        $pagar($this->financiero, '400')->assertSessionHasNoErrors();
+        $pagar($this->financiero, '300.01')->assertSessionHasErrors('importe', null, 'pago-'.$f->id);
         $this->assertSame(EstadoFacturaCompra::Registrada, $f->fresh()->estado);
-        $pagar($finanzas, '300')->assertSessionHasNoErrors();
+        $pagar($this->financiero, '300')->assertSessionHasNoErrors();
         $f = $f->fresh('pagos');
         $this->assertSame(EstadoFacturaCompra::Pagada, $f->estado);
         $this->assertSame('700.00', $f->pagado());
@@ -270,7 +288,7 @@ class AdquisicionesEtapa2Test extends TestCase
         // Costo 700, saldo 0 y un solo gasto en el presupuesto.
         $this->assertSame(1, $gastos());
         $this->assertSame(70000, $this->balanceA()['ejecutado']);
-        $pagar($finanzas, '1')->assertForbidden();
+        $pagar($this->financiero, '1')->assertForbidden();
         $this->como($this->carlos)->post(route('facturas-compra.anular', $f), ['motivo_anulacion' => 'No debería poder anularse'])->assertForbidden();
 
         $this->como($this->laura)->get(route('ordenes-compra.show', $orden))->assertOk()->assertSee('Facturas y pagos')->assertSee('A-001 0001');
@@ -285,7 +303,7 @@ class AdquisicionesEtapa2Test extends TestCase
     public function test_no_se_factura_sin_recepcion_y_la_factura_sin_pagos_se_anula(): void
     {
         $s = $this->aprobada();
-        $this->emitir($s, $this->carlos)->assertSessionHasNoErrors();
+        $this->emitir($s, $this->laura)->assertSessionHasNoErrors();
         $orden = OrdenCompra::query()->firstOrFail();
         $this->como($this->laura)->post(route('facturas-compra.store', $orden), ['numero' => 'F-1', 'fecha_emision' => '2026-03-02', 'importe' => '10',
             'token_envio' => (string) Str::uuid()])->assertForbidden();
@@ -294,7 +312,7 @@ class AdquisicionesEtapa2Test extends TestCase
         $this->como($this->laura)->post(route('facturas-compra.store', $orden700), ['numero' => 'F-1', 'fecha_emision' => '2026-03-02', 'importe' => '700',
             'token_envio' => (string) Str::uuid()])->assertSessionHasNoErrors();
         $f = FacturaCompra::query()->firstOrFail();
-        $this->como($this->carlos)->post(route('facturas-compra.anular', $f), ['motivo_anulacion' => 'Factura emitida con datos erróneos'])->assertSessionHasNoErrors();
+        $this->como($this->laura)->post(route('facturas-compra.anular', $f), ['motivo_anulacion' => 'Factura emitida con datos erróneos'])->assertSessionHasNoErrors();
         $this->assertSame(EstadoFacturaCompra::Anulada, $f->fresh()->estado);
         // Anulada, su importe vuelve a quedar por facturar (con otro número).
         $this->como($this->laura)->post(route('facturas-compra.store', $orden700), ['numero' => 'F-2', 'fecha_emision' => '2026-03-02', 'importe' => '700',
@@ -304,12 +322,13 @@ class AdquisicionesEtapa2Test extends TestCase
     public function test_recepcion_de_material_con_lotes_exige_lote(): void
     {
         $this->como($this->laura)->post(route('materiales.store'), ['codigo' => 'REA-01', 'nombre' => 'Reactivo', 'unidad' => 'litros',
-            'area_id' => $this->areaA->id, 'proceso_id' => $this->elec->id, 'controla_lotes' => '1', 'token_envio' => (string) Str::uuid()])->assertSessionHasNoErrors();
+            'area_id' => $this->areaA->id, 'proceso_id' => $this->elec->id, 'infraestructura_id' => $this->infra->id,
+            'controla_lotes' => '1', 'token_envio' => (string) Str::uuid()])->assertSessionHasNoErrors();
         $reactivo = Material::query()->where('codigo', 'REA-01')->firstOrFail();
         $s = $this->solicitar($this->operador, ['lineas' => [['material_id' => $reactivo->id, 'cantidad' => '4']]]);
         $this->como($this->laura)->post(route('solicitudes-compra.decidir', $s), ['decision' => 'aprobar'])->assertSessionHasNoErrors();
         $linea = $s->fresh('lineas')->lineas[0];
-        $this->como($this->carlos)->post(route('ordenes-compra.store', $s), ['proveedor_id' => $this->proveedor->id, 'fecha_entrega' => '2026-03-10',
+        $this->como($this->laura)->post(route('ordenes-compra.store', $s), ['proveedor_id' => $this->proveedor->id, 'fecha_entrega' => '2026-03-10',
             'precios' => [$linea->id => '25'], 'token_envio' => (string) Str::uuid()])->assertSessionHasNoErrors();
         $orden = OrdenCompra::query()->with('lineas')->latest('id')->firstOrFail();
         $id = $orden->lineas[0]->id;
@@ -328,13 +347,14 @@ class AdquisicionesEtapa2Test extends TestCase
         $material = Material::query()->where('codigo', 'FIL-01')->first();
         if ($material === null) {
             $this->como($this->laura)->post(route('materiales.store'), ['codigo' => 'FIL-01', 'nombre' => 'Filtro de aire', 'unidad' => 'unidades',
-                'area_id' => $this->areaA->id, 'proceso_id' => $this->elec->id, 'token_envio' => (string) Str::uuid()])->assertSessionHasNoErrors();
+                'area_id' => $this->areaA->id, 'proceso_id' => $this->elec->id, 'infraestructura_id' => $this->infra->id,
+                'token_envio' => (string) Str::uuid()])->assertSessionHasNoErrors();
             $material = Material::query()->where('codigo', 'FIL-01')->firstOrFail();
         }
         $s = $this->solicitar($this->operador, ['lineas' => [['material_id' => $material->id, 'cantidad' => $cantidad]]]);
         $this->como($this->laura)->post(route('solicitudes-compra.decidir', $s), ['decision' => 'aprobar'])->assertSessionHasNoErrors();
         $linea = $s->fresh('lineas')->lineas[0];
-        $this->como($this->carlos)->post(route('ordenes-compra.store', $s), ['proveedor_id' => $this->proveedor->id, 'fecha_entrega' => '2026-03-10',
+        $this->como($this->laura)->post(route('ordenes-compra.store', $s), ['proveedor_id' => $this->proveedor->id, 'fecha_entrega' => '2026-03-10',
             'precios' => [$linea->id => $precio], 'token_envio' => (string) Str::uuid()])->assertSessionHasNoErrors();
 
         return OrdenCompra::query()->with('lineas')->latest('id')->firstOrFail();
@@ -394,10 +414,8 @@ class AdquisicionesEtapa2Test extends TestCase
         $this->assertSame('reembolso_pendiente', $reclamo->fresh()->estado->value);
         $this->como($this->laura)->post(route('reclamos.cerrar', $reclamo))->assertSessionHasErrors('reclamo');
         $this->como($this->laura)->post(route('reclamos.confirmar', $reclamo))->assertForbidden();
-        $finanzas = User::factory()->rol('supervisor')->create(['name' => 'Finanzas']);
-        $finanzas->forceFill(['supervisor_financiero' => true])->save();
-        $this->como($finanzas)->get(route('reclamos.show', $reclamo))->assertOk()->assertSee('data-confirmar-reembolso', false);
-        $this->como($finanzas)->post(route('reclamos.confirmar', $reclamo))->assertSessionHasNoErrors();
+        $this->como($this->financiero)->get(route('reclamos.show', $reclamo))->assertOk()->assertSee('data-confirmar-reembolso', false);
+        $this->como($this->financiero)->post(route('reclamos.confirmar', $reclamo))->assertSessionHasNoErrors();
         $this->como($this->laura)->post(route('reclamos.cerrar', $reclamo))->assertSessionHasNoErrors();
         $this->assertSame('cerrado', $reclamo->fresh()->estado->value);
         // Sin sustitución, lo defectuoso no queda pendiente: la orden se cierra incompleta con autorización del Supervisor.

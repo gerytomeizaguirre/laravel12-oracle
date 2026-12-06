@@ -5,7 +5,7 @@
             <p class="antetitulo">Adquisiciones · <a class="enlace" href="{{ route('solicitudes-compra.index') }}">Solicitudes de compra</a></p>
             <h1 class="titulo-pagina flex flex-wrap items-center gap-3">{{ $solicitud->codigo }}
                 <span class="rounded-full px-3 py-1 text-xs font-semibold uppercase {{ $solicitud->estado->clase() }}">{{ $solicitud->estado->etiqueta() }}</span></h1>
-            <p class="mt-2 text-sm text-slate-500">{{ $solicitud->proceso?->nombre }} · {{ $solicitud->area?->nombre }} · solicitó {{ $solicitud->solicitante?->name }} el {{ $solicitud->created_at?->timezone(App\Support\Zona::ZONA)->format('d/m/Y') }}</p>
+            <p class="mt-2 text-sm text-slate-500">{{ $solicitud->infraestructura?->codigo }} · {{ $solicitud->infraestructura?->nombre }} · solicitó {{ $solicitud->solicitante?->name }} el {{ $solicitud->created_at?->timezone(App\Support\Zona::ZONA)->format('d/m/Y') }}</p>
             @if($origen)<p class="mt-1 text-sm" data-origen-solicitud>Para el trabajo: @if($origen->ticket_id)@php($tt = App\Models\Ticket::find($origen->ticket_id))@can('view', $tt)<a class="enlace" href="{{ route('tickets.show', $tt) }}">ticket {{ $tt->codigo }}</a>@else ticket {{ $tt?->codigo }}@endcan @else @php($mm = App\Models\Mantenimiento::withTrashed()->find($origen->mantenimiento_id))@can('view', $mm)<a class="enlace" href="{{ route('mantenimientos.show', $mm) }}">mantenimiento {{ $mm->codigo }}</a>@else mantenimiento {{ $mm?->codigo }}@endcan @endif</p>@endif
         </div>
         <div class="flex flex-wrap gap-3">
@@ -38,7 +38,7 @@
             @if($solicitud->decididaPor)
                 <p class="mt-2 text-sm">Decidió {{ $solicitud->decididaPor->name }} el {{ $solicitud->decidida_at?->timezone(App\Support\Zona::ZONA)->format('d/m/Y H:i') }}.</p>
             @elseif($solicitud->estado === App\Enums\EstadoSolicitudCompra::Enviada)
-                <p class="mt-2 text-sm text-slate-500">Pendiente: la aprueba un supervisor del área distinto de quien la pidió.</p>
+                <p class="mt-2 text-sm text-slate-500">Pendiente: la autoriza el Supervisor de la infraestructura.</p>
             @endif
             @if($solicitud->motivo_decision)<p class="mt-2 rounded-lg bg-slate-50 p-3 text-sm">{{ $solicitud->motivo_decision }}</p>@endif
 

@@ -11,12 +11,14 @@ use App\Models\ProyectoInfraestructura;
 use App\Models\ReasignacionPresupuesto;
 
 /**
- * Estado de cuenta de una infraestructura en un ejercicio, en centavos: asignado, reasignaciones ejecutadas (entradas
- * menos salidas), comprometido pendiente y ejecutado por los mantenimientos de sus activos, y disponible.
+ * Estado de cuenta de una infraestructura en un ejercicio, en centavos: asignado por el Supervisor financiero,
+ * reasignaciones ejecutadas (entradas menos salidas), compromisos pendientes y gastos de sus mantenimientos y compras,
+ * ingresos reales y disponible. Un gasto o una liberación que cierra un compromiso lo sustituye: no se descuenta dos
+ * veces.
  */
 class EstadoCuentaInfraestructura
 {
-    /** @return array{asignado: int, reasignado: int, comprometido: int, ejecutado: int, disponible: int} */
+    /** @return array{asignado: int, reasignado: int, comprometido: int, ejecutado: int, ingresos: int, disponible: int} */
     public function calcular(PresupuestoAnual $presupuesto, int $infraestructuraId): array
     {
         $asignado = PresupuestoAnual::centavos(AsignacionPresupuestoInfraestructura::query()->where('presupuesto_anual_id', $presupuesto->id)
@@ -25,20 +27,29 @@ class EstadoCuentaInfraestructura
         $reasignado = (clone $ejecutadas)->where('destino_infraestructura_id', $infraestructuraId)->get()->sum(fn ($r) => PresupuestoAnual::centavos($r->monto_aprobado))
             - (clone $ejecutadas)->where('origen_infraestructura_id', $infraestructuraId)->get()->sum(fn ($r) => PresupuestoAnual::centavos($r->monto_aprobado));
         $movimientos = MovimientoPresupuesto::query()->where('presupuesto_anual_id', $presupuesto->id)
-            ->whereHas('mantenimiento.activo', fn ($a) => $a->where('infraestructura_id', $infraestructuraId))->get();
-        $ejecutado = $movimientos->where('tipo', TipoMovimientoPresupuesto::Gasto)->sum(fn ($m) => PresupuestoAnual::centavos($m->monto));
-        $liquidado = $movimientos->whereNotNull('compromiso_origen_id')->groupBy('compromiso_origen_id')
+            ->where('infraestructura_id', $infraestructuraId)->get();
+        $suma = fn (TipoMovimientoPresupuesto $tipo) => (int) $movimientos->where('tipo', $tipo)->sum(fn ($m) => PresupuestoAnual::centavos($m->monto));
+        $liquidado = $movimientos->whereIn('tipo', [TipoMovimientoPresupuesto::Gasto, TipoMovimientoPresupuesto::Liberacion])
+            ->whereNotNull('compromiso_origen_id')->groupBy('compromiso_origen_id')
             ->map(fn ($g) => $g->sum(fn ($m) => PresupuestoAnual::centavos($m->monto)));
-        $comprometido = $movimientos->where('tipo', TipoMovimientoPresupuesto::Compromiso)
+        $comprometido = (int) $movimientos->where('tipo', TipoMovimientoPresupuesto::Compromiso)
             ->sum(fn ($c) => max(0, PresupuestoAnual::centavos($c->monto) - (int) ($liquidado[$c->id] ?? 0)));
-
         // Etapa 7: el presupuesto de los proyectos abiertos dentro de la infraestructura queda comprometido.
         $comprometido += ProyectoInfraestructura::query()->where('presupuesto_anual_id', $presupuesto->id)->where('infraestructura_id', $infraestructuraId)
             ->where('alcance', ProyectoInfraestructura::EXISTENTE)->whereNotIn('estado', ['cerrado', 'cancelado'])->get()
             ->sum(fn ($p) => PresupuestoAnual::centavos($p->presupuesto_monto ?? 0));
+        $ejecutado = $suma(TipoMovimientoPresupuesto::Gasto);
+        $ingresos = $suma(TipoMovimientoPresupuesto::Ingreso);
 
         return ['asignado' => $asignado, 'reasignado' => $reasignado, 'comprometido' => $comprometido, 'ejecutado' => $ejecutado,
-            'disponible' => $asignado + $reasignado - $comprometido - $ejecutado];
+            'ingresos' => $ingresos, 'disponible' => $asignado + $reasignado + $ingresos - $comprometido - $ejecutado];
+    }
+
+    /** ¿El Supervisor financiero asignó presupuesto a la infraestructura en este ejercicio? */
+    public function tieneAsignacion(PresupuestoAnual $presupuesto, int $infraestructuraId): bool
+    {
+        return AsignacionPresupuestoInfraestructura::query()->where('presupuesto_anual_id', $presupuesto->id)
+            ->where('infraestructura_id', $infraestructuraId)->exists();
     }
 
     /** Presupuesto institucional sin distribuir (centavos). */

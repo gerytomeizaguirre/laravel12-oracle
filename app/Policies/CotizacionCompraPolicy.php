@@ -10,8 +10,8 @@ use App\Models\User;
 
 /**
  * Adquisiciones, etapa 2: las cotizaciones llevan precios, así que solo las consulta quien ve costos de la compra
- * (Supervisor del área y Auditor del proceso; nunca Administrador ni Operador). Las registra o descarta un Supervisor
- * del área mientras la solicitud está aprobada y sin orden.
+ * (Supervisor de la infraestructura, financiero y Auditor; nunca Administrador ni Operador). Las registra o descarta el
+ * Supervisor de la infraestructura mientras la solicitud está aprobada y sin orden.
  */
 class CotizacionCompraPolicy
 {
@@ -19,7 +19,7 @@ class CotizacionCompraPolicy
     {
         $solicitud = $cotizacion->solicitud;
 
-        return $solicitud !== null && SolicitudCompraPolicy::veCostos($actor, (int) $solicitud->area_id, (int) $solicitud->proceso_id);
+        return $solicitud !== null && SolicitudCompraPolicy::veCostos($actor, (int) $solicitud->infraestructura_id);
     }
 
     public function descartar(User $actor, CotizacionCompra $cotizacion): bool
@@ -27,6 +27,6 @@ class CotizacionCompraPolicy
         $solicitud = $cotizacion->solicitud;
 
         return $cotizacion->estado === EstadoCotizacion::Vigente && $solicitud?->estado === EstadoSolicitudCompra::Aprobada
-            && SolicitudCompra::supervisa($actor, (int) $solicitud->area_id, (int) $solicitud->proceso_id);
+            && SolicitudCompra::supervisa($actor, (int) $solicitud->infraestructura_id);
     }
 }

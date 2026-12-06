@@ -18,18 +18,8 @@
             <p class="rounded-lg bg-sky-50 p-3 text-sm text-sky-900" data-origen-compra>Compra para el trabajo: <strong>{{ $origen['etiqueta'] }}</strong>. Quedará vinculada a él.</p>
         @endif
         @foreach(['version', 'token_envio'] as $campo)@error($campo)<p class="error-campo" role="alert">{{ $message }}</p>@enderror @endforeach
-        @if(! $editando)
-            <div>
-                <label for="proceso_id" class="mb-2 block text-sm font-medium">Proceso que necesita la compra</label>
-                <select id="proceso_id" name="proceso_id" class="campo" required @error('proceso_id') aria-invalid="true" aria-describedby="proceso_id-error" @enderror>
-                    <option value="">Selecciona un proceso</option>
-                    @foreach($procesos as $p)<option value="{{ $p->id }}" @selected((string) old('proceso_id', $solicitud->proceso_id) === (string) $p->id)>{{ $p->nombre }} · {{ $p->area?->nombre }}</option>@endforeach
-                </select>
-                @error('proceso_id')<p id="proceso_id-error" class="error-campo">{{ $message }}</p>@enderror
-            </div>
-        @else
-            <div><p class="mb-2 text-sm font-medium">Proceso</p><p>{{ $solicitud->proceso?->nombre }} · {{ $solicitud->area?->nombre }}</p></div>
-        @endif
+        <div><p class="mb-2 text-sm font-medium">Infraestructura</p><p data-infraestructura-compra>{{ $solicitud->infraestructura?->codigo }} · {{ $solicitud->infraestructura?->nombre }}</p>
+            @error('origen_id')<p class="error-campo" role="alert">{{ $message }}</p>@enderror</div>
         <div>
             <label for="justificacion" class="mb-2 block text-sm font-medium">Para qué se necesita</label>
             <textarea id="justificacion" name="justificacion" rows="3" maxlength="2000" class="campo" required @error('justificacion') aria-invalid="true" aria-describedby="justificacion-error" @enderror>{{ old('justificacion', $solicitud->justificacion) }}</textarea>
@@ -37,7 +27,7 @@
         </div>
         <fieldset>
             <legend class="mb-2 text-sm font-medium">Qué se necesita</legend>
-            <p class="ayuda mb-3">Elige un material del inventario (toma su unidad) o describe el bien o servicio con su unidad. Las filas vacías se ignoran.</p>
+            <p class="ayuda mb-3">Elige un material del inventario de la infraestructura (toma su unidad) o describe el bien o servicio con su unidad. Las filas vacías se ignoran.</p>
             @error('lineas')<p class="error-campo mb-3" role="alert">{{ $message }}</p>@enderror
             <div class="grid gap-3">
                 @foreach($filas as $i => $fila)

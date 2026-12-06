@@ -5,12 +5,14 @@ namespace App\Actions\Adquisiciones;
 use App\Actions\Inventario\GuardarMaterial;
 use App\Actions\Inventario\RegistrarMovimientoMaterial;
 use App\Actions\Notificaciones\NotificarEvento;
+use App\Actions\Presupuestos\GestionPresupuestoAnual;
 use App\Actions\Seguridad\RegistrarAuditoria;
 use App\Enums\EstadoCotizacion;
 use App\Enums\EstadoOrdenCompra;
 use App\Enums\EstadoSolicitudCompra;
 use App\Enums\TipoMovimientoPresupuesto;
 use App\Models\CotizacionCompra;
+use App\Models\InfraestructuraCritica;
 use App\Models\LineaOrdenCompra;
 use App\Models\LineaRecepcionCompra;
 use App\Models\LineaSolicitudCompra;
@@ -24,8 +26,9 @@ use App\Models\RecepcionCompra;
 use App\Models\SolicitudCompra;
 use App\Models\Ticket;
 use App\Models\User;
-use App\Policies\SolicitudCompraPolicy;
+use App\Queries\Finanzas\EstadoCuentaInfraestructura;
 use App\Support\Inventario\Cantidades;
+use App\Support\Organizacion\AlcanceInfraestructura;
 use App\Support\Presupuestos\AvisosPresupuesto;
 use App\Support\Presupuestos\Dinero;
 use App\Support\Zona;
@@ -37,10 +40,11 @@ use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 /**
- * Adquisiciones (etapa 1, docs/ADQUISICIONES_ETAPA1.md): solicitud → aprobación → orden de compra → recepción.
+ * Adquisiciones (versión reducida): solicitud del Operador desde su trabajo → autorización del Supervisor de la
+ * infraestructura → orden de compra → recepción; el pago lo confirma por separado el Supervisor financiero.
  *
  * - Cada acto se reautoriza con la fila bloqueada y se audita en la misma transacción.
- * - Emitir la orden compromete el presupuesto anual del área (D-29) por su total, si hay saldo disponible.
+ * - Emitir la orden compromete el presupuesto anual de la infraestructura por su total, si hay saldo disponible.
  * - Cada recepción registra el gasto que liquida ese compromiso por lo recibido (precio de la orden) y, para las líneas
  *   de material, la entrada de inventario al precio de compra (D-30). La última recepción liquida exactamente el saldo.
  * - Cerrar por lo recibido o anular (sin recepciones) libera el saldo no ejecutado del compromiso.
@@ -53,7 +57,7 @@ class GestionCompras
     public function __construct(private RegistrarAuditoria $auditoria, private NotificarEvento $avisos,
         private RegistrarMovimientoMaterial $inventario) {}
 
-    /** @param  array<string, mixed>  $datos  proceso_id, justificacion, lineas[], token_envio */
+    /** @param  array<string, mixed>  $datos  origen_tipo, origen_id, justificacion, lineas[], token_envio */
     public function solicitar(User $actor, array $datos): SolicitudCompra
     {
         Gate::forUser($actor)->authorize('create', SolicitudCompra::class);
@@ -64,29 +68,22 @@ class GestionCompras
             if ($previa !== null) {
                 return (int) $previa->solicitante_id === $actor->id ? $previa : $this->tokenUsado();
             }
-            $procesoId = $this->id($datos['proceso_id'] ?? null);
-            $proceso = $procesoId === null ? null : SolicitudCompraPolicy::procesosSolicitables($actor)->whereKey($procesoId)->first();
-            if ($proceso === null) {
-                throw ValidationException::withMessages(['proceso_id' => 'Selecciona uno de tus procesos activos.']);
-            }
+            [$origen, $infraestructuraId] = $this->origen($actor, $datos);
             $justificacion = $this->justificacion($datos);
-            $lineas = $this->lineas($datos['lineas'] ?? null, (int) $proceso->area_id, (int) $proceso->id);
-            $origen = $this->origen($actor, $datos, (int) $proceso->id);
+            $lineas = $this->lineas($datos['lineas'] ?? null, $infraestructuraId);
 
             $solicitud = (new SolicitudCompra)->forceFill([
-                'area_id' => $proceso->area_id, 'proceso_id' => $proceso->id, 'solicitante_id' => $actor->id,
+                'infraestructura_id' => $infraestructuraId, 'solicitante_id' => $actor->id,
                 'justificacion' => $justificacion, 'estado' => EstadoSolicitudCompra::Enviada, 'version' => 1, 'token_envio' => $token,
             ]);
             $solicitud->save();
             $solicitud->forceFill(['codigo' => sprintf('SC-%d-%06d', now(Zona::ZONA)->year, $solicitud->id)])->save();
             $this->guardarLineas($solicitud, $lineas);
-            if ($origen !== null) {
-                // Compra pedida desde un ticket o un mantenimiento: vínculo en tabla aparte.
-                DB::table('origenes_solicitud_compra')->insert($origen + ['solicitud_compra_id' => $solicitud->id, 'created_at' => now()]);
-            }
-            $this->auditoria->registrarCompra('compra.solicitada', $solicitud, $actor, array_values(array_filter(['codigo', 'area_id', 'proceso_id', 'justificacion', 'lineas', 'estado', $origen ? 'origen' : null])), [
-                'codigo' => ['antes' => null, 'despues' => $solicitud->codigo], 'area_id' => ['antes' => null, 'despues' => $solicitud->area_id],
-                'proceso_id' => ['antes' => null, 'despues' => $solicitud->proceso_id], 'estado' => ['antes' => null, 'despues' => 'enviada'],
+            // Compra pedida desde un ticket o un mantenimiento: vínculo en tabla aparte.
+            DB::table('origenes_solicitud_compra')->insert($origen + ['solicitud_compra_id' => $solicitud->id, 'created_at' => now()]);
+            $this->auditoria->registrarCompra('compra.solicitada', $solicitud, $actor, ['codigo', 'infraestructura_id', 'justificacion', 'lineas', 'estado', 'origen'], [
+                'codigo' => ['antes' => null, 'despues' => $solicitud->codigo], 'infraestructura_id' => ['antes' => null, 'despues' => $solicitud->infraestructura_id],
+                'estado' => ['antes' => null, 'despues' => 'enviada'],
             ]);
             $this->avisarSupervisores($solicitud, $actor);
 
@@ -102,7 +99,7 @@ class GestionCompras
             Gate::forUser($actor)->authorize('modificar', $solicitud);
             $this->version($solicitud, $datos);
             $justificacion = $this->justificacion($datos);
-            $lineas = $this->lineas($datos['lineas'] ?? null, (int) $solicitud->area_id, (int) $solicitud->proceso_id);
+            $lineas = $this->lineas($datos['lineas'] ?? null, (int) $solicitud->infraestructura_id);
             $antes = $solicitud->estado;
             LineaSolicitudCompra::query()->where('solicitud_compra_id', $solicitud->id)->delete();
             $this->guardarLineas($solicitud, $lineas);
@@ -165,7 +162,7 @@ class GestionCompras
     }
 
     /**
-     * Emite la orden de compra de una solicitud aprobada y compromete el presupuesto anual del área.
+     * Emite la orden de compra de una solicitud aprobada y compromete el presupuesto anual de la infraestructura.
      *
      * @param  array<string, mixed>  $datos  proveedor_id, fecha_entrega, condiciones, precios[linea_solicitud_id], token_envio
      */
@@ -180,8 +177,7 @@ class GestionCompras
             }
             $solicitud = SolicitudCompra::query()->with('lineas')->lockForUpdate()->findOrFail($solicitud->id);
             Gate::forUser($actor)->authorize('emitirOrden', $solicitud);
-            $areaId = (int) $solicitud->area_id;
-            $procesoId = (int) $solicitud->proceso_id;
+            $infraestructuraId = (int) $solicitud->infraestructura_id;
 
             // Etapa 2: adjudicar a una cotización fija el proveedor y los precios de la cotización.
             $cotizacion = null;
@@ -223,20 +219,21 @@ class GestionCompras
                 throw ValidationException::withMessages(['precios' => 'El total supera el máximo admitido.']);
             }
 
-            $presupuesto = PresupuestoAnual::query()->with(['asignaciones', 'movimientos', 'moneda'])->where('anio', (int) substr($hoy, 0, 4))->lockForUpdate()->first();
-            if ($presupuesto === null || ! $presupuesto->asignaciones->firstWhere('area_id', $areaId)) {
-                throw ValidationException::withMessages(['precios' => 'No hay presupuesto anual '.substr($hoy, 0, 4).' con asignación para el área: no se puede comprometer la compra.']);
+            $presupuesto = PresupuestoAnual::query()->with('moneda')->where('anio', (int) substr($hoy, 0, 4))->lockForUpdate()->first();
+            $cuentas = app(EstadoCuentaInfraestructura::class);
+            if ($presupuesto === null || ! $cuentas->tieneAsignacion($presupuesto, $infraestructuraId)) {
+                throw ValidationException::withMessages(['precios' => 'No hay presupuesto anual '.substr($hoy, 0, 4).' asignado a la infraestructura: no se puede comprometer la compra.']);
             }
             $centavos = PresupuestoAnual::centavos((string) $total);
-            $disponible = $presupuesto->balanceArea($areaId)['disponible'];
+            $disponible = $cuentas->calcular($presupuesto, $infraestructuraId)['disponible'];
             if ($centavos > $disponible) {
                 throw ValidationException::withMessages(['precios' => 'El total ('.PresupuestoAnual::formato($centavos, $presupuesto->moneda)
-                    .') supera el saldo disponible del área ('.PresupuestoAnual::formato($disponible, $presupuesto->moneda).').']);
+                    .') supera el saldo disponible de la infraestructura ('.PresupuestoAnual::formato($disponible, $presupuesto->moneda).').']);
             }
             $motivoAdjudicacion = $this->adjudicacion($solicitud, $cotizacion, $presupuesto, (string) $total, $datos);
 
             $orden = (new OrdenCompra)->forceFill([
-                'solicitud_compra_id' => $solicitud->id, 'area_id' => $areaId, 'proceso_id' => $procesoId, 'proveedor_id' => $proveedor->id,
+                'solicitud_compra_id' => $solicitud->id, 'infraestructura_id' => $infraestructuraId, 'proveedor_id' => $proveedor->id,
                 'presupuesto_anual_id' => $presupuesto->id, 'moneda_id' => $presupuesto->moneda_id, 'fecha_entrega' => $entrega,
                 'cotizacion_compra_id' => $cotizacion?->id, 'motivo_adjudicacion' => $motivoAdjudicacion,
                 'condiciones' => $condiciones, 'total' => (string) $total, 'estado' => EstadoOrdenCompra::Emitida,
@@ -537,14 +534,8 @@ class GestionCompras
     private function movimiento(User $actor, PresupuestoAnual $p, OrdenCompra $orden, TipoMovimientoPresupuesto $tipo, int $centavos,
         ?int $compromisoId, string $descripcion): MovimientoPresupuesto
     {
-        $m = new MovimientoPresupuesto;
-        $m->forceFill(['presupuesto_anual_id' => $p->id, 'area_id' => $orden->area_id, 'origen' => 'compra', 'orden_compra_id' => $orden->id,
-            'tipo' => $tipo, 'descripcion' => mb_substr($descripcion, 0, 255), 'fecha' => now(Zona::ZONA)->toDateString(),
-            'monto' => number_format($centavos / 100, 2, '.', ''), 'moneda_id' => $p->moneda_id, 'compromiso_origen_id' => $compromisoId,
-            'registrado_por_id' => $actor->id])->save();
-        $m->forceFill(['referencia' => sprintf('MP-%d-%06d', $p->anio, $m->id)])->save();
-
-        return $m;
+        return GestionPresupuestoAnual::movimiento($actor, $p, (int) $orden->infraestructura_id, 'compra', $tipo, $descripcion,
+            now(Zona::ZONA)->toDateString(), $centavos, $compromisoId, ['orden_compra_id' => $orden->id]);
     }
 
     /** Después del commit: el aviso de presupuesto nunca anticipa un movimiento revertido ni bloquea el registro. */
@@ -560,44 +551,44 @@ class GestionCompras
         }
     }
 
+    /** Aviso al Supervisor en funciones de la infraestructura: la solicitud espera su decisión. */
     private function avisarSupervisores(SolicitudCompra $solicitud, User $actor): void
     {
-        $destinatarios = User::query()->where('activo', true)->whereHas('areasSupervisadas', fn ($q) => $q->where('areas.id', $solicitud->area_id))
-            ->whereIn('id', DB::table('proceso_usuario')->where('proceso_id', $solicitud->proceso_id)->where('activo', true)->select('user_id'))
-            ->pluck('id');
+        $infraestructura = InfraestructuraCritica::query()->find($solicitud->infraestructura_id);
+        $supervisor = $infraestructura ? app(AlcanceInfraestructura::class)->supervisorEnFunciones($infraestructura) : null;
         $this->avisos->despuesDelCommit('compra.solicitada', 'solicitud_compra', (int) $solicitud->id, 'enviada:'.$solicitud->version,
-            $destinatarios, $actor, "Solicitud de compra {$solicitud->codigo}", mb_substr($solicitud->justificacion, 0, 300));
+            $supervisor && $supervisor->id !== $actor->id ? [$supervisor->id] : [], $actor, "Solicitud de compra {$solicitud->codigo}",
+            mb_substr($solicitud->justificacion, 0, 300));
     }
 
     /**
-     * Trabajo que origina la compra (opcional): un ticket o un mantenimiento que el actor puede ver, del mismo proceso.
+     * Trabajo que origina la compra (obligatorio): un ticket o un mantenimiento que el Operador puede ver, de una
+     * infraestructura donde trabaja. Fija la infraestructura de la solicitud.
      *
      * @param  array<string, mixed>  $datos  origen_tipo (ticket|mantenimiento), origen_id
-     * @return array{ticket_id: ?int, mantenimiento_id: ?int}|null
+     * @return array{0: array{ticket_id: ?int, mantenimiento_id: ?int}, 1: int}
      */
-    private function origen(User $actor, array $datos, int $procesoId): ?array
+    private function origen(User $actor, array $datos): array
     {
         $tipo = $datos['origen_tipo'] ?? null;
         $id = $this->id($datos['origen_id'] ?? null);
-        if ($tipo === null || $tipo === '' || $id === null) {
-            return null;
-        }
-        [$modelo, $proceso] = match ($tipo) {
-            'ticket' => [$t = Ticket::query()->with('activo:id,proceso_id')->find($id), $t?->activo?->proceso_id],
-            'mantenimiento' => [$m = Mantenimiento::query()->with('activo:id,proceso_id')->find($id), $m?->activo?->proceso_id],
+        [$modelo, $infraestructura] = match ($id === null ? null : $tipo) {
+            'ticket' => [$t = Ticket::query()->find($id), $t?->infraestructura_id],
+            'mantenimiento' => [$m = Mantenimiento::query()->with('activo:id,infraestructura_id')->find($id), $m?->activo?->infraestructura_id],
             default => [null, null],
         };
-        if ($modelo === null || (int) $proceso !== $procesoId || ! Gate::forUser($actor)->allows('view', $modelo)) {
-            throw ValidationException::withMessages(['proceso_id' => 'El trabajo de origen no está disponible o no pertenece al proceso elegido.']);
+        if ($modelo === null || $infraestructura === null || ! Gate::forUser($actor)->allows('view', $modelo)
+            || ! in_array((int) $infraestructura, app(AlcanceInfraestructura::class)->deTrabajo($actor), true)) {
+            throw ValidationException::withMessages(['origen_id' => 'Solicita la compra desde un ticket o un mantenimiento de una infraestructura donde trabajas.']);
         }
 
-        return ['ticket_id' => $tipo === 'ticket' ? $modelo->id : null, 'mantenimiento_id' => $tipo === 'mantenimiento' ? $modelo->id : null];
+        return [['ticket_id' => $tipo === 'ticket' ? $modelo->id : null, 'mantenimiento_id' => $tipo === 'mantenimiento' ? $modelo->id : null], (int) $infraestructura];
     }
 
     /**
      * @return list<array{material_id: ?int, descripcion: string, unidad: string, cantidad: string}>
      */
-    private function lineas(mixed $entrada, int $areaId, int $procesoId): array
+    private function lineas(mixed $entrada, int $infraestructuraId): array
     {
         $lineas = [];
         foreach (is_array($entrada) ? $entrada : [] as $fila) {
@@ -614,8 +605,8 @@ class GestionCompras
             $cantidad = Dinero::cantidad($cantidadTexto)
                 ?? throw ValidationException::withMessages(['lineas' => "Línea {$n}: indica una cantidad mayor que cero, con hasta 3 decimales."]);
             if ($materialId !== null) {
-                $material = Material::query()->whereKey($materialId)->utilizablesEn($areaId, $procesoId)->first()
-                    ?? throw ValidationException::withMessages(['lineas' => "Línea {$n}: el material no está activo en el área y proceso de la solicitud."]);
+                $material = Material::query()->whereKey($materialId)->where('activo', true)->where('infraestructura_id', $infraestructuraId)->first()
+                    ?? throw ValidationException::withMessages(['lineas' => "Línea {$n}: el material no está activo en el inventario de la infraestructura."]);
                 $lineas[] = ['material_id' => $material->id, 'descripcion' => mb_substr($descripcion !== '' ? $descripcion : $material->nombre, 0, 200),
                     'unidad' => $material->unidad, 'cantidad' => $cantidad];
 

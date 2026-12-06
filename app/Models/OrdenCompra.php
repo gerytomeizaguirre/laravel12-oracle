@@ -10,8 +10,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /**
- * Adquisiciones (etapa 1): orden de compra a un proveedor homologado para el área y proceso. Al emitirla compromete el
- * presupuesto anual del área (D-29); cada recepción registra el gasto que liquida ese compromiso y, si la línea es un
+ * Adquisiciones: orden de compra a un proveedor activo para una infraestructura crítica. Al emitirla compromete el
+ * presupuesto anual de la infraestructura; cada recepción registra el gasto que liquida ese compromiso y, si la línea es un
  * material, su entrada de inventario. Los importes solo se muestran a quien puede ver costos.
  */
 class OrdenCompra extends Model
@@ -31,14 +31,9 @@ class OrdenCompra extends Model
         return $this->belongsTo(SolicitudCompra::class, 'solicitud_compra_id');
     }
 
-    public function area(): BelongsTo
+    public function infraestructura(): BelongsTo
     {
-        return $this->belongsTo(Area::class);
-    }
-
-    public function proceso(): BelongsTo
-    {
-        return $this->belongsTo(Proceso::class);
+        return $this->belongsTo(InfraestructuraCritica::class, 'infraestructura_id');
     }
 
     public function proveedor(): BelongsTo

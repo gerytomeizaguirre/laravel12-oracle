@@ -9,8 +9,8 @@ use App\Models\SolicitudCompra;
 use App\Models\User;
 
 /**
- * Adquisiciones, etapa 2: facturas y pagos. Consulta quien ve costos de la orden. Registra la factura un Supervisor del
- * área (OrdenCompraPolicy::facturar); la paga un Supervisor del área distinto de quien la registró. Se anula solo sin pagos.
+ * Adquisiciones, etapa 2: facturas y pagos. Consulta quien ve costos de la orden. Registra la factura el Supervisor de
+ * la infraestructura (OrdenCompraPolicy::facturar); la paga el Supervisor financiero, distinto de quien la registró. Se anula solo sin pagos.
  */
 class FacturaCompraPolicy
 {
@@ -18,7 +18,7 @@ class FacturaCompraPolicy
     {
         $orden = $factura->orden;
 
-        return $orden !== null && SolicitudCompraPolicy::veCostos($actor, (int) $orden->area_id, (int) $orden->proceso_id);
+        return $orden !== null && SolicitudCompraPolicy::veCostos($actor, (int) $orden->infraestructura_id);
     }
 
     public function pagar(User $actor, FacturaCompra $factura): bool
@@ -35,6 +35,6 @@ class FacturaCompraPolicy
         $orden = $factura->orden;
 
         return $factura->estado === EstadoFacturaCompra::Registrada && ! $factura->pagos()->exists()
-            && $orden !== null && SolicitudCompra::supervisa($actor, (int) $orden->area_id, (int) $orden->proceso_id);
+            && $orden !== null && SolicitudCompra::supervisa($actor, (int) $orden->infraestructura_id);
     }
 }

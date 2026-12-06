@@ -21,6 +21,7 @@ use App\Models\RevisionMantenimiento;
 use App\Models\SolicitudCompra;
 use App\Models\User;
 use App\Policies\PresupuestoAnualPolicy;
+use App\Queries\Finanzas\EstadoCuentaInfraestructura;
 use App\Queries\Inventario\MaterialesDelTrabajo;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
@@ -114,13 +115,15 @@ class MantenimientoController extends Controller
         $totalTareas = $tareasActivas->count();
         $completadas = $tareasActivas->where('estado', EstadoTareaTrabajo::Completada)->count();
         $anio = (int) $mantenimiento->fecha_programada->format('Y');
-        $areaId = $mantenimiento->areaId();
-        // Los importes (costos del mantenimiento y presupuesto del área) siguen la regla del presupuesto anual:
-        // Administrador, Auditor y Supervisor del área. El Operador no los recibe, ni siquiera en el HTML.
-        $areasPresupuesto = PresupuestoAnualPolicy::areasVisibles($actor);
+        $infraestructuraId = $mantenimiento->activo?->infraestructura_id === null ? null : (int) $mantenimiento->activo->infraestructura_id;
+        // Los importes (costos del mantenimiento y presupuesto de la infraestructura) siguen la regla del presupuesto
+        // anual: Auditor, Supervisor financiero y Supervisor de la infraestructura. El Administrador y el Operador no los
+        // reciben, ni siquiera en el HTML.
+        $infraestructurasPresupuesto = PresupuestoAnualPolicy::infraestructurasVisibles($actor);
         $verCostos = $actor->can('viewAny', PresupuestoAnual::class)
-            && ($areasPresupuesto === null || ($areaId !== null && in_array((int) $areaId, $areasPresupuesto, true)));
-        $presupuesto = $verCostos ? PresupuestoAnual::query()->with(['asignaciones', 'movimientos', 'moneda'])->where('anio', $anio)->first() : null;
+            && ($infraestructurasPresupuesto === null || ($infraestructuraId !== null && in_array($infraestructuraId, $infraestructurasPresupuesto, true)));
+        $presupuesto = $verCostos ? PresupuestoAnual::query()->with('moneda')->where('anio', $anio)->first() : null;
+        $cuentas = app(EstadoCuentaInfraestructura::class);
         if (! $verCostos) {
             // El historial tampoco expone los movimientos presupuestarios (su detalle incluye importes).
             $mantenimiento->setRelation('eventos', $mantenimiento->eventos->reject(fn ($e) => str_starts_with((string) $e->accion, 'presupuesto.'))->values());
@@ -141,7 +144,8 @@ class MantenimientoController extends Controller
             'materiales' => $materiales->de($mantenimiento, $actor, $puede),
             'movimientos' => $verCostos ? $mantenimiento->movimientos()->with('moneda')->orderBy('fecha')->orderBy('id')->get() : collect(),
             'presupuesto' => $presupuesto,
-            'balance' => $presupuesto && $areaId ? $presupuesto->balanceArea($areaId) : null,
+            'balance' => $presupuesto && $infraestructuraId && $cuentas->tieneAsignacion($presupuesto, $infraestructuraId)
+                ? $cuentas->calcular($presupuesto, $infraestructuraId) : null,
             'revisiones' => $mantenimiento->revisiones()->with('revisor:id,name')->get(),
             'proximas' => $mantenimiento->periodicidad->fechas(CarbonImmutable::parse($mantenimiento->fecha_programada), $hasta, 12),
             'tiposMovimiento' => TipoMovimientoPresupuesto::operativos(),

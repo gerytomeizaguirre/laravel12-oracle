@@ -29,9 +29,9 @@ class MovimientoPresupuesto extends Model
         return ['tipo' => TipoMovimientoPresupuesto::class, 'fecha' => 'date', 'monto' => 'decimal:2'];
     }
 
-    public function area(): BelongsTo
+    public function infraestructura(): BelongsTo
     {
-        return $this->belongsTo(Area::class);
+        return $this->belongsTo(InfraestructuraCritica::class, 'infraestructura_id');
     }
 
     public function moneda(): BelongsTo

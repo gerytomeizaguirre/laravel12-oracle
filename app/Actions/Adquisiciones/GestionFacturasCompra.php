@@ -5,6 +5,7 @@ namespace App\Actions\Adquisiciones;
 use App\Actions\Notificaciones\NotificarEvento;
 use App\Actions\Seguridad\RegistrarAuditoria;
 use App\Enums\EstadoFacturaCompra;
+use App\Enums\Rol;
 use App\Models\FacturaCompra;
 use App\Models\OrdenCompra;
 use App\Models\PagoCompra;
@@ -132,13 +133,11 @@ class GestionFacturasCompra
         });
     }
 
-    /** Aviso a los otros Supervisores del área con el proceso asignado: la factura queda por pagar. */
+    /** Aviso a los Supervisores financieros: la factura queda por pagar. */
     private function avisarPago(OrdenCompra $orden, FacturaCompra $factura, User $actor): void
     {
-        $destinatarios = User::query()->where('activo', true)->where('id', '!=', $actor->id)
-            ->whereHas('areasSupervisadas', fn ($q) => $q->where('areas.id', $orden->area_id))
-            ->whereIn('id', DB::table('proceso_usuario')->where('proceso_id', $orden->proceso_id)->where('activo', true)->select('user_id'))
-            ->pluck('id');
+        $destinatarios = User::query()->where('activo', true)->where('id', '!=', $actor->id)->where('rol', Rol::Supervisor->value)
+            ->where('supervisor_financiero', true)->pluck('id');
         $this->avisos->despuesDelCommit('compra.factura', 'orden_compra', (int) $orden->id, 'factura:'.$factura->id, $destinatarios, $actor,
             "Factura por pagar en {$orden->codigo}", "Factura {$factura->numero} del proveedor, registrada por {$actor->name}.");
     }

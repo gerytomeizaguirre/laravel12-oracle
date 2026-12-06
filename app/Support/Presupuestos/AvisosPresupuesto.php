@@ -17,11 +17,11 @@ class AvisosPresupuesto
 {
     public function movimiento(MovimientoPresupuesto $movimiento): int
     {
-        $movimiento->loadMissing(['area:id,nombre', 'presupuesto.moneda']);
+        $movimiento->loadMissing(['infraestructura:id,codigo,nombre', 'presupuesto.moneda']);
         $presupuesto = $movimiento->presupuesto;
         $mensaje = $movimiento->referencia.' · '.$movimiento->tipo->etiqueta().' · '.$movimiento->descripcion.' · '
             .PresupuestoAnual::formato(PresupuestoAnual::centavos($movimiento->monto), $presupuesto->moneda)
-            .' · '.($movimiento->area?->nombre ?? 'Institucional');
+            .' · '.($movimiento->infraestructura?->nombre ?? 'Institucional');
         $enviados = 0;
         $destinatarios = User::query()->where('activo', true)->whereIn('rol', [Rol::Administrador->value, Rol::Auditor->value])->get();
         foreach ($destinatarios as $usuario) {

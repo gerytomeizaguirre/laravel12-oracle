@@ -35,7 +35,7 @@ class RegistrarAuditoria
         // Fase 2: baja y reactivación de una infraestructura crítica (estado y motivo).
         'infraestructura' => ['estado', 'motivo'],
         // Adquisiciones: solicitud y orden de compra (nombres de campo; justificaciones, motivos y precios nunca se copian).
-        'solicitud_compra' => ['codigo', 'area_id', 'proceso_id', 'justificacion', 'lineas', 'estado', 'motivo', 'version', 'origen',
+        'solicitud_compra' => ['codigo', 'infraestructura_id', 'justificacion', 'lineas', 'estado', 'motivo', 'version', 'origen',
             'cotizacion', 'proveedor_id', 'validez', 'documento'],
         'orden_compra' => ['codigo', 'solicitud_id', 'proveedor_id', 'fecha_entrega', 'condiciones', 'lineas', 'total', 'estado',
             'recepcion', 'movimiento', 'motivo', 'version', 'cotizacion', 'adjudicacion', 'factura', 'pago', 'documento'],
@@ -103,7 +103,7 @@ class RegistrarAuditoria
         'prestamo_operador' => ['operador_id', 'origen_id', 'destino_id', 'mantenimiento_id', 'proyecto_infraestructura_id', 'estado', 'inicio', 'fin', 'prorroga_hasta'],
         'infraestructura' => ['estado', 'motivo'],
         // Adquisiciones: identificadores y estados; nunca importes (B-23), justificaciones ni motivos.
-        'solicitud_compra' => ['codigo', 'area_id', 'proceso_id', 'estado', 'version', 'cotizacion_id', 'proveedor_id'],
+        'solicitud_compra' => ['codigo', 'infraestructura_id', 'estado', 'version', 'cotizacion_id', 'proveedor_id'],
         'orden_compra' => ['codigo', 'solicitud_id', 'proveedor_id', 'estado', 'recepcion_id', 'movimiento_id', 'version',
             'cotizacion_id', 'factura_id', 'pago_id'],
         'almacen' => ['codigo', 'area_id', 'activo', 'version'],

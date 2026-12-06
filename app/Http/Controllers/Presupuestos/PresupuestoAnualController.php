@@ -5,19 +5,19 @@ namespace App\Http\Controllers\Presupuestos;
 use App\Actions\Presupuestos\GestionPresupuestoAnual;
 use App\Enums\TipoMovimientoPresupuesto;
 use App\Http\Controllers\Controller;
-use App\Models\Area;
+use App\Models\InfraestructuraCritica;
 use App\Models\Moneda;
 use App\Models\PresupuestoAnual;
 use App\Policies\PresupuestoAnualPolicy;
+use App\Queries\Finanzas\EstadoCuentaInfraestructura;
 use App\Support\Presupuestos\EstadoCuentaPresupuesto;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
-use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
-/** Presupuesto anual: total, distribución porcentual por áreas, balances y estado de cuenta. */
+/** Presupuesto anual: total, estado de cuenta por infraestructura y movimientos. La distribución vive en Finanzas. */
 class PresupuestoAnualController extends Controller
 {
     public function __construct(private GestionPresupuestoAnual $gestion) {}
@@ -49,97 +49,53 @@ class PresupuestoAnualController extends Controller
         ]);
         $presupuesto = $this->gestion->crear($request->user(), $v);
 
-        return redirect()->route('presupuestos-anuales.show', $presupuesto)->with('status', 'Presupuesto '.$presupuesto->anio.' creado. Distribuye ahora los porcentajes por área.');
+        return redirect()->route('presupuestos-anuales.show', $presupuesto)
+            ->with('status', 'Presupuesto '.$presupuesto->anio.' creado. Distribúyelo ahora entre las infraestructuras en Finanzas.');
     }
 
-    public function show(Request $request, PresupuestoAnual $presupuesto): View
+    public function show(Request $request, PresupuestoAnual $presupuesto, EstadoCuentaInfraestructura $cuentas): View
     {
         Gate::authorize('view', $presupuesto);
         $actor = $request->user();
-        $presupuesto->load(['moneda', 'asignaciones.area:id,codigo,nombre', 'historial.area:id,nombre', 'historial.registradoPor:id,name']);
-        $presupuesto->load(['movimientos' => fn ($q) => $q->orderBy('fecha')->orderBy('id'),
-            'movimientos.area:id,nombre', 'movimientos.mantenimiento:id,codigo,nombre', 'movimientos.moneda', 'movimientos.ordenCompra:id,codigo,area_id,proceso_id,solicitud_compra_id']);
-        $visibles = PresupuestoAnualPolicy::areasVisibles($actor);
+        $presupuesto->load(['moneda', 'movimientos' => fn ($q) => $q->orderBy('fecha')->orderBy('id'),
+            'movimientos.infraestructura:id,codigo,nombre', 'movimientos.mantenimiento:id,codigo,nombre', 'movimientos.moneda',
+            'movimientos.ordenCompra:id,codigo,infraestructura_id,solicitud_compra_id']);
+        $visibles = PresupuestoAnualPolicy::infraestructurasVisibles($actor);
         $filtros = $request->validate([
-            'area' => ['nullable', 'integer', 'min:1'],
+            'infraestructura' => ['nullable', 'integer', 'min:1'],
             'tipo' => ['nullable', Rule::enum(TipoMovimientoPresupuesto::class)],
         ]);
-        $areaFiltro = isset($filtros['area']) && ($visibles === null || in_array((int) $filtros['area'], $visibles, true)) ? (int) $filtros['area'] : null;
-        $balances = $presupuesto->asignaciones->filter(fn ($a) => $visibles === null || in_array((int) $a->area_id, $visibles, true))
-            ->map(fn ($a) => ['asignacion' => $a, 'monto' => $presupuesto->montoArea($a)] + $presupuesto->balanceArea((int) $a->area_id))->values();
+        $infraestructuras = InfraestructuraCritica::query()->when($visibles !== null, fn ($q) => $q->whereIn('id', $visibles ?: [0]))
+            ->whereIn('id', $presupuesto->asignaciones()->select('infraestructura_id'))->orderBy('codigo')->get(['id', 'codigo', 'nombre']);
+        $balances = $infraestructuras->map(fn (InfraestructuraCritica $i) => ['infraestructura' => $i] + $cuentas->calcular($presupuesto, $i->id))->values();
+        $filtro = isset($filtros['infraestructura']) && $infraestructuras->contains('id', (int) $filtros['infraestructura']) ? (int) $filtros['infraestructura'] : null;
         $alcance = $presupuesto->movimientos
-            ->filter(fn ($m) => $visibles === null || in_array((int) $m->area_id, $visibles, true))
-            ->when($areaFiltro, fn ($c) => $c->where('area_id', $areaFiltro))->values();
-        // Fase 1 (G): el saldo acumulado se calcula sobre todos los movimientos del alcance y luego se filtra por tipo.
-        $movimientos = EstadoCuentaPresupuesto::filas($alcance)
+            ->filter(fn ($m) => $visibles === null || in_array((int) $m->infraestructura_id, $visibles, true))
+            ->when($filtro, fn ($c) => $c->where('infraestructura_id', $filtro))->values();
+        // El saldo acumulado parte de lo asignado (más las reasignaciones) del alcance y luego se filtra por tipo.
+        $inicial = (int) $balances->when($filtro, fn ($c) => $c->filter(fn ($b) => $b['infraestructura']->id === $filtro))
+            ->sum(fn ($b) => $b['asignado'] + $b['reasignado']);
+        $movimientos = EstadoCuentaPresupuesto::filas($alcance, $inicial)
             ->when($filtros['tipo'] ?? null, fn ($c, $t) => $c->filter(fn ($f) => $f['mov']->tipo->value === $t));
-        $sinConciliar = EstadoCuentaPresupuesto::areasSinConciliar($presupuesto->movimientos, $balances);
-        // Fase 2 (H.11): mayores gastos reales (solo movimientos de tipo gasto; ni compromisos ni pagos de M10) por
-        // mantenimiento, dentro de las áreas visibles para la cuenta.
-        $gastosVisibles = $presupuesto->movimientos
-            ->filter(fn ($m) => $m->tipo === TipoMovimientoPresupuesto::Gasto && ($visibles === null || in_array((int) $m->area_id, $visibles, true)));
-        $mayores = fn (string $relacion, callable $etiqueta, string $ruta) => $gastosVisibles->filter(fn ($m) => $m->{$relacion} !== null)
-            ->groupBy(fn ($m) => $m->{$relacion}->id)
-            ->map(fn ($grupo) => ['clave' => (string) $grupo->first()->{$relacion}->id, 'etiqueta' => $etiqueta($grupo->first()->{$relacion}),
+        // Mayores gastos reales por mantenimiento, dentro de las infraestructuras visibles para la cuenta.
+        $mayores = $alcance->filter(fn ($m) => $m->tipo === TipoMovimientoPresupuesto::Gasto && $m->mantenimiento !== null)
+            ->groupBy(fn ($m) => $m->mantenimiento->id)
+            ->map(fn ($grupo) => ['clave' => (string) $grupo->first()->mantenimiento->id,
+                'etiqueta' => $grupo->first()->mantenimiento->codigo.' · '.$grupo->first()->mantenimiento->nombre,
                 // Solo se enlaza lo que la cuenta puede abrir; el resto se muestra como texto.
-                'url' => $actor->can('view', $grupo->first()->{$relacion}) ? route($ruta, $grupo->first()->{$relacion}) : null, 'valor' => (int) $grupo->sum(fn ($m) => PresupuestoAnual::centavos($m->monto))])
+                'url' => $actor->can('view', $grupo->first()->mantenimiento) ? route('mantenimientos.show', $grupo->first()->mantenimiento) : null,
+                'valor' => (int) $grupo->sum(fn ($m) => PresupuestoAnual::centavos($m->monto))])
             ->sortByDesc('valor')->take(5)->values()->all();
-        $totalCentavos = PresupuestoAnual::centavos($presupuesto->monto_total);
-        $distribuido = (int) $presupuesto->asignaciones->sum(fn ($a) => $presupuesto->montoArea($a));
 
         return view('presupuestos-anuales.show', [
             'presupuesto' => $presupuesto,
             'balances' => $balances,
             'movimientos' => $movimientos->values(),
-            'sinConciliar' => $sinConciliar,
             'filtros' => $filtros,
-            'areas' => Area::query()->where('activo', true)->orderBy('nombre')->get(['id', 'codigo', 'nombre']),
-            'totalCentavos' => $totalCentavos,
-            // Los retiros de asignación (reasignaciones negativas sin contrapartida) vuelven al saldo institucional.
-            'noDistribuido' => $totalCentavos - $distribuido - (int) $presupuesto->movimientos->where('tipo', TipoMovimientoPresupuesto::Reasignacion)
-                ->sum(fn ($m) => PresupuestoAnual::centavos($m->monto)),
-            'todasLasAreas' => $visibles === null,
-            'mayoresMantenimientos' => $mayores('mantenimiento', fn ($m) => $m->codigo.' · '.$m->nombre, 'mantenimientos.show'),
+            'totalCentavos' => PresupuestoAnual::centavos($presupuesto->monto_total),
+            'noDistribuido' => $cuentas->sinDistribuir($presupuesto),
+            'todas' => $visibles === null,
+            'mayoresMantenimientos' => $mayores,
         ]);
-    }
-
-    public function distribuir(Request $request, PresupuestoAnual $presupuesto): RedirectResponse
-    {
-        Gate::authorize('update', $presupuesto);
-        $v = $request->validateWithBag('distribucion', [
-            'porcentajes' => ['required', 'array'], 'porcentajes.*' => ['nullable', 'numeric', 'min:0', 'max:100'],
-            'motivo' => ['nullable', 'string', 'max:500'],
-        ]);
-        $this->gestion->distribuir($request->user(), $presupuesto, $v['porcentajes'], $v['motivo'] ?? null);
-
-        return back()->with('status', 'Distribución guardada. El historial conserva cada cambio.');
-    }
-
-    public function reasignar(Request $request, PresupuestoAnual $presupuesto): RedirectResponse
-    {
-        Gate::authorize('update', $presupuesto);
-        $v = $request->validateWithBag('reasignacion', [
-            'desde' => ['required', 'integer', 'min:1'], 'hacia' => ['required', 'integer', 'min:1', 'different:desde'],
-            'monto' => ['required', 'numeric', 'min:0.01'], 'motivo' => ['required', 'string', 'min:5', 'max:300'],
-        ]);
-        $this->gestion->reasignar($request->user(), $presupuesto, (int) $v['desde'], (int) $v['hacia'], (string) $v['monto'], $v['motivo']);
-
-        return back()->with('status', 'Reasignación registrada.');
-    }
-
-    public function retirar(Request $request, PresupuestoAnual $presupuesto): RedirectResponse
-    {
-        Gate::authorize('update', $presupuesto);
-        $v = $request->validateWithBag('retiro', [
-            'area_id' => ['required', 'integer', 'min:1'], 'monto' => ['required', 'numeric', 'min:0.01'],
-            'motivo' => ['required', 'string', 'min:5', 'max:300'],
-        ]);
-        try {
-            $this->gestion->retirar($request->user(), $presupuesto, (int) $v['area_id'], (string) $v['monto'], $v['motivo']);
-        } catch (ValidationException $e) {
-            throw $e->errorBag('retiro'); // el aviso se muestra en la ventana del área
-        }
-
-        return back()->with('status', 'Asignación reducida. El monto vuelve al saldo institucional; gastos, compromisos e historial se conservan.');
     }
 }

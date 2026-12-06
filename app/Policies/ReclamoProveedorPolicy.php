@@ -31,7 +31,7 @@ class ReclamoProveedorPolicy
         }
         $orden = $reclamo->orden_compra_id ? OrdenCompra::query()->find($reclamo->orden_compra_id) : null;
         if ($orden !== null) {
-            return SolicitudCompra::supervisa($actor, (int) $orden->area_id, (int) $orden->proceso_id);
+            return SolicitudCompra::supervisa($actor, (int) $orden->infraestructura_id);
         }
         $material = $reclamo->material_id ? Material::query()->find($reclamo->material_id) : null;
 

@@ -4,7 +4,7 @@
         <div>
             <p class="antetitulo">Adquisiciones</p>
             <h1 class="titulo-pagina">Órdenes de compra</h1>
-            <p class="mt-2 text-sm text-slate-500">Cada orden compromete el presupuesto anual del área; lo recibido se registra como gasto y, si es material, entra al inventario.</p>
+            <p class="mt-2 text-sm text-slate-500">Cada orden compromete el presupuesto anual de la infraestructura; lo recibido se registra como gasto y, si es material, entra al inventario.</p>
         </div>
         <a href="{{ route('solicitudes-compra.index') }}" class="boton-secundario">Solicitudes de compra</a>
     </div>
@@ -26,14 +26,14 @@
         <table class="tabla">
             <caption class="sr-only">Órdenes de compra en tu alcance</caption>
             <thead class="text-xs uppercase text-slate-500">
-                <tr><th scope="col" class="py-2">Código</th><th scope="col">Proveedor</th><th scope="col">Proceso</th><th scope="col">Entrega</th><th scope="col" class="text-right">Total</th><th scope="col">Estado</th></tr>
+                <tr><th scope="col" class="py-2">Código</th><th scope="col">Proveedor</th><th scope="col">Infraestructura</th><th scope="col">Entrega</th><th scope="col" class="text-right">Total</th><th scope="col">Estado</th></tr>
             </thead>
             <tbody class="divide-y divide-slate-100">
             @forelse($ordenes as $o)
                 <tr>
                     <td class="py-2 font-mono text-xs"><a class="enlace" href="{{ route('ordenes-compra.show', $o) }}">{{ $o->codigo }}</a><span class="block text-slate-500">{{ $o->solicitud?->codigo }}</span></td>
                     <td class="text-sm">{{ $o->proveedor?->razon_social }}</td>
-                    <td class="text-sm">{{ $o->proceso?->nombre }}<span class="block text-xs text-slate-500">{{ $o->area?->nombre }}</span></td>
+                    <td class="text-sm">{{ $o->infraestructura?->codigo }} · {{ $o->infraestructura?->nombre }}</td>
                     <td class="text-sm">{{ $o->fecha_entrega?->format('d/m/Y') }}</td>
                     <td class="text-right">{{ auth()->user()->can('verCostos', $o) ? $C::conMoneda($o->moneda?->codigo, $o->total) : '—' }}</td>
                     <td><span class="rounded-full px-2 py-0.5 text-xs font-semibold {{ $o->estado->clase() }}">{{ $o->estado->etiqueta() }}</span></td>

@@ -2,6 +2,7 @@
 
 namespace Database\Seeders;
 
+use App\Actions\Finanzas\GestionFinanzas;
 use App\Actions\Mantenimientos\GestionMantenimientos;
 use App\Actions\Mantenimientos\GestionReportesPublicos;
 use App\Actions\Mantenimientos\GestionTareasTrabajo;
@@ -117,6 +118,7 @@ class DemoAmpliacionSeeder extends Seeder
         $infraSeg = $this->infraestructura('DEMO-INF-SEG', 'Seguridad electrónica', $areaE, 'Garita y perímetro del campus', 'media');
         $infraRed = $this->infraestructura('DEMO-INF-RED', 'Red de datos y servidores', $areaE, 'Centro de datos · edificio central', 'alta');
         $infraElec = InfraestructuraCritica::query()->where('codigo', 'DEMO-INF-ELEC')->firstOrFail();
+        $infraFrio = InfraestructuraCritica::query()->where('codigo', 'DEMO-INF-REFRI')->firstOrFail();
         $ups = $this->activo('DEMO-UPS-01', 'UPS del centro de datos', $elec, $tUps, $infraElec);
         $bomba = $this->activo('DEMO-BMB-01', 'Bomba centrífuga principal', $hidro, $tBomba, $infraHidro);
         $tanque = $this->activo('DEMO-TNQ-01', 'Tanque elevado de 50 m³', $hidro, $tTanque, $infraHidro);
@@ -161,8 +163,16 @@ class DemoAmpliacionSeeder extends Seeder
             ['Diagnóstico del banco de baterías', $h->subDays(1), false],
         ]);
 
-        // Más movimientos del presupuesto 2026 (áreas con asignación).
+        // Presupuesto del año: el Supervisor financiero reparte el saldo sin distribuir entre las nuevas infraestructuras.
         $presupuestos = app(GestionPresupuestoAnual::class);
+        $financiero = User::query()->where('email', 'financiero@demo.sigo')->firstOrFail();
+        $actual = PresupuestoAnual::query()->where('anio', $h->year)->first();
+        if ($actual && ! $actual->asignaciones()->where('infraestructura_id', $infraRed->id)->exists()) {
+            foreach ([[$infraHidro, '100000'], [$infraSeg, '50000'], [$infraRed, '100000']] as [$infra, $monto]) {
+                app(GestionFinanzas::class)->distribuir($financiero, $actual, $infra->id, $monto);
+            }
+        }
+        // Más movimientos del presupuesto del año (infraestructuras con asignación).
         $mUps = Mantenimiento::query()->where('nombre', 'Preventivo de UPS del centro de datos')->firstOrFail();
         $mTermo = Mantenimiento::query()->where('nombre', 'Termografía de tableros eléctricos')->firstOrFail();
         $mAire = Mantenimiento::query()->where('nombre', 'Preventivo de aires acondicionados')->first();
@@ -176,11 +186,10 @@ class DemoAmpliacionSeeder extends Seeder
             }
         }
 
-        // Presupuestos de otros años (historial y año siguiente), todos demostrativos y distribuidos 40/35/25.
+        // Presupuestos de otros años (historial y año siguiente), todos demostrativos y repartidos entre dos infraestructuras.
         // Un presupuesto de un año pasado es solo consulta (PresupuestoAnualPolicy::update), así que cada uno se crea y
         // distribuye con el reloj situado en su propio año, como habría ocurrido entonces; las reglas no se eluden.
         $hnl = Moneda::query()->where('codigo', 'HNL')->firstOrFail();
-        $areasBase = Area::query()->whereIn('codigo', ['DEMO-A', 'DEMO-B', 'DEMO-C'])->orderBy('codigo')->pluck('id')->all();
         foreach ([[$h->year - 3, '820000'], [$h->year - 2, '880000'], [$h->year - 1, '950000'], [$h->year + 1, '1100000']] as [$anio, $monto]) {
             if (! PresupuestoAnual::query()->where('anio', $anio)->exists()) {
                 $reloj = Carbon::getTestNow();
@@ -188,9 +197,10 @@ class DemoAmpliacionSeeder extends Seeder
                     Carbon::setTestNow(CarbonImmutable::create($anio, 1, 15, 9, 0, 0, Zona::ZONA));
                 }
                 try {
-                    $p = $presupuestos->crear($this->admin, ['anio' => $anio, 'moneda_id' => $hnl->id, 'monto_total' => $monto, 'demostrativo' => true,
+                    $p = $presupuestos->crear($financiero, ['anio' => $anio, 'moneda_id' => $hnl->id, 'monto_total' => $monto, 'demostrativo' => true,
                         'descripcion' => 'Presupuesto DEMOSTRATIVO '.$anio.' (sin valor institucional).']);
-                    $presupuestos->distribuir($this->admin, $p, array_combine($areasBase, [40, 35, 25]), 'Distribución demostrativa');
+                    app(GestionFinanzas::class)->distribuir($financiero, $p, $infraElec->id, (string) round((float) $monto * 0.4));
+                    app(GestionFinanzas::class)->distribuir($financiero, $p, $infraFrio->id, (string) round((float) $monto * 0.35));
                 } finally {
                     Carbon::setTestNow($reloj);
                 }
@@ -241,7 +251,6 @@ class DemoAmpliacionSeeder extends Seeder
         }
 
         // Proyectos de infraestructura (cinco en total con el de la subestación) con tareas de personal propio.
-        $infraFrio = InfraestructuraCritica::query()->where('codigo', 'DEMO-INF-REFRI')->firstOrFail();
         foreach ([
             ['Ampliación de la red de agua potable (demo)', 'hibrida', $infraHidro, $this->carlos, $this->maria],
             ['Instalación de paneles solares en biblioteca (demo)', 'hibrida', $infraElec, $this->laura, $this->pedro],

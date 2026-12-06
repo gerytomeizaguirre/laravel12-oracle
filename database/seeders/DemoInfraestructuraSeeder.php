@@ -2,6 +2,7 @@
 
 namespace Database\Seeders;
 
+use App\Actions\Finanzas\GestionFinanzas;
 use App\Actions\Mantenimientos\GestionMantenimientos;
 use App\Actions\Mantenimientos\GestionReportesPublicos;
 use App\Actions\Mantenimientos\GestionTareasTrabajo;
@@ -118,13 +119,17 @@ class DemoInfraestructuraSeeder extends Seeder
             }
         }
 
-        // Presupuesto anual: L 1,000,000 · A 40 % · B 35 % · C 25 %.
+        // Presupuesto anual: L 1,000,000, creado y distribuido por el Supervisor financiero entre las infraestructuras
+        // (eléctrica L 400,000 · refrigeración L 350,000; el resto queda sin distribuir hasta la ampliación).
+        $financiero = $this->usuario('financiero@demo.sigo', 'Marta Finanzas', 'supervisor');
+        $financiero->forceFill(['supervisor_financiero' => true])->save();
         $presupuestos = app(GestionPresupuestoAnual::class);
         $presupuesto = PresupuestoAnual::query()->where('anio', $anio)->first()
-            ?? $presupuestos->crear($this->admin, ['anio' => $anio, 'moneda_id' => $hnl->id, 'monto_total' => '1000000', 'demostrativo' => true,
+            ?? $presupuestos->crear($financiero, ['anio' => $anio, 'moneda_id' => $hnl->id, 'monto_total' => '1000000', 'demostrativo' => true,
                 'descripcion' => 'Presupuesto DEMOSTRATIVO para la presentación académica (sin valor institucional).']);
         if ($presupuesto->asignaciones()->count() === 0) {
-            $presupuestos->distribuir($this->admin, $presupuesto, [$areaA->id => 40, $areaB->id => 35, $areaC->id => 25], 'Distribución inicial (demo)');
+            app(GestionFinanzas::class)->distribuir($financiero, $presupuesto, $infraElec->id, '400000');
+            app(GestionFinanzas::class)->distribuir($financiero, $presupuesto, $infraFrio->id, '350000');
         }
 
         // Mantenimientos preventivos con su plan de ejecución, tareas y costos.

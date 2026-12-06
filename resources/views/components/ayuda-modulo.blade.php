@@ -39,9 +39,9 @@
             'El responsable registra su avance (pendiente, en progreso, completada) con evidencia.',
             'Las tareas de proyecto se vinculan a una actividad de la orden y solo se ejecutan con la orden autorizada.']],
         'solicitudes-compra.index' => ['Compras', 'Solicitudes y órdenes de compra.', [
-            'Solicitar compras, también desde un ticket o mantenimiento.',
+            'El operador solicita compras desde su ticket o mantenimiento; las autoriza el Supervisor.',
             'Cotizar, emitir la orden de compra, recibir y registrar facturas.']],
-        'presupuestos-anuales.index' => ['Presupuestos', 'Presupuesto anual por área y su ejecución.', [
+        'presupuestos-anuales.index' => ['Presupuestos', 'Presupuesto anual por infraestructura y su ejecución.', [
             'Asignar montos, comprometer, registrar gastos y pagos.',
             'Pagar no crea un segundo gasto; el saldo se calcula solo.']],
         'reportes.index' => ['Reportes', 'Informes con filtros, en pantalla y en PDF o XLSX, con los mismos permisos que la consulta.', [

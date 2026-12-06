@@ -13,6 +13,7 @@ use App\Models\ReportePublico;
 use App\Models\TareaTrabajo;
 use App\Models\User;
 use App\Policies\PresupuestoAnualPolicy;
+use App\Queries\Finanzas\EstadoCuentaInfraestructura;
 use App\Support\Zona;
 
 /** Contadores del panel de control para la orientación de infraestructura y mantenimiento (mismo alcance de consulta). */
@@ -34,16 +35,16 @@ class ResumenInfraestructura
             'presupuesto' => null,
         ];
         if ($actor->can('viewAny', PresupuestoAnual::class)) {
-            $presupuesto = PresupuestoAnual::query()->with(['asignaciones', 'movimientos', 'moneda'])->where('anio', now(Zona::ZONA)->year)->first();
+            $presupuesto = PresupuestoAnual::query()->with(['asignaciones', 'moneda'])->where('anio', now(Zona::ZONA)->year)->first();
             if ($presupuesto) {
-                $areas = PresupuestoAnualPolicy::areasVisibles($actor);
+                $visibles = PresupuestoAnualPolicy::infraestructurasVisibles($actor);
                 $asignado = $consumido = 0;
                 foreach ($presupuesto->asignaciones as $a) {
-                    if ($areas !== null && ! in_array((int) $a->area_id, $areas, true)) {
+                    if ($visibles !== null && ! in_array((int) $a->infraestructura_id, $visibles, true)) {
                         continue;
                     }
-                    $b = $presupuesto->balanceArea((int) $a->area_id);
-                    $asignado += $b['asignado'];
+                    $b = app(EstadoCuentaInfraestructura::class)->calcular($presupuesto, (int) $a->infraestructura_id);
+                    $asignado += $b['asignado'] + $b['reasignado'];
                     $consumido += $b['comprometido'] + $b['ejecutado'];
                 }
                 $datos['presupuesto'] = ['anio' => $presupuesto->anio, 'asignado' => $asignado, 'consumido' => $consumido, 'moneda' => $presupuesto->moneda,

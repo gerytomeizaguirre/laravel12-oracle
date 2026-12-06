@@ -9,7 +9,7 @@
             <p class="antetitulo">Adquisiciones · <a class="enlace" href="{{ route('ordenes-compra.index') }}">Órdenes de compra</a></p>
             <h1 class="titulo-pagina flex flex-wrap items-center gap-3">{{ $orden->codigo }}
                 <span class="rounded-full px-3 py-1 text-xs font-semibold uppercase {{ $orden->estado->clase() }}">{{ $orden->estado->etiqueta() }}</span></h1>
-            <p class="mt-2 text-sm text-slate-500">{{ $orden->proveedor?->codigo }} · {{ $orden->proveedor?->razon_social }} · {{ $orden->proceso?->nombre }} ({{ $orden->area?->nombre }})
+            <p class="mt-2 text-sm text-slate-500">{{ $orden->proveedor?->codigo }} · {{ $orden->proveedor?->razon_social }} · {{ $orden->infraestructura?->codigo }} · {{ $orden->infraestructura?->nombre }}
                 · solicitud @can('view', $orden->solicitud)<a class="enlace" href="{{ route('solicitudes-compra.show', $orden->solicitud) }}">{{ $orden->solicitud?->codigo }}</a>@else{{ $orden->solicitud?->codigo }}@endcan</p>
         </div>
     </div>
@@ -80,11 +80,11 @@
                     @error('observaciones', 'recepcion')<p id="observaciones-error" class="error-campo">{{ $message }}</p>@enderror
                 </div>
                 <div><button type="submit" class="boton">Registrar recepción</button></div>
-                <p class="ayuda md:col-span-3">Los materiales del inventario entran a su existencia al precio de esta orden; lo recibido se registra como gasto del presupuesto del área.</p>
+                <p class="ayuda md:col-span-3">Los materiales del inventario entran a su existencia al precio de esta orden; lo recibido se registra como gasto del presupuesto de la infraestructura.</p>
             </div>
             </form>
         @elseif($orden->estado->abierta())
-            <p class="ayuda mt-3">La recepción la registra un supervisor del área distinto de quien emitió la orden.</p>
+            <p class="ayuda mt-3">La recepción la registra el Supervisor de la infraestructura (conforme, parcial o con defectos).</p>
         @endif
     </section>
 
@@ -103,7 +103,7 @@
 
     @if($verCostos && $orden->movimientosPresupuesto->isNotEmpty())
         <section class="panel mt-6" aria-labelledby="presupuesto-titulo">
-            <h2 id="presupuesto-titulo" class="text-lg font-semibold">Presupuesto del área</h2>
+            <h2 id="presupuesto-titulo" class="text-lg font-semibold">Presupuesto de la infraestructura</h2>
             <table class="tabla mt-3">
                 <thead class="text-xs uppercase text-slate-500"><tr><th scope="col" class="py-2">Referencia</th><th scope="col">Movimiento</th><th scope="col">Fecha</th><th scope="col" class="text-right">Monto</th></tr></thead>
                 <tbody class="divide-y divide-slate-100">
@@ -150,7 +150,7 @@
                             <div class="self-end"><button type="submit" class="boton">Registrar pago</button></div>
                         </form>
                     @elseif($f->estado === App\Enums\EstadoFacturaCompra::Registrada)
-                        <p class="ayuda mt-2">La paga un supervisor del área distinto de quien la registró.</p>
+                        <p class="ayuda mt-2">El pago lo confirma por separado el Supervisor financiero.</p>
                     @endif
                     @can('anular', $f)
                         <form method="POST" action="{{ route('facturas-compra.anular', $f) }}" class="mt-3 flex flex-wrap items-end gap-2" novalidate>@csrf
@@ -182,7 +182,7 @@
         </section>
     @endif
 
-    @foreach(['cerrar' => ['Cerrar por lo recibido', 'El saldo no recibido vuelve al presupuesto del área.', 'boton-secundario'], 'anular' => ['Anular la orden', 'Solo sin recepciones: libera todo el compromiso y la solicitud vuelve a aprobada.', 'boton-peligro']] as $accion => [$titulo, $ayuda, $clase])
+    @foreach(['cerrar' => ['Cerrar por lo recibido', 'El saldo no recibido vuelve al presupuesto de la infraestructura.', 'boton-secundario'], 'anular' => ['Anular la orden', 'Solo sin recepciones: libera todo el compromiso y la solicitud vuelve a aprobada.', 'boton-peligro']] as $accion => [$titulo, $ayuda, $clase])
         @can($accion, $orden)
             <section class="panel mt-6" aria-labelledby="{{ $accion }}-titulo">
                 <h2 id="{{ $accion }}-titulo" class="text-lg font-semibold">{{ $titulo }}</h2>

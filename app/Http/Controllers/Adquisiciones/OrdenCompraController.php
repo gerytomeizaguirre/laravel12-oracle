@@ -10,6 +10,7 @@ use App\Models\OrdenCompra;
 use App\Models\PresupuestoAnual;
 use App\Models\Proveedor;
 use App\Models\SolicitudCompra;
+use App\Queries\Finanzas\EstadoCuentaInfraestructura;
 use App\Support\Zona;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
@@ -29,7 +30,7 @@ class OrdenCompraController extends Controller
         $actor = $request->user();
         $filtros = $request->validate(['estado' => ['nullable', Rule::in(EstadoOrdenCompra::valores())]]);
         $ordenes = OrdenCompra::query()->visiblePara($actor)
-            ->with(['area:id,nombre', 'proceso:id,nombre', 'proveedor:id,codigo,razon_social', 'moneda:id,codigo', 'solicitud:id,codigo,solicitante_id'])
+            ->with(['infraestructura:id,codigo,nombre', 'proveedor:id,codigo,razon_social', 'moneda:id,codigo', 'solicitud:id,codigo,solicitante_id'])
             ->when($filtros['estado'] ?? null, fn (Builder $q, string $e) => $q->where('estado', $e))
             ->latest('id')->paginate(20)->withQueryString();
 
@@ -39,9 +40,11 @@ class OrdenCompraController extends Controller
     public function create(Request $request, SolicitudCompra $solicitud): View
     {
         Gate::authorize('emitirOrden', $solicitud);
-        $solicitud->load(['lineas.material:id,codigo,nombre', 'area:id,nombre', 'proceso:id,nombre']);
+        $solicitud->load(['lineas.material:id,codigo,nombre', 'infraestructura:id,codigo,nombre']);
         $anio = (int) now(Zona::ZONA)->year;
-        $presupuesto = PresupuestoAnual::query()->with(['asignaciones', 'movimientos', 'moneda'])->where('anio', $anio)->first();
+        $presupuesto = PresupuestoAnual::query()->with('moneda')->where('anio', $anio)->first();
+        $cuentas = app(EstadoCuentaInfraestructura::class);
+        $infraestructuraId = (int) $solicitud->infraestructura_id;
 
         return view('ordenes-compra.crear', [
             'solicitud' => $solicitud,
@@ -51,7 +54,7 @@ class OrdenCompraController extends Controller
                 ->whereDate('validez', '>=', now(Zona::ZONA)->toDateString())->orderBy('total')->get(),
             'umbral' => (string) config('compras.umbral_cotizaciones'),
             'minimoCotizaciones' => (int) config('compras.minimo_cotizaciones'),
-            'disponible' => $presupuesto?->asignaciones->firstWhere('area_id', $solicitud->area_id) ? $presupuesto->balanceArea((int) $solicitud->area_id)['disponible'] : null,
+            'disponible' => $presupuesto && $cuentas->tieneAsignacion($presupuesto, $infraestructuraId) ? $cuentas->calcular($presupuesto, $infraestructuraId)['disponible'] : null,
             'token' => (string) Str::uuid(),
         ]);
     }
@@ -67,7 +70,7 @@ class OrdenCompraController extends Controller
     public function show(Request $request, OrdenCompra $orden): View
     {
         Gate::authorize('view', $orden);
-        $orden->load(['area:id,nombre', 'proceso:id,nombre', 'proveedor:id,codigo,razon_social', 'moneda:id,codigo', 'solicitud:id,codigo,solicitante_id',
+        $orden->load(['infraestructura:id,codigo,nombre', 'proveedor:id,codigo,razon_social', 'moneda:id,codigo', 'solicitud:id,codigo,solicitante_id',
             'emitidaPor:id,name', 'finalizadaPor:id,name', 'lineas.material:id,codigo,nombre,controla_lotes', 'recepciones.recibidaPor:id,name',
             'recepciones.lineas', 'movimientosPresupuesto', 'cotizacion:id,codigo,total', 'facturas.pagos.registradoPor:id,name', 'facturas.registradaPor:id,name']);
 

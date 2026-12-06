@@ -106,18 +106,18 @@
     @if($verCostos)
     <section class="panel mt-6" aria-labelledby="costos-titulo" data-costos-mantenimiento>
         <div class="flex flex-wrap items-center justify-between gap-3">
-            <h2 id="costos-titulo" class="text-lg font-semibold">Costos y presupuesto del área</h2>
+            <h2 id="costos-titulo" class="text-lg font-semibold">Costos y presupuesto de la infraestructura</h2>
             @can('update', $m)<button type="button" class="boton" data-abrir-modal="modal-movimiento"><x-icono nombre="mas" />Registrar costo</button>@endcan
         </div>
         @if($balance)
             <dl class="mt-4 grid gap-4 text-sm sm:grid-cols-4">
-                @foreach(['asignado' => 'Asignado al área', 'comprometido' => 'Comprometido', 'ejecutado' => 'Ejecutado', 'disponible' => 'Disponible'] as $k => $etq)
+                @foreach(['asignado' => 'Asignado a la infraestructura', 'comprometido' => 'Comprometido', 'ejecutado' => 'Ejecutado', 'disponible' => 'Disponible'] as $k => $etq)
                     <div class="rounded-lg bg-slate-50 p-3"><dt class="text-xs font-semibold uppercase text-slate-500">{{ $etq }}</dt><dd class="mt-1 font-semibold">{{ App\Models\PresupuestoAnual::formato($balance[$k], $presupuesto->moneda) }}</dd></div>
                 @endforeach
             </dl>
-            <p class="mt-2 text-xs text-slate-500">Presupuesto {{ $presupuesto->anio }}{{ $presupuesto->demostrativo ? ' (demostrativo)' : '' }} · área {{ $m->activo->proceso?->area?->nombre }}.</p>
+            <p class="mt-2 text-xs text-slate-500">Presupuesto {{ $presupuesto->anio }}{{ $presupuesto->demostrativo ? ' (demostrativo)' : '' }} · {{ $m->activo->infraestructura?->nombre }}.</p>
         @else
-            <p class="mt-3 text-sm text-slate-500">No hay presupuesto anual {{ $m->fecha_programada->format('Y') }} con asignación para el área de este activo.</p>
+            <p class="mt-3 text-sm text-slate-500">No hay presupuesto anual {{ $m->fecha_programada->format('Y') }} asignado a la infraestructura de este activo.</p>
         @endif
         <table class="tabla mt-4">
             <thead class="text-xs uppercase text-slate-500"><tr><th class="py-2">Referencia</th><th>Tipo</th><th>Descripción</th><th>Fecha</th><th class="text-right">Monto</th></tr></thead>
@@ -164,7 +164,7 @@
                 <div class="flex justify-end gap-3"><button type="button" class="enlace" data-cerrar-modal>Cancelar</button><button class="boton" type="submit">Asignar</button></div>
             </form>
         </x-modal>
-        <x-modal id="modal-movimiento" titulo="Registrar costo en el presupuesto del área" :abrir="$errors->getBag('movimiento')->any()">
+        <x-modal id="modal-movimiento" titulo="Registrar costo en el presupuesto de la infraestructura" :abrir="$errors->getBag('movimiento')->any()">
             <form method="POST" action="{{ route('mantenimientos.movimientos.store', $m) }}" class="space-y-4">
                 @csrf
                 <div><label for="mov-tipo" class="mb-2 block text-sm font-medium">Tipo de movimiento</label>

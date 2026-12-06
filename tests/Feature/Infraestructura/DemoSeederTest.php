@@ -17,6 +17,7 @@ use App\Models\Subarea;
 use App\Models\TareaTrabajo;
 use App\Models\Ticket;
 use App\Models\User;
+use App\Queries\Finanzas\EstadoCuentaInfraestructura;
 use App\Support\Mantenimientos\PrediccionFallas;
 use App\Support\Zona;
 use Carbon\CarbonImmutable;
@@ -84,27 +85,24 @@ class DemoSeederTest extends TestCase
         }
         $p = PresupuestoAnual::query()->with(['asignaciones', 'movimientos'])->where('anio', 2026)->firstOrFail();
         $this->assertTrue($p->demostrativo);
-        $this->assertSame(100.0, $p->porcentajeAsignado());
-        $areaA = Area::query()->where('codigo', 'DEMO-A')->firstOrFail();
-        $areaC = Area::query()->where('codigo', 'DEMO-C')->firstOrFail();
-        // A: 400,000 − 18,500 (gasto que liquida su compromiso: no se cuenta dos veces) − 42,000 − 8,500.
-        $this->assertSame(32670000, $p->balanceArea($areaA->id)['disponible']);
-        $this->assertSame(29035000, $p->balanceArea(Area::query()->where('codigo', 'DEMO-B')->value('id'))['disponible']);
-        // C: sin movimientos (los de los proyectos del módulo anterior se retiraron de la demostración).
-        $this->assertSame(25000000, $p->balanceArea($areaC->id)['disponible']);
-        foreach (['DEMO-A', 'DEMO-B'] as $codigo) {
-            $area = Area::query()->where('codigo', $codigo)->firstOrFail();
-            $this->assertGreaterThanOrEqual(7, MovimientoPresupuesto::query()->where('presupuesto_anual_id', $p->id)
-                ->where('area_id', $area->id)->count(), $codigo);
+        // El Supervisor financiero distribuyó todo el presupuesto entre las cinco infraestructuras de la demostración.
+        $this->assertSame(100000000, (int) $p->asignaciones->sum(fn ($a) => PresupuestoAnual::centavos($a->monto)));
+        $cuentas = app(EstadoCuentaInfraestructura::class);
+        $disponible = fn (string $codigo) => $cuentas->calcular($p, (int) InfraestructuraCritica::query()->where('codigo', $codigo)->value('id'))['disponible'];
+        // Eléctrica: 400,000 − 18,500 (gasto que liquida su compromiso: no se cuenta dos veces) − 42,000 − 8,500, con ingresos.
+        $this->assertSame([32670000, 29035000, 10000000, 5000000, 10000000],
+            array_map($disponible, ['DEMO-INF-ELEC', 'DEMO-INF-REFRI', 'DEMO-INF-HIDRO', 'DEMO-INF-SEG', 'DEMO-INF-RED']));
+        foreach (['DEMO-INF-ELEC', 'DEMO-INF-REFRI'] as $codigo) {
+            $this->assertGreaterThanOrEqual(6, MovimientoPresupuesto::query()->where('presupuesto_anual_id', $p->id)
+                ->where('infraestructura_id', InfraestructuraCritica::query()->where('codigo', $codigo)->value('id'))->count(), $codigo);
         }
-        // Presupuestos de otros años: distribuidos 40/35/25 en su propio año; los pasados quedan históricos (solo consulta)
+        // Presupuestos de otros años: distribuidos entre dos infraestructuras en su propio año; los pasados quedan históricos (solo consulta)
         // y el reloj de la siembra vuelve al instante de la prueba.
         $this->assertSame('2026-12-02 09:00', now(Zona::ZONA)->format('Y-m-d H:i'));
         foreach ([2023, 2024, 2025, 2027] as $anio) {
             $otro = PresupuestoAnual::query()->with('asignaciones')->where('anio', $anio)->firstOrFail();
             $this->assertTrue($otro->demostrativo, (string) $anio);
-            $this->assertSame(100.0, $otro->porcentajeAsignado(), (string) $anio);
-            $this->assertCount(3, $otro->asignaciones, (string) $anio);
+            $this->assertCount(2, $otro->asignaciones, (string) $anio);
             $this->assertSame($anio < 2026, $otro->esHistorico(), (string) $anio);
             if ($anio < 2026) {
                 $this->assertSame($anio, (int) $otro->created_at->year, (string) $anio);
@@ -117,9 +115,13 @@ class DemoSeederTest extends TestCase
         $supervisor = User::query()->where('email', 'supervisor@demo.sigo')->firstOrFail();
         $this->flushSession(); // cada cuenta demo tiene su propio hash de contraseña (auth.session)
         $this->actingAs($supervisor)->get(route('matriz-mantenimiento.index', ['anio' => 2026]))->assertOk()->assertSee('Preventivo de planta eléctrica de emergencia');
+        // El Administrador no ve importes; el Supervisor financiero consulta el presupuesto anual.
         $admin = User::query()->where('email', 'admin@demo.sigo')->firstOrFail();
         $this->flushSession();
-        $this->actingAs($admin)->get(route('presupuestos-anuales.show', $p))->assertOk()->assertSee('Datos demostrativos');
+        $this->actingAs($admin)->get(route('presupuestos-anuales.show', $p))->assertForbidden();
+        $this->flushSession();
+        $this->actingAs(User::query()->where('email', 'financiero@demo.sigo')->firstOrFail())->get(route('presupuestos-anuales.show', $p))
+            ->assertOk()->assertSee('Datos demostrativos');
 
         // Campana: al menos cinco avisos para operadores y supervisores de la demo.
         foreach (['operador@demo.sigo', 'operador2@demo.sigo', 'operador3@demo.sigo', 'supervisor@demo.sigo', 'supervisor2@demo.sigo',

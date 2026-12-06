@@ -81,7 +81,7 @@ class FinanzasInfraestructuraTest extends TestCase
         $m = (new Mantenimiento)->forceFill(['activo_id' => $activo->id, 'tipo' => 'correctivo', 'nombre' => 'Reparación', 'periodicidad' => 'unica',
             'fecha_programada' => '2026-03-02', 'supervisor_id' => $this->supervisorDc->id, 'estado' => 'programado', 'creado_por_id' => $this->supervisorDc->id]);
         $m->save();
-        (new MovimientoPresupuesto)->forceFill(['presupuesto_anual_id' => $this->presupuesto->id, 'area_id' => $infra->area_id, 'origen' => 'mantenimiento',
+        (new MovimientoPresupuesto)->forceFill(['presupuesto_anual_id' => $this->presupuesto->id, 'infraestructura_id' => $infra->id, 'origen' => 'mantenimiento',
             'mantenimiento_id' => $m->id, 'tipo' => 'gasto', 'descripcion' => 'Repuestos', 'fecha' => '2026-03-02', 'monto' => $monto,
             'moneda_id' => $this->presupuesto->moneda_id, 'registrado_por_id' => $this->supervisorDc->id])->save();
     }
@@ -109,7 +109,7 @@ class FinanzasInfraestructuraTest extends TestCase
 
         // Estado de cuenta con un gasto de un mantenimiento de la infraestructura.
         $this->gastoEn($this->dc, '50000.00');
-        $this->assertSame(['asignado' => 40000000, 'reasignado' => 0, 'comprometido' => 0, 'ejecutado' => 5000000, 'disponible' => 35000000], $this->cuenta($this->dc));
+        $this->assertSame(['asignado' => 40000000, 'reasignado' => 0, 'comprometido' => 0, 'ejecutado' => 5000000, 'ingresos' => 0, 'disponible' => 35000000], $this->cuenta($this->dc));
 
         // Reasignación: propone el financiero, decide el Supervisor de origen (parcial) y ejecuta el financiero.
         $proponer = fn (string $monto) => $this->actingAs($this->financiero)->post(route('finanzas.proponer', $this->presupuesto), [

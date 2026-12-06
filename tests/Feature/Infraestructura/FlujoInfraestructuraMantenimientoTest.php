@@ -16,6 +16,7 @@ use App\Models\ReportePublico;
 use App\Models\TareaTrabajo;
 use App\Models\TipoActivo;
 use App\Models\User;
+use App\Queries\Finanzas\EstadoCuentaInfraestructura;
 use App\Support\Mantenimientos\AvisosTareas;
 use App\Support\Mantenimientos\MatrizMantenimiento;
 use App\Support\Mantenimientos\PrediccionFallas;
@@ -23,6 +24,7 @@ use App\Support\Zona;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use OpenSpout\Reader\XLSX\Reader;
@@ -31,7 +33,7 @@ use Tests\TestCase;
 
 /**
  * Flujo principal de la demostración: infraestructura → activo → mantenimiento preventivo con tareas → costo en el
- * presupuesto anual del área; más QR público, matriz Excel, avisos y predictivo.
+ * presupuesto anual de la infraestructura; más QR público, matriz Excel, avisos y predictivo.
  */
 class FlujoInfraestructuraMantenimientoTest extends TestCase
 {
@@ -46,6 +48,8 @@ class FlujoInfraestructuraMantenimientoTest extends TestCase
     private User $auditor;
 
     private User $ajeno;
+
+    private User $financiero;
 
     private Area $areaA;
 
@@ -83,6 +87,7 @@ class FlujoInfraestructuraMantenimientoTest extends TestCase
         $otro->usuarios()->attach($this->ajeno, ['activo' => true]);
         $this->hnl = new Moneda;
         $this->hnl->forceFill(['codigo' => 'HNL', 'nombre' => 'Lempira', 'activo' => true, 'creado_por_id' => $this->admin->id])->save();
+        $this->financiero = User::factory()->rol('supervisor')->create(['name' => 'Marta Finanzas', 'supervisor_financiero' => true]);
     }
 
     public function test_formulario_y_registro_de_infraestructura_sin_error(): void
@@ -129,8 +134,11 @@ class FlujoInfraestructuraMantenimientoTest extends TestCase
             'codigo' => 'inf-elec-01', 'nombre' => 'Infraestructura eléctrica', 'area_id' => $this->areaA->id, 'ubicacion' => 'Edificio central',
             'criticidad' => 'alta', 'estado' => 'operativa', 'descripcion' => 'Respaldo eléctrico del campus',
         ])->assertSessionHasNoErrors();
+        $infra = InfraestructuraCritica::query()->latest('id')->firstOrFail();
+        // Versión reducida: el Supervisor del área de prueba es el titular de la infraestructura.
+        $infra->forceFill(['supervisor_id' => $this->supervisor->id])->save();
 
-        return InfraestructuraCritica::query()->latest('id')->firstOrFail();
+        return $infra;
     }
 
     private function activoEn(InfraestructuraCritica $infra, string $codigo = 'PLT-01'): Activo
@@ -152,15 +160,21 @@ class FlujoInfraestructuraMantenimientoTest extends TestCase
         return Mantenimiento::query()->latest('id')->firstOrFail();
     }
 
-    private function presupuesto(): PresupuestoAnual
+    /** Presupuesto 2026 de L 1,000,000: el Supervisor financiero lo crea y asigna L 400,000 a la infraestructura. */
+    private function presupuesto(InfraestructuraCritica $infra): PresupuestoAnual
     {
-        $this->actingAs($this->admin)->post(route('presupuestos-anuales.store'), ['anio' => 2026, 'moneda_id' => $this->hnl->id, 'monto_total' => '1000000'])
+        $this->actingAs($this->financiero)->post(route('presupuestos-anuales.store'), ['anio' => 2026, 'moneda_id' => $this->hnl->id, 'monto_total' => '1000000'])
             ->assertSessionHasNoErrors();
         $p = PresupuestoAnual::query()->firstOrFail();
-        $this->actingAs($this->admin)->put(route('presupuestos-anuales.distribuir', $p), ['porcentajes' => [
-            $this->areaA->id => 40, $this->areaB->id => 35, $this->areaC->id => 25]])->assertSessionHasNoErrors();
+        $this->actingAs($this->financiero)->post(route('finanzas.distribuir', $p), ['infraestructura_id' => $infra->id, 'monto' => '400000'])
+            ->assertSessionHasNoErrors();
 
         return $p->fresh();
+    }
+
+    private function cuenta(PresupuestoAnual $p, InfraestructuraCritica $infra): array
+    {
+        return app(EstadoCuentaInfraestructura::class)->calcular($p->fresh(), $infra->id);
     }
 
     public function test_menu_lateral_tiene_exactamente_las_opciones_definidas(): void
@@ -194,7 +208,7 @@ class FlujoInfraestructuraMantenimientoTest extends TestCase
         }
     }
 
-    public function test_flujo_activo_mantenimiento_y_costo_en_presupuesto_del_area(): void
+    public function test_flujo_activo_mantenimiento_y_costo_en_presupuesto_de_la_infraestructura(): void
     {
         $infra = $this->infraestructura();
         $this->assertSame('INF-ELEC-01', $infra->codigo);
@@ -242,41 +256,44 @@ class FlujoInfraestructuraMantenimientoTest extends TestCase
         $this->actingAs($this->operador)->patch(route('mantenimientos.estado', $m), ['estado' => 'en_revision'])->assertSessionHasErrors('estado');
         $this->actingAs($this->operador)->patch(route('mantenimientos.estado', $m), ['estado' => 'finalizado', 'comentario' => 'Listo'])->assertSessionHasErrors('estado');
 
-        // Presupuesto: L 1,000,000 (A 40 %, B 35 %, C 25 %); compromiso y gasto que lo liquida no se cuentan dos veces.
-        $p = $this->presupuesto();
-        $this->assertSame(40000000, $p->balanceArea($this->areaA->id)['disponible']);
+        // Presupuesto: L 400,000 asignados a la infraestructura; compromiso y gasto que lo liquida no se cuentan dos veces.
+        $p = $this->presupuesto($infra);
+        $this->assertSame(40000000, $this->cuenta($p, $infra)['disponible']);
         $this->actingAs($this->supervisor)->post(route('mantenimientos.movimientos.store', $m), ['tipo' => 'compromiso', 'descripcion' => 'Orden de compra de filtros',
             'fecha' => '2026-03-02', 'monto' => '12500'])->assertSessionHasNoErrors();
         $compromiso = MovimientoPresupuesto::query()->where('tipo', 'compromiso')->firstOrFail();
         $this->actingAs($this->supervisor)->post(route('mantenimientos.movimientos.store', $m), ['tipo' => 'gasto', 'descripcion' => 'Factura de filtros',
             'fecha' => '2026-03-05', 'monto' => '12500', 'compromiso_origen_id' => $compromiso->id])->assertSessionHasNoErrors();
-        $balance = $p->fresh(['asignaciones', 'movimientos'])->balanceArea($this->areaA->id);
-        $this->assertSame(['asignado' => 40000000, 'comprometido' => 0, 'ejecutado' => 1250000, 'ingresos' => 0, 'disponible' => 38750000], $balance);
-        $this->assertSame(35000000, $p->fresh(['asignaciones', 'movimientos'])->balanceArea($this->areaB->id)['disponible']);
-        // No se gasta más que el disponible del área.
+        $this->assertSame(['asignado' => 40000000, 'reasignado' => 0, 'comprometido' => 0, 'ejecutado' => 1250000, 'ingresos' => 0, 'disponible' => 38750000],
+            $this->cuenta($p, $infra));
+        $this->assertSame([$infra->id], MovimientoPresupuesto::query()->pluck('infraestructura_id')->unique()->map(fn ($id) => (int) $id)->values()->all());
+        // No se gasta más que el disponible de la infraestructura.
         $this->actingAs($this->supervisor)->post(route('mantenimientos.movimientos.store', $m), ['tipo' => 'gasto', 'descripcion' => 'Excesivo',
             'fecha' => '2026-03-05', 'monto' => '500000'])->assertSessionHasErrors('monto');
         // Un mantenimiento con movimientos no se elimina.
         $this->assertFalse($this->supervisor->can('delete', $m->fresh()));
 
-        $this->actingAs($this->admin)->get(route('presupuestos-anuales.show', $p))->assertOk()
+        // El Administrador no ve importes; el Auditor y el Supervisor financiero consultan el presupuesto anual.
+        $this->actingAs($this->admin)->get(route('presupuestos-anuales.show', $p))->assertForbidden();
+        $this->actingAs($this->auditor)->get(route('presupuestos-anuales.show', $p))->assertOk()
             ->assertSee('Orden de compra de filtros')->assertSee($m->codigo)->assertSee('L 387,500.00');
         // Fase 2: «mayores gastos» suma solo gastos reales (12,500), sin la reserva que liquidó (no 25,000).
-        $html = $this->actingAs($this->admin)->get(route('presupuestos-anuales.show', $p))->getContent();
+        $html = $this->actingAs($this->financiero)->get(route('presupuestos-anuales.show', $p))->getContent();
         preg_match('/data-grafico="gasto-mantenimientos".*?<\/figure>/s', $html, $grafico);
         $this->assertStringContainsString($m->codigo, $grafico[0]);
         $this->assertStringContainsString('L 12,500.00', $grafico[0]);
         $this->assertStringNotContainsString('L 25,000.00', $grafico[0]);
-        $this->actingAs($this->supervisor)->get(route('presupuestos-anuales.show', $p))->assertOk()->assertDontSee('Área B');
+        $this->actingAs($this->supervisor)->get(route('presupuestos-anuales.show', $p))->assertOk()->assertSee('INF-ELEC-01')->assertDontSee('data-total', false);
+        $this->actingAs($this->ajeno)->get(route('presupuestos-anuales.show', $p))->assertOk()->assertDontSee('INF-ELEC-01')->assertDontSee('Orden de compra de filtros');
         $this->actingAs($this->supervisor)->get(route('mantenimientos.show', $m))->assertOk()->assertSee('L 387,500.00');
         // El Operador consulta y ejecuta el mantenimiento sin recibir importes: ni el bloque de costos ni los
         // movimientos presupuestarios del historial (su detalle contiene montos).
         $this->actingAs($this->operador)->get(route('mantenimientos.show', $m))->assertOk()->assertSee($m->codigo)
-            ->assertDontSee('data-costos-mantenimiento', false)->assertDontSee('Costos y presupuesto del área')
+            ->assertDontSee('data-costos-mantenimiento', false)->assertDontSee('Costos y presupuesto de la infraestructura')
             ->assertDontSee('HNL')->assertDontSee('12,500')->assertDontSee('Orden de compra de filtros');
         $this->actingAs($this->auditor)->get(route('mantenimientos.show', $m))->assertOk()->assertSee('data-costos-mantenimiento', false)
             ->assertSee('Orden de compra de filtros');
-        $this->actingAs($this->admin)->get(route('mantenimientos.show', $m))->assertOk()->assertSee('data-costos-mantenimiento', false);
+        $this->actingAs($this->admin)->get(route('mantenimientos.show', $m))->assertOk()->assertDontSee('data-costos-mantenimiento', false);
         $this->assertGreaterThanOrEqual(6, EventoMantenimiento::query()->where('mantenimiento_id', $m->id)->count());
     }
 
@@ -307,77 +324,28 @@ class FlujoInfraestructuraMantenimientoTest extends TestCase
         $this->assertNotSoftDeleted('mantenimientos', ['id' => $m->id]);
     }
 
-    public function test_distribucion_no_supera_el_cien_por_ciento_y_conserva_historial(): void
+    public function test_presupuesto_anual_lo_crea_el_financiero_y_se_distribuye_en_finanzas(): void
     {
-        $p = $this->presupuesto();
-        $this->actingAs($this->admin)->put(route('presupuestos-anuales.distribuir', $p), ['porcentajes' => [$this->areaA->id => 50, $this->areaB->id => 35, $this->areaC->id => 25]])
-            ->assertSessionHasErrors('porcentajes');
-        $this->actingAs($this->admin)->put(route('presupuestos-anuales.distribuir', $p), ['porcentajes' => [$this->areaC->id => 20], 'motivo' => 'Ajuste'])->assertSessionHasNoErrors();
-        $p = $p->fresh(['asignaciones', 'historial']);
-        $this->assertSame(95.0, $p->porcentajeAsignado());
-        $this->assertSame(4, $p->historial->where('accion', '!=', 'presupuesto.creado')->count());
-        $this->actingAs($this->supervisor)->put(route('presupuestos-anuales.distribuir', $p), ['porcentajes' => [$this->areaA->id => 10]])->assertForbidden();
-        $this->actingAs($this->admin)->get(route('presupuestos-anuales.show', $p))->assertOk()->assertSee('L 50,000.00'); // 5 % no distribuido
+        foreach ([$this->admin, $this->supervisor, $this->auditor] as $actor) {
+            $this->actingAs($actor)->post(route('presupuestos-anuales.store'), ['anio' => 2026, 'moneda_id' => $this->hnl->id, 'monto_total' => '1000000'])
+                ->assertForbidden();
+        }
+        $p = $this->presupuesto($this->infraestructura());
+        // Sin distribución por áreas: las rutas anteriores ya no existen.
+        foreach (['distribuir', 'reasignar', 'retirar'] as $ruta) {
+            $this->assertFalse(Route::has('presupuestos-anuales.'.$ruta), $ruta);
+        }
+        $this->actingAs($this->financiero)->get(route('presupuestos-anuales.show', $p))->assertOk()
+            ->assertSeeInOrder(['Saldo institucional sin distribuir', 'L 600,000.00'])->assertSee('INF-ELEC-01')
+            ->assertSee(route('finanzas.index', ['presupuesto' => $p->id]), false);
     }
 
     public function test_presupuesto_de_un_anio_pasado_es_historico_y_solo_consulta(): void
     {
-        $p = $this->presupuesto();
+        $p = $this->presupuesto($this->infraestructura());
         $this->travelTo(CarbonImmutable::create(2027, 1, 10, 9, 0, 0, Zona::ZONA));
-        $this->actingAs($this->admin)->put(route('presupuestos-anuales.distribuir', $p), ['porcentajes' => [$this->areaA->id => 10]])->assertForbidden();
-        $this->actingAs($this->admin)->post(route('presupuestos-anuales.reasignar', $p), ['desde' => $this->areaA->id, 'hacia' => $this->areaB->id,
-            'monto' => '100', 'motivo' => 'Ajuste anual'])->assertForbidden();
-        $this->actingAs($this->admin)->get(route('presupuestos-anuales.show', $p))->assertOk()
-            ->assertSee('Histórico · solo consulta')->assertDontSee('Distribuir por áreas');
-        $this->assertSame(40.0, (float) $p->fresh('asignaciones')->asignaciones->firstWhere('area_id', $this->areaA->id)->porcentaje);
-    }
-
-    public function test_reducir_o_retirar_una_asignacion_solo_sobre_su_saldo_disponible(): void
-    {
-        $p = $this->presupuesto(); // Área A: 40 % de 1,000,000 = 400,000
-        $gasto = new MovimientoPresupuesto;
-        $gasto->forceFill(['presupuesto_anual_id' => $p->id, 'area_id' => $this->areaA->id, 'origen' => 'institucional', 'tipo' => 'gasto',
-            'descripcion' => 'Gasto ejecutado', 'fecha' => '2026-03-02', 'monto' => '300000.00', 'moneda_id' => $p->moneda_id,
-            'registrado_por_id' => $this->admin->id, 'referencia' => 'MP-2026-PRUEBA'])->save();
-
-        $this->actingAs($this->admin)->get(route('presupuestos-anuales.show', $p))->assertOk()->assertSee('Disponible para retirar: L 100,000.00');
-        // Retirar toda el área tocaría lo gastado: se rechaza e indica el límite.
-        $this->actingAs($this->admin)->put(route('presupuestos-anuales.distribuir', $p), ['porcentajes' => [$this->areaA->id => 0]])
-            ->assertSessionHasErrors(['porcentajes' => 'Área A: solo se puede retirar su saldo disponible (L 100,000.00). El porcentaje mínimo es 30.00 %; lo comprometido y lo gastado se conservan.']);
-        // Retirar exactamente el disponible sí se permite y conserva gasto e historial.
-        $this->actingAs($this->admin)->put(route('presupuestos-anuales.distribuir', $p), ['porcentajes' => [$this->areaA->id => 30], 'motivo' => 'Retiro del saldo libre'])
-            ->assertSessionHasNoErrors();
-        $p = $p->fresh(['asignaciones', 'movimientos', 'historial']);
-        $this->assertSame(0, $p->balanceArea($this->areaA->id)['disponible']);
-        $this->assertSame(30000000, $p->balanceArea($this->areaA->id)['ejecutado']);
-        $this->assertTrue($p->historial->contains(fn ($h) => $h->accion === 'asignacion.modificada' && $h->motivo === 'Retiro del saldo libre'));
-        $this->assertDatabaseHas('movimientos_presupuesto', ['id' => $gasto->id, 'monto' => '300000.00']);
-    }
-
-    public function test_retiro_de_asignacion_solo_del_saldo_disponible_vuelve_al_saldo_institucional(): void
-    {
-        $p = $this->presupuesto(); // Área A: 400,000
-        $gasto = new MovimientoPresupuesto;
-        $gasto->forceFill(['presupuesto_anual_id' => $p->id, 'area_id' => $this->areaA->id, 'origen' => 'institucional', 'tipo' => 'gasto',
-            'descripcion' => 'Gasto ejecutado', 'fecha' => '2026-03-02', 'monto' => '250000.00', 'moneda_id' => $p->moneda_id,
-            'registrado_por_id' => $this->admin->id, 'referencia' => 'MP-2026-PRUEBA'])->save();
-        $ruta = route('presupuestos-anuales.retirar', $p);
-
-        $this->actingAs($this->admin)->get(route('presupuestos-anuales.show', $p))->assertOk()->assertSee('Reducir o retirar');
-        $this->actingAs($this->admin)->post($ruta, ['area_id' => $this->areaA->id, 'monto' => '150000.01', 'motivo' => 'Retiro excesivo'])
-            ->assertSessionHasErrorsIn('retiro', 'monto');
-        $this->actingAs($this->supervisor)->post($ruta, ['area_id' => $this->areaA->id, 'monto' => '10', 'motivo' => 'Sin permiso'])->assertForbidden();
-        $this->actingAs($this->admin)->post($ruta, ['area_id' => $this->areaA->id, 'monto' => '150000', 'motivo' => 'Retiro del saldo libre'])
-            ->assertSessionHasNoErrors();
-
-        $p = $p->fresh(['asignaciones', 'movimientos', 'historial']);
-        $this->assertSame(0, $p->balanceArea($this->areaA->id)['disponible']);
-        $this->assertSame(25000000, $p->balanceArea($this->areaA->id)['ejecutado']);
-        $this->assertTrue($p->historial->contains(fn ($h) => $h->accion === 'asignacion.retirada' && $h->motivo === 'Retiro del saldo libre'));
-        $this->assertDatabaseHas('movimientos_presupuesto', ['id' => $gasto->id, 'monto' => '250000.00']);
-        // El retiro vuelve al saldo institucional no distribuido.
-        $this->actingAs($this->admin)->get(route('presupuestos-anuales.show', $p))->assertOk()->assertSee('Sin saldo disponible')
-            ->assertSeeInOrder(['Saldo institucional no distribuido', 'L 150,000.00']);
+        $this->actingAs($this->auditor)->get(route('presupuestos-anuales.show', $p))->assertOk()->assertSee('Histórico · solo consulta');
+        $this->assertTrue($p->fresh()->esHistorico());
     }
 
     public function test_editar_nombre_de_moneda_conserva_su_codigo(): void
@@ -401,9 +369,9 @@ class FlujoInfraestructuraMantenimientoTest extends TestCase
 
     public function test_simbolo_visible_unico_no_cambia_la_moneda_registrada(): void
     {
-        $p = $this->presupuesto();
+        $p = $this->presupuesto($this->infraestructura());
         config(['moneda.simbolo_visible' => 'Q']);
-        $this->actingAs($this->admin)->get(route('presupuestos-anuales.show', $p))->assertOk()->assertSee('Q 400,000.00')->assertDontSee('L 400,000.00');
+        $this->actingAs($this->auditor)->get(route('presupuestos-anuales.show', $p))->assertOk()->assertSee('Q 400,000.00')->assertDontSee('L 400,000.00');
         $this->assertSame('HNL', $p->fresh('moneda')->moneda->codigo);
     }
 
@@ -573,8 +541,9 @@ class FlujoInfraestructuraMantenimientoTest extends TestCase
     /** Fase 1 (G): estado de cuenta con entrada, salida y saldo acumulado coherente con el balance; sin doble descuento. */
     public function test_fase1_estado_de_cuenta_con_saldo_y_lenguaje_claro(): void
     {
-        $m = $this->preventivo($this->activoEn($this->infraestructura()));
-        $p = $this->presupuesto();
+        $infra = $this->infraestructura();
+        $m = $this->preventivo($this->activoEn($infra));
+        $p = $this->presupuesto($infra);
         $registrar = fn (array $datos) => $this->actingAs($this->supervisor)->post(route('mantenimientos.movimientos.store', $m), $datos + ['fecha' => '2026-03-02'])
             ->assertSessionHasNoErrors();
         $registrar(['tipo' => 'compromiso', 'descripcion' => 'Orden de compra de filtros', 'monto' => '12500']);
@@ -582,17 +551,16 @@ class FlujoInfraestructuraMantenimientoTest extends TestCase
         $registrar(['tipo' => 'gasto', 'descripcion' => 'Factura de filtros', 'monto' => '12500', 'compromiso_origen_id' => $compromiso->id, 'fecha' => '2026-03-05']);
         $registrar(['tipo' => 'gasto', 'descripcion' => 'Repuesto menor', 'monto' => '300', 'fecha' => '2026-03-06']);
         $registrar(['tipo' => 'ingreso', 'descripcion' => 'Venta de chatarra', 'monto' => '200', 'fecha' => '2026-03-07']);
-        $this->assertSame(38740000, $p->fresh(['asignaciones', 'movimientos'])->balanceArea($this->areaA->id)['disponible']);
+        $this->assertSame(38740000, $this->cuenta($p, $infra)['disponible']);
 
-        $html = $this->actingAs($this->admin)->get(route('presupuestos-anuales.show', ['presupuesto' => $p, 'area' => $this->areaA->id]))->assertOk()
-            ->assertSee('Reservado (compromiso)')->assertSee('Gastado')->assertSee('Disponible')->assertSee('libera')
-            ->assertDontSee('data-sin-conciliar', false)->getContent();
+        $html = $this->actingAs($this->auditor)->get(route('presupuestos-anuales.show', ['presupuesto' => $p, 'infraestructura' => $infra->id]))->assertOk()
+            ->assertSee('Reservado (compromiso)')->assertSee('Gastado')->assertSee('Disponible')->assertSee('libera')->getContent();
         preg_match_all('/data-saldo>([^<]+)</', $html, $saldos);
-        // Asignación 400 000 → reserva 12 500 → el gasto que la paga no descuenta otra vez → −300 → +200.
-        $this->assertSame(['L 400,000.00', 'L 387,500.00', 'L 387,500.00', 'L 387,200.00', 'L 387,400.00'], array_map('trim', $saldos[1]));
+        // Parte de lo asignado (400 000) → reserva 12 500 → el gasto que la paga no descuenta otra vez → −300 → +200.
+        $this->assertSame(['L 387,500.00', 'L 387,500.00', 'L 387,200.00', 'L 387,400.00'], array_map('trim', $saldos[1]));
 
         // Filtrar por tipo conserva el saldo calculado sobre la secuencia completa.
-        $html = $this->get(route('presupuestos-anuales.show', ['presupuesto' => $p, 'area' => $this->areaA->id, 'tipo' => 'ingreso']))->getContent();
+        $html = $this->get(route('presupuestos-anuales.show', ['presupuesto' => $p, 'infraestructura' => $infra->id, 'tipo' => 'ingreso']))->getContent();
         preg_match_all('/data-saldo>([^<]+)</', $html, $saldos);
         $this->assertSame(['L 387,400.00'], array_map('trim', $saldos[1]));
     }
