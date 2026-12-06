@@ -139,10 +139,9 @@ class InterfazFase2Test extends TestCase
         $this->assertSame(5, $this->barra($html, 'estados', 'programado'));
         $this->assertStringNotContainsString('data-agenda-personal', $html);
 
-        // Auditor sin procesos asignados: gráficos vacíos con mensaje, sin cifras ajenas.
+        // Auditor (versión reducida): consulta todas las infraestructuras, como el Administrador.
         $html = $this->actingAs(User::factory()->rol('auditor')->create())->get(route('dashboard'))->assertOk()->getContent();
-        $this->assertSame(0, $this->barra($html, 'estados', 'programado'));
-        $this->assertStringContainsString('Aún no hay mantenimientos en tu alcance.', $html);
+        $this->assertSame(5, $this->barra($html, 'estados', 'programado'));
     }
 
     public function test_campana_muestra_solo_avisos_propios_con_marcar_como_leida(): void
@@ -202,12 +201,13 @@ class InterfazFase2Test extends TestCase
         $this->actingAs($this->supervisorA)->get(route('mantenimientos.show', $m))->assertOk()
             ->assertSee('data-situacion-mantenimiento="programado"', false)->assertSee('aria-current="step"', false);
 
+        $this->actingAs($this->supervisorA)->patch(route('mantenimientos.estado', $m), ['estado' => 'aprobado'])->assertSessionHasNoErrors();
         $this->actingAs($this->operador)->patch(route('mantenimientos.estado', $m), ['estado' => 'en_ejecucion'])->assertSessionHasNoErrors();
         $this->actingAs($this->operador)->patch(route('tareas-trabajo.avance', $t), ['estado' => 'completada', 'comentario' => 'Hecho'])->assertSessionHasNoErrors();
-        // Tareas completas: se informa, pero el mantenimiento sigue en ejecución hasta su cierre explícito.
+        // Tareas completas: se informa, pero el mantenimiento sigue en ejecución hasta que se envía a revisión.
         $this->actingAs($this->supervisorA)->get(route('mantenimientos.show', $m))->assertOk()
             ->assertSee('data-situacion-mantenimiento="en_ejecucion-tareas-completas"', false)
-            ->assertSee('El mantenimiento sigue en ejecución hasta que se registre su finalización');
+            ->assertSee('Envía el mantenimiento a revisión');
         $this->assertSame('en_ejecucion', $m->fresh()->estado->value);
     }
 

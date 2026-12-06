@@ -84,6 +84,9 @@ class DemoAgendaSeeder extends Seeder
                     'periodicidad' => 'unica', 'fecha_programada' => $lunes->toDateString(), 'responsable_id' => $ejecutor->id,
                     'descripcion' => 'Rutina semanal demostrativa con una tarea por día hábil.',
                     'recursos_utilizados' => 'Herramienta básica, EPP y lista de verificación']);
+                if ($s === -1) {
+                    $gestion->cambiarEstado($gestor, $m, 'aprobado', 'Rutina aprobada (demo)');
+                }
                 foreach (self::TAREAS as $dia => $descripcion) {
                     $fecha = $lunes->addDays($dia);
                     $t = $tareas->crearEnMantenimiento($gestor, $m, ['descripcion' => $descripcion.' (demo)',

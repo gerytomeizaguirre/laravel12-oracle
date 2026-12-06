@@ -24,12 +24,12 @@
         {{-- Fase 2 (H.5): en qué punto está el trabajo. Solo describe el flujo vigente (el cierre lo registra quien tiene
              permiso con «Cambiar estado»; completar las tareas no finaliza por sí solo). --}}
         @php($tareasCompletas = $avanceTareas === 100)
-        @php($pasos = [['Programado', $m->estado === App\Enums\EstadoMantenimiento::Programado], ['En ejecución', $m->estado === App\Enums\EstadoMantenimiento::EnEjecucion && ! $tareasCompletas], ['Tareas completadas', $m->estado === App\Enums\EstadoMantenimiento::EnEjecucion && $tareasCompletas], ['Finalizado', $m->estado === App\Enums\EstadoMantenimiento::Finalizado]])
+        @php($pasos = collect([App\Enums\EstadoMantenimiento::Programado, App\Enums\EstadoMantenimiento::Aprobado, App\Enums\EstadoMantenimiento::EnEjecucion, App\Enums\EstadoMantenimiento::EnRevision, App\Enums\EstadoMantenimiento::Finalizado])->map(fn ($e) => [$e->etiqueta(), $m->estado === $e])->all())
         @php($actualIndice = collect($pasos)->search(fn ($p) => $p[1]))
         @if($m->estado === App\Enums\EstadoMantenimiento::Cancelado)
             <p class="alerta alerta-aviso" data-situacion-mantenimiento="cancelado"><x-icono nombre="info" class="mt-0.5" />Este mantenimiento fue cancelado; se conserva con su historial.</p>
         @else
-            <ol class="mb-6 grid grid-cols-2 gap-2 sm:grid-cols-4" aria-label="Situación del mantenimiento" data-situacion-mantenimiento="{{ $m->estado->value }}{{ $tareasCompletas && $m->estado === App\Enums\EstadoMantenimiento::EnEjecucion ? '-tareas-completas' : '' }}">
+            <ol class="mb-6 grid grid-cols-2 gap-2 sm:grid-cols-5" aria-label="Situación del mantenimiento" data-situacion-mantenimiento="{{ $m->estado->value }}{{ $tareasCompletas && $m->estado === App\Enums\EstadoMantenimiento::EnEjecucion ? '-tareas-completas' : '' }}">
                 @foreach($pasos as $i => $paso)
                     @php([$texto, $actual] = $paso)
                     @php($hecho = $actualIndice !== false && $i < $actualIndice)
@@ -41,7 +41,7 @@
                 @endforeach
             </ol>
             @if($tareasCompletas && $m->estado === App\Enums\EstadoMantenimiento::EnEjecucion)
-                <p class="alerta alerta-info"><x-icono nombre="info" class="mt-0.5" />Todas las tareas están completas. El mantenimiento sigue en ejecución hasta que se registre su finalización con «Cambiar estado».</p>
+                <p class="alerta alerta-info"><x-icono nombre="info" class="mt-0.5" />Todas las tareas están completas. Envía el mantenimiento a revisión con «Cambiar estado»; el Supervisor revisa la calidad y lo cierra.</p>
             @endif
         @endif
     @endunless
@@ -75,6 +75,8 @@
             </dl>
         </section>
     </div>
+
+    @include('mantenimientos.partials.revision', ['m' => $m, 'revisiones' => $revisiones, 'tareas' => $tareas])
 
     <section class="panel mt-6" aria-labelledby="tareas-titulo">
         <div class="flex flex-wrap items-center justify-between gap-3">
@@ -186,8 +188,9 @@
         <x-modal id="modal-estado" titulo="Cambiar estado" :abrir="$errors->getBag('estado')->any()">
             <form method="POST" action="{{ route('mantenimientos.estado', $m) }}" class="space-y-4">
                 @csrf @method('PATCH')
+                @if($m->estado->siguientes() === [])<p class="text-sm text-slate-600">No hay cambios de estado disponibles.</p>@endif
                 <select name="estado" class="campo" aria-label="Nuevo estado">@foreach($m->estado->siguientes() as $e)<option value="{{ $e->value }}">{{ $e->etiqueta() }}</option>@endforeach</select>
-                <div><label for="estado-comentario" class="mb-2 block text-sm font-medium">Resultado o motivo (obligatorio para finalizar o cancelar)</label>
+                <div><label for="estado-comentario" class="mb-2 block text-sm font-medium">Comentario (obligatorio para cancelar)</label>
                     <textarea id="estado-comentario" name="comentario" rows="3" maxlength="1000" class="campo"></textarea></div>
                 <div class="flex justify-end gap-3"><button type="button" class="enlace" data-cerrar-modal>Cancelar</button><button class="boton" type="submit">Guardar</button></div>
             </form>

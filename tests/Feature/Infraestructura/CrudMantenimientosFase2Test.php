@@ -122,6 +122,7 @@ class CrudMantenimientosFase2Test extends TestCase
             $this->actingAs($actor)->put(route('mantenimientos.update', $m), ['nombre' => 'Intento', 'fecha_programada' => '2026-03-15'])->assertForbidden();
         }
         // Una vez iniciada la ejecución ya no se edita la programación.
+        $this->actingAs($this->supervisor)->patch(route('mantenimientos.estado', $m), ['estado' => 'aprobado'])->assertSessionHasNoErrors();
         $this->actingAs($this->supervisor)->patch(route('mantenimientos.estado', $m), ['estado' => 'en_ejecucion'])->assertSessionHasNoErrors();
         $this->actingAs($this->supervisor)->get(route('mantenimientos.edit', $m))->assertForbidden();
         $this->actingAs($this->supervisor)->get(route('mantenimientos.show', $m))->assertOk()->assertDontSee('data-editar-mantenimiento', false);
@@ -134,6 +135,7 @@ class CrudMantenimientosFase2Test extends TestCase
         $this->assertStringContainsString('href="'.route('mantenimientos.edit', $m).'"', $html);
         $this->assertStringContainsString('aria-label="Desactivar '.$m->codigo.'"', $html);
 
+        $this->actingAs($this->supervisor)->patch(route('mantenimientos.estado', $m), ['estado' => 'aprobado'])->assertSessionHasNoErrors();
         $this->actingAs($this->supervisor)->patch(route('mantenimientos.estado', $m), ['estado' => 'en_ejecucion'])->assertSessionHasNoErrors();
         $html = $this->actingAs($this->supervisor)->get(route('mantenimientos.index'))->assertOk()->getContent();
         $this->assertStringNotContainsString('href="'.route('mantenimientos.edit', $m).'"', $html);

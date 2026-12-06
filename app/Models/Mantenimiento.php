@@ -12,6 +12,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
 /** Mantenimiento (preventivo, correctivo o predictivo) sobre un activo existente. Eliminación lógica con motivo. */
@@ -30,6 +31,7 @@ class Mantenimiento extends Model
             'periodicidad' => PeriodicidadMantenimiento::class, 'fecha_programada' => 'date', 'fecha_fin_programacion' => 'date',
             'iniciado_at' => 'datetime', 'finalizado_at' => 'datetime',
             'prioridad' => Prioridad::class, 'prioridad_fijada_at' => 'datetime',
+            'aprobado_at' => 'datetime', 'revision_solicitada_at' => 'datetime',
         ];
     }
 
@@ -51,6 +53,29 @@ class Mantenimiento extends Model
     public function responsable(): BelongsTo
     {
         return $this->belongsTo(User::class, 'responsable_id');
+    }
+
+    public function aprobadoPor(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'aprobado_por_id');
+    }
+
+    /** Revisiones de calidad del Supervisor, la más reciente primero. */
+    public function revisiones(): HasMany
+    {
+        return $this->hasMany(RevisionMantenimiento::class)->orderByDesc('id');
+    }
+
+    /** Preventivo cerrado del que nació esta ocurrencia. */
+    public function origen(): BelongsTo
+    {
+        return $this->belongsTo(Mantenimiento::class, 'mantenimiento_origen_id');
+    }
+
+    /** Siguiente ocurrencia programada al cerrar este preventivo. */
+    public function siguiente(): HasOne
+    {
+        return $this->hasOne(Mantenimiento::class, 'mantenimiento_origen_id');
     }
 
     public function eliminadoPor(): BelongsTo
@@ -87,14 +112,15 @@ class Mantenimiento extends Model
     }
 
     /**
-     * Administrador: todos. Auditor: procesos asignados. Supervisor: procesos asignados de sus áreas. Operador: los
+     * Administrador y Auditor: todos. Supervisor: procesos asignados de sus áreas. Operador: los
      * que tiene como responsable o con tareas suyas.
      */
     public function scopeVisiblePara(Builder $consulta, User $actor): Builder
     {
         return match ($actor->puedeAcceder() ? $actor->rolDefinido() : null) {
             Rol::Administrador => $consulta,
-            Rol::Auditor => $consulta->whereHas('activo', fn ($q) => $q->whereIn('proceso_id', $actor->consultaProcesosAsignados())),
+            // Versión reducida: el Auditor consulta todas las infraestructuras.
+            Rol::Auditor => $consulta,
             // Versión reducida: el Supervisor ve los mantenimientos de sus infraestructuras (el financiero, todos). Transición:
             // también por proceso y área, hasta eliminarlos.
             Rol::Supervisor => $actor->supervisor_financiero ? $consulta : $consulta->whereHas('activo', fn ($q) => $q

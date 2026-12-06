@@ -90,6 +90,7 @@ class MantenimientosTareasFase1Test extends TestCase
 
         $tareas = collect(range(1, 4))->map(fn ($i) => $this->tarea($m, "Tarea {$i}", '2026-03-02'));
         $borrar = $this->tarea($m, 'Tarea duplicada', '2026-03-02');
+        $this->actingAs($this->supervisor)->patch(route('mantenimientos.estado', $m), ['estado' => 'aprobado'])->assertSessionHasNoErrors();
         $this->actingAs($this->operador)->patch(route('mantenimientos.estado', $m), ['estado' => 'en_ejecucion'])->assertSessionHasNoErrors();
         foreach ($tareas->take(3) as $t) {
             $this->actingAs($this->operador)->patch(route('tareas-trabajo.avance', $t), ['estado' => 'completada', 'comentario' => 'Hecho',
@@ -104,9 +105,12 @@ class MantenimientosTareasFase1Test extends TestCase
 
         $this->actingAs($this->operador)->patch(route('tareas-trabajo.avance', $tareas->last()), ['estado' => 'completada', 'comentario' => 'Hecho'])->assertSessionHasNoErrors();
         $this->actingAs($this->supervisor)->get(route('mantenimientos.show', $m))->assertSee('4 de 4 completadas (100 %)');
-        // El 100 % no finaliza: el cierre técnico sigue siendo un acto explícito.
+        // El 100 % no cierra: se envía a revisión y el Supervisor revisa la calidad.
         $this->assertSame('en_ejecucion', $m->fresh()->estado->value);
-        $this->actingAs($this->operador)->patch(route('mantenimientos.estado', $m), ['estado' => 'finalizado', 'comentario' => 'Trabajo terminado'])->assertSessionHasNoErrors();
+        $this->actingAs($this->operador)->patch(route('mantenimientos.estado', $m), ['estado' => 'en_revision'])->assertSessionHasNoErrors();
+        $this->actingAs($this->operador)->post(route('mantenimientos.revision', $m), ['resultado' => 'conforme', 'lista' => ['tareas', 'evidencias', 'materiales', 'equipo']])->assertForbidden();
+        $this->actingAs($this->supervisor)->post(route('mantenimientos.revision', $m), ['resultado' => 'conforme', 'lista' => ['tareas', 'evidencias', 'materiales', 'equipo'],
+            'observaciones' => 'Trabajo terminado'])->assertSessionHasNoErrors();
         $this->assertSame('finalizado', $m->fresh()->estado->value);
     }
 
@@ -193,10 +197,10 @@ class MantenimientosTareasFase1Test extends TestCase
         }
         $this->actingAs($this->supervisor)->get(route('panel.indicadores'))->assertOk()->assertSee('Indicadores detallados')->assertSee('Total accesible');
 
-        // Operador: sus atrasos, sin datos ajenos; Administrador y Auditor consultan sin error.
+        // Operador: sus atrasos, sin datos ajenos; Administrador y Auditor (versión reducida: consulta todo) sin error.
         $this->actingAs($this->operador)->get(route('dashboard'))->assertOk()->assertSee('Revisión atrasada del tablero')->assertDontSee('Falla de otra área');
         $this->actingAs($this->admin)->get(route('dashboard'))->assertOk()->assertSee('Panel de control');
-        $this->actingAs(User::factory()->rol('auditor')->create())->get(route('dashboard'))->assertOk()->assertSee('No hay trabajos atrasados en tu alcance.');
+        $this->actingAs(User::factory()->rol('auditor')->create())->get(route('dashboard'))->assertOk()->assertSee('Revisión atrasada del tablero');
         auth()->logout();
         $this->get(route('dashboard'))->assertRedirect(route('login'));
     }

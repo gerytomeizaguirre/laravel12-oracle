@@ -388,6 +388,9 @@ class DemoAmpliacionSeeder extends Seeder
         $m = $gestion->crear($supervisor, ['activo_id' => $activo->id, 'tipo' => $tipo, 'nombre' => $nombre, 'periodicidad' => $periodicidad,
             'fecha_programada' => $inicio->toDateString(), 'responsable_id' => $responsable->id,
             'descripcion' => ucfirst($tipo).' demostrativo.', 'recursos_utilizados' => 'Herramienta básica, EPP e insumos']);
+        if (collect($lista)->contains(fn ($x) => $x[2]) || ($tipo === 'preventivo' && collect($lista)->contains(fn ($x) => $x[1]->lte($this->hoy)))) {
+            $gestion->cambiarEstado($supervisor, $m, 'aprobado', 'Aprobado (demo)');
+        }
         foreach ($lista as [$descripcion, $fecha, $completada]) {
             $t = $tareas->crearEnMantenimiento($supervisor, $m, ['descripcion' => $descripcion, 'responsable_id' => $responsable->id,
                 'fecha_prevista' => $fecha->toDateString()]);

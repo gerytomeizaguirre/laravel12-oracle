@@ -251,8 +251,11 @@ class CrudTareasFase2Test extends TestCase
         foreach ([$this->operador, $this->auditor, $this->ajeno, $this->admin] as $actor) {
             $this->actingAs($actor)->put(route('tareas-trabajo.update', $tarea), ['descripcion' => 'Intento', 'fecha_prevista' => '2026-03-09'])->assertForbidden();
         }
-        // Completada: conserva lo registrado.
+        // Completada: conserva lo registrado (el avance exige el mantenimiento aprobado).
+        $this->actingAs($this->operador)->patch(route('tareas-trabajo.avance', $tarea), ['estado' => 'completada', 'comentario' => 'Hecho'])->assertSessionHasErrorsIn('avance'.$tarea->id, 'estado');
+        $this->actingAs($this->supervisor)->patch(route('mantenimientos.estado', $tarea->mantenimiento_id), ['estado' => 'aprobado'])->assertSessionHasNoErrors();
         $this->actingAs($this->operador)->patch(route('tareas-trabajo.avance', $tarea), ['estado' => 'completada', 'comentario' => 'Hecho'])->assertSessionHasNoErrors();
+        $this->assertSame('en_ejecucion', $tarea->fresh()->mantenimiento->estado->value);
         $this->actingAs($this->supervisor)->get(route('tareas-trabajo.edit', $tarea))->assertForbidden();
         $this->actingAs($this->supervisor)->get(route('tareas-trabajo.show', $tarea))->assertOk()->assertDontSee(route('tareas-trabajo.edit', $tarea));
     }

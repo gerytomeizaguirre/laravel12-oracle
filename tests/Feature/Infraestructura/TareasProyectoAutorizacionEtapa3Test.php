@@ -386,6 +386,7 @@ class TareasProyectoAutorizacionEtapa3Test extends TestCase
         $this->actingAs($this->supervisor)->post(route('mantenimientos.store'), ['activo_id' => $this->activo->id, 'tipo' => 'preventivo',
             'nombre' => 'Preventivo PLT-1', 'periodicidad' => 'mensual', 'fecha_programada' => '2026-03-02'])->assertSessionHasNoErrors();
         $mantenimiento = Mantenimiento::query()->latest('id')->firstOrFail();
+        $this->actingAs($this->supervisor)->patch(route('mantenimientos.estado', $mantenimiento), ['estado' => 'aprobado'])->assertSessionHasNoErrors();
         $this->actingAs($this->supervisor)->post(route('tareas-trabajo.store'), ['pertenece_a' => 'mantenimiento', 'mantenimiento_id' => $mantenimiento->id,
             'descripcion' => 'Revisar tablero', 'responsable_id' => $this->operador->id, 'fecha_prevista' => '2026-03-05'])->assertSessionHasNoErrors();
         $tarea = TareaTrabajo::query()->latest('id')->firstOrFail();

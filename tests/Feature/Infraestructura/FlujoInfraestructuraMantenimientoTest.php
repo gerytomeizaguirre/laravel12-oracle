@@ -220,7 +220,10 @@ class FlujoInfraestructuraMantenimientoTest extends TestCase
             'responsable_id' => $this->operador->id, 'fecha_prevista' => '2026-03-03'])->assertSessionHasNoErrors();
         [$t1, $t2] = $m->tareas()->orderBy('id')->get()->all();
 
-        // El Operador inicia el mantenimiento y avanza su tarea con evidencia.
+        // El Operador no lo inicia sin aprobación del Supervisor; aprobado, lo inicia y avanza su tarea con evidencia.
+        $this->actingAs($this->operador)->patch(route('mantenimientos.estado', $m), ['estado' => 'en_ejecucion'])->assertSessionHasErrors('estado');
+        $this->actingAs($this->operador)->patch(route('mantenimientos.estado', $m), ['estado' => 'aprobado'])->assertSessionHasErrors('estado');
+        $this->actingAs($this->supervisor)->patch(route('mantenimientos.estado', $m), ['estado' => 'aprobado'])->assertSessionHasNoErrors();
         $this->actingAs($this->operador)->patch(route('mantenimientos.estado', $m), ['estado' => 'en_ejecucion'])->assertSessionHasNoErrors();
         $this->actingAs($this->operador)->patch(route('tareas-trabajo.avance', $t1), ['estado' => 'completada', 'comentario' => 'Trabajo supervisado',
             'evidencia' => UploadedFile::fake()->image('foto.jpg')])->assertSessionHasNoErrors();
@@ -240,7 +243,8 @@ class FlujoInfraestructuraMantenimientoTest extends TestCase
         $this->actingAs($this->supervisor)->patch(route('tareas-trabajo.restore', $t2))->assertSessionHasNoErrors();
         $this->assertFalse($t2->fresh()->trashed());
 
-        // No finaliza con tareas pendientes.
+        // No se envía a revisión con tareas pendientes ni se cierra sin revisión.
+        $this->actingAs($this->operador)->patch(route('mantenimientos.estado', $m), ['estado' => 'en_revision'])->assertSessionHasErrors('estado');
         $this->actingAs($this->operador)->patch(route('mantenimientos.estado', $m), ['estado' => 'finalizado', 'comentario' => 'Listo'])->assertSessionHasErrors('estado');
 
         // Presupuesto: L 1,000,000 (A 40 %, B 35 %, C 25 %); compromiso y gasto que lo liquida no se cuentan dos veces.
@@ -444,8 +448,12 @@ class FlujoInfraestructuraMantenimientoTest extends TestCase
 
         $this->actingAs($this->supervisor)->get(route('reportes-qr.show', $reporte))->assertOk()->assertSee('Verificar reparación');
         $this->actingAs($this->supervisor)->patch(route('reportes-qr.verificar', $reporte), [])->assertSessionHasErrors('comentario');
-        $this->actingAs($this->operador)->patch(route('mantenimientos.estado', $correctivo), ['estado' => 'en_ejecucion']);
-        $this->actingAs($this->operador)->patch(route('mantenimientos.estado', $correctivo), ['estado' => 'finalizado', 'comentario' => 'Batería reemplazada'])->assertSessionHasNoErrors();
+        $this->actingAs($this->supervisor)->patch(route('mantenimientos.estado', $correctivo), ['estado' => 'aprobado'])->assertSessionHasNoErrors();
+        $this->actingAs($this->operador)->patch(route('mantenimientos.estado', $correctivo), ['estado' => 'en_ejecucion'])->assertSessionHasNoErrors();
+        $this->actingAs($this->operador)->patch(route('mantenimientos.estado', $correctivo), ['estado' => 'en_revision'])->assertSessionHasNoErrors();
+        $this->actingAs($this->supervisor)->post(route('mantenimientos.revision', $correctivo), ['resultado' => 'conforme', 'lista' => ['tareas', 'evidencias', 'materiales', 'equipo'],
+            'observaciones' => 'Batería reemplazada'])->assertSessionHasNoErrors();
+        $this->assertSame('finalizado', $correctivo->fresh()->estado->value);
         $this->actingAs($this->supervisor)->patch(route('reportes-qr.verificar', $reporte), ['comentario' => 'Arranca correctamente'])->assertSessionHasNoErrors();
         $this->assertSame('verificado', $reporte->fresh()->estado->value);
 

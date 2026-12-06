@@ -148,7 +148,10 @@ class DemoInfraestructuraSeeder extends Seeder
         $this->mantenimiento($gestion, $frio, 'Preventivo de cuartos fríos', 'cuatrimestral', $inicio->addDays(21), [
             ['Reunión de puntos estratégicos de acción', $hoy->addDays(5), false],
         ], $tareas);
-        if ($mPlanta->estado->value === 'programado') {
+        if ($mPlanta->fresh()->estado->value === 'programado') {
+            $gestion->cambiarEstado($this->supervisor, $mPlanta, 'aprobado', 'Aprobado (demo)');
+        }
+        if ($mPlanta->fresh()->estado->value === 'aprobado') {
             $gestion->cambiarEstado($this->operador, $mPlanta, 'en_ejecucion', 'Inicio de la jornada (demo)');
         }
         if (! MovimientoPresupuesto::query()->where('mantenimiento_id', $mPlanta->id)->exists()) {
@@ -270,6 +273,9 @@ class DemoInfraestructuraSeeder extends Seeder
         $m = $gestion->crear($this->supervisor, ['activo_id' => $activo->id, 'tipo' => 'preventivo', 'nombre' => $nombre, 'periodicidad' => $periodicidad,
             'fecha_programada' => $inicio->toDateString(), 'responsable_id' => $this->operador->id,
             'descripcion' => 'Plan de ejecución demostrativo ('.$periodicidad.').', 'recursos_utilizados' => 'Herramienta básica, EPP, insumos de limpieza']);
+        if (collect($listaTareas)->contains(fn ($x) => $x[2])) {
+            $gestion->cambiarEstado($this->supervisor, $m, 'aprobado', 'Aprobado (demo)');
+        }
         foreach ($listaTareas as [$descripcion, $fecha, $completada]) {
             $t = $tareas->crearEnMantenimiento($this->supervisor, $m, ['descripcion' => $descripcion, 'responsable_id' => $this->operador->id,
                 'fecha_prevista' => $fecha->toDateString()]);

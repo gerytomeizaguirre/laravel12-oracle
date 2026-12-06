@@ -12,9 +12,11 @@ use App\Models\Activo;
 use App\Models\CatalogoActividad;
 use App\Models\EventoMantenimiento;
 use App\Models\Mantenimiento;
+use App\Models\RevisionMantenimiento;
 use App\Models\TareaTrabajo;
 use App\Models\User;
 use App\Support\Organizacion\AlcanceInfraestructura;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
@@ -140,6 +142,10 @@ class GestionMantenimientos
         });
     }
 
+    /**
+     * Cambio de estado del ciclo: el Supervisor aprueba y cancela; quien ejecuta inicia y envía a revisión cuando
+     * todas las tareas están completas. Cerrar o devolver a ejecución se hace con revisar().
+     */
     public function cambiarEstado(User $actor, Mantenimiento $mantenimiento, string $estado, ?string $comentario): Mantenimiento
     {
         Gate::forUser($actor)->authorize('ejecutar', $mantenimiento);
@@ -151,27 +157,130 @@ class GestionMantenimientos
                 return $actual;
             }
             if (! $nuevo || ! in_array($nuevo, $actual->estado->siguientes(), true)) {
-                throw ValidationException::withMessages(['estado' => 'Transición no permitida desde «'.$actual->estado->etiqueta().'».']);
+                throw ValidationException::withMessages(['estado' => 'Transición no permitida desde «'.$actual->estado->etiqueta().'».'
+                    .($actual->estado === EstadoMantenimiento::EnRevision ? ' Registra la revisión de calidad para cerrarlo o devolverlo a ejecución.' : '')]);
             }
-            if ($nuevo === EstadoMantenimiento::Cancelado && ! Gate::forUser($actor)->allows('update', $actual)) {
-                throw ValidationException::withMessages(['estado' => 'Solo el Supervisor del mantenimiento lo cancela.']);
+            if (in_array($nuevo, [EstadoMantenimiento::Aprobado, EstadoMantenimiento::Cancelado], true) && ! Gate::forUser($actor)->allows('update', $actual)) {
+                throw ValidationException::withMessages(['estado' => 'Solo el Supervisor del mantenimiento lo aprueba o lo cancela.']);
             }
-            if ($nuevo === EstadoMantenimiento::Finalizado) {
+            if ($nuevo === EstadoMantenimiento::EnRevision) {
                 $pendientes = $actual->tareas()->where('estado', '!=', EstadoTareaTrabajo::Completada->value)->count();
                 if ($pendientes > 0) {
-                    throw ValidationException::withMessages(['estado' => "Hay {$pendientes} tarea(s) sin completar. Complétalas o elimínalas con motivo antes de finalizar."]);
+                    throw ValidationException::withMessages(['estado' => "Hay {$pendientes} tarea(s) sin completar. Complétalas o elimínalas con motivo antes de enviar a revisión."]);
                 }
             }
-            if (in_array($nuevo, [EstadoMantenimiento::Finalizado, EstadoMantenimiento::Cancelado], true) && trim((string) $comentario) === '') {
-                throw ValidationException::withMessages(['comentario' => 'Indica el resultado o el motivo.']);
+            if ($nuevo === EstadoMantenimiento::Cancelado && trim((string) $comentario) === '') {
+                throw ValidationException::withMessages(['comentario' => 'Indica el motivo.']);
             }
             $actual->forceFill(['estado' => $nuevo]
-                + ($nuevo === EstadoMantenimiento::EnEjecucion ? ['iniciado_at' => now()] : [])
-                + ($nuevo === EstadoMantenimiento::Finalizado ? ['finalizado_at' => now(), 'resultado' => $comentario] : []))->save();
+                + ($nuevo === EstadoMantenimiento::Aprobado ? ['aprobado_at' => now(), 'aprobado_por_id' => $actor->id] : [])
+                + ($nuevo === EstadoMantenimiento::EnEjecucion ? ['iniciado_at' => $actual->iniciado_at ?? now()] : [])
+                + ($nuevo === EstadoMantenimiento::EnRevision ? ['revision_solicitada_at' => now()] : []))->save();
             EventoMantenimiento::registrar($actor, 'mantenimiento.'.$nuevo->value, $comentario, ['mantenimiento_id' => $actual->id]);
 
             return $actual;
         });
+    }
+
+    /** Inicio automático: el primer avance de una tarea en un mantenimiento aprobado lo pone en ejecución. */
+    public function iniciarPorAvance(User $actor, Mantenimiento $actual): void
+    {
+        if ($actual->estado !== EstadoMantenimiento::Aprobado) {
+            return;
+        }
+        $actual->forceFill(['estado' => EstadoMantenimiento::EnEjecucion, 'iniciado_at' => $actual->iniciado_at ?? now()])->save();
+        EventoMantenimiento::registrar($actor, 'mantenimiento.en_ejecucion', 'Inicio con el primer avance de una tarea.', ['mantenimiento_id' => $actual->id]);
+    }
+
+    /**
+     * Revisión de calidad del Supervisor (mantenimiento En revisión). Conforme, con toda la lista de verificación
+     * marcada, cierra el mantenimiento y, si es preventivo periódico, programa la siguiente ocurrencia. No conforme
+     * exige observaciones, reabre las tareas elegidas y devuelve el mantenimiento a ejecución.
+     *
+     * @param  list<string>  $lista  Puntos marcados de RevisionMantenimiento::LISTA.
+     * @param  list<int>  $reabrir  Tareas completadas que se reabren (no conforme).
+     */
+    public function revisar(User $actor, Mantenimiento $mantenimiento, bool $conforme, array $lista, ?string $observaciones, array $reabrir = []): RevisionMantenimiento
+    {
+        Gate::forUser($actor)->authorize('update', $mantenimiento);
+
+        return DB::transaction(function () use ($actor, $mantenimiento, $conforme, $lista, $observaciones, $reabrir) {
+            $actual = Mantenimiento::query()->lockForUpdate()->findOrFail($mantenimiento->id);
+            if ($actual->estado !== EstadoMantenimiento::EnRevision) {
+                throw ValidationException::withMessages(['revision' => 'Solo se revisa un mantenimiento enviado a revisión.']);
+            }
+            $lista = array_values(array_intersect(array_keys(RevisionMantenimiento::LISTA), $lista));
+            $observaciones = trim((string) $observaciones) === '' ? null : trim((string) $observaciones);
+            if ($conforme && count($lista) !== count(RevisionMantenimiento::LISTA)) {
+                throw ValidationException::withMessages(['lista' => 'Para cerrarlo como conforme marca todos los puntos de la lista de verificación.']);
+            }
+            $tareas = collect();
+            if (! $conforme) {
+                if ($observaciones === null) {
+                    throw ValidationException::withMessages(['observaciones' => 'Indica qué debe corregirse.']);
+                }
+                $tareas = $actual->tareas()->whereIn('id', $reabrir)->lockForUpdate()->get();
+                if ($tareas->isEmpty() && $actual->tareas()->exists()) {
+                    throw ValidationException::withMessages(['reabrir' => 'Elige al menos una tarea para reabrir.']);
+                }
+            }
+            $revision = new RevisionMantenimiento;
+            $revision->forceFill(['mantenimiento_id' => $actual->id, 'revisor_id' => $actor->id, 'conforme' => $conforme,
+                'lista' => $lista, 'observaciones' => $observaciones])->save();
+
+            if ($conforme) {
+                $actual->forceFill(['estado' => EstadoMantenimiento::Finalizado, 'finalizado_at' => now(),
+                    'resultado' => $observaciones ?? 'Revisión de calidad conforme.'])->save();
+                EventoMantenimiento::registrar($actor, 'mantenimiento.finalizado', 'Revisión conforme'.($observaciones ? ' — '.$observaciones : ''), ['mantenimiento_id' => $actual->id]);
+                $this->programarSiguiente($actor, $actual);
+            } else {
+                foreach ($tareas as $tarea) {
+                    $tarea->forceFill(['estado' => EstadoTareaTrabajo::Reabierta, 'completada_at' => null, 'reabierta_at' => now()])->save();
+                    EventoMantenimiento::registrar($actor, 'tarea.reabierta', $tarea->descripcion.' — '.$observaciones,
+                        ['mantenimiento_id' => $actual->id, 'tarea_trabajo_id' => $tarea->id]);
+                }
+                $actual->forceFill(['estado' => EstadoMantenimiento::EnEjecucion, 'revision_solicitada_at' => null])->save();
+                EventoMantenimiento::registrar($actor, 'mantenimiento.revision_no_conforme', $observaciones, ['mantenimiento_id' => $actual->id]);
+            }
+
+            return $revision;
+        });
+    }
+
+    /**
+     * Preventivo periódico cerrado: programa la siguiente fecha (dentro del fin de programación, si lo hay) con sus
+     * tareas como pendientes, desplazadas lo mismo que la fecha. Una sola siguiente ocurrencia por origen.
+     */
+    private function programarSiguiente(User $actor, Mantenimiento $cerrado): ?Mantenimiento
+    {
+        if ($cerrado->tipo !== TipoMantenimiento::Preventivo || $cerrado->periodicidad === PeriodicidadMantenimiento::Unica
+            || Mantenimiento::withTrashed()->where('mantenimiento_origen_id', $cerrado->id)->exists()) {
+            return null;
+        }
+        $base = CarbonImmutable::parse($cerrado->fecha_programada->toDateString());
+        $fecha = $cerrado->periodicidad->fechas($base, $base->addYears(2), 2)[1] ?? null;
+        if ($fecha === null || ($cerrado->fecha_fin_programacion && $fecha->gt(CarbonImmutable::parse($cerrado->fecha_fin_programacion->toDateString())))) {
+            return null;
+        }
+        $siguiente = new Mantenimiento;
+        $siguiente->forceFill([
+            'activo_id' => $cerrado->activo_id, 'tipo' => $cerrado->tipo, 'nombre' => $cerrado->nombre, 'descripcion' => $cerrado->descripcion,
+            'catalogo_actividad_id' => $cerrado->catalogo_actividad_id, 'periodicidad' => $cerrado->periodicidad,
+            'fecha_programada' => $fecha->toDateString(), 'fecha_fin_programacion' => $cerrado->fecha_fin_programacion?->toDateString(),
+            'supervisor_id' => $cerrado->supervisor_id, 'responsable_id' => $cerrado->responsable_id, 'estado' => EstadoMantenimiento::Programado,
+            'creado_por_id' => $actor->id, 'mantenimiento_origen_id' => $cerrado->id,
+        ])->save();
+        $siguiente->forceFill(['codigo' => sprintf('MNT-%06d', $siguiente->id)])->save();
+        $dias = (int) $base->diffInDays($fecha);
+        foreach ($cerrado->tareas()->orderBy('id')->get() as $tarea) {
+            $this->nuevaTarea($actor, $siguiente, ['descripcion' => $tarea->descripcion, 'responsable_id' => $tarea->responsable_id,
+                'fecha_prevista' => CarbonImmutable::parse($tarea->fecha_prevista->toDateString())->addDays($dias)->toDateString()]);
+        }
+        EventoMantenimiento::registrar($actor, 'mantenimiento.programado', 'Siguiente ocurrencia de '.$cerrado->codigo.' para el '.$fecha->format('d/m/Y'),
+            ['mantenimiento_id' => $siguiente->id]);
+        EventoMantenimiento::registrar($actor, 'mantenimiento.siguiente_programado', $siguiente->codigo.' · '.$fecha->format('d/m/Y'), ['mantenimiento_id' => $cerrado->id]);
+
+        return $siguiente;
     }
 
     public function eliminar(User $actor, Mantenimiento $mantenimiento, string $motivo): void

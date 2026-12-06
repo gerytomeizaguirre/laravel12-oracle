@@ -40,7 +40,7 @@
                 <p class="text-sm text-slate-600">{{ $t->descripcion }}</p>
                 <div><label class="mb-2 block text-sm font-medium" for="estado-{{ $t->id }}">Estado</label>
                     <select id="estado-{{ $t->id }}" name="estado" class="campo">
-                        @foreach(App\Enums\EstadoTareaTrabajo::cases() as $e)<option value="{{ $e->value }}" @selected($t->estado === $e)>{{ $e->etiqueta() }}</option>@endforeach
+                        @foreach(App\Enums\EstadoTareaTrabajo::seleccionables() as $e)<option value="{{ $e->value }}" @selected($t->estado === $e)>{{ $e->etiqueta() }}</option>@endforeach
                     </select></div>
                 <div><label class="mb-2 block text-sm font-medium" for="comentario-{{ $t->id }}">Comentario</label>
                     <textarea id="comentario-{{ $t->id }}" name="comentario" rows="3" maxlength="1000" class="campo">{{ $t->comentario }}</textarea></div>

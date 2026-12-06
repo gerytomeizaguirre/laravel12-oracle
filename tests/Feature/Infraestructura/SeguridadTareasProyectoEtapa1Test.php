@@ -262,6 +262,8 @@ class SeguridadTareasProyectoEtapa1Test extends TestCase
     public function test_tareas_de_mantenimiento_conservan_sus_reglas(): void
     {
         $tarea = $this->tareaDeMantenimiento();
+        // Versión reducida: el avance exige el mantenimiento aprobado o en ejecución.
+        $tarea->mantenimiento->forceFill(['estado' => 'aprobado'])->save();
         // Reasignación: regla del mantenimiento (Operador o Supervisor con el proceso del activo).
         $this->reasignar($tarea, $this->operadorAjeno->id)->assertSessionHasErrorsIn('reasignar'.$tarea->id, 'responsable_id');
         $this->reasignar($tarea, $this->operador2->id)->assertSessionHasNoErrors();

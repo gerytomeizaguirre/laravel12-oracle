@@ -39,6 +39,7 @@ Route::get('/mantenimientos/{mantenimiento}/editar', [MantenimientoController::c
 Route::put('/mantenimientos/{mantenimiento}', [MantenimientoController::class, 'update'])->name('mantenimientos.update');
 Route::patch('/mantenimientos/{mantenimiento}/responsable', [MantenimientoController::class, 'asignar'])->name('mantenimientos.responsable');
 Route::patch('/mantenimientos/{mantenimiento}/estado', [MantenimientoController::class, 'estado'])->name('mantenimientos.estado');
+Route::post('/mantenimientos/{mantenimiento}/revision', [MantenimientoController::class, 'revisar'])->name('mantenimientos.revision');
 Route::delete('/mantenimientos/{mantenimiento}', [MantenimientoController::class, 'destroy'])->name('mantenimientos.destroy');
 Route::patch('/mantenimientos/{mantenimiento}/restaurar', [MantenimientoController::class, 'restore'])->withTrashed()->name('mantenimientos.restore');
 Route::post('/mantenimientos/{mantenimiento}/tareas', [MantenimientoController::class, 'tarea'])->name('mantenimientos.tareas.store');

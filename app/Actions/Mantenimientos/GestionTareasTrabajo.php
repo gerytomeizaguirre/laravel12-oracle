@@ -77,9 +77,26 @@ class GestionTareasTrabajo
                     ->find(Proyecto::query()->whereKey($tarea->proyecto_id)->value('operacion_id'));
                 $vinculo = $orden === null ? null : TareaTrabajo::query()->whereKey($tarea->id)->value('actividad_id');
                 $actividad = $vinculo === null ? null : Actividad::query()->lockForUpdate()->find($vinculo);
+                // Mantenimiento antes que la tarea (mismo orden que cambiarEstado y revisar).
+                $mantenimientoId = TareaTrabajo::query()->whereKey($tarea->id)->value('mantenimiento_id');
+                $mantenimiento = $mantenimientoId === null ? null : Mantenimiento::query()->lockForUpdate()->findOrFail($mantenimientoId);
                 $actual = TareaTrabajo::query()->lockForUpdate()->findOrFail($tarea->id);
                 $this->exigirEjecucionDeProyecto($actual, $orden, $actividad, $archivo !== null);
                 $nuevo = EstadoTareaTrabajo::from($estado);
+                if ($nuevo === EstadoTareaTrabajo::Reabierta && $actual->estado !== EstadoTareaTrabajo::Reabierta) {
+                    throw ValidationException::withMessages(['estado' => 'Una tarea se reabre solo con la revisión de calidad del Supervisor.']);
+                }
+                // Versión reducida: el avance de una tarea de mantenimiento exige el mantenimiento aprobado o en
+                // ejecución; el primer avance de uno aprobado lo pone en ejecución.
+                if ($mantenimiento !== null) {
+                    if (! $mantenimiento->estado->admiteAvance()) {
+                        throw ValidationException::withMessages(['estado' => 'El mantenimiento '.$mantenimiento->codigo.' está «'.$mantenimiento->estado->etiqueta()
+                            .'»: el avance se registra cuando está aprobado o en ejecución.']);
+                    }
+                    if ($nuevo !== EstadoTareaTrabajo::Pendiente && $nuevo !== $actual->estado) {
+                        app(GestionMantenimientos::class)->iniciarPorAvance($actor, $mantenimiento);
+                    }
+                }
                 $cambios = ['estado' => $nuevo, 'completada_at' => $nuevo === EstadoTareaTrabajo::Completada ? ($actual->completada_at ?? now()) : null];
                 if ($comentario !== null && trim($comentario) !== '') {
                     $cambios['comentario'] = trim($comentario);

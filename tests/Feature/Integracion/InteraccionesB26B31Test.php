@@ -99,7 +99,7 @@ class InteraccionesB26B31Test extends TestCase
             '2028_12_10_000001_crear_politicas_sla', '2028_12_11_000001_agregar_verificacion_dos_pasos',
             '2028_12_12_000001_crear_documentos_activo', '2028_12_13_000001_agregar_permiso_trabajo',
             '2028_12_14_000001_crear_especialidades_tecnicas', '2028_12_15_000001_crear_encuestas_y_origenes_compra',
-            '2028_12_16_000001_agregar_sla_mantenimientos', '2029_01_01_000001_organizar_por_infraestructura'],
+            '2028_12_16_000001_agregar_sla_mantenimientos', '2029_01_01_000001_organizar_por_infraestructura', '2029_01_02_000001_ciclo_mantenimiento_revision'],
             DB::table('migrations')->where('migration', '>=', '2028_07_01')->orderBy('id')->pluck('migration')->all());
         $this->assertTrue(DB::table('migrations')->where('migration', '2028_03_02_000001_contratacion_independiente_d06')->exists());
         $this->assertTrue(\Schema::hasColumn('proveedores', 'tipo'));

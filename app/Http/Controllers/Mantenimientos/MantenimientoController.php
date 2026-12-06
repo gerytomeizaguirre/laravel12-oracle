@@ -18,6 +18,7 @@ use App\Models\CatalogoActividad;
 use App\Models\Mantenimiento;
 use App\Models\PresupuestoAnual;
 use App\Models\RegistroTiempo;
+use App\Models\RevisionMantenimiento;
 use App\Models\SolicitudCompra;
 use App\Models\User;
 use App\Policies\PresupuestoAnualPolicy;
@@ -144,10 +145,9 @@ class MantenimientoController extends Controller
             'movimientos' => $verCostos ? $mantenimiento->movimientos()->with('moneda')->orderBy('fecha')->orderBy('id')->get() : collect(),
             'presupuesto' => $presupuesto,
             'balance' => $presupuesto && $areaId ? $presupuesto->balanceArea($areaId) : null,
+            'revisiones' => $mantenimiento->revisiones()->with('revisor:id,name')->get(),
             'proximas' => $mantenimiento->periodicidad->fechas(CarbonImmutable::parse($mantenimiento->fecha_programada), $hasta, 12),
             'tiposMovimiento' => TipoMovimientoPresupuesto::operativos(),
-            // Equipos de campo: horas-persona vigentes registradas con el cronómetro (no es dato económico).
-            // Permiso de trabajo (D-36).
             // Compras pedidas desde este trabajo (solo las que la cuenta puede ver).
             'comprasTrabajo' => SolicitudCompra::query()->visiblePara($request->user())
                 ->whereIn('id', DB::table('origenes_solicitud_compra')->where('mantenimiento_id', $mantenimiento->id)->select('solicitud_compra_id'))
@@ -171,6 +171,25 @@ class MantenimientoController extends Controller
         $this->gestion->cambiarEstado($request->user(), $mantenimiento, $v['estado'], $v['comentario'] ?? null);
 
         return back()->with('status', 'Estado actualizado.');
+    }
+
+    /** Revisión de calidad del Supervisor: conforme cierra; no conforme reabre tareas y vuelve a ejecución. */
+    public function revisar(Request $request, Mantenimiento $mantenimiento): RedirectResponse
+    {
+        $v = $request->validateWithBag('revision', [
+            'resultado' => ['required', Rule::in(['conforme', 'no_conforme'])],
+            'lista' => ['nullable', 'array'], 'lista.*' => ['string', Rule::in(array_keys(RevisionMantenimiento::LISTA))],
+            'observaciones' => ['nullable', 'string', 'max:1000'],
+            'reabrir' => ['nullable', 'array'], 'reabrir.*' => ['integer', 'min:1'],
+        ]);
+        $conforme = $v['resultado'] === 'conforme';
+        $this->gestion->revisar($request->user(), $mantenimiento, $conforme, $v['lista'] ?? [], $v['observaciones'] ?? null,
+            array_map('intval', $v['reabrir'] ?? []));
+        $mantenimiento->refresh();
+
+        return back()->with('status', $conforme
+            ? 'Mantenimiento cerrado con revisión conforme.'.($mantenimiento->siguiente ? ' Siguiente ocurrencia: '.$mantenimiento->siguiente->codigo.'.' : '')
+            : 'Revisión no conforme: el mantenimiento vuelve a ejecución con las tareas reabiertas.');
     }
 
     public function destroy(Request $request, Mantenimiento $mantenimiento): RedirectResponse
