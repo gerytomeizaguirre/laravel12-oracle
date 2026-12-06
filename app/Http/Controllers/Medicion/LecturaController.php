@@ -10,8 +10,7 @@ use App\Http\Requests\Medicion\CorregirLecturaSolicitud;
 use App\Http\Requests\Medicion\RevisarLecturaSolicitud;
 use App\Models\Activo;
 use App\Models\LecturaMedidor;
-use App\Models\Proceso;
-use App\Queries\Medicion\FacultadesMedicion;
+use App\Support\Organizacion\AlcanceInfraestructura;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -20,15 +19,13 @@ use Illuminate\View\View;
 /** Fase 4 (D-03 §2.4): ficha, revisión independiente y corrección auditable de lecturas. */
 class LecturaController extends Controller
 {
-    /** Cola de revisión: lecturas pendientes de los procesos que el Supervisor tiene a cargo (no las propias). */
-    public function revision(Request $request, FacultadesMedicion $facultades): View
+    /** Cola de revisión: lecturas pendientes de las infraestructuras que el Supervisor tiene a cargo. */
+    public function revision(Request $request, AlcanceInfraestructura $alcance): View
     {
         Gate::authorize('revisarAlguna', LecturaMedidor::class);
         $actor = $request->user();
-        $procesos = Proceso::query()->visiblePara($actor)->whereIn('area_id', $actor->idsAreasSupervisadas() ?: [0])->get()
-            ->filter(fn (Proceso $p) => $facultades->supervisorDelProceso($actor, $p))->pluck('id');
         $lecturas = LecturaMedidor::query()->where('estado', EstadoLectura::EnRevision->value)
-            ->whereIn('activo_id', Activo::query()->whereIn('proceso_id', $procesos->all() ?: [0])->select('id'))
+            ->whereIn('activo_id', Activo::query()->whereIn('infraestructura_id', $alcance->gestionadas($actor) ?: [0])->select('id'))
             ->with(['medidor.variable', 'activoMedido:id,codigo,nombre', 'registradoPor:id,name'])
             ->orderBy('registrado_at')->paginate(20);
 

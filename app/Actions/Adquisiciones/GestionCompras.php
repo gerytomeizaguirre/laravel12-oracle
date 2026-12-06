@@ -584,7 +584,7 @@ class GestionCompras
             return null;
         }
         [$modelo, $proceso] = match ($tipo) {
-            'ticket' => [$t = Ticket::query()->find($id), $t?->proceso_id],
+            'ticket' => [$t = Ticket::query()->with('activo:id,proceso_id')->find($id), $t?->activo?->proceso_id],
             'mantenimiento' => [$m = Mantenimiento::query()->with('activo:id,proceso_id')->find($id), $m?->activo?->proceso_id],
             default => [null, null],
         };

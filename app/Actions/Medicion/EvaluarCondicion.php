@@ -28,7 +28,7 @@ class EvaluarCondicion
 
     public function evaluar(LecturaMedidor $lectura): ?AlertaCondicion
     {
-        $medidor = Medidor::query()->with(['variable', 'activoMedido.proceso'])->lockForUpdate()->findOrFail($lectura->medidor_id);
+        $medidor = Medidor::query()->with(['variable', 'activoMedido'])->lockForUpdate()->findOrFail($lectura->medidor_id);
         $valor = (string) $lectura->valor;
         [$condicion, $umbral] = match (true) {
             $medidor->umbral_maximo !== null && Medida::comparar($valor, (string) $medidor->umbral_maximo) > 0 => [CondicionAlerta::SobreMaximo, (string) $medidor->umbral_maximo],
@@ -59,7 +59,7 @@ class EvaluarCondicion
             'condicion' => $condicion->value, 'estado' => EstadoAlertaCondicion::Abierta->value,
         ]);
         $this->avisos->despuesDelCommit('condicion.alerta', 'alerta_condicion', $alerta->id, 'abierta',
-            $this->facultades->idsSupervisores($medidor->activoMedido->proceso), null,
+            $this->facultades->idsSupervisores($medidor->activoMedido), null,
             'Alerta de condición', "{$medidor->variable->nombre} del activo {$medidor->activoMedido->codigo}: {$condicion->etiqueta()}. Revisa la alerta y decide el seguimiento.");
 
         return $alerta;

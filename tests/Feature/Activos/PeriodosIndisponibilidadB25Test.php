@@ -4,21 +4,21 @@ namespace Tests\Feature\Activos;
 
 use App\Actions\Activos\GestionarIndisponibilidad;
 use App\Models\Activo;
-use App\Models\Area;
+use App\Models\InfraestructuraCritica;
 use App\Models\Mantenimiento;
 use App\Models\PeriodoIndisponibilidad;
-use App\Models\Proceso;
 use App\Models\User;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
+use Tests\Feature\Organizacion\ContextoInfraestructura;
 use Tests\TestCase;
 
 class PeriodosIndisponibilidadB25Test extends TestCase
 {
-    use ContextoActivos, RefreshDatabase;
+    use ContextoInfraestructura, RefreshDatabase;
 
     public function test_identificadores_numericos_con_tipos_distintos_conservan_identidad_exacta(): void
     {
@@ -32,9 +32,7 @@ class PeriodosIndisponibilidadB25Test extends TestCase
         $this->assertFalse($comparar->invoke(null, 42, 43));
     }
 
-    private Area $area;
-
-    private Proceso $proceso;
+    private InfraestructuraCritica $infraestructura;
 
     private Activo $activo;
 
@@ -44,12 +42,9 @@ class PeriodosIndisponibilidadB25Test extends TestCase
     {
         parent::setUp();
         $this->withoutVite();
-        $this->area = Area::factory()->create();
-        $this->proceso = $this->proceso(['area_id' => $this->area->id]);
-        $this->activo = $this->activo($this->proceso, $this->tipo([$this->proceso]));
-        $this->supervisor = User::factory()->rol('supervisor')->create(['area_id' => $this->area->id]);
-        $this->area->supervisores()->attach($this->supervisor);
-        $this->proceso->usuarios()->attach($this->supervisor, ['activo' => true]);
+        $this->supervisor = $this->crearSupervisor();
+        $this->infraestructura = $this->crearInfraestructura($this->supervisor);
+        $this->activo = $this->crearActivo($this->infraestructura);
     }
 
     private function apertura(?string $token = null): array
@@ -95,38 +90,35 @@ class PeriodosIndisponibilidadB25Test extends TestCase
         $gestion->cerrar($this->supervisor, $this->activo, $periodo, $token);
         $gestion->cerrar($this->supervisor, $this->activo, $periodo, $token);
         $this->assertSame(2, DB::table('eventos_auditoria')->where('entidad_tipo', 'periodo_indisponibilidad')->count());
-        $otro = $this->activo($this->proceso, $this->tipo([$this->proceso]));
+        $otro = $this->crearActivo($this->infraestructura);
         $this->actingAs($this->supervisor)->patch(route('activos.indisponibilidad.cerrar', [$otro, $periodo]),
             ['token_cierre' => (string) Str::uuid()])->assertNotFound();
     }
 
-    public function test_roles_no_operativos_y_supervisor_fuera_del_proceso_no_abren(): void
+    public function test_roles_no_operativos_y_supervisor_de_otra_infraestructura_no_abren(): void
     {
         $usuarios = [User::factory()->administrador()->create(), User::factory()->rol('operador')->create(),
-            User::factory()->rol('auditor')->create(), User::factory()->rol('supervisor')->create(['area_id' => $this->area->id])];
+            User::factory()->rol('auditor')->create(), $this->crearSupervisor()];
         foreach ($usuarios as $usuario) {
             $this->actingAs($usuario)->post(route('activos.indisponibilidad.store', $this->activo), $this->apertura())->assertForbidden();
         }
         $this->assertSame(0, PeriodoIndisponibilidad::count());
     }
 
-    public function test_auditor_asignado_ve_historial_pero_no_actua_y_ajeno_no_lo_ve(): void
+    public function test_auditor_ve_el_historial_pero_no_actua(): void
     {
         $periodo = app(GestionarIndisponibilidad::class)->abrir($this->supervisor, $this->activo, $this->apertura());
+        // Versión reducida: el Auditor consulta todas las infraestructuras y sus activos, en solo lectura.
         $auditor = User::factory()->rol('auditor')->create();
-        $this->proceso->usuarios()->attach($auditor, ['activo' => true]);
         $this->actingAs($auditor)->get(route('activos.indisponibilidad.index', $this->activo))->assertOk()->assertSee('Equipo sin energía');
         $this->patch(route('activos.indisponibilidad.cerrar', [$this->activo, $periodo]), ['token_cierre' => (string) Str::uuid()])->assertForbidden();
-        // Versión reducida: el Auditor consulta todas las infraestructuras y sus activos (docs/SIGO_VERSION_REDUCIDA.md §3).
-        $this->proceso->usuarios()->updateExistingPivot($auditor->id, ['activo' => false]);
-        $this->get(route('activos.indisponibilidad.index', $this->activo))->assertOk();
     }
 
-    public function test_proceso_inactivo_no_admite_apertura_pero_supervisor_puede_cerrar_periodo_existente(): void
+    public function test_activo_inhabilitado_no_admite_apertura_pero_supervisor_puede_cerrar_periodo_existente(): void
     {
         $gestion = app(GestionarIndisponibilidad::class);
         $periodo = $gestion->abrir($this->supervisor, $this->activo, $this->apertura());
-        $this->proceso->forceFill(['activo' => false])->save();
+        $this->activo->forceFill(['activo' => false])->save();
         $this->actingAs($this->supervisor)->post(route('activos.indisponibilidad.store', $this->activo), $this->apertura())->assertForbidden();
         $this->travel(1)->minutes();
         $gestion->cerrar($this->supervisor, $this->activo, $periodo, (string) Str::uuid());
@@ -144,8 +136,7 @@ class PeriodosIndisponibilidadB25Test extends TestCase
 
     public function test_operador_con_mantenimiento_abierto_del_activo_puede_abrir_pero_no_cerrar(): void
     {
-        $operador = User::factory()->rol('operador')->create(['area_id' => $this->area->id]);
-        $this->proceso->usuarios()->attach($operador, ['activo' => true]);
+        $operador = $this->crearOperador($this->infraestructura);
         // Sin trabajo sobre el activo no puede abrir un período.
         $this->actingAs($operador)->post(route('activos.indisponibilidad.store', $this->activo), $this->apertura())->assertForbidden();
         $mantenimiento = (new Mantenimiento)->forceFill(['activo_id' => $this->activo->id, 'tipo' => 'correctivo', 'nombre' => 'Falla de alimentación',
@@ -225,10 +216,10 @@ class PeriodosIndisponibilidadB25Test extends TestCase
         $this->assertSame(1, PeriodoIndisponibilidad::whereNull('fin_real_at')->count());
     }
 
-    public function test_revocacion_del_proceso_bloquea_nuevas_acciones_y_no_cambia_el_historial(): void
+    public function test_cambio_de_titular_bloquea_nuevas_acciones_y_no_cambia_el_historial(): void
     {
         $periodo = app(GestionarIndisponibilidad::class)->abrir($this->supervisor, $this->activo, $this->apertura());
-        $this->proceso->usuarios()->updateExistingPivot($this->supervisor->id, ['activo' => false]);
+        $this->infraestructura->forceFill(['supervisor_id' => $this->crearSupervisor()->id])->save();
         $this->actingAs($this->supervisor)->patch(route('activos.indisponibilidad.corregir', [$this->activo, $periodo]), [
             'causa' => 'Otra causa', 'programada' => '1', 'motivo' => 'Rectificación',
             'revision' => 1, 'token_envio' => (string) Str::uuid(),

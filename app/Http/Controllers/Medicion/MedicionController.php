@@ -44,7 +44,7 @@ class MedicionController extends Controller
             ->orderByDesc('medido_at')->orderByDesc('id')->paginate(20)->withQueryString();
 
         return view('medicion.activo', [
-            'activo' => $activo->load('proceso:id,codigo,nombre,area_id'),
+            'activo' => $activo->load('infraestructura:id,codigo,nombre'),
             'medidores' => $medidores,
             'ultimas' => $ultimas,
             'lecturas' => $lecturas,
@@ -66,7 +66,7 @@ class MedicionController extends Controller
     public function editMedidor(Medidor $medidor): View
     {
         Gate::authorize('view', $medidor);
-        $medidor->load(['variable', 'activoMedido:id,codigo,nombre,proceso_id', 'reemplaza:id,nombre', 'reemplazadoPor:id,nombre,reemplaza_medidor_id']);
+        $medidor->load(['variable', 'activoMedido:id,codigo,nombre,infraestructura_id', 'reemplaza:id,nombre', 'reemplazadoPor:id,nombre,reemplaza_medidor_id']);
 
         return view('medicion.medidor', ['medidor' => $medidor, 'ultima' => $medidor->ultimaValida()]);
     }
@@ -107,6 +107,6 @@ class MedicionController extends Controller
 
         return redirect()->route('lecturas.show', $lectura)->with('status', $lectura->estado === EstadoLectura::Valida
             ? 'Lectura registrada y válida.'
-            : 'Lectura registrada y pendiente de revisión independiente: no produce efectos hasta que otro Supervisor del proceso la valide.');
+            : 'Lectura registrada y pendiente de revisión independiente: no produce efectos hasta que otro Supervisor del activo la valide.');
     }
 }

@@ -22,7 +22,7 @@ class Ticket extends Model
     protected static function booted(): void
     {
         static::updating(function (Ticket $ticket): void {
-            if ($ticket->isDirty(['codigo', 'creado_por_id', 'created_at', 'proceso_id', 'subarea_id', 'activo_id', 'infraestructura_id', 'descripcion', 'titulo', 'ticket_anterior_id'])) {
+            if ($ticket->isDirty(['codigo', 'creado_por_id', 'created_at', 'activo_id', 'infraestructura_id', 'descripcion', 'titulo', 'ticket_anterior_id'])) {
                 throw new \LogicException('El reporte original y el código del ticket son permanentes.');
             }
         });
@@ -34,11 +34,6 @@ class Ticket extends Model
         return ['tipo' => TipoTicket::class, 'estado' => EstadoTicket::class, 'prioridad' => Prioridad::class,
             'clasificado_at' => 'datetime', 'cerrado_at' => 'datetime', 'evaluado_at' => 'datetime',
             'descartado_at' => 'datetime', 'resuelto_at' => 'datetime'];
-    }
-
-    public function proceso(): BelongsTo
-    {
-        return $this->belongsTo(Proceso::class);
     }
 
     public function activo(): BelongsTo
@@ -88,9 +83,7 @@ class Ticket extends Model
             Rol::Administrador, Rol::Auditor => null,
             Rol::Supervisor => $visibles === null ? null : $query->where(fn (Builder $q) => $q->where('creado_por_id', $actor->id)
                 ->orWhereIn('infraestructura_id', $visibles ?: [0])
-                ->orWhereHas('activo', fn (Builder $a) => $a->whereIn('infraestructura_id', $visibles ?: [0]))
-                // Transición: también por proceso visible, hasta eliminar áreas y procesos.
-                ->orWhereHas('proceso', fn (Builder $p) => $p->visiblePara($actor))),
+                ->orWhereHas('activo', fn (Builder $a) => $a->whereIn('infraestructura_id', $visibles ?: [0]))),
             Rol::Operador => $query->where(fn (Builder $q) => $q->where('creado_por_id', $actor->id)
                 ->orWhereHas('mantenimiento', fn (Builder $m) => $m->where('responsable_id', $actor->id)
                     ->orWhereHas('tareas', fn (Builder $t) => $t->asignadaA($actor->id)))),

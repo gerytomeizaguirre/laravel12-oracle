@@ -4,7 +4,7 @@
     <div class="mb-6 mt-5">
         <p class="font-mono text-sm text-blue-800">{{ $activo->codigo }}</p>
         <h1 class="titulo-pagina mt-1 break-words">Medidores y lecturas</h1>
-        <p class="mt-1 text-sm text-slate-600">{{ $activo->nombre }} · proceso {{ $activo->proceso->codigo }}. Las lecturas de uso acumulado alimentan los planes por uso; las de condición son informativas y pueden abrir alertas internas.</p>
+        <p class="mt-1 text-sm text-slate-600">{{ $activo->nombre }} · {{ $activo->infraestructura?->codigo }}. Las lecturas de uso acumulado alimentan los planes por uso; las de condición son informativas y pueden abrir alertas internas.</p>
     </div>
     <x-avisos />
 

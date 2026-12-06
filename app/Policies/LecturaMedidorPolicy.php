@@ -5,8 +5,8 @@ namespace App\Policies;
 use App\Enums\EstadoLectura;
 use App\Models\Activo;
 use App\Models\LecturaMedidor;
-use App\Models\Proceso;
 use App\Models\User;
+use App\Support\Organizacion\AlcanceInfraestructura;
 use App\Queries\Medicion\FacultadesMedicion;
 
 class LecturaMedidorPolicy
@@ -18,32 +18,32 @@ class LecturaMedidorPolicy
         return Activo::query()->visiblePara($actor)->whereKey($lectura->activo_id)->exists();
     }
 
-    /** Cola de revisión: Supervisores con algún proceso a cargo. */
+    /** Cola de revisión: Supervisores con alguna infraestructura a cargo. */
     public function revisarAlguna(User $actor): bool
     {
-        return $actor->activo && $actor->idsAreasSupervisadas() !== [];
+        return $actor->activo && app(AlcanceInfraestructura::class)->gestionadas($actor) !== [];
     }
 
     /**
-     * Valida, rechaza o devuelve: Supervisor del proceso distinto de quien registró la lectura y, si es una corrección,
+     * Valida, rechaza o devuelve: Supervisor del activo distinto de quien registró la lectura y, si es una corrección,
      * distinto también del autor de la lectura corregida (sin autoaprobación por la cadena de correcciones).
      */
     public function revisar(User $actor, LecturaMedidor $lectura): bool
     {
         return $lectura->estado === EstadoLectura::EnRevision && ! $this->esAutor($actor, $lectura)
-            && $this->facultades->supervisorDelProceso($actor, $this->proceso($lectura));
+            && $this->facultades->supervisorDelActivo($actor, $this->activo($lectura));
     }
 
     /**
      * CR-1 (D4-6): una lectura pendiente de revisión independiente no se corrige directamente: primero la revisa otro
-     * Supervisor del proceso. Una lectura válida la corrige el Supervisor del proceso; una devuelta, su autor (si
-     * conserva la facultad de registrar lecturas del activo) o el Supervisor del proceso.
+     * Supervisor del activo. Una lectura válida la corrige el Supervisor del activo; una devuelta, su autor (si
+     * conserva la facultad de registrar lecturas del activo) o el Supervisor del activo.
      */
     public function corregir(User $actor, LecturaMedidor $lectura): bool
     {
         return match ($lectura->estado) {
-            EstadoLectura::Valida => $this->facultades->supervisorDelProceso($actor, $this->proceso($lectura)),
-            EstadoLectura::Devuelta => $this->facultades->supervisorDelProceso($actor, $this->proceso($lectura))
+            EstadoLectura::Valida => $this->facultades->supervisorDelActivo($actor, $this->activo($lectura)),
+            EstadoLectura::Devuelta => $this->facultades->supervisorDelActivo($actor, $this->activo($lectura))
                 || ((int) $lectura->registrado_por_id === $actor->id && ($activo = Activo::query()->find($lectura->activo_id)) !== null
                     && $this->facultades->registraLecturas($actor, $activo)),
             default => false,
@@ -60,8 +60,8 @@ class LecturaMedidorPolicy
             && (int) LecturaMedidor::query()->whereKey($lectura->corrige_lectura_id)->value('registrado_por_id') === $actor->id;
     }
 
-    private function proceso(LecturaMedidor $lectura): ?Proceso
+    private function activo(LecturaMedidor $lectura): ?Activo
     {
-        return Proceso::query()->find(Activo::query()->whereKey($lectura->activo_id)->value('proceso_id'));
+        return Activo::query()->find($lectura->activo_id);
     }
 }

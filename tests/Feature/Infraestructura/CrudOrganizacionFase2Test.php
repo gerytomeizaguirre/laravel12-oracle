@@ -77,6 +77,8 @@ class CrudOrganizacionFase2Test extends TestCase
             'codigo' => 'INF-'.Str::upper(Str::random(5)), 'nombre' => 'Subestación norte', 'area_id' => $this->areaA->id,
             'criticidad' => 'alta', 'estado' => 'operativa',
         ])->assertSessionHasNoErrors();
+        // Versión reducida: el Supervisor del área de prueba es el titular de la infraestructura.
+        InfraestructuraCritica::query()->latest('id')->firstOrFail()->forceFill(['supervisor_id' => $this->supervisor->id])->save();
 
         return InfraestructuraCritica::query()->latest('id')->firstOrFail();
     }
@@ -211,8 +213,8 @@ class CrudOrganizacionFase2Test extends TestCase
         $respuesta = $this->falla($this->operador, $infra, ['activo_id' => $activo]);
         $ticket = Ticket::query()->sole();
         $respuesta->assertRedirect(route('tickets.show', $ticket));
-        $this->assertSame([$infra->id, (int) $activo, $this->elec->id, EstadoTicket::Registrado, 'falla', $this->operador->id],
-            [(int) $ticket->infraestructura_id, (int) $ticket->activo_id, (int) $ticket->proceso_id, $ticket->estado, $ticket->tipo->value, (int) $ticket->creado_por_id]);
+        $this->assertSame([$infra->id, (int) $activo, EstadoTicket::Registrado, 'falla', $this->operador->id],
+            [(int) $ticket->infraestructura_id, (int) $ticket->activo_id, $ticket->estado, $ticket->tipo->value, (int) $ticket->creado_por_id]);
         // No se crea ningún mantenimiento ni orden al reportar.
         $this->assertSame(0, DB::table('mantenimientos')->count());
         $evento = DB::table('eventos_auditoria')->where('accion', 'ticket.creado')->sole();

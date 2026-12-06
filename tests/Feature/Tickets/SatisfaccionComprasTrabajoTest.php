@@ -4,6 +4,7 @@ namespace Tests\Feature\Tickets;
 
 use App\Enums\EstadoTicket;
 use App\Models\Area;
+use App\Models\InfraestructuraCritica;
 use App\Models\Mantenimiento;
 use App\Models\Proceso;
 use App\Models\SolicitudCompra;
@@ -15,6 +16,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Tests\Feature\Activos\ContextoActivos;
+use Tests\Feature\Organizacion\ContextoInfraestructura;
 use Tests\TestCase;
 
 /**
@@ -23,7 +25,7 @@ use Tests\TestCase;
  */
 class SatisfaccionComprasTrabajoTest extends TestCase
 {
-    use ContextoActivos, RefreshDatabase;
+    use ContextoActivos, ContextoInfraestructura, RefreshDatabase;
 
     private User $admin;
 
@@ -39,6 +41,8 @@ class SatisfaccionComprasTrabajoTest extends TestCase
 
     private Proceso $otroProceso;
 
+    private InfraestructuraCritica $infraestructura;
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -52,6 +56,7 @@ class SatisfaccionComprasTrabajoTest extends TestCase
         $this->laura = User::factory()->rol('supervisor')->create(['name' => 'Laura Gómez', 'area_id' => $area->id]);
         $area->supervisores()->attach($this->laura->id);
         $area->aprobadores()->attach($this->laura->id, ['activo' => true, 'designado_por_id' => $this->admin->id]);
+        $this->infraestructura = $this->crearInfraestructura($this->laura, ['area_id' => $area->id]);
         $this->pedro = User::factory()->rol('operador')->create(['name' => 'Pedro Ruiz', 'area_id' => $area->id]);
         $this->sara = User::factory()->rol('operador')->create(['name' => 'Sara Solicitante', 'area_id' => $area->id]);
         foreach ([$this->laura, $this->pedro, $this->sara] as $u) {
@@ -66,7 +71,8 @@ class SatisfaccionComprasTrabajoTest extends TestCase
     private function ticketCerrado(string $titulo = 'Bomba sin presión'): Ticket
     {
         $t = (new Ticket)->forceFill(['codigo' => 'TCK-'.strtoupper((string) Str::ulid()), 'token_envio' => (string) Str::uuid(), 'tipo' => 'falla',
-            'titulo' => $titulo, 'descripcion' => 'La bomba principal no levanta presión.', 'proceso_id' => $this->proceso->id,
+            'titulo' => $titulo, 'descripcion' => 'La bomba principal no levanta presión.', 'infraestructura_id' => $this->infraestructura->id,
+            'activo_id' => $this->activo($this->proceso, $this->tipo([$this->proceso]), ['infraestructura_id' => $this->infraestructura->id])->id,
             'creado_por_id' => $this->sara->id, 'estado' => EstadoTicket::Resuelto, 'version' => 1, 'cerrado_at' => now(), 'resuelto_at' => now()]);
         $t->save();
 

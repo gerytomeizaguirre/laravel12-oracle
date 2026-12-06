@@ -95,9 +95,9 @@ class BandejaTickets
 
         $filas = collect($pagina->items());
         $tickets = Ticket::query()->whereIn('id', $filas->where('origen', 'ticket')->pluck('id'))
-            ->with(['proceso:id,codigo,nombre', 'activo:id,codigo,nombre', 'responsable:id,name', 'creadoPor:id,name'])->get()->keyBy('id');
+            ->with(['infraestructura:id,codigo,nombre', 'activo:id,codigo,nombre', 'responsable:id,name', 'creadoPor:id,name'])->get()->keyBy('id');
         $reportes = ReportePublico::query()->whereIn('id', $filas->where('origen', 'qr')->pluck('id'))
-            ->with(['activo:id,codigo,nombre,proceso_id', 'activo.proceso:id,codigo', 'mantenimiento:id,codigo'])->get()->keyBy('id');
+            ->with(['activo:id,codigo,nombre,infraestructura_id', 'mantenimiento:id,codigo'])->get()->keyBy('id');
 
         return $pagina->setCollection($filas->map(fn ($f) => [
             'origen' => $f->origen,

@@ -47,7 +47,7 @@ class RevisarLectura
             $lectura = LecturaMedidor::query()->lockForUpdate()->findOrFail($lectura->id);
             $autorOriginal = $lectura->corrige_lectura_id ? (int) LecturaMedidor::query()->whereKey($lectura->corrige_lectura_id)->value('registrado_por_id') : null;
             if ((int) $lectura->registrado_por_id === $actor->id || $autorOriginal === $actor->id) {
-                throw ValidationException::withMessages(['decision' => 'No puedes revisar una lectura que registraste tú: debe revisarla otro Supervisor del proceso.']);
+                throw ValidationException::withMessages(['decision' => 'No puedes revisar una lectura que registraste tú: debe revisarla otro Supervisor del activo.']);
             }
             Gate::forUser($actor)->authorize('revisar', $lectura);
             $nuevo = match ($decision) {

@@ -72,7 +72,7 @@ class SolicitudCompraController extends Controller
             $ticket = Ticket::query()->find($id);
 
             return $ticket && $request->user()->can('view', $ticket) ? ['tipo' => 'ticket', 'id' => $ticket->id, 'etiqueta' => 'Ticket '.$ticket->codigo.' · '.$ticket->titulo,
-                'proceso_id' => (int) $ticket->proceso_id, 'justificacion' => 'Para atender el ticket '.$ticket->codigo.': '.$ticket->titulo.'.'] : null;
+                'proceso_id' => (int) $ticket->activo?->proceso_id, 'justificacion' => 'Para atender el ticket '.$ticket->codigo.': '.$ticket->titulo.'.'] : null;
         }
         $mantenimiento = Mantenimiento::query()->with('activo:id,proceso_id,codigo')->find($id);
 

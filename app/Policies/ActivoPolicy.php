@@ -56,15 +56,15 @@ class ActivoPolicy
 
     public function abrirIndisponibilidad(User $actor, Activo $activo): bool
     {
-        return $activo->activo && $activo->proceso?->activo && $this->view($actor, $activo)
-            && ($this->facultades->supervisorDelProceso($actor, $activo->proceso)
+        return $activo->activo && $this->view($actor, $activo)
+            && ($this->facultades->supervisorDelActivo($actor, $activo)
                 || $this->facultades->operadorConMantenimientoAbierto($actor, $activo));
     }
 
     public function cerrarIndisponibilidad(User $actor, Activo $activo): bool
     {
         return $this->view($actor, $activo)
-            && $this->facultades->supervisorDelProceso($actor, $activo->proceso);
+            && $this->facultades->supervisorDelActivo($actor, $activo);
     }
 
     public function corregirIndisponibilidad(User $actor, Activo $activo): bool

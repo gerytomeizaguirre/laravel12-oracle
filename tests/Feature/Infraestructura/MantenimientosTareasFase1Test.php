@@ -56,7 +56,8 @@ class MantenimientosTareasFase1Test extends TestCase
             $this->elec->usuarios()->attach($u, ['activo' => true]);
         }
         $infra = new InfraestructuraCritica;
-        $infra->forceFill(['codigo' => 'INF-1', 'nombre' => 'Planta', 'area_id' => $area->id, 'criticidad' => 'alta', 'estado' => 'operativa', 'creado_por_id' => $this->admin->id])->save();
+        $infra->forceFill(['codigo' => 'INF-1', 'nombre' => 'Planta', 'area_id' => $area->id, 'criticidad' => 'alta', 'estado' => 'operativa', 'creado_por_id' => $this->admin->id,
+            'supervisor_id' => $this->supervisor->id])->save();
         $this->activo = $this->activo($this->elec, $tipo, ['codigo' => 'PLT-1', 'infraestructura_id' => $infra->id]);
     }
 
@@ -179,11 +180,14 @@ class MantenimientosTareasFase1Test extends TestCase
         $this->actingAs($this->supervisor)->delete(route('tareas-trabajo.destroy', $borrada), ['motivo' => 'Ya no aplica al plan', 'confirmacion' => '1'])->assertSessionHasNoErrors();
         $otraArea = Area::factory()->create(['nombre' => 'Área B']);
         $ajeno = $this->proceso(['codigo' => 'AJENO', 'area_id' => $otraArea->id]);
-        $ticket = fn (Proceso $p, string $titulo) => tap((new Ticket)->forceFill(['codigo' => 'TCK-'.strtoupper((string) Str::ulid()),
+        $infraAjena = (new InfraestructuraCritica)->forceFill(['codigo' => 'INF-AJ', 'nombre' => 'Otra planta', 'area_id' => $otraArea->id,
+            'criticidad' => 'alta', 'estado' => 'operativa', 'creado_por_id' => $this->admin->id]);
+        $infraAjena->save();
+        $ticket = fn (int $infraestructura, string $titulo, User $autor) => tap((new Ticket)->forceFill(['codigo' => 'TCK-'.strtoupper((string) Str::ulid()),
             'token_envio' => (string) Str::uuid(), 'tipo' => 'falla', 'titulo' => $titulo, 'descripcion' => 'Descripción de la falla reportada.',
-            'proceso_id' => $p->id, 'creado_por_id' => $p->is($ajeno) ? $this->admin->id : $this->operador->id, 'estado' => EstadoTicket::Registrado, 'version' => 1]))->save();
-        $ticket($this->elec, 'Breaker disparado en planta');
-        $ticket($ajeno, 'Falla de otra área');
+            'infraestructura_id' => $infraestructura, 'creado_por_id' => $autor->id, 'estado' => EstadoTicket::Registrado, 'version' => 1]))->save();
+        $ticket((int) $this->activo->infraestructura_id, 'Breaker disparado en planta', $this->operador);
+        $ticket($infraAjena->id, 'Falla de otra área', $this->admin);
         $this->travelTo(CarbonImmutable::create(2026, 3, 5, 9, 0, 0, Zona::ZONA));
 
         $html = $this->contenidoPrincipal($this->actingAs($this->supervisor)->get(route('dashboard'))->assertOk());

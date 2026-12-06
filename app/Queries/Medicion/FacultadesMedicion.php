@@ -5,35 +5,38 @@ namespace App\Queries\Medicion;
 use App\Enums\EstadoMantenimiento;
 use App\Enums\Rol;
 use App\Models\Activo;
+use App\Models\InfraestructuraCritica;
 use App\Models\Mantenimiento;
-use App\Models\Proceso;
 use App\Models\User;
+use App\Support\Organizacion\AlcanceInfraestructura;
 
 /**
- * Fase 4 (D-03 §2.5): facultades sobre medición. Reglas provisionales pendientes de ratificar:
- * - Supervisor del proceso (gestor): rol Supervisor, cuenta activa, asignación vigente al proceso y a cargo de su área;
- *   sin el Administrador.
- * - Registran lecturas el Supervisor del proceso y el Operador con acceso al proceso que es responsable de una
- *   mantenimiento abierto, o tiene una tarea asignada en él, sobre ese activo. El Administrador y el Auditor no registran lecturas.
- * - Revisa (valida o rechaza) un Supervisor del proceso distinto de quien registró: nunca la autoaprobación.
+ * Facultades sobre medición, por infraestructura crítica:
+ * - Supervisor del activo: el Supervisor en funciones (titular o sustituto vigente) de la infraestructura del activo.
+ * - Registran lecturas el Supervisor del activo y el Operador que trabaja en esa infraestructura y es responsable de un
+ *   mantenimiento abierto del activo, o tiene una tarea asignada en él. El Administrador y el Auditor no registran.
+ * - Revisa (valida o rechaza) un Supervisor del activo distinto de quien registró: nunca la autoaprobación.
  */
 class FacultadesMedicion
 {
-    public function supervisorDelProceso(User $actor, ?Proceso $proceso): bool
+    public function __construct(private AlcanceInfraestructura $alcance) {}
+
+    public function supervisorDelActivo(User $actor, ?Activo $activo): bool
     {
-        return $proceso !== null && $actor->activo && $actor->rolDefinido() === Rol::Supervisor && $proceso->area_id !== null
-            && $actor->tieneProcesoAsignado((int) $proceso->id) && $actor->supervisaArea((int) $proceso->area_id);
+        return $activo !== null && $activo->infraestructura_id !== null && $actor->activo && $actor->rolDefinido() === Rol::Supervisor
+            && $this->alcance->gestiona($actor, (int) $activo->infraestructura_id);
     }
 
-    /** Administrador o Supervisor del proceso: alta, umbrales y retiro de medidores. */
-    public function gestionaMedidores(User $actor, ?Proceso $proceso): bool
+    /** Administrador o Supervisor del activo: alta, umbrales y retiro de medidores. */
+    public function gestionaMedidores(User $actor, ?Activo $activo): bool
     {
-        return $actor->activo && ($actor->rolDefinido() === Rol::Administrador || $this->supervisorDelProceso($actor, $proceso));
+        return $actor->activo && ($actor->rolDefinido() === Rol::Administrador || $this->supervisorDelActivo($actor, $activo));
     }
 
     public function operadorConMantenimientoAbierto(User $actor, Activo $activo): bool
     {
-        if (! $actor->activo || $actor->rolDefinido() !== Rol::Operador || ! $actor->tieneProcesoAsignado((int) $activo->proceso_id)) {
+        if (! $actor->activo || $actor->rolDefinido() !== Rol::Operador || $activo->infraestructura_id === null
+            || ! in_array((int) $activo->infraestructura_id, $this->alcance->deTrabajo($actor), true)) {
             return false;
         }
 
@@ -46,22 +49,15 @@ class FacultadesMedicion
 
     public function registraLecturas(User $actor, Activo $activo): bool
     {
-        $proceso = Proceso::query()->find($activo->proceso_id);
-
-        return $this->supervisorDelProceso($actor, $proceso) || $this->operadorConMantenimientoAbierto($actor, $activo);
+        return $this->supervisorDelActivo($actor, $activo) || $this->operadorConMantenimientoAbierto($actor, $activo);
     }
 
-    /** @return list<int> Supervisores del proceso (destinatarios de avisos internos), sin el actor. */
-    public function idsSupervisores(Proceso $proceso, ?User $excluido = null): array
+    /** @return list<int> Supervisor en funciones de la infraestructura del activo (destinatario de avisos), sin el actor. */
+    public function idsSupervisores(Activo $activo, ?User $excluido = null): array
     {
-        if ($proceso->area_id === null) {
-            return [];
-        }
+        $infraestructura = $activo->infraestructura_id === null ? null : InfraestructuraCritica::query()->find($activo->infraestructura_id);
+        $supervisor = $infraestructura === null ? null : $this->alcance->supervisorEnFunciones($infraestructura);
 
-        return User::query()->where('activo', true)->where('rol', Rol::Supervisor->value)
-            ->whereHas('areasSupervisadas', fn ($q) => $q->whereKey($proceso->area_id))
-            ->orderBy('id')->get()
-            ->filter(fn (User $u) => $u->id !== $excluido?->id && $u->tieneProcesoAsignado((int) $proceso->id))
-            ->pluck('id')->values()->all();
+        return $supervisor !== null && $supervisor->activo && $supervisor->id !== $excluido?->id ? [(int) $supervisor->id] : [];
     }
 }

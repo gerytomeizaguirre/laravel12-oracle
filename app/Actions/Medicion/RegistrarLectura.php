@@ -121,7 +121,7 @@ class RegistrarLectura
 
         if ($estado === EstadoLectura::EnRevision) {
             $this->avisos->despuesDelCommit('lectura.revision', 'lectura_medidor', $lectura->id, 'en_revision',
-                $this->facultades->idsSupervisores($medidor->activoMedido->proceso, $actor), $actor,
+                $this->facultades->idsSupervisores($medidor->activoMedido, $actor), $actor,
                 'Lectura pendiente de revisión', "Lectura de {$medidor->variable->nombre} del activo {$medidor->activoMedido->codigo} pendiente de revisión independiente.");
         }
 

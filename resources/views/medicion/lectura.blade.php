@@ -32,7 +32,7 @@
 
     @if($lectura->estado === \App\Enums\EstadoLectura::EnRevision)
         @cannot('revisar', $lectura)
-            <p class="panel mb-6 text-sm text-slate-600">Pendiente de revisión independiente: la valida, rechaza o devuelve un Supervisor del proceso distinto de quien la registró. Mientras tanto no produce efectos ni se corrige.</p>
+            <p class="panel mb-6 text-sm text-slate-600">Pendiente de revisión independiente: la valida, rechaza o devuelve un Supervisor de la infraestructura distinto de quien la registró. Mientras tanto no produce efectos ni se corrige.</p>
         @endcannot
     @endif
 

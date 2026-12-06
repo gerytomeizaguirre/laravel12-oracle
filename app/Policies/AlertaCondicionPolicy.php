@@ -5,11 +5,11 @@ namespace App\Policies;
 use App\Enums\Rol;
 use App\Models\Activo;
 use App\Models\AlertaCondicion;
-use App\Models\Proceso;
 use App\Models\User;
+use App\Support\Organizacion\AlcanceInfraestructura;
 use App\Queries\Medicion\FacultadesMedicion;
 
-/** Fase 4 (D-08 §3.3): alertas de condición. Consulta según el activo; decide el Supervisor del proceso. */
+/** Fase 4 (D-08 §3.3): alertas de condición. Consulta según el activo; decide el Supervisor del activo. */
 class AlertaCondicionPolicy
 {
     public function __construct(private FacultadesMedicion $facultades) {}
@@ -26,20 +26,21 @@ class AlertaCondicionPolicy
 
     public function decidir(User $actor, AlertaCondicion $alerta): bool
     {
-        return $alerta->estado->abierta() && $this->facultades->supervisorDelProceso($actor, $this->proceso($alerta));
+        return $alerta->estado->abierta() && $this->facultades->supervisorDelActivo($actor, $this->activo($alerta));
     }
 
-    /** Seguimiento: Supervisor del proceso u Operador con acceso al proceso del activo. */
+    /** Seguimiento: Supervisor del activo u Operador que trabaja en su infraestructura. */
     public function anotar(User $actor, AlertaCondicion $alerta): bool
     {
-        $proceso = $this->proceso($alerta);
+        $activo = $this->activo($alerta);
 
-        return $this->facultades->supervisorDelProceso($actor, $proceso)
-            || ($actor->activo && $actor->rolDefinido() === Rol::Operador && $proceso && $actor->tieneProcesoAsignado((int) $proceso->id));
+        return $this->facultades->supervisorDelActivo($actor, $activo)
+            || ($actor->activo && $actor->rolDefinido() === Rol::Operador && $activo?->infraestructura_id !== null
+                && in_array((int) $activo->infraestructura_id, app(AlcanceInfraestructura::class)->deTrabajo($actor), true));
     }
 
-    private function proceso(AlertaCondicion $alerta): ?Proceso
+    private function activo(AlertaCondicion $alerta): ?Activo
     {
-        return Proceso::query()->find(Activo::query()->whereKey($alerta->activo_id)->value('proceso_id'));
+        return Activo::query()->find($alerta->activo_id);
     }
 }

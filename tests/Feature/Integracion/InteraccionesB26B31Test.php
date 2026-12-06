@@ -36,7 +36,7 @@ class InteraccionesB26B31Test extends TestCase
             '2028_12_14_000001_crear_especialidades_tecnicas', '2028_12_15_000001_crear_encuestas_y_origenes_compra',
             '2028_12_16_000001_agregar_sla_mantenimientos', '2029_01_01_000001_organizar_por_infraestructura', '2029_01_02_000001_ciclo_mantenimiento_revision', '2029_01_03_000001_operadores_tarea_trabajo', '2029_01_04_000001_tickets_simplificados', '2029_01_05_000001_inventario_por_infraestructura', '2029_01_06_000001_solicitudes_material', '2029_01_07_000001_defectos_material', '2029_01_08_000001_transferencias_solicitadas', '2029_01_09_000001_reclamos_proveedor', '2029_01_10_000001_finanzas_por_infraestructura', '2029_01_11_000001_proyectos_infraestructura', '2029_01_12_000001_avisos_riesgo',
             // Versión reducida: retiro de las tablas de los módulos anteriores (destructiva, sin reversión).
-            '2029_01_13_000001_retirar_modulos_anteriores'],
+            '2029_01_13_000001_retirar_modulos_anteriores', '2029_01_14_000001_tickets_sin_proceso'],
             DB::table('migrations')->where('migration', '>=', '2028_07_01')->orderBy('id')->pluck('migration')->all());
         $this->assertTrue(DB::table('migrations')->where('migration', '2028_03_02_000001_contratacion_independiente_d06')->exists());
         $this->assertTrue(\Schema::hasColumn('proveedores', 'tipo'));

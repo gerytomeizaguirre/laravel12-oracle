@@ -37,7 +37,7 @@ class GestionTickets
             $ticket = (new Ticket)->forceFill([
                 'codigo' => 'TCK-'.strtoupper((string) Str::ulid()), 'token_envio' => $datos['token_envio'],
                 'tipo' => TipoTicket::from($datos['tipo']), 'titulo' => $datos['titulo'], 'descripcion' => $datos['descripcion'],
-                'proceso_id' => $activo->proceso_id, 'subarea_id' => $activo->subarea_id, 'activo_id' => $activo->id,
+                'activo_id' => $activo->id,
                 'infraestructura_id' => $activo->infraestructura_id, 'creado_por_id' => $actor->id,
                 'estado' => EstadoTicket::Registrado, 'version' => 1,
             ]);

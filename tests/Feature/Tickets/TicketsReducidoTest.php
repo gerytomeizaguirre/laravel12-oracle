@@ -65,6 +65,11 @@ class TicketsReducidoTest extends TestCase
         $hidro->usuarios()->attach($this->operadorAjeno, ['activo' => true]);
         $dc = $this->infra('DC-1', $area);
         $planta = $this->infra('PL-1', $otra);
+        // Versión reducida: el Supervisor titular de cada infraestructura evalúa sus tickets.
+        $dc->forceFill(['supervisor_id' => $this->supervisor->id])->save();
+        $planta->forceFill(['supervisor_id' => $this->ajeno->id])->save();
+        $this->operador->forceFill(['infraestructura_base_id' => $dc->id])->save();
+        $this->operadorAjeno->forceFill(['infraestructura_base_id' => $planta->id])->save();
         $this->activo = $this->activo($elec, $this->tipo([$elec]), ['codigo' => 'UPS-1', 'nombre' => 'UPS principal', 'infraestructura_id' => $dc->id]);
         $this->activoAjeno = $this->activo($hidro, $this->tipo([$hidro]), ['codigo' => 'BOM-1', 'nombre' => 'Bomba', 'infraestructura_id' => $planta->id]);
     }
@@ -94,8 +99,7 @@ class TicketsReducidoTest extends TestCase
             ->assertSee('value="'.$this->activo->id.'" selected', false);
         $this->registrar($this->operador, $this->activo)->assertRedirect();
         $ticket = Ticket::query()->sole();
-        $this->assertSame(['registrado', $this->activo->infraestructura_id, $this->activo->proceso_id],
-            [$ticket->estado->value, $ticket->infraestructura_id, $ticket->proceso_id]);
+        $this->assertSame(['registrado', $this->activo->infraestructura_id], [$ticket->estado->value, $ticket->infraestructura_id]);
         $this->assertSame(1, DB::table('eventos_auditoria')->where('accion', 'ticket.creado')->count());
 
         // Alcance: el Supervisor ajeno no lo ve; el Auditor y el Administrador sí, sin decidir.

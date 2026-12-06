@@ -36,7 +36,7 @@ class SustituirMedidor
         }
 
         [$nuevo, $inicial] = DB::transaction(function () use ($actor, $anterior, $datos, $motivo) {
-            $anterior = Medidor::query()->with(['variable', 'activoMedido.proceso'])->lockForUpdate()->findOrFail($anterior->id);
+            $anterior = Medidor::query()->with(['variable', 'activoMedido'])->lockForUpdate()->findOrFail($anterior->id);
             Gate::forUser($actor)->authorize('sustituir', $anterior);
             if (! $anterior->esUso()) {
                 throw ValidationException::withMessages(['lectura_final' => 'Solo los medidores de uso acumulado se sustituyen con continuidad de uso. Un medidor de condición se retira y se crea otro.']);
@@ -62,7 +62,7 @@ class SustituirMedidor
                 'reemplaza_medidor_id' => $anterior->id, 'base_valor' => $inicialValor, 'base_acumulado' => $acumulado, 'creado_por_id' => $actor->id,
             ]);
             $nuevo->save();
-            $nuevo->load(['variable', 'activoMedido.proceso']);
+            $nuevo->load(['variable', 'activoMedido']);
             $inicial = $this->lecturas->insertar($actor, $nuevo, $inicialValor, null, OrigenLectura::SustitucionInicial, $motivo,
                 medidoUtc: $instalado);
             $this->auditoria->registrarMedicion('medidor.sustituido', 'medidor', $anterior->id, $actor, ['activo', 'sustitucion'], [

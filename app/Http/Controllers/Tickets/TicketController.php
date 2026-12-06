@@ -75,7 +75,7 @@ class TicketController extends Controller
     public function show(Request $request, Ticket $ticket): View
     {
         Gate::authorize('view', $ticket);
-        $ticket->load(['activo:id,codigo,nombre,infraestructura_id,proceso_id,subarea_id,activo', 'infraestructura:id,codigo,nombre', 'creadoPor:id,name',
+        $ticket->load(['activo:id,codigo,nombre,infraestructura_id,activo', 'infraestructura:id,codigo,nombre', 'creadoPor:id,name',
             'evaluadoPor:id,name', 'mantenimiento:id,codigo,estado,responsable_id']);
         $puedeDecidir = $request->user()->can('decidir', $ticket);
 
@@ -119,8 +119,6 @@ class TicketController extends Controller
         $alcance = app(AlcanceInfraestructura::class);
 
         return User::query()->where('activo', true)->where('rol', Rol::Operador->value)->orderBy('name')->get(['id', 'name', 'rol', 'infraestructura_base_id'])
-            ->filter(fn (User $u) => ($infraestructura !== null && in_array((int) $infraestructura, $alcance->deTrabajo($u), true))
-                // Transición: también el criterio anterior por proceso asignado (como GestionMantenimientos::operadorApto).
-                || ($ticket->activo !== null && $u->tieneProcesoAsignado((int) $ticket->activo->proceso_id)))->values();
+            ->filter(fn (User $u) => $infraestructura !== null && in_array((int) $infraestructura, $alcance->deTrabajo($u), true))->values();
     }
 }

@@ -40,7 +40,7 @@ class CorregirLectura
         }
 
         $nueva = DB::transaction(function () use ($actor, $original, $datos, $motivo) {
-            $medidor = Medidor::query()->with(['variable', 'activoMedido.proceso'])->lockForUpdate()->findOrFail($original->medidor_id);
+            $medidor = Medidor::query()->with(['variable', 'activoMedido'])->lockForUpdate()->findOrFail($original->medidor_id);
             $original = LecturaMedidor::query()->lockForUpdate()->findOrFail($original->id);
             Gate::forUser($actor)->authorize('corregir', $original);
             $usada = AlertaCondicion::query()->where('lectura_medidor_id', $original->id)->orWhere('ultima_lectura_id', $original->id)->exists();
