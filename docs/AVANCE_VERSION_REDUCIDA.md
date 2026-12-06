@@ -54,12 +54,23 @@ Notas:
 - Regresión completa tras la tanda B: 76/76 archivos de prueba (las pruebas de los módulos retirados se eliminaron;
   se añadió `ReportesVersionReducidaTest`, con PDF y XLSX reales).
 
+- **Migración destructiva final, parte 1 (commit `8509e0e`):** `2029_01_13_000001_retirar_modulos_anteriores` borra
+  las 94 tablas de los módulos retirados (la base pasa de 173 a 79 tablas) y las referencias a ellas en las tablas que
+  se conservan; el QR solo admite activos y el préstamo de operador puede referir un proyecto de infraestructura. No
+  tiene reversión: antes de aplicarla sobre datos reales hace falta un respaldo verificado. En el código, `App\Support\Zona`
+  sustituye a `Operacion::ZONA`/`hoy()` y se retiraron los 68 modelos de esos módulos. La cobertura preventiva de un
+  activo se calcula solo con sus mantenimientos preventivos vigentes, y un operador registra lecturas o abre un período
+  de indisponibilidad si tiene un mantenimiento abierto o una tarea asignada en ese activo.
+- Regresión completa tras la parte 1: 75/75 archivos de prueba.
+
 ## Pendiente
 
-1. **Migración final destructiva** (requiere revisión y autorización antes de aplicarse a datos): tablas de los
-   módulos eliminados, áreas, subáreas y procesos; retiro de sus modelos (mover `ZONA`/`hoy()` a un soporte propio)
-   y del respaldo transitorio de acceso por área y proceso.
-2. **Pendientes menores:** pasar compras y el presupuesto por área a la infraestructura (hoy siguen por área y
-   proceso), limitar la solicitud de compra a operadores, unir el reporte anónimo por QR con los tickets, quitar el
-   filtro «proyecto» de los reportes y la relación `proyecto` de los registros de tiempo y movimientos anteriores.
-3. **Publicación:** push y despliegue cuando el usuario lo autorice (posiblemente en un sitio nuevo).
+El detalle, por fases y en orden, está en `docs/PLAN_CIERRE_VERSION_REDUCIDA.md`.
+
+1. **Migración destructiva final, parte 2:** pasar a la infraestructura los módulos que aún usan áreas, subáreas y
+   procesos (acceso, usuarios, activos y tipos, proveedores sin homologación, compras, materiales, presupuesto, medición,
+   tickets y reportes) y después borrar esas tablas; retirar el respaldo transitorio de acceso por área y proceso.
+2. **Pendientes menores:** limitar la solicitud de compra a operadores, unir el reporte anónimo por QR con los tickets,
+   renombrar los permisos `recursos.*` y limpiar los permisos de módulos retirados en `Rol`.
+3. **Verificación, documentación y publicación:** push y despliegue cuando el usuario lo autorice (posiblemente en un
+   sitio nuevo), con respaldo previo.
