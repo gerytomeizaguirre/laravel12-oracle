@@ -10,7 +10,7 @@ use App\Actions\Proyectos\CrearProyecto;
 use App\Actions\Proyectos\GestionarDesignacionContractual;
 use App\Actions\Proyectos\GestionContratos;
 use App\Actions\Proyectos\GestionProveedores;
-use App\Actions\Tickets\RegistrarTicket;
+use App\Actions\Tickets\GestionTickets;
 use App\Enums\EstadoTareaTrabajo;
 use App\Models\Activo;
 use App\Models\Area;
@@ -230,19 +230,17 @@ class DemoAmpliacionSeeder extends Seeder
         }
 
         // Tickets internos (módulo de tickets).
-        $registrar = app(RegistrarTicket::class);
+        $registrar = app(GestionTickets::class);
         foreach ([
             [$this->pedro, $elec, Activo::query()->where('codigo', 'DEMO-PLT-01')->firstOrFail(), 'falla', 'Planta eléctrica no transfiere automáticamente'],
             [$this->pedro, $clima, Activo::query()->where('codigo', 'DEMO-AAC-01')->firstOrFail(), 'falla', 'Aire del laboratorio 2 con ruido excesivo'],
             [$this->maria, $hidro, $bomba, 'falla', 'Baja presión en el bloque de aulas'],
             [$this->jose, $tic, $camara, 'solicitud', 'Instalar cámara adicional en el parqueo'],
-            [$this->laura, $obras, null, 'solicitud', 'Señalización provisional en la zona de obra'],
             [$this->jose, $tic, $servidor, 'falla', 'Corte intermitente de red en el piso 3'],
         ] as [$autor, $proceso, $activo, $tipo, $titulo]) {
             if (! Ticket::query()->where('titulo', $titulo.' (demo)')->exists()) {
-                $registrar->ejecutar($autor, ['token_envio' => (string) Str::uuid(), 'tipo' => $tipo, 'titulo' => $titulo.' (demo)',
-                    'descripcion' => $titulo.'. Reporte demostrativo registrado para la presentación.', 'proceso_id' => $proceso->id,
-                    'subarea_id' => null, 'activo_id' => $activo?->id]);
+                $registrar->registrar($autor, ['token_envio' => (string) Str::uuid(), 'tipo' => $tipo, 'titulo' => $titulo.' (demo)',
+                    'descripcion' => $titulo.'. Reporte demostrativo registrado para la presentación.', 'activo_id' => $activo->id]);
             }
         }
 

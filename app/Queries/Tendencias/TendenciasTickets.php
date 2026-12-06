@@ -2,13 +2,10 @@
 
 namespace App\Queries\Tendencias;
 
-use App\Enums\DecisionVerificacionTicket;
 use App\Enums\EstadoTicket;
-use App\Models\AsignacionTicket;
-use App\Models\OrdenCorrectiva;
+use App\Models\Mantenimiento;
 use App\Models\Ticket;
 use App\Models\User;
-use App\Models\VerificacionTicket;
 use App\Support\Tendencias\FiltrosTendencia;
 use App\Support\Tendencias\GrupoTendencias;
 use Illuminate\Database\Eloquent\Builder;
@@ -32,7 +29,7 @@ class TendenciasTickets extends GrupoTendencias
 
     public function descripcion(): string
     {
-        return 'Tickets registrados, asignaciones, cierres conformes y derivaciones a correctivo por intervalo; estado actual.';
+        return 'Tickets registrados, resueltos y con correctivo por intervalo; estado actual.';
     }
 
     public function autorizado(User $actor): bool
@@ -51,17 +48,11 @@ class TendenciasTickets extends GrupoTendencias
         return [
             $this->hechosPorInstante('registrados', 'Tickets registrados', $tickets, 'tickets.created_at', $filtros,
                 'Tickets cuyo registro ocurrió en el intervalo.', 'tickets', 'Instante de registro (created_at)', 'tickets'),
-            $this->hechosPorInstante('asignaciones', 'Asignaciones registradas', AsignacionTicket::query()->whereIn('ticket_id', $ids()),
-                'asignaciones_ticket.created_at', $filtros,
-                'Asignaciones y reasignaciones registradas en el intervalo (eventos: un ticket reasignado cuenta una vez por asignación).',
-                'asignaciones_ticket', 'Instante de la asignación', 'asignaciones'),
-            $this->hechosPorInstante('cierres', 'Cierres conformes', VerificacionTicket::query()->whereIn('ticket_id', $ids())
-                ->where('decision', DecisionVerificacionTicket::Conforme->value), 'verificaciones_ticket.created_at', $filtros,
-                'Verificaciones «conforme» que cerraron un ticket en el intervalo (eventos: un ticket reabierto y cerrado de nuevo cuenta dos veces).',
-                'verificaciones_ticket', 'Instante de la verificación', 'cierres'),
-            $this->hechosPorInstante('derivados', 'Derivados a orden correctiva', OrdenCorrectiva::query()->whereIn('ticket_id', $ids()),
-                'ordenes_correctivas.created_at', $filtros,
-                'Tickets derivados a una orden correctiva en el intervalo.', 'ordenes_correctivas (con ticket)', 'Instante de la derivación', 'tickets'),
+            $this->hechosPorInstante('cierres', 'Tickets resueltos', (clone $tickets)->whereNotNull('tickets.resuelto_at'), 'tickets.resuelto_at', $filtros,
+                'Tickets resueltos por el cierre de su correctivo en el intervalo.', 'tickets', 'Instante de la resolución', 'tickets'),
+            $this->hechosPorInstante('derivados', 'Con correctivo generado', Mantenimiento::query()->whereIn('id', (clone $tickets)->whereNotNull('tickets.mantenimiento_id')->select('tickets.mantenimiento_id')),
+                'mantenimientos.created_at', $filtros,
+                'Correctivos generados desde un ticket en el intervalo.', 'mantenimientos (desde ticket)', 'Instante de generación', 'tickets'),
             $this->estadoActualPorCreacion('estado_actual', 'Estado actual de los tickets, por intervalo de registro', $tickets, 'tickets.created_at',
                 'tickets.estado', $estados, $filtros, 'De los tickets registrados en cada intervalo, cuántos están HOY en cada estado.', 'tickets'),
         ];

@@ -222,7 +222,7 @@ class HistorialMovimientosReservaE22Test extends TestCase
             '2028_12_10_000001_crear_politicas_sla.php', '2028_12_11_000001_agregar_verificacion_dos_pasos.php',
             '2028_12_12_000001_crear_documentos_activo.php', '2028_12_13_000001_agregar_permiso_trabajo.php',
             '2028_12_14_000001_crear_especialidades_tecnicas.php', '2028_12_15_000001_crear_encuestas_y_origenes_compra.php',
-            '2028_12_16_000001_agregar_sla_mantenimientos.php', '2029_01_01_000001_organizar_por_infraestructura.php', '2029_01_02_000001_ciclo_mantenimiento_revision.php', '2029_01_03_000001_operadores_tarea_trabajo.php'],
+            '2028_12_16_000001_agregar_sla_mantenimientos.php', '2029_01_01_000001_organizar_por_infraestructura.php', '2029_01_02_000001_ciclo_mantenimiento_revision.php', '2029_01_03_000001_operadores_tarea_trabajo.php', '2029_01_04_000001_tickets_simplificados.php'],
             array_values(array_slice($nombres, array_search(self::MIGRACION, $nombres, true) + 1)));
         $this->assertGreaterThan(0, strcmp(self::MIGRACION, '2027_10_15_000001_crear_notificaciones_m112.php'));
     }

@@ -97,10 +97,10 @@ class IndicadoresOficiales
 
         return [
             'registrados' => $base()->where('tickets.created_at', '>=', $inicio)->where('tickets.created_at', '<', $fin)->count(),
-            'resueltos_verificados' => $base()->where('tickets.estado', EstadoTicket::Cerrado->value)
+            'resueltos_verificados' => $base()->where('tickets.estado', EstadoTicket::Resuelto->value)
                 ->where('tickets.cerrado_at', '>=', $inicio)->where('tickets.cerrado_at', '<', $fin)->count(),
-            'abiertos' => $base()->where('tickets.estado', '!=', EstadoTicket::Cerrado->value)->count(),
-            'pendientes_verificacion' => $base()->where('tickets.estado', EstadoTicket::PendienteVerificacion->value)->count(),
+            'abiertos' => $base()->whereNotIn('tickets.estado', [EstadoTicket::Resuelto->value, EstadoTicket::Descartado->value])->count(),
+            'pendientes_verificacion' => $base()->whereIn('tickets.estado', [EstadoTicket::Registrado->value, EstadoTicket::EnEvaluacion->value])->count(),
         ];
     }
 

@@ -72,7 +72,7 @@ class DemoSeederTest extends TestCase
         $this->assertSame(1, Moneda::count());
         $this->assertGreaterThanOrEqual(7, Proyecto::count());
         $this->assertGreaterThanOrEqual(7, Contrato::count());
-        $this->assertGreaterThanOrEqual(7, Ticket::count());
+        $this->assertGreaterThanOrEqual(6, Ticket::count());
         $this->assertGreaterThanOrEqual(7, ReportePublico::count());
         foreach (Activo::query()->where('codigo', 'like', 'DEMO-%')->get() as $activo) {
             $this->assertGreaterThanOrEqual(7, Mantenimiento::query()->where('activo_id', $activo->id)

@@ -237,35 +237,32 @@ class IndicadoresOficialesB16Test extends TestCase
     {
         $ticket = function (Proceso $proceso, EstadoTicket $estado, string $creado, ?string $cerrado = null, ?User $responsable = null): Ticket {
             $t = (new Ticket)->forceFill(['codigo' => 'TCK-'.strtoupper((string) Str::ulid()), 'token_envio' => (string) Str::uuid(), 'tipo' => 'falla',
-                'titulo' => 'Falla', 'descripcion' => 'Falla registrada.', 'proceso_id' => $proceso->id, 'creado_por_id' => $this->laura->id,
+                'titulo' => 'Falla', 'descripcion' => 'Falla registrada.', 'proceso_id' => $proceso->id, 'creado_por_id' => $proceso->is($this->elec) ? $this->laura->id : $this->admin->id,
                 'estado' => $estado, 'responsable_id' => $responsable?->id, 'version' => 1, 'created_at' => $creado, 'cerrado_at' => $cerrado]);
             $t->save();
 
             return $t;
         };
-        $ticket($this->elec, EstadoTicket::Cerrado, '2027-03-05 15:00:00', '2027-03-10 15:00:00');
-        $ticket($this->elec, EstadoTicket::Cerrado, '2027-02-20 15:00:00', '2027-03-02 15:00:00');
-        $ticket($this->elec, EstadoTicket::PendienteVerificacion, '2027-03-06 15:00:00');
-        $ticket($this->elec, EstadoTicket::EnAtencion, '2027-03-07 15:00:00', null, $this->pedro);
-        $ticket($this->elec, EstadoTicket::Cerrado, '2027-02-01 15:00:00', '2027-02-05 15:00:00');
+        $ticket($this->elec, EstadoTicket::Resuelto, '2027-03-05 15:00:00', '2027-03-10 15:00:00');
+        $ticket($this->elec, EstadoTicket::Resuelto, '2027-02-20 15:00:00', '2027-03-02 15:00:00');
+        $ticket($this->elec, EstadoTicket::EnEvaluacion, '2027-03-06 15:00:00');
+        $ticket($this->elec, EstadoTicket::ConMantenimiento, '2027-03-07 15:00:00', null, $this->pedro);
+        $ticket($this->elec, EstadoTicket::Resuelto, '2027-02-01 15:00:00', '2027-02-05 15:00:00');
         // 1 mar 03:00 UTC = 28 feb 21:00 en Tegucigalpa: registrado fuera del período civil.
-        $ticket($this->elec, EstadoTicket::PendienteClasificacion, '2027-03-01 03:00:00');
-        $ticket($this->hid, EstadoTicket::PendienteClasificacion, '2027-03-08 15:00:00');
+        $ticket($this->elec, EstadoTicket::Registrado, '2027-03-01 03:00:00');
+        $ticket($this->hid, EstadoTicket::Registrado, '2027-03-08 15:00:00');
 
-        $this->assertSame(['registrados' => 3, 'resueltos_verificados' => 2, 'abiertos' => 3, 'pendientes_verificacion' => 1],
+        $this->assertSame(['registrados' => 3, 'resueltos_verificados' => 2, 'abiertos' => 3, 'pendientes_verificacion' => 2],
             $this->centro($this->laura)['oficiales']['tickets']);
         $q = ['desde' => self::DESDE, 'hasta' => self::HASTA];
         $this->assertSame(3, $this->totales($this->laura, 'tickets', $q + ['fecha' => 'creacion'])['Total de tickets']);
-        $this->assertSame(2, $this->totales($this->laura, 'tickets', $q + ['fecha' => 'cierre', 'estado' => 'cerrado'])['Total de tickets']);
+        $this->assertSame(2, $this->totales($this->laura, 'tickets', $q + ['fecha' => 'cierre', 'estado' => 'resuelto'])['Total de tickets']);
 
-        // Operador: solo los suyos. Auditor: solo su proceso asignado. Otra área: solo lo suyo.
+        // Versión reducida: el operador ve los tickets que registró o de sus correctivos (aquí, ninguno); el Auditor consulta
+        // todos; otra área, solo lo suyo. Las reglas de alcance se prueban en TicketsReducidoTest.
         $indicadores = app(IndicadoresOficiales::class);
         $propios = $indicadores->tickets(Ticket::query()->visiblePara($this->pedro), CarbonImmutable::parse(self::DESDE), CarbonImmutable::parse(self::HASTA));
-        $this->assertSame([1, 0], [$propios['registrados'], $propios['resueltos_verificados']]);
-        $this->assertSame(1, $this->totales($this->pedro, 'tickets', $q + ['fecha' => 'creacion'])['Total de tickets']);
-        $this->hid->usuarios()->attach($this->ana, ['activo' => true]);
-        $this->assertSame(['registrados' => 1, 'resueltos_verificados' => 0, 'abiertos' => 1, 'pendientes_verificacion' => 0],
-            $this->centro($this->ana->fresh())['oficiales']['tickets']);
+        $this->assertSame([0, 0], [$propios['registrados'], $propios['resueltos_verificados']]);
         $this->assertSame(1, $this->centro($this->ajeno)['oficiales']['tickets']['registrados']);
         $this->actingAs($this->ana)->get(route('centro-mando', ['proceso' => $this->elec->id]))->assertSessionHasErrors('filtros');
         $this->actingAs($this->pedro)->get(route('centro-mando'))->assertForbidden();

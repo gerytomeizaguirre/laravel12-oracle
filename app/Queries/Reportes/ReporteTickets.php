@@ -96,7 +96,7 @@ class ReporteTickets extends ReporteConsulta
 
     protected function transformar(User $actor, Collection $modelos): array
     {
-        $modelos->load(['proceso:id,codigo,nombre', 'responsable:id,name']);
+        $modelos->load(['proceso:id,codigo,nombre', 'responsable:id,name', 'mantenimiento:id,codigo']);
         $correctivas = OrdenCorrectiva::query()->whereIn('ticket_id', $modelos->modelKeys())->get(['ticket_id', 'operacion_id'])->keyBy('ticket_id');
         $visibles = Operacion::query()->visiblePara($actor)->whereIn('operaciones.id', $correctivas->pluck('operacion_id'))
             ->pluck('codigo', 'operaciones.id');
@@ -109,7 +109,8 @@ class ReporteTickets extends ReporteConsulta
                 'prioridad' => $t->prioridad?->etiqueta() ?? 'Sin clasificar', 'estado' => $t->estado->etiqueta(),
                 'proceso' => $t->proceso?->nombre, 'responsable' => $t->responsable?->name ?? 'Sin asignar',
                 'recibido' => Formato::local($t->created_at), 'cerrado' => Formato::local($t->cerrado_at),
-                'orden' => $correctiva === null ? null : ($visibles[$correctiva->operacion_id] ?? 'Fuera de tu alcance'),
+                // Versión reducida: el correctivo generado desde el ticket; antes, la orden correctiva derivada.
+                'orden' => $t->mantenimiento?->codigo ?? ($correctiva === null ? null : ($visibles[$correctiva->operacion_id] ?? 'Fuera de tu alcance')),
                 '_url' => route('tickets.show', $t->id),
             ];
         })->all();
@@ -122,8 +123,9 @@ class ReporteTickets extends ReporteConsulta
         return [
             self::total('Total de tickets', (clone $consulta)->reorder()->count()),
             ...$this->totalesPorEstado($consulta, $this->estados(), 'tickets.estado'),
-            self::total('Abiertos (no cerrados)', (clone $consulta)->reorder()->where('tickets.estado', '!=', EstadoTicket::Cerrado->value)->count()),
-            self::total('Derivados a orden correctiva', (clone $consulta)->reorder()->whereHas('ordenCorrectiva')->count()),
+            self::total('Abiertos (sin resolver ni descartar)', (clone $consulta)->reorder()->whereNotIn('tickets.estado', [EstadoTicket::Resuelto->value, EstadoTicket::Descartado->value])->count()),
+            self::total('Derivados a orden correctiva', (clone $consulta)->reorder()->where(fn ($q) => $q->whereNotNull('tickets.mantenimiento_id')
+                ->orWhereIn('tickets.id', OrdenCorrectiva::query()->whereNotNull('ticket_id')->select('ticket_id')))->count()),
         ];
     }
 }

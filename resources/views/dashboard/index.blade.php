@@ -117,9 +117,9 @@
                 <section class="panel min-w-0" aria-labelledby="incidencias-titulo" data-incidencias>
                     <div class="flex flex-wrap items-center justify-between gap-2">
                         <h2 id="incidencias-titulo" class="text-lg font-semibold">Incidencias por atender</h2>
-                        <a class="enlace text-sm" href="{{ $verTickets ? route('tickets.index', ['bandeja' => 'pendientes']) : route('reportes-qr.index') }}">Ver todas</a>
+                        <a class="enlace text-sm" href="{{ $verTickets ? route('tickets.index', ['vista' => 'por_decidir']) : route('reportes-qr.index') }}">Ver todas</a>
                     </div>
-                    <p class="mt-1 text-sm text-slate-500">Tickets internos y fallas reportadas por QR pendientes de revisión o asignación. Total: {{ $incidencias->total() }}.</p>
+                    <p class="mt-1 text-sm text-slate-500">Tickets y fallas reportadas por QR pendientes de evaluación. Total: {{ $incidencias->total() }}.</p>
                     <ul class="mt-3 divide-y divide-slate-100">
                         @forelse($incidencias as $e)
                             @php($i = $e['modelo'])

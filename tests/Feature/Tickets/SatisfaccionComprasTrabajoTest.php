@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Tickets;
 
+use App\Enums\EstadoTicket;
 use App\Models\Area;
 use App\Models\Mantenimiento;
 use App\Models\Operacion;
@@ -61,27 +62,20 @@ class SatisfaccionComprasTrabajoTest extends TestCase
         $this->otroProceso->usuarios()->attach($this->ajeno, ['activo' => true]);
     }
 
+    /** Ticket resuelto del proceso (el ciclo del ticket se prueba en TicketsReducidoTest). */
     private function ticketCerrado(string $titulo = 'Bomba sin presión'): Ticket
     {
-        $this->actingAs($this->sara)->post(route('tickets.store'), ['tipo' => 'falla', 'titulo' => $titulo, 'descripcion' => 'La bomba principal no levanta presión.',
-            'proceso_id' => $this->proceso->id, 'subarea_id' => '', 'activo_id' => '', 'token_envio' => (string) Str::uuid()])->assertSessionHasNoErrors();
-        $t = Ticket::query()->latest('id')->firstOrFail();
-        $this->actingAs($this->laura)->patch(route('tickets.clasificar', $t), ['version' => $t->fresh()->version, 'tipo' => 'falla', 'prioridad' => 'alta'])->assertRedirect();
-        $this->actingAs($this->laura)->patch(route('tickets.asignar', $t), ['version' => $t->fresh()->version, 'responsable_id' => $this->pedro->id])->assertRedirect();
-        $this->actingAs($this->pedro)->patch(route('tickets.iniciar-atencion', $t), ['version' => $t->fresh()->version])->assertRedirect();
-        $this->actingAs($this->pedro)->post(route('tickets.resoluciones.store', $t), ['version' => $t->fresh()->version, 'token_envio' => (string) Str::uuid(),
-            'solucion' => 'Se reemplazó el sello.', 'resultado' => 'Levanta 4 bar.', 'observaciones' => ''])->assertSessionHasNoErrors();
-        $t = $t->fresh();
-        $this->actingAs($this->laura)->patch(route('tickets.resoluciones.verificar', [$t, $t->resoluciones()->latest('numero')->first()]),
-            ['version' => $t->version, 'decision' => 'conforme'])->assertSessionHasNoErrors();
+        $t = (new Ticket)->forceFill(['codigo' => 'TCK-'.strtoupper((string) Str::ulid()), 'token_envio' => (string) Str::uuid(), 'tipo' => 'falla',
+            'titulo' => $titulo, 'descripcion' => 'La bomba principal no levanta presión.', 'proceso_id' => $this->proceso->id,
+            'creado_por_id' => $this->sara->id, 'estado' => EstadoTicket::Resuelto, 'version' => 1, 'cerrado_at' => now(), 'resuelto_at' => now()]);
+        $t->save();
 
-        return $t->fresh();
+        return $t;
     }
 
     public function test_solicitud_de_compra_desde_ticket_y_mantenimiento(): void
     {
         $t = $this->ticketCerrado();
-        $this->actingAs($this->laura)->get(route('tickets.show', $t))->assertOk()->assertSee('Solicitar compra o cotización');
         $this->actingAs($this->laura)->get(route('solicitudes-compra.create', ['ticket' => $t->id]))->assertOk()
             ->assertSee('data-origen-compra', false)->assertSee('Para atender el ticket '.$t->codigo);
         $lineas = [['descripcion' => 'Sello mecánico de repuesto', 'unidad' => 'unidades', 'cantidad' => '2']];
@@ -89,7 +83,6 @@ class SatisfaccionComprasTrabajoTest extends TestCase
             'lineas' => $lineas, 'origen_tipo' => 'ticket', 'origen_id' => $t->id, 'token_envio' => (string) Str::uuid()])->assertSessionHasNoErrors();
         $s = SolicitudCompra::query()->latest('id')->firstOrFail();
         $this->assertSame($t->id, (int) DB::table('origenes_solicitud_compra')->where('solicitud_compra_id', $s->id)->value('ticket_id'));
-        $this->actingAs($this->laura)->get(route('tickets.show', $t))->assertSee($s->codigo);
         $this->actingAs($this->laura)->get(route('solicitudes-compra.show', $s))->assertOk()->assertSee('data-origen-solicitud', false)->assertSee('ticket '.$t->codigo);
 
         // Origen de otro proceso o ajeno: rechazado.

@@ -4,12 +4,10 @@ namespace Tests\Feature\Integracion;
 
 use App\Actions\Recursos\SolicitarPrestamoRecurso;
 use App\Enums\EstadoOperacion;
-use App\Enums\EstadoTicket;
 use App\Models\Operacion;
 use App\Models\Proceso;
 use App\Models\Reserva;
 use App\Models\SolicitudPrestamoRecurso;
-use App\Models\Ticket;
 use App\Queries\Dashboard\CentroMando;
 use App\Queries\Recursos\DisponibilidadRecurso;
 use Carbon\CarbonImmutable;
@@ -60,34 +58,6 @@ class InteraccionesB16B17B18Test extends TestCase
         return ['codigo_recurso' => $this->taladro->codigo, 'operacion_id' => $operacionId ?? $this->orden->id, 'cantidad' => 1,
             'inicio' => CarbonImmutable::parse('2026-12-02 14:00:00', 'UTC'), 'fin' => CarbonImmutable::parse('2026-12-02 18:00:00', 'UTC'),
             'finalidad' => 'Apoyo temporal a la operación de destino', 'token_envio' => (string) Str::uuid()];
-    }
-
-    public function test_continuidad_en_proceso_inactivo_no_habilita_prestamos_ni_reservas_nuevas(): void
-    {
-        $ticket = (new Ticket)->forceFill(['codigo' => 'TCK-B18-B17', 'token_envio' => (string) Str::uuid(), 'tipo' => 'falla',
-            'titulo' => 'Falla previa', 'descripcion' => 'Registrada antes de inactivar el proceso.', 'proceso_id' => $this->destino->id,
-            'creado_por_id' => $this->laura->id, 'estado' => EstadoTicket::Asignado, 'prioridad' => 'alta', 'responsable_id' => $this->pedro->id,
-            'clasificado_at' => now(), 'version' => 3]);
-        $ticket->save();
-        $this->travel(1)->minutes();
-        $this->actingAs($this->admin)->patch(route('procesos.desactivar', $this->destino), ['motivo' => 'Proceso fusionado con otro del área.'])
-            ->assertSessionHasNoErrors();
-        $this->travel(1)->minutes();
-
-        // B-18: el ticket anterior continúa.
-        $this->actingAs($this->pedro)->patch(route('tickets.iniciar-atencion', $ticket), ['version' => 3])->assertSessionHasNoErrors();
-        $this->assertSame(EstadoTicket::EnAtencion, $ticket->fresh()->estado);
-        // B-17: la orden del proceso inactivo no es destino válido de préstamo ni de reserva ordinaria.
-        $this->assertThrows(fn () => app(SolicitarPrestamoRecurso::class)->ejecutar($this->laura, $this->datos()), ValidationException::class);
-        $this->actingAs($this->laura)->post(route('recursos.reservas.store', $this->andamios), $this->datosReserva(['operacion_id' => $this->orden->id]))
-            ->assertSessionHasErrors();
-        $this->assertSame([0, 0], [SolicitudPrestamoRecurso::query()->count(), Reserva::query()->count()]);
-        $this->assertFalse($this->destino->fresh()->activo, 'Ningún acto reactiva el proceso.');
-
-        // B-16: la orden del proceso inactivo sigue contando como pendiente para quien conserva acceso (historia vigente).
-        $centro = app(CentroMando::class)->consultar($this->laura, null, $this->destino->id, CarbonImmutable::parse('2026-11-01'), CarbonImmutable::parse('2026-11-30'));
-        $this->assertSame(1, $centro['trabajo']['pendientes']);
-        $this->assertSame(1, $centro['oficiales']['tickets']['abiertos']);
     }
 
     public function test_recurso_de_proceso_inactivo_no_se_presta_y_la_solicitud_pendiente_no_ocupa_capacidad_ni_indicadores(): void

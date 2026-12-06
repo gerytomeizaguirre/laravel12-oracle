@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Reportes;
 
+use App\Actions\Mantenimiento\RegistrarMantenimientoCorrectivo;
 use App\Enums\EstadoActividad;
 use App\Enums\EstadoOperacion;
 use App\Enums\EstadoReserva;
@@ -103,12 +104,14 @@ class IntegridadReportesTest extends TestCase
 
         $this->ticket = (new Ticket)->forceFill(['codigo' => 'TCK-'.strtoupper((string) Str::ulid()), 'token_envio' => (string) Str::uuid(),
             'tipo' => 'falla', 'titulo' => 'Falla del tablero', 'descripcion' => 'Descripción reservada: el tablero principal se detuvo sin aviso.',
-            'proceso_id' => $this->procesoOrden->id, 'creado_por_id' => $this->pedro->id, 'estado' => EstadoTicket::PendienteClasificacion, 'version' => 1]);
+            'proceso_id' => $this->procesoOrden->id, 'creado_por_id' => $this->pedro->id, 'estado' => EstadoTicket::Registrado, 'version' => 1]);
         $this->ticket->save();
-        $this->actingAs($this->laura)->patch(route('tickets.clasificar', $this->ticket), ['version' => 1, 'tipo' => 'falla', 'prioridad' => 'alta'])->assertSessionHasNoErrors();
-        $this->actingAs($this->laura)->patch(route('tickets.asignar', $this->ticket), ['version' => 2, 'responsable_id' => $this->pedro->id])->assertSessionHasNoErrors();
-        $this->actingAs($this->laura)->post(route('tickets.derivar-correctivo', $this->ticket), ['version' => $this->ticket->fresh()->version,
-            'supervisor_id' => $this->laura->id, 'fecha_inicio' => Operacion::hoy(), 'fecha_limite' => Operacion::hoy()])->assertSessionHasNoErrors();
+        // Versión reducida: el ciclo anterior del ticket se retiró; la orden correctiva anterior se registra directamente.
+        $this->ticket->forceFill(['prioridad' => 'alta', 'responsable_id' => $this->pedro->id, 'estado' => EstadoTicket::EnEvaluacion, 'version' => 3])->save();
+        app(RegistrarMantenimientoCorrectivo::class)->ejecutar($this->laura, ['titulo' => $this->ticket->titulo,
+            'falla_reportada' => $this->ticket->descripcion, 'fecha_reporte' => $this->ticket->created_at->timezone(Operacion::ZONA)->format('Y-m-d\TH:i'),
+            'proceso_id' => $this->ticket->proceso_id, 'subarea_id' => $this->ticket->subarea_id, 'activo_id' => $this->ticket->activo_id, 'supervisor_id' => $this->laura->id,
+            'ejecutor_id' => $this->pedro->id, 'prioridad' => 'alta', 'fecha_inicio' => Operacion::hoy(), 'fecha_limite' => Operacion::hoy()], null, $this->ticket->fresh());
         $this->ordenCorrectiva = OrdenCorrectiva::query()->sole()->operacion;
 
         $this->proyecto = $this->proyectoExterno();

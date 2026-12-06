@@ -114,19 +114,6 @@
         <p class="mt-4 text-sm" data-avance-financiero>{{ $indicadorFinanciero['detalle'] }}</p>
     </section>
 
-    <section class="panel mt-6" aria-labelledby="incidencias-proyecto" data-incidencias-proyecto>
-        <h2 id="incidencias-proyecto" class="text-lg font-semibold">Incidencias vinculadas</h2>
-        <p class="mt-2 text-sm">Control M7 de la orden: <strong>{{ $requisitoIncidencias->estado->value }}</strong>. {{ $requisitoIncidencias->detalle }}</p>
-        <p class="mt-1 text-xs text-slate-600">Solo se listan tickets que puedes consultar. Incidencias pendientes visibles: {{ $incidenciasPendientes }}. El cierre definitivo sigue bloqueado por M10.</p>
-        <ul class="mt-4 space-y-2 text-sm">
-            @forelse($vinculosVisibles as $vinculo)
-            <li class="rounded-lg border p-3"><a class="enlace font-semibold" href="{{ route('tickets.show', $vinculo->ticket) }}">{{ $vinculo->ticket->codigo }}</a> · {{ $vinculo->ticket->estado->etiqueta() }} · {{ $vinculo->ticket->prioridad?->etiqueta() ?? 'Sin prioridad' }} · {{ $vinculo->ticket->responsable?->name ?? 'Sin responsable' }}<br><span class="text-xs text-slate-500">Asociado por {{ $vinculo->vinculadoPor->name }} el {{ $vinculo->vinculado_at->timezone($zona)->format('d/m/Y H:i') }}</span></li>
-            @empty
-                <li class="text-slate-600">No hay tickets vinculados que puedas consultar.</li>
-            @endforelse
-        </ul>
-    </section>
-
     {{-- M8.4 conserva el conteo por estado; M8.5 calcula por separado el cumplimiento uniforme de entregables. --}}
     <section class="panel mt-6" aria-labelledby="recepcion-entregables" data-resumen-recepcion>
         <h2 id="recepcion-entregables" class="text-lg font-semibold">Recepción de entregables</h2>

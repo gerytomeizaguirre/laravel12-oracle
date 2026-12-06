@@ -2,6 +2,7 @@
 
 namespace App\Actions\Mantenimientos;
 
+use App\Actions\Tickets\GestionTickets;
 use App\Enums\EstadoMantenimiento;
 use App\Enums\EstadoTareaTrabajo;
 use App\Enums\PeriodicidadMantenimiento;
@@ -177,6 +178,10 @@ class GestionMantenimientos
                 + ($nuevo === EstadoMantenimiento::EnEjecucion ? ['iniciado_at' => $actual->iniciado_at ?? now()] : [])
                 + ($nuevo === EstadoMantenimiento::EnRevision ? ['revision_solicitada_at' => now()] : []))->save();
             EventoMantenimiento::registrar($actor, 'mantenimiento.'.$nuevo->value, $comentario, ['mantenimiento_id' => $actual->id]);
+            if ($nuevo === EstadoMantenimiento::Cancelado) {
+                // Su ticket, si lo tiene, vuelve a evaluación para decidir de nuevo.
+                app(GestionTickets::class)->alTerminarCorrectivo($actor, $actual, false);
+            }
 
             return $actual;
         });
@@ -233,6 +238,8 @@ class GestionMantenimientos
                     'resultado' => $observaciones ?? 'Revisión de calidad conforme.'])->save();
                 EventoMantenimiento::registrar($actor, 'mantenimiento.finalizado', 'Revisión conforme'.($observaciones ? ' — '.$observaciones : ''), ['mantenimiento_id' => $actual->id]);
                 $this->programarSiguiente($actor, $actual);
+                // Correctivo generado desde un ticket: el cierre lo resuelve.
+                app(GestionTickets::class)->alTerminarCorrectivo($actor, $actual, true);
             } else {
                 foreach ($tareas as $tarea) {
                     $tarea->forceFill(['estado' => EstadoTareaTrabajo::Reabierta, 'completada_at' => null, 'reabierta_at' => now()])->save();

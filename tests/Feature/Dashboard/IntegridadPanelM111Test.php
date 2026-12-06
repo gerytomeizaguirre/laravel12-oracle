@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Dashboard;
 
+use App\Actions\Mantenimiento\RegistrarMantenimientoCorrectivo;
 use App\Enums\EstadoActividad;
 use App\Enums\EstadoOperacion;
 use App\Enums\EstadoReserva;
@@ -113,12 +114,14 @@ class IntegridadPanelM111Test extends TestCase
         // Ticket asignado a Pedro y derivado a una orden correctiva (flujo M7.3 real).
         $ticket = (new Ticket)->forceFill(['codigo' => 'TCK-'.strtoupper((string) Str::ulid()), 'token_envio' => (string) Str::uuid(),
             'tipo' => 'falla', 'titulo' => 'Falla del tablero', 'descripcion' => 'El tablero principal se detuvo sin aviso.',
-            'proceso_id' => $this->procesoOrden->id, 'creado_por_id' => $this->pedro->id, 'estado' => EstadoTicket::PendienteClasificacion, 'version' => 1]);
+            'proceso_id' => $this->procesoOrden->id, 'creado_por_id' => $this->pedro->id, 'estado' => EstadoTicket::Registrado, 'version' => 1]);
         $ticket->save();
-        $this->actingAs($this->laura)->patch(route('tickets.clasificar', $ticket), ['version' => 1, 'tipo' => 'falla', 'prioridad' => 'alta'])->assertSessionHasNoErrors();
-        $this->actingAs($this->laura)->patch(route('tickets.asignar', $ticket), ['version' => 2, 'responsable_id' => $this->pedro->id])->assertSessionHasNoErrors();
-        $this->actingAs($this->laura)->post(route('tickets.derivar-correctivo', $ticket), ['version' => $ticket->fresh()->version,
-            'supervisor_id' => $this->laura->id, 'fecha_inicio' => Operacion::hoy(), 'fecha_limite' => Operacion::hoy()])->assertSessionHasNoErrors();
+        // Versión reducida: el ciclo anterior del ticket se retiró; la orden correctiva anterior se registra directamente.
+        $ticket->forceFill(['prioridad' => 'alta', 'responsable_id' => $this->pedro->id, 'estado' => EstadoTicket::EnEvaluacion, 'version' => 3])->save();
+        app(RegistrarMantenimientoCorrectivo::class)->ejecutar($this->laura, ['titulo' => $ticket->titulo,
+            'falla_reportada' => $ticket->descripcion, 'fecha_reporte' => $ticket->created_at->timezone(Operacion::ZONA)->format('Y-m-d\TH:i'),
+            'proceso_id' => $ticket->proceso_id, 'subarea_id' => $ticket->subarea_id, 'activo_id' => $ticket->activo_id, 'supervisor_id' => $this->laura->id,
+            'ejecutor_id' => $this->pedro->id, 'prioridad' => 'alta', 'fecha_inicio' => Operacion::hoy(), 'fecha_limite' => Operacion::hoy()], null, $ticket->fresh());
         $this->ordenCorrectiva = OrdenCorrectiva::query()->sole()->operacion;
 
         // Proyecto con dos contratos y economía M10 completa en su orden central.

@@ -32,18 +32,16 @@ class RolTest extends TestCase
         // B-22/B-30 (D-02 §2.4, D-07 §4.4.1): no gestiona órdenes ni actividades ni hace triage de tickets por su rol.
         // Ronda 1 (decisión 5; B-30/B-17): tampoco recursos físicos, planes preventivos, proyectos ni contratos; conserva
         // la custodia de M9 (recursos.custodia) y la regularización de alcance de proveedores históricos (B-31).
-        $this->assertSame(array_values(array_diff(array_keys(Rol::PERMISOS), ['operaciones.gestionar', 'actividades.gestionar', 'actividades.ejecutar', 'operaciones.autorizar', 'recursos.gestionar', 'mantenimiento.gestionar', 'tickets.gestionar', 'tickets.supervisar', 'tickets.atender', 'proyectos.gestionar', 'contratos.gestionar', 'presupuestos.gestionar', 'presupuestos.consultar', 'proveedores.gestionar'])), array_keys(Rol::Administrador->permisos()));
-        foreach (['operaciones.gestionar', 'actividades.gestionar', 'tickets.gestionar', 'tickets.supervisar', 'recursos.gestionar', 'mantenimiento.gestionar', 'proyectos.gestionar', 'contratos.gestionar'] as $operativo) {
+        $this->assertSame(array_values(array_diff(array_keys(Rol::PERMISOS), ['operaciones.gestionar', 'actividades.gestionar', 'actividades.ejecutar', 'operaciones.autorizar', 'recursos.gestionar', 'mantenimiento.gestionar', 'tickets.gestionar', 'proyectos.gestionar', 'contratos.gestionar', 'presupuestos.gestionar', 'presupuestos.consultar', 'proveedores.gestionar'])), array_keys(Rol::Administrador->permisos()));
+        foreach (['operaciones.gestionar', 'actividades.gestionar', 'tickets.gestionar', 'recursos.gestionar', 'mantenimiento.gestionar', 'proyectos.gestionar', 'contratos.gestionar'] as $operativo) {
             $this->assertSame([Rol::Supervisor], array_values(array_filter(Rol::cases(), fn (Rol $r) => $r->permite($operativo))), $operativo);
         }
         foreach (['recursos.custodia', 'proveedores.regularizar'] as $administrativo) {
             $this->assertSame([Rol::Administrador], array_values(array_filter(Rol::cases(), fn (Rol $r) => $r->permite($administrativo))), $administrativo);
         }
-        foreach (['operaciones.gestionar', 'actividades.gestionar', 'tickets.gestionar', 'tickets.supervisar'] as $operativo) {
+        foreach (['operaciones.gestionar', 'actividades.gestionar', 'tickets.gestionar'] as $operativo) {
             $this->assertSame([Rol::Supervisor], array_values(array_filter(Rol::cases(), fn (Rol $r) => $r->permite($operativo))), $operativo);
         }
-        $this->assertTrue(Rol::Operador->permite('tickets.atender'));
-        $this->assertFalse(Rol::Auditor->permite('tickets.supervisar'));
         $this->assertArrayNotHasKey('usuarios.administrar', Rol::Auditor->permisos());
         foreach (Rol::cases() as $rol) {
             $this->assertNotSame('', $rol->descripcion());

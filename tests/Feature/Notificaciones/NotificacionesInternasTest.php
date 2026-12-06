@@ -11,13 +11,11 @@ use App\Actions\Recursos\CrearReserva;
 use App\Enums\EstadoActividad;
 use App\Enums\EstadoOperacion;
 use App\Enums\EstadoSolicitudAutorizacion;
-use App\Enums\EstadoTicket;
 use App\Models\Actividad;
 use App\Models\Area;
 use App\Models\Operacion;
 use App\Models\Recurso;
 use App\Models\SolicitudAutorizacion;
-use App\Models\Ticket;
 use App\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -168,28 +166,6 @@ class NotificacionesInternasTest extends TestCase
         // Leer el aviso no decide ni cambia la solicitud.
         $this->actingAs($this->sofia)->patch(route('notificaciones.leer', $this->avisos($this->sofia)->sole()->id))->assertRedirect();
         $this->assertSame(EstadoSolicitudAutorizacion::Devuelta, $solicitud->fresh()->estado);
-    }
-
-    public function test_asignacion_y_reasignacion_de_ticket_avisan_al_operador(): void
-    {
-        $proceso = $this->proceso(['area_id' => $this->area->id]);
-        foreach ([$this->laura, $this->pedro, $this->lucia] as $usuario) {
-            $proceso->usuarios()->attach($usuario, ['activo' => true]);
-        }
-        $ticket = (new Ticket)->forceFill(['codigo' => 'TCK-NOTIF-1', 'token_envio' => (string) Str::uuid(), 'tipo' => 'falla', 'titulo' => 'Falla del tablero',
-            'descripcion' => 'El tablero principal se detuvo sin aviso.', 'proceso_id' => $proceso->id, 'creado_por_id' => $this->lucia->id,
-            'estado' => EstadoTicket::PendienteClasificacion, 'version' => 1]);
-        $ticket->save();
-        $this->actingAs($this->laura)->patch(route('tickets.clasificar', $ticket), ['version' => 1, 'tipo' => 'falla', 'prioridad' => 'alta'])->assertSessionHasNoErrors();
-        $this->assertCount(0, $this->avisos(), 'Clasificar no tiene destinatario determinable: no avisa.');
-        $this->actingAs($this->laura)->patch(route('tickets.asignar', $ticket), ['version' => 2, 'responsable_id' => $this->pedro->id])->assertSessionHasNoErrors();
-        $this->actingAs($this->laura)->patch(route('tickets.asignar', $ticket), ['version' => 3, 'responsable_id' => $this->lucia->id,
-            'motivo' => 'Comentario sensible sobre la reasignación'])->assertSessionHasNoErrors();
-
-        $this->assertSame('ticket.asignado', $this->avisos($this->pedro)->sole()->type);
-        $this->assertSame('Se te asignó el ticket TCK-NOTIF-1', $this->avisos($this->lucia)->sole()->data['titulo']);
-        $this->assertStringNotContainsString('Comentario sensible', $this->avisos()->toJson(JSON_UNESCAPED_UNICODE));
-        $this->actingAs($this->lucia)->post(route('notificaciones.abrir', $this->avisos($this->lucia)->sole()->id))->assertRedirect(route('tickets.show', $ticket));
     }
 
     public function test_reservas_avisan_al_responsable_de_la_actividad(): void

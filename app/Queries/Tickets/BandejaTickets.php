@@ -22,15 +22,15 @@ class BandejaTickets
     /** Correspondencia de los filtros con los estados existentes de cada origen. */
     public const GRUPOS = [
         'pendientes' => [
-            'ticket' => [EstadoTicket::PendienteClasificacion, EstadoTicket::PendienteAsignacion, EstadoTicket::Asignado],
+            'ticket' => [EstadoTicket::Registrado, EstadoTicket::EnEvaluacion],
             'qr' => [EstadoReportePublico::Recibido, EstadoReportePublico::Aceptado],
         ],
         'en_atencion' => [
-            'ticket' => [EstadoTicket::EnAtencion, EstadoTicket::PendienteVerificacion],
+            'ticket' => [EstadoTicket::ConMantenimiento],
             'qr' => [EstadoReportePublico::EnAtencion],
         ],
         'cerrados' => [
-            'ticket' => [EstadoTicket::Cerrado],
+            'ticket' => [EstadoTicket::Resuelto, EstadoTicket::Descartado],
             'qr' => [EstadoReportePublico::Rechazado, EstadoReportePublico::Duplicado, EstadoReportePublico::Verificado],
         ],
     ];

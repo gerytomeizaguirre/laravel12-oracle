@@ -37,8 +37,6 @@ enum Rol: string
         'tickets.consultar' => 'Consultar tickets del alcance autorizado',
         'tickets.registrar' => 'Reportar fallas o solicitudes en procesos autorizados',
         'tickets.gestionar' => 'Clasificar y asignar tickets del área y proceso autorizados (solo Supervisor; B-22)',
-        'tickets.atender' => 'Iniciar atención y registrar actuaciones en tickets asignados',
-        'tickets.supervisar' => 'Registrar observaciones en tickets del área y proceso autorizados (solo Supervisor; B-22)',
         'proyectos.consultar' => 'Consultar proyectos del alcance autorizado (Operador: solo los que coordina)',
         'proyectos.gestionar' => 'Registrar proyectos, editar su alcance y planificarlos mientras la orden central está en borrador (solo Supervisor: en sus áreas a cargo; B-30)',
         'proveedores.consultar' => 'Consultar el catálogo institucional de proveedores',
@@ -81,8 +79,6 @@ enum Rol: string
             // B-22 (D-07 §4.4.1, A-03): el triage y la observación de supervisión son del Supervisor del proceso; el
             // Administrador conserva la consulta (tickets.consultar).
             'tickets.gestionar' => $this === self::Supervisor,
-            'tickets.atender' => $this === self::Operador,
-            'tickets.supervisar' => $this === self::Supervisor,
             'usuarios.administrar', 'areas.administrar', 'procesos.administrar', 'activos.administrar',
             'catalogo.administrar' => $this === self::Administrador,
             // B-30 (D-02 §2.4, A-03): gestionar órdenes, actividades y tareas es operativo; el Administrador las consulta.

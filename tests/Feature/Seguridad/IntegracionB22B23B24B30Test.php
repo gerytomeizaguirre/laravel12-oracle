@@ -5,18 +5,14 @@ namespace Tests\Feature\Seguridad;
 use App\Actions\Operaciones\CrearOperacion;
 use App\Actions\Presupuestos\GestionarDesignacionEconomica;
 use App\Enums\EstadoOperacion;
-use App\Enums\EstadoTicket;
 use App\Models\DesignacionEconomica;
 use App\Models\Operacion;
 use App\Models\PlanMantenimiento;
 use App\Models\Recurso;
-use App\Models\Ticket;
 use App\Support\Seguridad\ProyeccionAuditoriaEconomica;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Route;
-use Illuminate\Support\Str;
 use Tests\Feature\Presupuestos\ContextoPresupuestos;
 use Tests\TestCase;
 
@@ -196,35 +192,5 @@ class IntegracionB22B23B24B30Test extends TestCase
         }
         $this->assertFalse($this->pedro->tienePermiso('presupuestos.consultar'));
         $this->assertFalse($this->pedro->can('update', $this->operacion));
-    }
-
-    // 12, 13. M5/M6/M9 separados; B-17 sin préstamos operables; B-18 mantiene el triage bloqueado en proceso inactivo.
-    public function test_separacion_m5_m6_m9_y_compatibilidad_b17_b18(): void
-    {
-        $recurso = Recurso::factory()->en($this->area)->create(['codigo' => 'EQ-INT-2']);
-        $this->assertFalse($this->admin->can('reservar', $recurso));
-        $this->assertFalse($this->admin->can('gestiona', $recurso));
-        $this->assertTrue($this->laura->can('reservar', $recurso));
-        $plan = (new PlanMantenimiento)->setRelation('proceso', $this->procesoOrden);
-        $this->assertFalse($this->admin->can('omitirOcurrencia', $plan));
-        $this->assertTrue($this->laura->can('omitirOcurrencia', $plan));
-
-        // B-17 (D-12 §8): sin rutas de aprobación, entrega ni devolución de préstamos; el listado no es del Administrador.
-        $this->actingAs($this->admin)->get(route('prestamos.index'))->assertForbidden();
-        $nombres = collect(Route::getRoutes()->getRoutesByName())->keys();
-        $this->assertSame([], $nombres->filter(fn ($n) => str_starts_with($n, 'prestamos.') && ! in_array($n, ['prestamos.index', 'prestamos.store'], true))->values()->all());
-
-        // B-22 + B-18: el Supervisor del proceso clasifica; el Administrador no; con el proceso inactivo, nadie clasifica.
-        $ticket = (new Ticket)->forceFill(['codigo' => 'TCK-INT-1', 'token_envio' => (string) Str::uuid(), 'tipo' => 'falla',
-            'titulo' => 'Falla del tablero', 'descripcion' => 'Registrada para la integración cruzada.', 'proceso_id' => $this->procesoOrden->id,
-            'creado_por_id' => $this->pedro->id, 'estado' => EstadoTicket::PendienteClasificacion, 'version' => 1]);
-        $ticket->save();
-        $segundo = $ticket->replicate()->forceFill(['codigo' => 'TCK-INT-2', 'token_envio' => (string) Str::uuid()]);
-        $segundo->save();
-        $this->actingAs($this->admin)->patch(route('tickets.clasificar', $ticket), ['version' => 1, 'tipo' => 'falla', 'prioridad' => 'alta'])->assertForbidden();
-        $this->actingAs($this->laura)->patch(route('tickets.clasificar', $ticket), ['version' => 1, 'tipo' => 'falla', 'prioridad' => 'alta'])->assertSessionHasNoErrors();
-        $this->procesoOrden->forceFill(['activo' => false])->save();
-        $this->actingAs($this->laura)->patch(route('tickets.clasificar', $segundo), ['version' => 1, 'tipo' => 'falla', 'prioridad' => 'alta'])->assertForbidden();
-        $this->assertSame(EstadoTicket::PendienteClasificacion, $segundo->fresh()->estado);
     }
 }

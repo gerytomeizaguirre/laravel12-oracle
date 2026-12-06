@@ -53,14 +53,10 @@ use App\Http\Controllers\Proyectos\ProveedorController;
 use App\Http\Controllers\Proyectos\ProyectoController;
 use App\Http\Controllers\Proyectos\RecepcionEntregableController;
 use App\Http\Controllers\Proyectos\RegularizacionAlcanceProveedorController;
-use App\Http\Controllers\Proyectos\VinculoTicketProyectoController;
 use App\Http\Controllers\Recursos\RecursoController;
 use App\Http\Controllers\Recursos\ReservaController;
 use App\Http\Controllers\Reportes\ReporteController;
 use App\Http\Controllers\Tendencias\TendenciaController;
-use App\Http\Controllers\Tickets\DerivacionTicketController;
-use App\Http\Controllers\Tickets\ResolucionTicketController;
-use App\Http\Controllers\Tickets\SeguimientoTicketController;
 use App\Http\Controllers\Tickets\TicketController;
 use App\Http\Controllers\Usuarios\UsuarioController;
 use App\Models\Actividad;
@@ -123,37 +119,17 @@ Route::middleware('cuenta.privada')->group(function () {
         });
         // M11.4: tendencias e indicadores históricos (solo lectura; sin endpoint JSON, gráficas SVG del servidor).
         Route::get('/tendencias', [TendenciaController::class, 'index'])->name('tendencias.index');
+        // Tickets (versión reducida): registro sobre un activo y decisión del Supervisor (correctivo o descarte).
         Route::middleware('can:viewAny,'.Ticket::class)->prefix('tickets')->name('tickets.')
-            ->controller(TicketController::class)->group(function () {
+            ->controller(TicketController::class)->whereNumber('ticket')->group(function () {
                 Route::get('/', 'index')->name('index');
                 Route::get('/registrar', 'create')->name('create');
                 Route::post('/', 'store')->middleware('throttle:seguimiento')->name('store');
-                Route::get('/{ticket}', 'show')->whereNumber('ticket')->name('show');
-                Route::patch('/{ticket}/clasificar', 'clasificar')->whereNumber('ticket')->name('clasificar');
-                Route::patch('/{ticket}/asignar', 'asignar')->whereNumber('ticket')->name('asignar');
+                Route::get('/{ticket}', 'show')->name('show');
+                Route::patch('/{ticket}/evaluar', 'evaluar')->name('evaluar');
+                Route::post('/{ticket}/correctivo', 'correctivo')->middleware('throttle:seguimiento')->name('correctivo');
+                Route::patch('/{ticket}/descartar', 'descartar')->name('descartar');
             });
-        Route::middleware('can:viewAny,'.Ticket::class)->prefix('tickets')->name('tickets.')
-            ->controller(SeguimientoTicketController::class)->group(function () {
-                Route::patch('/{ticket}/iniciar-atencion', 'iniciar')->whereNumber('ticket')->name('iniciar-atencion');
-                Route::post('/{ticket}/seguimientos', 'store')->whereNumber('ticket')->middleware('throttle:seguimiento')->name('seguimientos.store');
-                Route::get('/{ticket}/seguimientos/{seguimiento}/evidencias/{evidencia}', 'descargar')
-                    ->whereNumber(['ticket', 'seguimiento', 'evidencia'])->name('evidencias.show');
-            });
-        Route::post('/tickets/{ticket}/derivar-correctivo', [DerivacionTicketController::class, 'store'])
-            ->whereNumber('ticket')->middleware(['can:viewAny,'.Ticket::class, 'throttle:seguimiento'])->name('tickets.derivar-correctivo');
-        Route::post('/tickets/{ticket}/proyecto', [VinculoTicketProyectoController::class, 'store'])
-            ->whereNumber('ticket')->middleware(['can:viewAny,'.Ticket::class, 'throttle:seguimiento'])->name('tickets.proyecto.store');
-        Route::delete('/tickets/{ticket}/proyecto', [VinculoTicketProyectoController::class, 'destroy'])
-            ->whereNumber('ticket')->middleware(['can:viewAny,'.Ticket::class, 'throttle:seguimiento'])->name('tickets.proyecto.destroy');
-        require __DIR__.'/tickets-ordenes.php';
-        require __DIR__.'/tickets-rectificaciones.php';
-        Route::middleware('can:viewAny,'.Ticket::class)->prefix('tickets')->name('tickets.')
-            ->controller(ResolucionTicketController::class)->whereNumber(['ticket', 'resolucion'])->group(function () {
-                Route::post('/{ticket}/resoluciones', 'proponer')->middleware('throttle:seguimiento')->name('resoluciones.store');
-                Route::patch('/{ticket}/resoluciones/{resolucion}/verificar', 'decidir')->name('resoluciones.verificar');
-                Route::patch('/{ticket}/reabrir', 'reabrir')->name('reabrir');
-            });
-        require __DIR__.'/tickets-ciclo.php';
         Route::get('/mi-perfil', [PerfilController::class, 'edit'])->middleware('can:perfil.ver')->name('perfil.edit');
         Route::patch('/mi-perfil', [PerfilController::class, 'update'])->middleware(['can:perfil.actualizar', 'throttle:contrasenas'])->name('perfil.update');
         Route::put('/mi-perfil/contrasena', [PerfilController::class, 'password'])->middleware(['can:perfil.contrasena', 'throttle:contrasenas'])->name('perfil.password');

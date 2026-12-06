@@ -21,28 +21,15 @@
             @error('descripcion')<p id="descripcion-error" class="error-campo">{{ $message }}</p>@enderror
         </div>
         <div>
-            <label for="activo_id" class="mb-2 block text-sm font-medium">Activo afectado (opcional)</label>
-            <select id="activo_id" name="activo_id" class="campo" aria-describedby="activo_id-ayuda{{ $errors->has('activo_id') ? ' activo_id-error' : '' }}" @error('activo_id') aria-invalid="true" @enderror>
-                <option value="">No lo sé o afecta a toda la infraestructura</option>
+            <label for="activo_id" class="mb-2 block text-sm font-medium">Activo afectado</label>
+            <select id="activo_id" name="activo_id" class="campo" aria-describedby="activo_id-ayuda{{ $errors->has('activo_id') ? ' activo_id-error' : '' }}" @error('activo_id') aria-invalid="true" @enderror required>
+                <option value="">Selecciona el activo</option>
                 @foreach($activos as $activo)<option value="{{ $activo->id }}" @selected((string) old('activo_id') === (string) $activo->id)>{{ $activo->codigo }} · {{ $activo->nombre }}</option>@endforeach
             </select>
-            <p id="activo_id-ayuda" class="ayuda">Si no conoces el equipo exacto, deja este campo vacío: la falla quedará asociada a la infraestructura, sin elegir un activo incorrecto.</p>
+            <p id="activo_id-ayuda" class="ayuda">El ticket se registra sobre el activo: su Supervisor lo evalúa y genera el correctivo.</p>
             @error('activo_id')<p id="activo_id-error" class="error-campo">{{ $message }}</p>@enderror
         </div>
-        @if($procesos->count() > 1)
-            <div>
-                <label for="proceso_id" class="mb-2 block text-sm font-medium">Proceso responsable (si no eliges activo)</label>
-                <select id="proceso_id" name="proceso_id" class="campo" @error('proceso_id') aria-invalid="true" aria-describedby="proceso_id-error" @enderror>
-                    <option value="">Selecciona el proceso</option>
-                    @foreach($procesos as $proceso)<option value="{{ $proceso->id }}" @selected((string) old('proceso_id') === (string) $proceso->id)>{{ $proceso->nombre }}</option>@endforeach
-                </select>
-                @error('proceso_id')<p id="proceso_id-error" class="error-campo">{{ $message }}</p>@enderror
-            </div>
-        @else
-            <p class="text-sm text-slate-600">Proceso responsable: <strong>{{ $procesos->first()?->nombre }}</strong>.</p>
-            @error('proceso_id')<p class="error-campo">{{ $message }}</p>@enderror
-        @endif
-        <p class="alerta alerta-info mb-0">Las fotos y documentos se adjuntan en el ticket cuando el responsable inicia la atención (regla vigente de tickets). Este reporte no crea un mantenimiento: lo decide el Supervisor después de revisarlo.</p>
+        <p class="alerta alerta-info mb-0">Este reporte no crea un mantenimiento: lo decide el Supervisor de la infraestructura después de evaluarlo.</p>
         <div class="flex flex-wrap gap-3"><button class="boton" type="submit">Reportar falla</button><a class="boton-secundario" href="{{ route('infraestructuras.show', $infraestructura) }}">Cancelar</a></div>
     </form>
 </x-layouts.cuenta>

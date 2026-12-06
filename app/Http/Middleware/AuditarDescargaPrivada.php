@@ -14,7 +14,6 @@ class AuditarDescargaPrivada
 {
     private const RUTAS = [
         'actividades.evidencias.show' => ['evidencias', 'evidencia', 'operativa', null],
-        'tickets.evidencias.show' => ['evidencias_ticket', 'evidencia', 'operativa', null],
         'proyectos.entregables.evidencias.descargar' => ['evidencias_entregable', 'evidencia', 'contractual_tecnica', null],
         'proveedores.documentos.descargar' => ['documentos_proveedor', 'documento', 'contractual_economica', null],
         'contratos.documentos.descargar' => ['documentos_contrato', 'documento', 'contractual_economica', 'version_contrato'],

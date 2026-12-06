@@ -6,7 +6,6 @@ use App\Contracts\Operaciones\ControlIncidenciasOrden;
 use App\Enums\EstadoActividad;
 use App\Enums\EstadoOperacion;
 use App\Enums\EstadoRecepcion;
-use App\Enums\EstadoRequisito;
 use App\Enums\EstadoTicket;
 use App\Models\Actividad;
 use App\Models\Area;
@@ -17,7 +16,6 @@ use App\Models\RecepcionOrden;
 use App\Models\Subarea;
 use App\Models\Ticket;
 use App\Models\User;
-use App\Models\VinculoTicketOrden;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
@@ -96,7 +94,7 @@ class InteraccionesB11B12B13B15Test extends TestCase
             'codigo' => 'TCK-'.strtoupper((string) Str::ulid()), 'token_envio' => (string) Str::uuid(),
             'tipo' => 'falla', 'titulo' => 'Fuga en el tablero', 'descripcion' => 'Se detectó una fuga durante el trabajo de la orden.',
             'proceso_id' => $this->proceso->id, 'subarea_id' => $subareaId, 'creado_por_id' => $this->solicitante->id,
-            'estado' => EstadoTicket::PendienteClasificacion, 'version' => 1,
+            'estado' => EstadoTicket::Registrado, 'version' => 1,
         ]);
         $ticket->save();
         $this->actingAs($this->laura)->patch(route('tickets.clasificar', $ticket), ['version' => 1, 'tipo' => 'falla', 'prioridad' => 'alta'])->assertSessionHasNoErrors();
@@ -131,60 +129,6 @@ class InteraccionesB11B12B13B15Test extends TestCase
         $this->beforeApplicationDestroyed(fn () => @unlink($ruta));
 
         return new UploadedFile($ruta, 'Medicion.pdf', null, null, true);
-    }
-
-    public function test_inactivar_la_subarea_conserva_la_incidencia_asociada_e_impide_asociaciones_nuevas(): void
-    {
-        $orden = $this->orden(['subarea_id' => $this->subarea->id]);
-        $ticket = $this->ticket($this->subarea->id);
-        $this->vincular($ticket, $orden)->assertSessionHasNoErrors();
-        $otro = $this->ticket($this->subarea->id);
-
-        $this->actingAs($this->admin)->patch(route('procesos.subareas.desactivar', [$this->proceso, $this->subarea]),
-            ['motivo' => 'Reorganización de la sala eléctrica principal.'])->assertSessionHasNoErrors();
-        $this->assertFalse($this->subarea->fresh()->activo);
-
-        // La asociación y su incidencia pendiente se conservan; la consulta autorizada sigue disponible.
-        $vinculo = VinculoTicketOrden::query()->sole();
-        $this->assertSame((int) $ticket->id, (int) $vinculo->ticket_activo_id);
-        $this->assertSame(EstadoRequisito::Pendiente, $this->incidencias($orden)->estado);
-        foreach ([$this->elena, $this->ana] as $lector) {
-            $this->actingAs($lector)->get(route('operaciones.show', $orden))->assertOk()->assertSee($ticket->codigo);
-        }
-        // Ninguna asociación nueva sobre la estructura inactiva.
-        $this->vincular($otro, $orden)->assertSessionHasErrors('operacion_id');
-        $this->assertStringContainsString('inactiva', (string) session('errors')->first('operacion_id'));
-        $this->assertSame(1, VinculoTicketOrden::query()->count());
-    }
-
-    public function test_inactivar_el_proceso_conserva_historia_y_bloquea_nuevas_asociaciones(): void
-    {
-        $orden = $this->orden();
-        $ticket = $this->ticket();
-        $this->vincular($ticket, $orden)->assertSessionHasNoErrors();
-        $otro = $this->ticket();
-        $this->actingAs($this->admin)->patch(route('procesos.desactivar', $this->proceso),
-            ['motivo' => 'El proceso se fusiona con otro de la misma área.'])->assertSessionHasNoErrors();
-        $this->assertFalse($this->proceso->fresh()->activo);
-
-        $this->assertSame(1, VinculoTicketOrden::query()->whereNotNull('ticket_activo_id')->count());
-        $this->assertSame(EstadoRequisito::Pendiente, $this->incidencias($orden)->estado);
-        $this->actingAs($this->ana)->get(route('tickets.show', $ticket))->assertOk()->assertSee('Orden general '.$orden->codigo);
-        // Gestionar tickets exige proceso activo (M7): ni asociación nueva ni retiro; la historia no se destruye.
-        $this->vincular($otro, $orden)->assertForbidden();
-        $this->actingAs($this->laura)->delete(route('tickets.orden.destroy', $ticket), ['version' => $ticket->fresh()->version,
-            'motivo' => 'Intento de retirar con el proceso inactivo.'])->assertForbidden();
-        $this->assertSame(1, VinculoTicketOrden::query()->count());
-    }
-
-    public function test_area_con_orden_abierta_e_incidencia_asociada_no_se_inactiva(): void
-    {
-        $orden = $this->orden();
-        $this->vincular($this->ticket(), $orden)->assertSessionHasNoErrors();
-        $this->actingAs($this->admin)->patch(route('areas.desactivar', $this->area), ['motivo' => 'Cierre administrativo del área.'])
-            ->assertSessionHasErrors();
-        $this->assertTrue($this->area->fresh()->activo);
-        $this->assertSame(EstadoRequisito::Pendiente, $this->incidencias($orden)->estado);
     }
 
     public function test_version_de_evidencia_cuenta_como_trabajo_para_la_independencia_del_revisor(): void
@@ -240,24 +184,6 @@ class InteraccionesB11B12B13B15Test extends TestCase
             json_decode(DB::table('eventos_auditoria')->where('accion', 'documento.descarga')->latest('id')->value('valores'), true)['version']]);
         $this->actingAs($this->admin)->patch(route('operaciones.recepciones.decidir', [$orden, $recepcion]),
             ['decision' => 'devuelta', 'motivo' => 'Intento del Administrador de decidir.'])->assertForbidden();
-    }
-
-    public function test_reversion_de_la_migracion_b11_b13_protegida_y_limpia(): void
-    {
-        $migracion = require database_path('migrations/2028_05_01_000001_independencia_revisor_incidencias_ordenes_b11_b13.php');
-
-        // Sin datos nuevos: revierte y vuelve a aplicarse sin perder la estructura.
-        $migracion->down();
-        $this->assertFalse(DB::getSchemaBuilder()->hasTable('vinculos_ticket_orden'));
-        $this->assertFalse(DB::getSchemaBuilder()->hasColumn('recepciones_orden', 'independencia'));
-        $migracion->up();
-        $this->assertTrue(DB::getSchemaBuilder()->hasTable('vinculos_ticket_orden'));
-        $this->assertTrue(DB::getSchemaBuilder()->hasColumns('recepciones_orden', ['independencia', 'observaciones_decision']));
-
-        // Con asociaciones históricas: se niega y conserva tabla y filas.
-        $this->vincular($this->ticket(), $this->orden())->assertSessionHasNoErrors();
-        $this->assertThrows(fn () => $migracion->down(), \RuntimeException::class, 'existen asociaciones históricas');
-        $this->assertSame(1, VinculoTicketOrden::query()->count());
     }
 
     public function test_reversion_se_niega_con_registros_de_independencia(): void

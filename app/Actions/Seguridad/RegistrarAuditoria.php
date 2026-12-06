@@ -117,7 +117,7 @@ class RegistrarAuditoria
         'variable_medicion' => ['codigo', 'nombre', 'unidad', 'tipo', 'decimales', 'descripcion', 'activo'],
         'alerta_condicion' => ['estado', 'decision', 'seguimiento', 'ticket_id', 'operacion_id', 'lecturas_asociadas'],
         'ticket' => ['codigo', 'tipo', 'titulo', 'descripcion', 'proceso_id', 'subarea_id', 'activo_id', 'infraestructura_id', 'prioridad',
-            'estado', 'responsable_id', 'asignacion', 'motivo', 'seguimiento', 'evidencia', 'resolucion', 'verificacion', 'rectificacion', 'proyecto_id',
+            'mantenimiento_id', 'estado', 'responsable_id', 'asignacion', 'motivo', 'seguimiento', 'evidencia', 'resolucion', 'verificacion', 'rectificacion', 'proyecto_id',
             // B-19: ciclo de reapertura y vínculo con un ticket anterior (nombres de campo; el motivo nunca se copia).
             'reapertura', 'ticket_anterior_id'],
         // M8.1: ficha del proyecto (nombres de campo; nombre, objetivo, alcance y motivo nunca se copian).
@@ -242,7 +242,7 @@ class RegistrarAuditoria
             'origen', 'corrige_lectura_id', 'motivo_correccion', 'motivo_decision', 'operacion_id', 'intervencion_id'],
         'variable_medicion' => ['codigo', 'unidad', 'tipo', 'decimales', 'activo'],
         'alerta_condicion' => ['medidor_id', 'activo_id', 'lectura_id', 'condicion', 'estado', 'ticket_id', 'operacion_id', 'lecturas_asociadas'],
-        'ticket' => ['codigo', 'tipo', 'proceso_id', 'subarea_id', 'activo_id', 'infraestructura_id', 'prioridad', 'estado',
+        'ticket' => ['codigo', 'tipo', 'proceso_id', 'subarea_id', 'activo_id', 'infraestructura_id', 'prioridad', 'estado', 'mantenimiento_id',
             'responsable_id', 'asignacion_id', 'seguimiento_id', 'evidencia_id', 'orden_correctiva_id', 'operacion_id',
             'resolucion_id', 'verificacion_id', 'rectificacion_id', 'decision', 'version', 'proyecto_id', 'vinculo_id',
             // B-19/B-20/B-28: identificadores del ciclo, del ticket anterior, la marca de cierre sin intervención y el

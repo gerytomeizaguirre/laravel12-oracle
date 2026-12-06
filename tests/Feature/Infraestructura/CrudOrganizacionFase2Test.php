@@ -201,15 +201,18 @@ class CrudOrganizacionFase2Test extends TestCase
         // El Operador consulta las infraestructuras que contienen activos de sus procesos (regla vigente).
         $this->activoEn($infra);
         $this->actingAs($this->operador)->get(route('infraestructuras.show', $infra))->assertOk()->assertSee('data-reportar-falla', false);
+        $activo = DB::table('activos')->where('infraestructura_id', $infra->id)->value('id');
         $this->actingAs($this->operador)->get(route('infraestructuras.falla.create', $infra))->assertOk()
-            ->assertSee('Reportar falla')->assertSee('No lo sé o afecta a toda la infraestructura');
+            ->assertSee('Reportar falla')->assertSee('Selecciona el activo');
 
+        // Versión reducida: el ticket exige el activo con la falla.
         $this->falla($this->operador, $infra, ['descripcion' => 'corta'])->assertSessionHasErrors('descripcion');
-        $respuesta = $this->falla($this->operador, $infra);
+        $this->falla($this->operador, $infra)->assertSessionHasErrors('activo_id');
+        $respuesta = $this->falla($this->operador, $infra, ['activo_id' => $activo]);
         $ticket = Ticket::query()->sole();
         $respuesta->assertRedirect(route('tickets.show', $ticket));
-        $this->assertSame([$infra->id, null, $this->elec->id, EstadoTicket::PendienteClasificacion, 'falla', $this->operador->id],
-            [(int) $ticket->infraestructura_id, $ticket->activo_id, (int) $ticket->proceso_id, $ticket->estado, $ticket->tipo->value, (int) $ticket->creado_por_id]);
+        $this->assertSame([$infra->id, (int) $activo, $this->elec->id, EstadoTicket::Registrado, 'falla', $this->operador->id],
+            [(int) $ticket->infraestructura_id, (int) $ticket->activo_id, (int) $ticket->proceso_id, $ticket->estado, $ticket->tipo->value, (int) $ticket->creado_por_id]);
         // No se crea ningún mantenimiento ni orden al reportar.
         $this->assertSame(0, DB::table('mantenimientos')->count());
         $this->assertSame(0, DB::table('operaciones')->count());
@@ -232,7 +235,7 @@ class CrudOrganizacionFase2Test extends TestCase
         $ajeno = $this->activoEn($otra, 'PLT-02');
 
         $this->falla($this->operador, $infra, ['activo_id' => $ajeno->id])
-            ->assertSessionHasErrors(['activo_id' => 'Selecciona un activo habilitado de esta infraestructura o deja el campo vacío.']);
+            ->assertSessionHasErrors(['activo_id' => 'Selecciona el activo de esta infraestructura que presenta la falla.']);
         $this->falla($this->operador, $infra, ['activo_id' => $propio->id])->assertSessionHasNoErrors();
         $ticket = Ticket::query()->sole();
         $this->assertSame([$propio->id, $infra->id], [(int) $ticket->activo_id, (int) $ticket->infraestructura_id]);
@@ -256,24 +259,11 @@ class CrudOrganizacionFase2Test extends TestCase
         $this->assertSame(0, Ticket::query()->count());
     }
 
-    public function test_infraestructura_sin_subarea_con_varios_procesos_pide_el_proceso(): void
-    {
-        $agua = $this->proceso(['codigo' => 'AGUA', 'nombre' => 'Agua potable', 'area_id' => $this->areaA->id]);
-        $agua->usuarios()->attach($this->operador, ['activo' => true]);
-        $infra = $this->infraestructura();
-        $this->activoEn($infra);
-        $this->actingAs($this->operador)->get(route('infraestructuras.falla.create', $infra))->assertOk()->assertSee('Proceso responsable (si no eliges activo)');
-        $this->falla($this->operador, $infra)->assertSessionHasErrors(['proceso_id' => 'Indica el proceso responsable de esta infraestructura.']);
-        $this->falla($this->operador, $infra, ['proceso_id' => $this->hidro->id])->assertSessionHasErrors('proceso_id');
-        $this->falla($this->operador, $infra, ['proceso_id' => $agua->id])->assertSessionHasNoErrors();
-        $this->assertSame($agua->id, (int) Ticket::query()->sole()->proceso_id);
-    }
-
     public function test_la_infraestructura_de_un_ticket_es_permanente(): void
     {
         $infra = $this->infraestructura();
-        $this->activoEn($infra);
-        $this->falla($this->operador, $infra)->assertSessionHasNoErrors();
+        $activo = $this->activoEn($infra);
+        $this->falla($this->operador, $infra, ['activo_id' => $activo->id])->assertSessionHasNoErrors();
         $ticket = Ticket::query()->sole();
         $this->expectException(\LogicException::class);
         $ticket->forceFill(['infraestructura_id' => null])->save();

@@ -1,27 +1,24 @@
-<x-layouts.cuenta title="Registrar ticket" seccion="Tickets">
-    <a class="enlace text-sm" href="{{ route('tickets.index') }}">← Bandeja de tickets</a>
-    <h1 class="titulo-pagina mb-2 mt-4">Registrar ticket</h1>
-    <p class="mb-6 text-sm text-slate-600">Describe la falla o solicitud. La prioridad y el responsable se definirán después de clasificarla. No se crea una orden de trabajo.</p>
-    <x-avisos />
-    @php($anteriorId = $origen && array_key_exists('ticket', $origen) && ! $origen['valido'] ? null : old('ticket_anterior_id', $origen['ticket_id'] ?? null))
-    @if($origen && array_key_exists('ticket', $origen))
-        <p class="mb-5 rounded-lg bg-blue-50 p-4 text-sm text-blue-900" role="status" data-origen-ticket>{{ $origen['valido'] ? 'Este reporte quedará vinculado al ticket cerrado '.$origen['ticket'].', que no se modifica. Revisa el contexto precargado antes de registrar.' : 'El ticket indicado no está disponible para vincular. Puedes registrar un reporte nuevo sin vínculo.' }}</p>
-    @elseif($origen && array_key_exists('orden', $origen))
-        <p class="mb-5 rounded-lg bg-blue-50 p-4 text-sm text-blue-900" role="status" data-origen-orden>{{ $origen['valido'] ? 'Contexto precargado desde la orden '.$origen['orden'].'. Tras clasificar y asignar el ticket, el Supervisor del proceso lo asocia a la orden desde su expediente.' : 'La orden indicada no está disponible. Selecciona un proceso autorizado.' }}</p>
-    @elseif($origen)<p class="mb-5 rounded-lg bg-blue-50 p-4 text-sm text-blue-900" role="status">{{ $origen['valido'] ? 'Contexto precargado desde «¿Qué va a trabajar hoy?». Revísalo antes de registrar.' : 'El contexto del despacho ya no está disponible. Selecciona un proceso autorizado.' }}</p>@endif
-    @error('acceso')<p role="alert" class="mb-4 text-red-700">{{ $message }}</p>@enderror
-    @error('ticket_anterior_id')<p role="alert" class="mb-4 text-red-700">{{ $message }}</p>@enderror
-    <form method="POST" action="{{ route('tickets.store') }}" class="panel max-w-3xl space-y-5" data-envio-unico novalidate>
-        @csrf <input type="hidden" name="token_envio" value="{{ old('token_envio', $token) }}">
-        @if($anteriorId)<input type="hidden" name="ticket_anterior_id" value="{{ $anteriorId }}">@endif
-        <div><label class="mb-1 block text-sm font-medium" for="tipo">Tipo de reporte</label><select class="campo" id="tipo" name="tipo" required @error('tipo') aria-invalid="true" aria-describedby="tipo-error" @enderror><option value="">Selecciona</option>@foreach($tipos as $tipo)<option value="{{ $tipo->value }}" @selected(old('tipo') === $tipo->value)>{{ $tipo->etiqueta() }}</option>@endforeach</select>@error('tipo')<p id="tipo-error" class="text-sm text-red-700">{{ $message }}</p>@enderror</div>
-        <div data-contexto-orden class="grid gap-4 sm:grid-cols-3">
-            <div><label class="mb-1 block text-sm font-medium" for="proceso_id">Proceso</label><select class="campo" id="proceso_id" name="proceso_id" required @error('proceso_id') aria-invalid="true" aria-describedby="proceso_id-error" @enderror><option value="">Selecciona</option>@foreach($procesos as $proceso)<option value="{{ $proceso->id }}" @selected(old('proceso_id', $valores['proceso_id'] ?? '') == $proceso->id)>{{ $proceso->codigo }} · {{ $proceso->nombre }}</option>@endforeach</select>@error('proceso_id')<p id="proceso_id-error" class="text-sm text-red-700">{{ $message }}</p>@enderror</div>
-            <div><label class="mb-1 block text-sm font-medium" for="subarea_id">Subárea (opcional)</label><select class="campo" id="subarea_id" name="subarea_id" @error('subarea_id') aria-invalid="true" aria-describedby="subarea_id-error" @enderror><option value="">Sin subárea</option>@foreach($subareas as $subarea)<option value="{{ $subarea->id }}" data-proceso="{{ $subarea->proceso_id }}" @selected(old('subarea_id', $valores['subarea_id'] ?? '') == $subarea->id)>{{ $subarea->codigo }} · {{ $subarea->nombre }}</option>@endforeach</select>@error('subarea_id')<p id="subarea_id-error" class="text-sm text-red-700">{{ $message }}</p>@enderror</div>
-            <div><label class="mb-1 block text-sm font-medium" for="activo_id">Activo (opcional)</label><select class="campo" id="activo_id" name="activo_id" @error('activo_id') aria-invalid="true" aria-describedby="activo_id-error" @enderror><option value="">Sin activo</option>@foreach($activos as $activo)<option value="{{ $activo->id }}" data-proceso="{{ $activo->proceso_id }}" data-subarea="{{ $activo->subarea_id }}" @selected(old('activo_id', $valores['activo_id'] ?? '') == $activo->id)>{{ $activo->codigo }} · {{ $activo->nombre }}</option>@endforeach</select>@error('activo_id')<p id="activo_id-error" class="text-sm text-red-700">{{ $message }}</p>@enderror</div>
-        </div>
-        <div><label class="mb-1 block text-sm font-medium" for="titulo">Título breve</label><input class="campo" id="titulo" name="titulo" required maxlength="150" value="{{ old('titulo') }}" @error('titulo') aria-invalid="true" aria-describedby="titulo-error" @enderror>@error('titulo')<p id="titulo-error" class="text-sm text-red-700">{{ $message }}</p>@enderror</div>
-        <div><label class="mb-1 block text-sm font-medium" for="descripcion">Descripción del problema o necesidad</label><textarea class="campo" id="descripcion" name="descripcion" required rows="5" maxlength="5000" @error('descripcion') aria-invalid="true" aria-describedby="descripcion-error" @enderror>{{ old('descripcion', $valores['descripcion'] ?? '') }}</textarea>@error('descripcion')<p id="descripcion-error" class="text-sm text-red-700">{{ $message }}</p>@enderror</div>
-        <button class="boton" type="submit">Registrar ticket</button>
+<x-layouts.cuenta title="Registrar ticket" seccion="Tickets y correctivos">
+    <h1 class="titulo-pagina mb-2">Registrar ticket</h1>
+    <p class="mb-6 text-sm text-slate-600">Indica el activo con la falla o la solicitud. El Supervisor de su infraestructura lo evaluará.</p>
+    <x-errores-lista />
+    <form method="POST" action="{{ route('tickets.store') }}" class="panel max-w-3xl space-y-4">
+        @csrf
+        <input type="hidden" name="token_envio" value="{{ old('token_envio', (string) Str::uuid()) }}">
+        <div><label for="activo_id" class="mb-1 block text-sm font-medium">Activo</label>
+            <select id="activo_id" name="activo_id" class="campo" required>
+                <option value="">Selecciona el activo</option>
+                @foreach($activos as $a)<option value="{{ $a->id }}" @selected((int) old('activo_id', $activoElegido) === $a->id)>{{ $a->codigo }} · {{ $a->nombre }}{{ $a->infraestructura ? ' ('.$a->infraestructura->codigo.')' : '' }}</option>@endforeach
+            </select>
+            @error('activo_id')<p class="mt-1 text-sm text-red-700">{{ $message }}</p>@enderror</div>
+        <div><label for="tipo" class="mb-1 block text-sm font-medium">Tipo</label>
+            <select id="tipo" name="tipo" class="campo" required>@foreach($tipos as $t)<option value="{{ $t->value }}" @selected(old('tipo', 'falla') === $t->value)>{{ $t->etiqueta() }}</option>@endforeach</select></div>
+        <div><label for="titulo" class="mb-1 block text-sm font-medium">Título</label>
+            <input id="titulo" name="titulo" value="{{ old('titulo') }}" minlength="5" maxlength="150" required class="campo">
+            @error('titulo')<p class="mt-1 text-sm text-red-700">{{ $message }}</p>@enderror</div>
+        <div><label for="descripcion" class="mb-1 block text-sm font-medium">Descripción</label>
+            <textarea id="descripcion" name="descripcion" rows="5" minlength="10" maxlength="2000" required class="campo">{{ old('descripcion') }}</textarea>
+            @error('descripcion')<p class="mt-1 text-sm text-red-700">{{ $message }}</p>@enderror</div>
+        <div class="flex justify-end gap-3"><a class="enlace" href="{{ route('tickets.index') }}">Cancelar</a><button class="boton" type="submit">Registrar</button></div>
     </form>
 </x-layouts.cuenta>

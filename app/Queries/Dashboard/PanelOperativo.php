@@ -71,9 +71,9 @@ class PanelOperativo
                     ->whereIn('actividad_id', (clone $actividades)->where('responsable_id', $actor->id)->select('actividades.id'))->count(),
                 'propias' => (clone $actividades)->where('responsable_id', $actor->id)->noTerminales()->orderBy('fecha_limite')->limit(5)
                     ->get(['id', 'codigo', 'nombre', 'estado', 'fecha_limite'])],
-            'tickets' => ['abiertos' => (clone $tickets)->where('estado', '!=', EstadoTicket::Cerrado->value)->count(),
-                'atencion' => (clone $tickets)->where('estado', EstadoTicket::EnAtencion->value)->count(),
-                'criticos' => (clone $tickets)->where('prioridad', Prioridad::Critica->value)->where('estado', '!=', EstadoTicket::Cerrado->value)->count()],
+            'tickets' => ['abiertos' => (clone $tickets)->whereNotIn('estado', [EstadoTicket::Resuelto->value, EstadoTicket::Descartado->value])->count(),
+                'atencion' => (clone $tickets)->where('estado', EstadoTicket::ConMantenimiento->value)->count(),
+                'criticos' => (clone $tickets)->where('prioridad', Prioridad::Critica->value)->whereNotIn('estado', [EstadoTicket::Resuelto->value, EstadoTicket::Descartado->value])->count()],
             'proyectos' => ['total' => (clone $proyectos)->count(),
                 'activos' => (clone $proyectos)->whereHas('operacion', fn (Builder $q) => $q->noTerminales())->count(),
                 'recientes' => $proyectosRecientes, 'avances' => $avances],

@@ -7,7 +7,7 @@ use App\Actions\Mantenimientos\GestionTareasTrabajo;
 use App\Actions\Presupuestos\GestionPresupuestoAnual;
 use App\Actions\Proyectos\CrearProyecto;
 use App\Actions\Proyectos\GestionContratos;
-use App\Actions\Tickets\RegistrarTicket;
+use App\Actions\Tickets\GestionTickets;
 use App\Models\Activo;
 use App\Models\Area;
 use App\Models\Contrato;
@@ -79,10 +79,9 @@ class DemoCoberturaSeeder extends Seeder
         $this->movimientos($supervisor, $hoy);
         if (! Ticket::query()->where('titulo', 'DEMO-SIGO: inspección del radioenlace')->exists()) {
             $radio = Activo::query()->where('codigo', 'DEMO-RAD-01')->firstOrFail();
-            app(RegistrarTicket::class)->ejecutar($operador, [
+            app(GestionTickets::class)->registrar($operador, [
                 'token_envio' => (string) Str::uuid(), 'tipo' => 'falla', 'titulo' => 'DEMO-SIGO: inspección del radioenlace',
-                'descripcion' => 'Pérdida intermitente de señal en el radioenlace ficticio.', 'proceso_id' => $tic->id,
-                'subarea_id' => null, 'activo_id' => $radio->id,
+                'descripcion' => 'Pérdida intermitente de señal en el radioenlace ficticio.', 'activo_id' => $radio->id,
             ]);
         }
         if (! ReportePublico::query()->where('descripcion', 'Interferencia de señal en el radioenlace académico (demo).')->exists()) {

@@ -10,7 +10,6 @@ use App\Contracts\Operaciones\ControlIncidenciasOrden;
 use App\Contracts\Proyectos\IndicadoresFinancierosProyecto;
 use App\Enums\EstadoOperacion;
 use App\Enums\EstadoPlanificacion;
-use App\Enums\EstadoRequisito;
 use App\Enums\ModalidadProyecto;
 use App\Enums\Prioridad;
 use App\Enums\Rol;
@@ -24,7 +23,6 @@ use App\Models\Operacion;
 use App\Models\Presupuesto;
 use App\Models\Proceso;
 use App\Models\Proyecto;
-use App\Models\VinculoTicketProyecto;
 use App\Queries\Presupuestos\GastosReales;
 use App\Queries\Presupuestos\PagosRealizados;
 use App\Queries\Proyectos\ConformidadEntregablesProyecto;
@@ -32,7 +30,6 @@ use App\Queries\Proyectos\CostosProyecto;
 use App\Queries\Proyectos\IndicadoresEntregablesProyecto;
 use App\Queries\Proyectos\OpcionesProyecto;
 use App\Queries\Proyectos\PreparacionModalidadProyecto;
-use App\Queries\Tickets\VigenciaResolucionTicket;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -48,7 +45,7 @@ use Illuminate\View\View;
 class ProyectoController extends Controller
 {
     public function index(ListarProyectosSolicitud $request, IndicadoresEntregablesProyecto $indicadores,
-        VigenciaResolucionTicket $vigencia, PreparacionModalidadProyecto $preparacion): View
+        PreparacionModalidadProyecto $preparacion): View
     {
         $f = $request->validated();
         $actor = $request->user();
@@ -74,8 +71,6 @@ class ProyectoController extends Controller
 
         $proyectos = $consulta->orderByDesc('proyectos.id')->paginate(15)->withQueryString();
         $ids = $proyectos->getCollection()->pluck('id');
-        $ticketsVisibles = VinculoTicketProyecto::query()->whereIn('proyecto_id', $ids)->whereNotNull('ticket_activo_id')
-            ->whereHas('ticket', fn ($q) => $q->visiblePara($actor))->with('ticket')->get();
 
         return view('proyectos.index', [
             'proyectos' => $proyectos,
@@ -83,8 +78,6 @@ class ProyectoController extends Controller
             // M8.5: preparación real de la modalidad, calculada solo para la página ya filtrada y con el mismo algoritmo que la ficha.
             'preparacion' => array_map(fn (array $requisitos) => PreparacionModalidadProyecto::resumen($requisitos),
                 $preparacion->paraProyectos($proyectos->getCollection())),
-            'incidenciasAbiertas' => $ticketsVisibles->filter(fn ($v) => $vigencia->cierreVigente($v->ticket)['estado'] !== EstadoRequisito::Cumplido)
-                ->groupBy('proyecto_id')->map->count(),
             'procesos' => Proceso::query()->visiblePara($actor)->orderBy('codigo')->get(['id', 'codigo', 'nombre']),
             'filtros' => $f, 'modalidades' => ModalidadProyecto::cases(), 'estados' => EstadoOperacion::cases(),
         ]);
@@ -124,7 +117,7 @@ class ProyectoController extends Controller
 
     public function show(Request $request, Proyecto $proyecto, PreparacionModalidadProyecto $preparacion,
         ConformidadEntregablesProyecto $conformidad, IndicadoresEntregablesProyecto $indicadores,
-        IndicadoresFinancierosProyecto $finanzas, VigenciaResolucionTicket $vigencia,
+        IndicadoresFinancierosProyecto $finanzas,
         ControlIncidenciasOrden $incidencias): View
     {
         $proyecto->load(['operacion.proceso:id,codigo,nombre', 'operacion.subarea:id,codigo,nombre', 'operacion.activo:id,codigo,nombre',
@@ -142,9 +135,6 @@ class ProyectoController extends Controller
         $recepcion = $conformidad->vigentes($proyecto);
         $estadosRecepcion = $recepcion->mapWithKeys(fn ($e) => [$e->id => $conformidad->estado($e)]);
         $conteosRecepcion = $conformidad->resumen($proyecto);
-        $vinculosVisibles = $proyecto->vinculosTicket()->whereNotNull('ticket_activo_id')
-            ->whereHas('ticket', fn ($q) => $q->visiblePara($actor))
-            ->with(['ticket.responsable:id,name', 'vinculadoPor:id,name'])->orderBy('id')->get();
         $indicador = $indicadores->paraProyectos(collect([$proyecto]))[$proyecto->id];
         $requisitosPreparacion = $preparacion->requisitos($proyecto);
         $porHito = [];
@@ -166,8 +156,6 @@ class ProyectoController extends Controller
             'indicadorEntregables' => $indicador, 'indicadoresHito' => $porHito,
             'indicadorFinanciero' => $finanzas->para($proyecto),
             'requisitoIncidencias' => $incidencias->requisito($proyecto->operacion),
-            'vinculosVisibles' => $vinculosVisibles,
-            'incidenciasPendientes' => $vinculosVisibles->filter(fn ($v) => $vigencia->cierreVigente($v->ticket)['estado'] !== EstadoRequisito::Cumplido)->count(),
             'estadosRecepcion' => $estadosRecepcion,
             'requisitoEntregables' => $conformidad->requisito($proyecto->operacion),
             'orden' => $proyecto->operacion,

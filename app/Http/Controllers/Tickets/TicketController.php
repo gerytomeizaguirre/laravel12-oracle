@@ -2,288 +2,125 @@
 
 namespace App\Http\Controllers\Tickets;
 
-use App\Actions\Tickets\AsignarTicket;
-use App\Actions\Tickets\ClasificarTicket;
-use App\Actions\Tickets\RegistrarTicket;
-use App\Enums\DecisionVerificacionTicket;
-use App\Enums\EstadoOperacion;
-use App\Enums\EstadoRectificacionTicket;
+use App\Actions\Tickets\GestionTickets;
 use App\Enums\EstadoTicket;
 use App\Enums\Prioridad;
 use App\Enums\Rol;
 use App\Enums\TipoTicket;
 use App\Http\Controllers\Controller;
-use App\Http\Requests\Tickets\AsignarTicketSolicitud;
-use App\Http\Requests\Tickets\ClasificarTicketSolicitud;
-use App\Http\Requests\Tickets\ListarTicketsSolicitud;
-use App\Http\Requests\Tickets\RegistrarTicketSolicitud;
 use App\Models\Activo;
-use App\Models\Operacion;
-use App\Models\Proceso;
-use App\Models\Proyecto;
-use App\Models\ReportePublico;
-use App\Models\SolicitudCompra;
-use App\Models\Subarea;
 use App\Models\Ticket;
 use App\Models\User;
-use App\Queries\Mantenimiento\OpcionesCorrectivo;
-use App\Queries\Operaciones\IncidenciasOrdenGeneral;
-use App\Queries\Tickets\BandejaTickets;
-use App\Queries\Tickets\CiclosTicket;
-use App\Queries\Tickets\ContinuidadTicket;
-use App\Queries\Tickets\IndicadoresTicket;
-use App\Queries\Tickets\VigenciaResolucionTicket;
+use App\Support\Organizacion\AlcanceInfraestructura;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
+/** Tickets (versión reducida): listado, registro sobre un activo (también desde su QR) y decisión del Supervisor. */
 class TicketController extends Controller
 {
-    public function index(ListarTicketsSolicitud $request): View
+    public function __construct(private GestionTickets $gestion) {}
+
+    public function index(Request $request): View
     {
-        $f = $request->validated();
+        $f = $request->validate([
+            'q' => ['nullable', 'string', 'max:100'], 'estado' => ['nullable', Rule::enum(EstadoTicket::class)],
+            'vista' => ['nullable', Rule::in(['mios', 'por_decidir'])],
+        ]);
         $actor = $request->user();
-        $verQr = $actor->can('viewAny', ReportePublico::class);
-        // Fase 1 (D.1): bandeja única. Los filtros detallados existentes (y enlaces antiguos sin «bandeja») conservan
-        // el listado de tickets internos; el formulario nuevo siempre envía «bandeja».
-        $detallados = collect(['q', 'proceso_id', 'tipo', 'prioridad', 'estado', 'responsable_id', 'vista'])->contains(fn ($c) => isset($f[$c]));
-        $bandeja = $f['bandeja'] ?? ($detallados ? 'internos' : 'todos');
-        if ($bandeja === 'qr' && ! $verQr) {
-            abort(403);
-        }
-        if ($bandeja !== 'internos') {
-            $elementos = app(BandejaTickets::class)->paginar($actor, $bandeja, $f['q'] ?? null, true, $verQr);
-
-            return view('tickets.index', [
-                'bandeja' => $bandeja, 'verQr' => $verQr, 'filtros' => $f, 'elementos' => $elementos,
-            ]);
-        }
-        $consulta = Ticket::query()->visiblePara($actor)->with(['proceso:id,codigo,nombre', 'activo:id,codigo,nombre',
-            'creadoPor:id,name', 'responsable:id,name']);
+        $consulta = Ticket::query()->visiblePara($actor)
+            ->with(['activo:id,codigo,nombre', 'infraestructura:id,codigo,nombre', 'creadoPor:id,name', 'mantenimiento:id,codigo,estado']);
         if ($f['q'] ?? null) {
-            $q = addcslashes($f['q'], '%_\\');
-            $consulta->where(fn ($b) => $b->where('codigo', 'like', "%{$q}%")
-                ->orWhere('titulo', 'like', "%{$q}%"));
+            $q = '%'.addcslashes($f['q'], '%_\\').'%';
+            $consulta->where(fn ($b) => $b->where('codigo', 'like', $q)->orWhere('titulo', 'like', $q));
         }
-        foreach (['proceso_id', 'tipo', 'prioridad', 'estado', 'responsable_id'] as $campo) {
-            if (isset($f[$campo])) {
-                $consulta->where($campo, $f[$campo]);
-            }
-        }
-        if (($f['vista'] ?? null) === 'mios') {
-            $consulta->where('creado_por_id', $actor->id);
-        }
-        if (($f['vista'] ?? null) === 'asignados') {
-            $consulta->where('responsable_id', $actor->id);
-        }
-
-        $tickets = $consulta->orderByDesc('id')->paginate(15)->withQueryString();
+        $consulta->when($f['estado'] ?? null, fn ($c, $e) => $c->where('estado', $e))
+            ->when(($f['vista'] ?? null) === 'mios', fn ($c) => $c->where('creado_por_id', $actor->id))
+            ->when(($f['vista'] ?? null) === 'por_decidir', fn ($c) => $c->whereIn('estado', [EstadoTicket::Registrado->value, EstadoTicket::EnEvaluacion->value]));
 
         return view('tickets.index', [
-            'tickets' => $tickets,
-            'procesos' => Proceso::query()->visiblePara($actor)->orderBy('nombre')->get(['id', 'codigo', 'nombre']),
-            'filtros' => $f, 'tipos' => TipoTicket::cases(), 'prioridades' => Prioridad::cases(),
-            'estados' => EstadoTicket::cases(), 'bandeja' => $bandeja, 'verQr' => $verQr,
+            'tickets' => $consulta->orderByDesc('id')->paginate(20)->withQueryString(),
+            'filtros' => $f, 'estados' => EstadoTicket::cases(),
         ]);
     }
 
     public function create(Request $request): View
     {
         Gate::authorize('create', Ticket::class);
-        $actor = $request->user();
-        $valores = [];
-        $origen = null;
-        // B-13: registrar una incidencia desde una orden precarga su contexto (solo si la cuenta puede consultar la orden).
-        // No crea la asociación: la decide el Supervisor del proceso al clasificar y asignar (VincularTicketOrden).
-        if ($request->query('desde') === 'orden') {
-            $orden = Operacion::query()->find((int) $request->query('operacion'));
-            $valida = $orden !== null && $orden->proceso_id !== null && $actor->can('view', $orden);
-            $origen = ['valido' => $valida, 'orden' => $valida ? $orden->codigo : null];
-            if ($valida) {
-                $valores = array_filter(['proceso_id' => $orden->proceso_id, 'subarea_id' => $orden->subarea_id, 'activo_id' => $orden->activo_id]);
-            }
-        }
-        // B-19 (D-07 §4.2): reporte nuevo vinculado a un ticket cerrado del mismo solicitante; RegistrarTicket lo revalida.
-        if ($request->query('desde') === 'ticket') {
-            $anterior = Ticket::query()->find((int) $request->query('anterior'));
-            $valida = $anterior !== null && $actor->can('registrarVinculado', $anterior);
-            $origen = ['valido' => $valida, 'ticket' => $valida ? $anterior->codigo : null, 'ticket_id' => $valida ? $anterior->id : null];
-            if ($valida) {
-                $valores = array_filter(['proceso_id' => $anterior->proceso_id, 'subarea_id' => $anterior->subarea_id, 'activo_id' => $anterior->activo_id]);
-            }
-        }
+        $activos = Activo::query()->visiblePara($request->user())->where('activo', true)
+            ->with('infraestructura:id,codigo,nombre')->orderBy('codigo')->get(['id', 'codigo', 'nombre', 'infraestructura_id']);
+        $elegido = $request->integer('activo') ?: null;
 
         return view('tickets.crear', [
-            'procesos' => Proceso::query()->seleccionablesPara($actor)->orderBy('nombre')->get(['id', 'codigo', 'nombre']),
-            'subareas' => Subarea::query()->visiblePara($actor)->where('activo', true)
-                ->whereHas('proceso', fn ($q) => $q->seleccionablesPara($actor))
-                ->orderBy('nombre')->get(['id', 'codigo', 'nombre', 'proceso_id']),
-            'activos' => Activo::query()->visiblePara($actor)->where('activo', true)
-                ->whereHas('proceso', fn ($q) => $q->seleccionablesPara($actor))
-                ->where(fn ($q) => $q->whereNull('subarea_id')->orWhereHas('subarea', fn ($s) => $s->where('activo', true)))
-                ->orderBy('nombre')->get(['id', 'codigo', 'nombre', 'proceso_id', 'subarea_id']),
-            'tipos' => TipoTicket::cases(), 'token' => (string) Str::uuid(), 'valores' => $valores, 'origen' => $origen,
+            'activos' => $activos, 'tipos' => TipoTicket::cases(),
+            'activoElegido' => $activos->contains('id', $elegido) ? $elegido : null,
         ]);
     }
 
-    public function store(RegistrarTicketSolicitud $request, RegistrarTicket $registrar): RedirectResponse
+    public function store(Request $request): RedirectResponse
     {
-        $ticket = $registrar->ejecutar($request->user(), $request->validated());
+        $v = $request->validate([
+            'activo_id' => ['required', 'integer', 'min:1'], 'tipo' => ['required', Rule::enum(TipoTicket::class)],
+            'titulo' => ['required', 'string', 'min:5', 'max:150'], 'descripcion' => ['required', 'string', 'min:10', 'max:2000'],
+            'token_envio' => ['nullable', 'uuid'],
+        ]);
+        $ticket = $this->gestion->registrar($request->user(), $v + ['token_envio' => $v['token_envio'] ?? (string) Str::uuid()]);
 
-        return redirect()->route('tickets.show', $ticket)->with('status', $ticket->wasRecentlyCreated
-            ? 'Ticket registrado. Espera clasificación antes de asignarlo.' : 'Este formulario ya registró el ticket; no se creó un duplicado.');
+        return redirect()->route('tickets.show', $ticket)->with('status', 'Ticket '.$ticket->codigo.' registrado. El Supervisor de la infraestructura lo evaluará.');
     }
 
-    public function show(Request $request, Ticket $ticket, OpcionesCorrectivo $opcionesCorrectivo,
-        VigenciaResolucionTicket $vigencia, IndicadoresTicket $indicadores, CiclosTicket $ciclos): View
+    public function show(Request $request, Ticket $ticket): View
     {
         Gate::authorize('view', $ticket);
-        $ticket->load(['proceso', 'subarea', 'activo', 'creadoPor', 'responsable', 'clasificadoPor',
-            'asignaciones.responsable', 'asignaciones.anterior', 'asignaciones.asignadoPor',
-            'seguimientos.autor', 'seguimientos.evidencia', 'ordenCorrectiva.operacion',
-            'resoluciones.autor', 'resoluciones.evidencias', 'resoluciones.verificacion.verificador', 'resoluciones.verificacion.recepcion',
-            'resoluciones.verificaciones.verificador', 'resoluciones.verificaciones.rectificaciones',
-            'rectificaciones.solicitante', 'rectificaciones.decisor', 'rectificaciones.evidencia',
-            // B-27: ciclos de resolución y primera verificación válida sin consultas adicionales por ciclo.
-            'verificaciones.rectificaciones', 'reaperturas']);
-        $actor = $request->user();
-        $vinculoOrdenVigente = $ticket->ordenVigente()->with(['operacion', 'vinculadoPor:id,name'])->first();
-        $puedeDerivar = $ticket->ordenCorrectiva === null && ! $ticket->proyectoVigente()->exists() && $vinculoOrdenVigente === null
-            && $ticket->tipo === TipoTicket::Falla
-            && in_array($ticket->estado, [EstadoTicket::Asignado, EstadoTicket::EnAtencion], true)
-            && $actor->can('derivarCorrectivo', $ticket);
-        $supervisoresDerivacion = $puedeDerivar ? $opcionesCorrectivo->para($actor)['supervisores']
-            ->filter(fn ($persona) => in_array((string) $ticket->proceso_id, explode(',', $persona->procesos), true))->values() : collect();
-        $candidatos = $actor->can('assign', $ticket) ? User::query()->where('activo', true)->where('rol', Rol::Operador->value)
-            ->where('area_id', $ticket->proceso->area_id)
-            ->whereHas('procesos', fn ($q) => $q->where('procesos.id', $ticket->proceso_id)->where('proceso_usuario.activo', true))
-            ->orderBy('name')->get(['id', 'name']) : collect();
-        $eventos = DB::table('eventos_auditoria as e')->leftJoin('users as u', 'u.id', '=', 'e.actor_id')
-            ->where('e.entidad_tipo', 'ticket')->where('e.entidad_id', $ticket->id)
-            ->orderBy('e.id')->get(['e.id', 'e.accion', 'e.valores', 'e.created_at', 'u.name as actor']);
-        $seguimientos = $ticket->seguimientos->keyBy('id');
-        $linea = $eventos->flatMap(function ($evento) use ($seguimientos) {
-            $id = json_decode($evento->valores ?? '{}', true)['seguimiento_id'] ?? null;
-            $seguimiento = $id ? $seguimientos->get($id) : null;
-            $soloSeguimiento = in_array($evento->accion, ['ticket.atencion_iniciada', 'ticket.seguimiento_registrado',
-                'ticket.resolucion_propuesta', 'ticket.verificacion_conforme', 'ticket.verificacion_devuelta', 'ticket.reabierto',
-                'ticket.cierre_sin_intervencion_propuesto', 'ticket.reapertura_solicitada',
-                'ticket.rectificacion_solicitada', 'ticket.rectificacion_autorizada', 'ticket.rectificacion_rechazada'], true);
+        $ticket->load(['activo:id,codigo,nombre,infraestructura_id,proceso_id,subarea_id,activo', 'infraestructura:id,codigo,nombre', 'creadoPor:id,name',
+            'evaluadoPor:id,name', 'mantenimiento:id,codigo,estado,responsable_id']);
+        $puedeDecidir = $request->user()->can('decidir', $ticket);
 
-            return collect([
-                ...($soloSeguimiento ? [] : [(object) ['evento' => $evento, 'seguimiento' => null]]),
-                ...($seguimiento ? [(object) ['evento' => null, 'seguimiento' => $seguimiento]] : []),
-            ]);
-        })->values();
-
-        $ultimaResolucion = $ticket->resoluciones->sortByDesc('numero')->first();
-        // La vista solo ofrece el formulario; DecidirVerificacionTicket repite cada comprobación con el ticket bloqueado.
-        $ultimaVerificacion = $ultimaResolucion?->verificacion;
-        $pendiente = $ticket->estado === EstadoTicket::PendienteVerificacion && $ultimaResolucion !== null
-            && ($ultimaVerificacion === null || $ultimaVerificacion->rectificada());
-        $impedimento = $pendiente && $actor->can('verificarResolucion', $ticket)
-            ? $vigencia->impedimentoVerificacion($actor, $ticket, $ultimaResolucion) : null;
-        $puedeVerificar = $pendiente && $actor->can('verificarResolucion', $ticket) && $impedimento === null;
-        $rectificaciones = $ticket->rectificaciones->sortByDesc('id');
-        $rectificacionPendiente = $rectificaciones->first(fn ($r) => $r->estado === EstadoRectificacionTicket::Pendiente);
-        $sinOrden = $ticket->ordenCorrectiva === null && $ticket->proyectoVigente()->doesntExist()
-            && $ticket->ordenVigente()->doesntExist();
-        $puedeSolicitarRectificacion = $sinOrden && $ticket->estado === EstadoTicket::Cerrado
-            && $ultimaVerificacion?->decision === DecisionVerificacionTicket::Conforme
-            && ! $rectificaciones->contains(fn ($r) => (int) $r->verificacion_ticket_id === (int) $ultimaVerificacion->id
-                && $r->estado !== EstadoRectificacionTicket::Rechazada)
-            && $actor->can('solicitarRectificacion', $ticket);
-        $puedeDecidirRectificacion = $sinOrden && $rectificacionPendiente !== null
-            && $ticket->estado === EstadoTicket::Cerrado && $actor->can('decidirRectificacion', $ticket)
-            // Integración B-19/B-28: una solicitud sobre una verificación que ya no sostiene el cierre no se ofrece.
-            && (int) $rectificacionPendiente->verificacion_ticket_id === (int) $ultimaVerificacion?->id
-            && (int) $actor->id !== (int) $rectificacionPendiente->solicitada_por_id
-            && (int) $actor->id !== (int) $ultimaVerificacion?->verificada_por_id
-            && ! $ticket->asignaciones->contains('responsable_id', $actor->id)
-            && $vigencia->impedimentoVerificacion($actor, $ticket, $ultimaResolucion) === null;
-        $evidenciasCitables = $ticket->estado === EstadoTicket::EnAtencion && $actor->can('proponerResolucion', $ticket)
-            ? $ticket->seguimientos->pluck('evidencia')->filter()->sortBy('id')->values() : collect();
-
-        $vinculoProyecto = $ticket->proyectoVigente()->with(['proyecto.operacion', 'vinculadoPor'])->first();
-        $vinculoProyectoVisible = $vinculoProyecto && $actor->can('view', $vinculoProyecto->proyecto) ? $vinculoProyecto : null;
-        $historialProyectos = $ticket->vinculosProyecto()->with(['proyecto.operacion', 'vinculadoPor', 'retiradoPor'])
-            ->orderBy('id')->get()->filter(fn ($v) => $actor->can('view', $v->proyecto));
-        $puedeVincularProyecto = $actor->can('assign', $ticket) && $actor->can('create', Proyecto::class)
-            && $ticket->ordenCorrectiva === null && $vinculoOrdenVigente === null
-            && in_array($ticket->estado, [EstadoTicket::Asignado, EstadoTicket::EnAtencion], true);
-        $busquedaProyecto = $request->query('proyecto_q', '');
-        $busquedaProyecto = is_string($busquedaProyecto) ? mb_substr(trim($busquedaProyecto), 0, 100) : '';
-        $proyectosCandidatos = $puedeVincularProyecto
-            ? Proyecto::query()->visiblePara($actor)->whereHas('operacion', fn ($q) => $q
-                ->where('proceso_id', $ticket->proceso_id)->where('subarea_id', $ticket->subarea_id)
-                ->where('activo_id', $ticket->activo_id)->whereNotIn('estado', [EstadoOperacion::Cancelada->value,
-                    EstadoOperacion::Finalizada->value]))
-                ->when($busquedaProyecto !== '', function ($q) use ($busquedaProyecto) {
-                    $texto = '%'.addcslashes($busquedaProyecto, '%_\\').'%';
-                    $q->where(fn ($b) => $b->where('proyectos.codigo', 'like', $texto)
-                        ->orWhereHas('operacion', fn ($o) => $o->where('operaciones.nombre', 'like', $texto)));
-                })
-                ->with('operacion:id,nombre,area_id,supervisor_id,proceso_id')->orderByDesc('id')->limit(100)->get()
-                ->filter(fn ($proyecto) => $actor->can('vincularProyecto', [$ticket, $proyecto])) : collect();
-
-        // B-13: asociación con una orden general o preventiva (relación principal única; ver VincularTicketOrden).
-        $puedeVincularOrden = $actor->can('assign', $ticket) && $actor->can('create', Operacion::class)
-            && $ticket->ordenCorrectiva === null && ! $ticket->proyectoVigente()->exists()
-            && in_array($ticket->estado, [EstadoTicket::Asignado, EstadoTicket::EnAtencion], true);
-        $tipos = app(IncidenciasOrdenGeneral::class);
-        $ordenesCandidatas = $puedeVincularOrden
-            ? Operacion::query()->visiblePara($actor)->where('proceso_id', $ticket->proceso_id)->where('subarea_id', $ticket->subarea_id)
-                ->where('activo_id', $ticket->activo_id)->whereNotIn('estado', [EstadoOperacion::Cancelada->value, EstadoOperacion::Finalizada->value])
-                ->whereDoesntHave('ordenCorrectiva')->whereDoesntHave('proyecto')
-                ->orderByDesc('id')->limit(100)->get(['id', 'codigo', 'nombre', 'area_id', 'supervisor_id', 'proceso_id', 'subarea_id', 'activo_id', 'estado'])
-                ->filter(fn (Operacion $orden) => $actor->can('vincularOrden', [$ticket, $orden]))
-                ->map(fn (Operacion $orden) => (object) ['orden' => $orden, 'tipo' => $tipos->tipoOrden($orden)])->values()
-            : collect();
-        $vinculoOrdenVisible = $vinculoOrdenVigente && $actor->can('view', $vinculoOrdenVigente->operacion) ? $vinculoOrdenVigente : null;
-        $historialOrdenes = $ticket->vinculosOrden()->with(['operacion', 'vinculadoPor:id,name', 'retiradoPor:id,name'])
-            ->orderBy('id')->get()->filter(fn ($v) => $actor->can('view', $v->operacion))->values();
-
-        return view('tickets.show', ['ticket' => $ticket, 'candidatos' => $candidatos,
-            'vinculoOrden' => $vinculoOrdenVisible, 'vinculoOrdenOculto' => $vinculoOrdenVigente !== null && $vinculoOrdenVisible === null,
-            'puedeVincularOrden' => $puedeVincularOrden, 'ordenesCandidatas' => $ordenesCandidatas, 'historialOrdenes' => $historialOrdenes,
-            'tokenVinculoOrden' => (string) Str::uuid(),
-            'continuidadInactivo' => app(ContinuidadTicket::class)->aplica($ticket),
-            'linea' => $linea, 'tokenSeguimiento' => (string) Str::uuid(), 'tokenResolucion' => (string) Str::uuid(),
-            'puedeDerivar' => $puedeDerivar, 'supervisoresDerivacion' => $supervisoresDerivacion,
-            'ultimaResolucion' => $ultimaResolucion, 'puedeVerificar' => $puedeVerificar, 'impedimentoVerificacion' => $impedimento,
-            'rectificaciones' => $rectificaciones, 'rectificacionPendiente' => $rectificacionPendiente,
-            'puedeSolicitarRectificacion' => $puedeSolicitarRectificacion, 'puedeDecidirRectificacion' => $puedeDecidirRectificacion,
-            'tokenRectificacion' => (string) Str::uuid(),
-            'evidenciasCitables' => $evidenciasCitables,
-            'vigenciaCierre' => $ticket->estado === EstadoTicket::Cerrado ? $vigencia->cierreVigente($ticket) : null,
-            'vigenciaTecnica' => ($ticket->ordenCorrectiva || $vinculoProyecto || $vinculoOrdenVigente) ? $vigencia->requisitoTecnico($ticket) : null,
-            'tiempos' => $indicadores->calcular($ticket), 'ciclosResolucion' => $ciclos->ciclos($ticket),
-            // Plazos de atención (SLA, D-34 provisional).
-            // Compras pedidas desde este trabajo (solo las que la cuenta puede ver).
-            'comprasTrabajo' => SolicitudCompra::query()->visiblePara($request->user())
-                ->whereIn('id', DB::table('origenes_solicitud_compra')->where('ticket_id', $ticket->id)->select('solicitud_compra_id'))
-                ->latest('id')->get(['id', 'codigo', 'estado']),
-            'vinculoProyecto' => $vinculoProyectoVisible, 'puedeVincularProyecto' => $puedeVincularProyecto,
-            'historialProyectos' => $historialProyectos,
-            'proyectosCandidatos' => $proyectosCandidatos, 'busquedaProyecto' => $busquedaProyecto,
-            'tokenVinculo' => (string) Str::uuid(),
-            'tipos' => TipoTicket::cases(), 'prioridades' => Prioridad::cases()]);
+        return view('tickets.show', [
+            'ticket' => $ticket, 'puedeDecidir' => $puedeDecidir, 'prioridades' => Prioridad::cases(),
+            'operadores' => $puedeDecidir ? $this->operadoresDe($ticket) : collect(),
+        ]);
     }
 
-    public function clasificar(ClasificarTicketSolicitud $request, Ticket $ticket, ClasificarTicket $clasificar): RedirectResponse
+    public function evaluar(Request $request, Ticket $ticket): RedirectResponse
     {
-        $clasificar->ejecutar($request->user(), $ticket, $request->validated());
+        $this->gestion->evaluar($request->user(), $ticket);
 
-        return redirect()->route('tickets.show', $ticket)->with('status', 'Clasificación registrada.');
+        return back()->with('status', 'Ticket en evaluación.');
     }
 
-    public function asignar(AsignarTicketSolicitud $request, Ticket $ticket, AsignarTicket $asignar): RedirectResponse
+    public function correctivo(Request $request, Ticket $ticket): RedirectResponse
     {
-        $asignar->ejecutar($request->user(), $ticket, $request->validated());
+        $v = $request->validateWithBag('correctivo', [
+            'fecha_programada' => ['required', 'date_format:Y-m-d'], 'prioridad' => ['nullable', Rule::enum(Prioridad::class)],
+            'responsable_id' => ['nullable', 'integer', 'min:1'],
+        ]);
+        $mantenimiento = $this->gestion->generarCorrectivo($request->user(), $ticket, $v);
 
-        return redirect()->route('tickets.show', $ticket)->with('status', 'Responsable asignado.');
+        return redirect()->route('mantenimientos.show', $mantenimiento)
+            ->with('status', 'Correctivo '.$mantenimiento->codigo.' generado desde el ticket '.$ticket->codigo.'. Define sus tareas y apruébalo.');
+    }
+
+    public function descartar(Request $request, Ticket $ticket): RedirectResponse
+    {
+        $v = $request->validateWithBag('descartar', ['motivo' => ['required', 'string', 'min:5', 'max:1000']]);
+        $this->gestion->descartar($request->user(), $ticket, $v['motivo']);
+
+        return back()->with('status', 'Ticket descartado.');
+    }
+
+    /** Operadores que trabajan en la infraestructura del activo (base o préstamo vigente), para el responsable. */
+    private function operadoresDe(Ticket $ticket)
+    {
+        $infraestructura = $ticket->activo?->infraestructura_id;
+        $alcance = app(AlcanceInfraestructura::class);
+
+        return User::query()->where('activo', true)->where('rol', Rol::Operador->value)->orderBy('name')->get(['id', 'name', 'rol', 'infraestructura_base_id'])
+            ->filter(fn (User $u) => ($infraestructura !== null && in_array((int) $infraestructura, $alcance->deTrabajo($u), true))
+                // Transición: también el criterio anterior por proceso asignado (como GestionMantenimientos::operadorApto).
+                || ($ticket->activo !== null && $u->tieneProcesoAsignado((int) $ticket->activo->proceso_id)))->values();
     }
 }

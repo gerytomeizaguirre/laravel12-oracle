@@ -31,7 +31,6 @@ use App\Models\Tarea;
 use App\Models\User;
 use App\Queries\Operaciones\AutorizacionOrden;
 use App\Queries\Operaciones\HistorialAuditoriaOperacion;
-use App\Queries\Operaciones\IncidenciasOrdenGeneral;
 use App\Queries\Operaciones\IndependenciaRevisor;
 use App\Queries\Operaciones\ListadoOperaciones;
 use App\Queries\Operaciones\OpcionesContextoOrden;
@@ -192,7 +191,6 @@ class OperacionController extends Controller
             'revisoresDisponibles' => $recepcionPendiente !== null
                 ? $this->revisoresElegibles($operacion, $recepcionPendiente, $participantesRecepcion) : null,
             // B-13: incidencias asociadas a una orden general o preventiva (consulta y gestión desde el expediente del ticket).
-            'incidenciasOrden' => app(IncidenciasOrdenGeneral::class)->paraVista($operacion, $actor),
             'estadoAutorizacion' => $estadoAutorizacion,
             'solicitudes' => $solicitudes,
             'ultimaSolicitud' => $ultima,

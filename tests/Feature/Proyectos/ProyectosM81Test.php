@@ -899,18 +899,6 @@ class ProyectosM81Test extends TestCase
             ->assertSee('El contexto de un proyecto queda fijo desde su registro.');
     }
 
-    public function test_mensaje_de_consulta_completa_de_incidencias_para_orden_de_proyecto(): void
-    {
-        $proyecto = $this->proyecto();
-        $incidencias = collect(app(RequisitosOrden::class)->cierreTecnico($proyecto->operacion, false))->keyBy('clave')['incidencias'];
-        $this->assertSame(EstadoRequisito::Cumplido, $incidencias->estado);
-        $this->assertStringContainsString("Consulta completa de asociaciones activas del proyecto {$proyecto->codigo}", $incidencias->detalle);
-        $this->assertStringNotContainsString('general o preventiva', $incidencias->detalle);
-        // La ficha de la orden muestra los requisitos de cierre a partir de la revisión.
-        $proyecto->operacion->forceFill(['estado' => EstadoOperacion::EnRevision])->save();
-        $this->actingAs($this->laura)->get(route('operaciones.show', $proyecto->operacion))->assertSee('Consulta completa de asociaciones activas');
-    }
-
     private function ordenPlanificadaAutorizada(Proyecto $proyecto): Operacion
     {
         $orden = $proyecto->operacion->fresh();

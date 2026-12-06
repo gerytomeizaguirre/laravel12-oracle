@@ -89,10 +89,11 @@ class IntegracionOperacionesTest extends TestCase
         // y, desde M7.4, también el control financiero (M10) dentro de la verificación de la finalización.
         $pendiente->forceFill(['estado' => EstadoActividad::Completada])->save();
         $motivos = $cierre->incumplimientos($this->operacion);
-        $this->assertCount(3, $motivos);
+        // Versión reducida: los tickets no se asocian a órdenes; las incidencias (M7) ya no bloquean.
+        $this->assertCount(2, $motivos);
         $this->assertStringContainsString('recepción técnica', $motivos[0]);
-        $this->assertStringContainsString('(M7)', $motivos[1]);
-        $this->assertStringContainsString('(M10)', $motivos[2]);
+        $this->assertStringNotContainsString('(M7)', implode(' ', $motivos));
+        $this->assertStringContainsString('(M10)', $motivos[1]);
 
         $this->operacion->forceFill(['estado' => EstadoOperacion::EnRevision])->save();
         $this->actingAs($this->laura)->patch(route('operaciones.estado', $this->operacion), ['estado' => 'finalizada'])->assertSessionHasErrors('estado');

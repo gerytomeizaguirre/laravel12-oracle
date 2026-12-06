@@ -2,7 +2,7 @@
 
 namespace App\Http\Controllers\Activos;
 
-use App\Actions\Tickets\RegistrarTicket;
+use App\Actions\Tickets\GestionTickets;
 use App\Enums\TipoTicket;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Activos\ReportarFallaSolicitud;
@@ -37,28 +37,19 @@ class FallaInfraestructuraController extends Controller
         ]);
     }
 
-    public function store(ReportarFallaSolicitud $request, InfraestructuraCritica $infraestructura, RegistrarTicket $registrar): RedirectResponse
+    public function store(ReportarFallaSolicitud $request, InfraestructuraCritica $infraestructura, GestionTickets $tickets): RedirectResponse
     {
         $actor = $request->user();
         $v = $request->validated();
         $procesos = $this->contexto->procesos($actor, $infraestructura);
         $activo = $v['activo_id'] !== null ? $this->contexto->activos($actor, $infraestructura, $procesos)->firstWhere('id', (int) $v['activo_id']) : null;
-        if ($v['activo_id'] !== null && $activo === null) {
-            throw ValidationException::withMessages(['activo_id' => 'Selecciona un activo habilitado de esta infraestructura o deja el campo vacío.']);
+        if ($activo === null) {
+            throw ValidationException::withMessages(['activo_id' => 'Selecciona el activo de esta infraestructura que presenta la falla.']);
         }
-        // Con activo, el proceso es el del activo; sin activo, el único disponible o el elegido entre los del área.
-        $procesoId = $activo?->proceso_id ?? ($procesos->count() === 1 ? $procesos->first()->id : $v['proceso_id']);
-        if ($procesoId === null || ! $procesos->contains('id', (int) $procesoId)) {
-            throw ValidationException::withMessages(['proceso_id' => 'Indica el proceso responsable de esta infraestructura.']);
-        }
-        $ticket = $registrar->ejecutar($actor, [
-            'tipo' => TipoTicket::Falla->value, 'titulo' => $v['titulo'], 'descripcion' => $v['descripcion'],
-            'proceso_id' => (int) $procesoId, 'subarea_id' => $activo?->subarea_id ?? $infraestructura->subarea_id,
-            'activo_id' => $activo?->id, 'infraestructura_id' => $infraestructura->id, 'ticket_anterior_id' => null,
-            'token_envio' => $v['token_envio'],
-        ]);
+        $ticket = $tickets->registrar($actor, ['tipo' => TipoTicket::Falla->value, 'titulo' => $v['titulo'], 'descripcion' => $v['descripcion'],
+            'activo_id' => $activo->id, 'token_envio' => $v['token_envio']]);
 
         return redirect()->route('tickets.show', $ticket)
-            ->with('status', "Falla reportada en el ticket {$ticket->codigo}. El Supervisor del área la revisará, la clasificará y decidirá si genera un mantenimiento correctivo.");
+            ->with('status', "Falla reportada en el ticket {$ticket->codigo}. El Supervisor de la infraestructura la evaluará y decidirá si genera un mantenimiento correctivo.");
     }
 }

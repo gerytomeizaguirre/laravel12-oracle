@@ -9,7 +9,7 @@ use App\Contracts\Proyectos\ControlPreparacionProyecto;
 use App\Contracts\Proyectos\IndicadoresFinancierosProyecto;
 use App\Models\User;
 use App\Queries\Medicion\CatalogoVariables;
-use App\Queries\Operaciones\IncidenciasDeOrden;
+use App\Queries\Operaciones\IncidenciasSinVinculo;
 use App\Queries\Presupuestos\ControlFinancieroCierre;
 use App\Queries\Proyectos\ConformidadEntregablesProyecto;
 use App\Queries\Proyectos\FinanzasProyectoNoDisponibles;
@@ -32,7 +32,7 @@ class AppServiceProvider extends ServiceProvider
     public function register(): void
     {
         // M7.4 comprueba únicamente tickets vinculados expresamente.
-        $this->app->bind(ControlIncidenciasOrden::class, IncidenciasDeOrden::class);
+        $this->app->bind(ControlIncidenciasOrden::class, IncidenciasSinVinculo::class);
         // B-08: M10 acredita el requisito financiero con un cierre confirmado por un conciliador independiente.
         $this->app->bind(ControlFinancieroOrden::class, ControlFinancieroCierre::class);
         // M8.2–M8.3: preparación contractual, operativa y de ejecutores antes de iniciar la ejecución.

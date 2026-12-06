@@ -78,7 +78,7 @@ class CicloDeVidaOperacionTest extends TestCase
                 ->patch(route('operaciones.estado', $this->operacion), ['estado' => 'finalizada'])
                 ->assertRedirect(route('operaciones.show', $this->operacion))->assertSessionHasErrors('estado');
             $this->assertStringContainsString('No se puede finalizar la operación', session('errors')->first('estado'));
-            foreach (['actividad', 'incidencias'] as $condicion) {
+            foreach (['actividad'] as $condicion) {
                 $this->assertStringContainsString($condicion, session('errors')->first('estado'));
             }
             // M5 comprueba reservas reales: sin reservas no bloquea.

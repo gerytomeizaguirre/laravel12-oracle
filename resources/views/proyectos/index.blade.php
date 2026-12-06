@@ -79,7 +79,7 @@
                             <div class="min-w-0"><dt class="text-xs font-semibold uppercase text-slate-500">Fechas previstas</dt>
                                 <dd>{{ $orden->fecha_inicio->format('d/m/Y') }} – {{ $orden->fecha_limite->format('d/m/Y') }}</dd></div>
                             <div class="min-w-0"><dt class="text-xs font-semibold uppercase text-slate-500">Entregables conformes · Incidencias pendientes visibles</dt>
-                                <dd>{{ $indicadores[$proyecto->id]['porcentaje'] === null ? 'No disponible' : number_format($indicadores[$proyecto->id]['porcentaje'], 1, ',', '.').' %' }} · <span data-incidencias-pendientes="{{ $incidenciasAbiertas[$proyecto->id] ?? 0 }}">{{ $incidenciasAbiertas[$proyecto->id] ?? 0 }}</span></dd></div>
+                                <dd>{{ $indicadores[$proyecto->id]['porcentaje'] === null ? 'No disponible' : number_format($indicadores[$proyecto->id]['porcentaje'], 1, ',', '.').' %' }}</dd></div>
                             <div class="min-w-0 sm:col-span-2 xl:col-span-3" data-preparacion-proyecto="{{ $listo['estado']->value }}"><dt class="text-xs font-semibold uppercase text-slate-500">Preparación (M8)</dt>
                                 <dd><span class="inline-flex rounded-full px-2 py-0.5 text-xs font-semibold ring-1 ring-inset {{ $listo['estado']->clases() }}"><span aria-hidden="true">{{ $listo['estado']->simbolo() }}</span>&nbsp;{{ ucfirst($listo['etiqueta']) }}</span>
                                     @if($listo['faltantes'] !== [])

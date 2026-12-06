@@ -181,7 +181,7 @@ class MantenimientosTareasFase1Test extends TestCase
         $ajeno = $this->proceso(['codigo' => 'AJENO', 'area_id' => $otraArea->id]);
         $ticket = fn (Proceso $p, string $titulo) => tap((new Ticket)->forceFill(['codigo' => 'TCK-'.strtoupper((string) Str::ulid()),
             'token_envio' => (string) Str::uuid(), 'tipo' => 'falla', 'titulo' => $titulo, 'descripcion' => 'Descripción de la falla reportada.',
-            'proceso_id' => $p->id, 'creado_por_id' => $this->operador->id, 'estado' => EstadoTicket::PendienteClasificacion, 'version' => 1]))->save();
+            'proceso_id' => $p->id, 'creado_por_id' => $p->is($ajeno) ? $this->admin->id : $this->operador->id, 'estado' => EstadoTicket::Registrado, 'version' => 1]))->save();
         $ticket($this->elec, 'Breaker disparado en planta');
         $ticket($ajeno, 'Falla de otra área');
         $this->travelTo(CarbonImmutable::create(2026, 3, 5, 9, 0, 0, Operacion::ZONA));

@@ -6,12 +6,15 @@ use App\Enums\EstadoTicket;
 use App\Enums\Prioridad;
 use App\Enums\Rol;
 use App\Enums\TipoTicket;
+use App\Support\Organizacion\AlcanceInfraestructura;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
-use Illuminate\Database\Eloquent\Relations\HasMany;
-use Illuminate\Database\Eloquent\Relations\HasOne;
 
+/**
+ * Ticket (versión reducida): falla o solicitud sobre un activo. El Supervisor de su infraestructura lo evalúa y genera
+ * el correctivo o lo descarta con motivo; el cierre del correctivo lo resuelve. El reporte original es permanente.
+ */
 class Ticket extends Model
 {
     protected $fillable = [];
@@ -28,8 +31,9 @@ class Ticket extends Model
 
     protected function casts(): array
     {
-        return ['tipo' => TipoTicket::class, 'estado' => EstadoTicket::class,
-            'prioridad' => Prioridad::class, 'clasificado_at' => 'datetime', 'cerrado_at' => 'datetime'];
+        return ['tipo' => TipoTicket::class, 'estado' => EstadoTicket::class, 'prioridad' => Prioridad::class,
+            'clasificado_at' => 'datetime', 'cerrado_at' => 'datetime', 'evaluado_at' => 'datetime',
+            'descartado_at' => 'datetime', 'resuelto_at' => 'datetime'];
     }
 
     public function proceso(): BelongsTo
@@ -37,14 +41,14 @@ class Ticket extends Model
         return $this->belongsTo(Proceso::class);
     }
 
-    public function subarea(): BelongsTo
-    {
-        return $this->belongsTo(Subarea::class);
-    }
-
     public function activo(): BelongsTo
     {
         return $this->belongsTo(Activo::class);
+    }
+
+    public function infraestructura(): BelongsTo
+    {
+        return $this->belongsTo(InfraestructuraCritica::class, 'infraestructura_id');
     }
 
     public function creadoPor(): BelongsTo
@@ -52,105 +56,45 @@ class Ticket extends Model
         return $this->belongsTo(User::class, 'creado_por_id');
     }
 
-    /** Fase 2: infraestructura crítica desde la que se reportó la falla (opcional, también sin activo concreto). */
-    public function infraestructura(): BelongsTo
-    {
-        return $this->belongsTo(InfraestructuraCritica::class, 'infraestructura_id');
-    }
-
     public function responsable(): BelongsTo
     {
         return $this->belongsTo(User::class, 'responsable_id');
     }
 
-    public function clasificadoPor(): BelongsTo
+    public function evaluadoPor(): BelongsTo
     {
-        return $this->belongsTo(User::class, 'clasificado_por_id');
+        return $this->belongsTo(User::class, 'evaluado_por_id');
     }
 
-    public function asignaciones(): HasMany
+    /** Correctivo generado desde el ticket. */
+    public function mantenimiento(): BelongsTo
     {
-        return $this->hasMany(AsignacionTicket::class);
+        return $this->belongsTo(Mantenimiento::class)->withTrashed();
     }
 
-    public function seguimientos(): HasMany
-    {
-        return $this->hasMany(SeguimientoTicket::class);
-    }
-
-    public function evidencias(): HasMany
-    {
-        return $this->hasMany(EvidenciaTicket::class);
-    }
-
-    public function ordenCorrectiva(): HasOne
-    {
-        return $this->hasOne(OrdenCorrectiva::class);
-    }
-
-    public function vinculosProyecto(): HasMany
-    {
-        return $this->hasMany(VinculoTicketProyecto::class);
-    }
-
-    public function proyectoVigente(): HasOne
-    {
-        return $this->hasOne(VinculoTicketProyecto::class)->whereNotNull('ticket_activo_id');
-    }
-
-    /** B-13: asociaciones (vigente y retiradas) con órdenes generales o preventivas. */
-    public function vinculosOrden(): HasMany
-    {
-        return $this->hasMany(VinculoTicketOrden::class);
-    }
-
-    public function ordenVigente(): HasOne
-    {
-        return $this->hasOne(VinculoTicketOrden::class)->whereNotNull('ticket_activo_id');
-    }
-
-    public function resoluciones(): HasMany
-    {
-        return $this->hasMany(ResolucionTicket::class);
-    }
-
-    public function verificaciones(): HasMany
-    {
-        return $this->hasMany(VerificacionTicket::class);
-    }
-
-    /** B-28: solicitudes de rectificación de verificaciones de este ticket. */
-    public function rectificaciones(): HasMany
-    {
-        return $this->hasMany(RectificacionVerificacionTicket::class);
-    }
-
-    /** B-19/B-28: ciclos de reapertura registrados (identidad, fecha, origen, actor y cierre reabierto). */
-    public function reaperturas(): HasMany
-    {
-        return $this->hasMany(ReaperturaTicket::class);
-    }
-
-    /** B-19 (D-07 §4.2): ticket cerrado al que el solicitante vinculó este reporte nuevo. */
-    public function ticketAnterior(): BelongsTo
-    {
-        return $this->belongsTo(Ticket::class, 'ticket_anterior_id');
-    }
-
-    public function ticketsPosteriores(): HasMany
-    {
-        return $this->hasMany(Ticket::class, 'ticket_anterior_id');
-    }
-
+    /**
+     * Administrador, Auditor y Supervisor financiero: todos. Supervisor: los de sus infraestructuras y los propios.
+     * Operador: los propios y los de los correctivos en los que tiene tareas.
+     */
     public function scopeVisiblePara(Builder $query, User $actor): void
     {
-        if (! $actor->tienePermiso('tickets.consultar')) {
+        if (! $actor->puedeAcceder() || ! $actor->tienePermiso('tickets.consultar')) {
             $query->whereRaw('1 = 0');
-        } elseif ($actor->rolDefinido() !== Rol::Administrador) {
-            $query->whereHas('proceso', fn (Builder $p) => $p->visiblePara($actor));
-            if ($actor->rolDefinido() === Rol::Operador) {
-                $query->where(fn (Builder $q) => $q->where('creado_por_id', $actor->id)->orWhere('responsable_id', $actor->id));
-            }
+
+            return;
         }
+        $visibles = app(AlcanceInfraestructura::class)->visibles($actor);
+        match ($actor->rolDefinido()) {
+            Rol::Administrador, Rol::Auditor => null,
+            Rol::Supervisor => $visibles === null ? null : $query->where(fn (Builder $q) => $q->where('creado_por_id', $actor->id)
+                ->orWhereIn('infraestructura_id', $visibles ?: [0])
+                ->orWhereHas('activo', fn (Builder $a) => $a->whereIn('infraestructura_id', $visibles ?: [0]))
+                // Transición: también por proceso visible, hasta eliminar áreas y procesos.
+                ->orWhereHas('proceso', fn (Builder $p) => $p->visiblePara($actor))),
+            Rol::Operador => $query->where(fn (Builder $q) => $q->where('creado_por_id', $actor->id)
+                ->orWhereHas('mantenimiento', fn (Builder $m) => $m->where('responsable_id', $actor->id)
+                    ->orWhereHas('tareas', fn (Builder $t) => $t->asignadaA($actor->id)))),
+            default => $query->whereRaw('1 = 0'),
+        };
     }
 }
