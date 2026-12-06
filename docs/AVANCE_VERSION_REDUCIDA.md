@@ -25,12 +25,14 @@ se harán cuando el usuario lo autorice, posiblemente en un sitio nuevo y no en 
 | 7b53bbc | 5a | El pago de la factura lo confirma por separado el Supervisor financiero, que consulta todas las compras |
 | 8ed77c8 | 5b | Recepción con defectuosos (no entran al inventario ni al gasto) y reclamos al proveedor: envío, sustitución con lote nuevo, reembolso confirmado por el financiero, rechazo y cierre. Verificado: 100 → 70 conformes, 5 defectuosos, 25 pendientes |
 | cfdf4f0 | 5c | «Solicitar compra para esta tarea» desde la sección «Materiales» de la tarea |
+| 61a7c8d | 6 | Finanzas por infraestructura: distribución del presupuesto institucional por el Supervisor financiero, estado de cuenta, reasignación propuesta-decidida-ejecutada (también parcial) y cierre anual que devuelve los saldos; el Administrador no ve importes |
 
 Notas:
 
 - El Auditor consulta todas las infraestructuras, mantenimientos y tickets.
 - El reporte anónimo por QR (reportes-qr) se conserva tal como estaba; su unión con los tickets queda para la etapa 9.
-- Regresión completa tras la etapa 5: 209/209 archivos.
+- Regresión completa tras la etapa 6: 210/210 archivos.
+- El presupuesto por área anterior sigue activo en transición (órdenes, compras); el estado de cuenta por infraestructura cuenta los gastos de sus mantenimientos.
 - En transición, las compras siguen ligadas al área y al proceso; pasarlas a la infraestructura y limitar la solicitud a operadores queda para la limpieza final. Los contratistas se registran en la etapa 7.
 - Las tablas de los módulos eliminados siguen en la base de datos. Se borrarán en una sola migración destructiva al
   final, junto con áreas, subáreas y procesos, para revisarla y autorizarla una vez.
@@ -40,9 +42,7 @@ Notas:
 1. **Tanda B de eliminación:** órdenes, actividades, autorización, recepción, finanzas por orden, planes M6
    anteriores, catálogo anterior, recursos y reservas. Va con la etapa 7, porque los proyectos usan hoy la orden
    central.
-2. **Etapa 6:** finanzas (presupuesto institucional, distribución, estado de cuenta, reasignación parcial, cierre
-   anual; el Administrador sin importes).
-3. **Etapa 7:** proyectos de infraestructura nueva y dentro de una existente (interno, externo e híbrido).
-4. **Etapa 8:** predictivo con Python en el servidor.
-5. **Etapa 9:** menú nuevo, dashboard, plan de ejecución, reportes centralizados y guía de uso; migración final
+2. **Etapa 7:** proyectos de infraestructura nueva y dentro de una existente (interno, externo e híbrido).
+3. **Etapa 8:** predictivo con Python en el servidor.
+4. **Etapa 9:** menú nuevo, dashboard, plan de ejecución, reportes centralizados y guía de uso; migración final
    destructiva (tablas eliminadas, áreas, subáreas, procesos y retiro del respaldo transitorio).
