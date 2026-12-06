@@ -22,7 +22,7 @@ class ReclamoProveedorController extends Controller
         Gate::authorize('viewAny', ReclamoProveedor::class);
         $actor = $request->user();
 
-        return view('reclamos.index', ['reclamos' => ReclamoProveedor::query()->with(['orden:id,codigo', 'proveedor:id,nombre', 'material:id,codigo,nombre'])
+        return view('reclamos.index', ['reclamos' => ReclamoProveedor::query()->with(['orden:id,codigo', 'proveedor:id,razon_social,nombre_comercial', 'material:id,codigo,nombre'])
             ->orderByDesc('id')->limit(200)->get()->filter(fn (ReclamoProveedor $r) => $actor->can('view', $r))->values()]);
     }
 
@@ -30,7 +30,7 @@ class ReclamoProveedorController extends Controller
     {
         Gate::authorize('view', $reclamo);
 
-        return view('reclamos.show', ['reclamo' => $reclamo->load(['orden:id,codigo', 'linea:id,descripcion,unidad', 'proveedor:id,nombre',
+        return view('reclamos.show', ['reclamo' => $reclamo->load(['orden:id,codigo', 'linea:id,descripcion,unidad', 'proveedor:id,razon_social,nombre_comercial',
             'material:id,codigo,nombre,unidad,controla_lotes', 'abiertoPor:id,name'])]);
     }
 

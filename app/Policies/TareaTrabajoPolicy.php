@@ -3,6 +3,7 @@
 namespace App\Policies;
 
 use App\Enums\EstadoOperacion;
+use App\Enums\EstadoProyectoInfraestructura;
 use App\Enums\EstadoTareaTrabajo;
 use App\Enums\Rol;
 use App\Models\Mantenimiento;
@@ -26,6 +27,12 @@ class TareaTrabajoPolicy
     /** Gestión: crear, reasignar, eliminar y restaurar (Supervisor del mantenimiento o del proyecto). */
     public function gestionar(User $actor, TareaTrabajo $tarea): bool
     {
+        // Versión reducida: tareas de un proyecto de infraestructura, las gestiona su Supervisor mientras está abierto.
+        if ($tarea->proyecto_infraestructura_id !== null) {
+            $proyecto = $tarea->proyectoInfraestructura;
+
+            return $proyecto !== null && ! $proyecto->estado->terminal() && $actor->puedeAcceder() && (int) $proyecto->supervisor_id === $actor->id;
+        }
         $contenedor = $tarea->mantenimiento_id !== null ? $tarea->mantenimiento()->withTrashed()->first() : $tarea->proyecto;
 
         return $contenedor !== null && $this->gestionarEn($actor, $contenedor);
@@ -63,6 +70,11 @@ class TareaTrabajoPolicy
         }
         // Etapa 1: proyecto con la orden central finalizada o cancelada, o tarea completada: solo consulta.
         if ($tarea->impedimentoEjecucionProyecto() !== null) {
+            return false;
+        }
+        // Versión reducida: en un proyecto de infraestructura, el avance se registra con el proyecto en ejecución.
+        if ($tarea->proyecto_infraestructura_id !== null
+            && $tarea->proyectoInfraestructura?->estado !== EstadoProyectoInfraestructura::EnEjecucion) {
             return false;
         }
 

@@ -31,7 +31,8 @@ class TareaTrabajo extends Model
     protected static function booted(): void
     {
         static::saving(function (TareaTrabajo $tarea): void {
-            if (($tarea->mantenimiento_id === null) === ($tarea->proyecto_id === null)) {
+            // Versión reducida: también un proyecto de infraestructura (proyecto_infraestructura_id).
+            if (count(array_filter([$tarea->mantenimiento_id, $tarea->proyecto_id, $tarea->proyecto_infraestructura_id], fn ($v) => $v !== null)) !== 1) {
                 throw new \LogicException('Una tarea pertenece a exactamente un mantenimiento o un proyecto.');
             }
             // Etapa 2: solo las tareas de proyecto se vinculan con una actividad M5 (de su orden central, validado al guardar).
@@ -49,6 +50,16 @@ class TareaTrabajo extends Model
     public function proyecto(): BelongsTo
     {
         return $this->belongsTo(Proyecto::class);
+    }
+
+    public function proyectoInfraestructura(): BelongsTo
+    {
+        return $this->belongsTo(ProyectoInfraestructura::class, 'proyecto_infraestructura_id');
+    }
+
+    public function contratista(): BelongsTo
+    {
+        return $this->belongsTo(Proveedor::class, 'contratista_id');
     }
 
     /** Etapa 2 (D1): actividad M5 de la orden central del proyecto que la tarea subdivide; nula mientras sea solo planificación. */
@@ -129,12 +140,14 @@ class TareaTrabajo extends Model
         return $consulta->where(fn ($q) => $q
             ->whereHas('mantenimiento', fn ($m) => $m->visiblePara($actor))
             ->orWhereHas('proyecto', fn ($p) => $p->visiblePara($actor))
+            ->orWhereHas('proyectoInfraestructura', fn ($p) => $p->visiblePara($actor))
             ->orWhere('responsable_id', $actor->id)
             ->orWhereHas('operadores', fn ($o) => $o->whereKey($actor->id)));
     }
 
     public function contexto(): string
     {
-        return $this->mantenimiento ? 'Mantenimiento '.$this->mantenimiento->codigo : 'Proyecto '.($this->proyecto?->codigo ?? '');
+        return $this->mantenimiento ? 'Mantenimiento '.$this->mantenimiento->codigo
+            : 'Proyecto '.($this->proyecto?->codigo ?? $this->proyectoInfraestructura?->codigo ?? '');
     }
 }

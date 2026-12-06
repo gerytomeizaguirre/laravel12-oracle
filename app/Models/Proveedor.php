@@ -62,4 +62,10 @@ class Proveedor extends Model
     {
         return $this->belongsToMany(Contrato::class, 'contrato_partes')->withPivot('created_at');
     }
+
+    /** Versión reducida: nombre para mostrar (comercial o, si no tiene, la razón social). */
+    public function getNombreAttribute(): string
+    {
+        return (string) ($this->nombre_comercial ?: $this->razon_social);
+    }
 }

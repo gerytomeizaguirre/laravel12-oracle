@@ -143,7 +143,7 @@
                                     <form method="POST" action="{{ route('reclamos.desde-defecto', $d) }}" class="mt-2 flex flex-wrap items-end gap-2" data-reclamo-desde-defecto>
                                         @csrf
                                         <div><label for="cant-rec-{{ $d->id }}" class="sr-only">Cantidad reclamada</label><input id="cant-rec-{{ $d->id }}" name="cantidad" inputmode="decimal" required class="campo w-28" placeholder="Cantidad"></div>
-                                        <div><label for="prov-rec-{{ $d->id }}" class="sr-only">Proveedor</label><select id="prov-rec-{{ $d->id }}" name="proveedor_id" class="campo"><option value="">Proveedor (opcional)</option>@foreach(App\Models\Proveedor::query()->orderBy('nombre')->get(['id', 'nombre']) as $prov)<option value="{{ $prov->id }}">{{ $prov->nombre }}</option>@endforeach</select></div>
+                                        <div><label for="prov-rec-{{ $d->id }}" class="sr-only">Proveedor</label><select id="prov-rec-{{ $d->id }}" name="proveedor_id" class="campo"><option value="">Proveedor (opcional)</option>@foreach(App\Models\Proveedor::query()->orderBy('razon_social')->get(['id', 'razon_social', 'nombre_comercial']) as $prov)<option value="{{ $prov->id }}">{{ $prov->nombre }}</option>@endforeach</select></div>
                                         <button class="boton-secundario" type="submit">Abrir reclamo al proveedor</button>
                                     </form>
                                 @endcan
