@@ -23,9 +23,7 @@ class ResolverCodigoQr
         }
         $codigo = CodigoQr::query()->where('token', $token)->where('estado', CodigoQr::VIGENTE)->first();
 
-        $ficha = $codigo && Gate::forUser($actor)->allows('resolver', $codigo) ? $codigo->ficha() : null;
-
-        return $ficha instanceof Activo ? $ficha : null;
+        return $codigo && Gate::forUser($actor)->allows('resolver', $codigo) ? $codigo->ficha() : null;
     }
 
     /**

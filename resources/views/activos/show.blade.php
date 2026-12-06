@@ -32,7 +32,7 @@
     </nav>
     <x-avisos />
     @if($sinPlan)
-        <p class="alerta alerta-aviso" data-sin-plan>Sin plan preventivo: no tiene un plan activo (propio, de su proceso o de su subárea) ni mantenimientos preventivos programados.</p>
+        <p class="alerta alerta-aviso" data-sin-plan>Sin plan preventivo: no tiene mantenimientos preventivos programados ni en ejecución.</p>
     @endif
     @unless($activo->activo)
         <p class="mb-5 rounded-xl bg-slate-100 p-4 text-sm text-slate-800">Activo inactivo en el catálogo: no estará disponible para nuevos trabajos. Su ficha e historial se conservan.</p>
@@ -75,8 +75,8 @@
                     'Adquisición o puesta en servicio' => $activo->fecha_puesta_servicio?->format('d/m/Y')] as $etiqueta => $valor)
                     <div><dt class="text-xs font-semibold uppercase text-slate-500">{{ $etiqueta }}</dt><dd class="mt-1 break-words">{{ $valor ?? 'No aplica o sin registrar' }}</dd></div>
                 @endforeach
-                <div><dt class="text-xs font-semibold uppercase text-slate-500">Registrado</dt><dd class="mt-1">{{ $activo->created_at?->timezone(\App\Models\Operacion::ZONA)->format('d/m/Y H:i') }}</dd></div>
-                <div><dt class="text-xs font-semibold uppercase text-slate-500">Última actualización</dt><dd class="mt-1">{{ $activo->updated_at?->timezone(\App\Models\Operacion::ZONA)->format('d/m/Y H:i') }}</dd></div>
+                <div><dt class="text-xs font-semibold uppercase text-slate-500">Registrado</dt><dd class="mt-1">{{ $activo->created_at?->timezone(\App\Support\Zona::ZONA)->format('d/m/Y H:i') }}</dd></div>
+                <div><dt class="text-xs font-semibold uppercase text-slate-500">Última actualización</dt><dd class="mt-1">{{ $activo->updated_at?->timezone(\App\Support\Zona::ZONA)->format('d/m/Y H:i') }}</dd></div>
             </dl>
         </section>
     </div>
@@ -101,7 +101,7 @@
                             @if($doc->vencido())<span class="ml-1 rounded-full bg-red-100 px-2 py-0.5 text-xs font-semibold text-red-800" data-documento-vencido>Vencido {{ $doc->vence->format('d/m/Y') }}</span>
                             @elseif($doc->porVencer())<span class="ml-1 rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-900">Vence {{ $doc->vence->format('d/m/Y') }}</span>
                             @elseif($doc->vence)<span class="ml-1 text-xs text-slate-500">Vence {{ $doc->vence->format('d/m/Y') }}</span>@endif
-                            <span class="block text-xs text-slate-500">{{ $doc->subidoPor?->name }} · {{ $doc->created_at->timezone(App\Models\Operacion::ZONA)->format('d/m/Y') }}</span>
+                            <span class="block text-xs text-slate-500">{{ $doc->subidoPor?->name }} · {{ $doc->created_at->timezone(App\Support\Zona::ZONA)->format('d/m/Y') }}</span>
                         </div>
                         @if($puedeGestionarDocumentos)
                             <form method="POST" action="{{ route('activos.documentos.retirar', $doc) }}" class="flex flex-wrap items-end gap-2" novalidate>@csrf
@@ -157,7 +157,7 @@
             <ul class="mt-3 divide-y divide-slate-100">
                 @foreach($tickets as $ticketActivo)
                     <li class="flex flex-wrap items-center justify-between gap-2 py-2"><a class="enlace font-medium" href="{{ route('tickets.show', $ticketActivo) }}">{{ $ticketActivo->codigo }} · {{ $ticketActivo->titulo }}</a>
-                        <span class="text-sm text-slate-500">{{ $ticketActivo->tipo->etiqueta() }} · {{ $ticketActivo->estado->etiqueta() }} · {{ $ticketActivo->created_at->timezone(App\Models\Operacion::ZONA)->format('d/m/Y') }}</span></li>
+                        <span class="text-sm text-slate-500">{{ $ticketActivo->tipo->etiqueta() }} · {{ $ticketActivo->estado->etiqueta() }} · {{ $ticketActivo->created_at->timezone(App\Support\Zona::ZONA)->format('d/m/Y') }}</span></li>
                 @endforeach
             </ul>
         @endif

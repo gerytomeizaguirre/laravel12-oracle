@@ -1,6 +1,7 @@
 <?php
 
 use Illuminate\Database\Migrations\Migration;
+use App\Support\Zona;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -76,7 +77,7 @@ return new class extends Migration
             $table->string('resultado', 20); // conforme, no_conforme
             $table->text('observaciones')->nullable();
             $table->foreignId('creado_por_id')->constrained('users')->restrictOnDelete();
-            // Instante de la confirmación en UTC; la interfaz lo presenta en Operacion::ZONA.
+            // Instante de la confirmación en UTC; la interfaz lo presenta en Zona::ZONA.
             $table->timestamp('firmada_at');
             $table->char('firma_hash', 64);
             $table->timestamps();

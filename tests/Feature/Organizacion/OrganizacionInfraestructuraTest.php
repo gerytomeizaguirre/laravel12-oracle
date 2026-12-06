@@ -9,10 +9,10 @@ use App\Enums\EstadoPrestamo;
 use App\Models\Area;
 use App\Models\InfraestructuraCritica;
 use App\Models\Mantenimiento;
-use App\Models\Operacion;
 use App\Models\TareaTrabajo;
 use App\Models\User;
 use App\Support\Organizacion\AlcanceInfraestructura;
+use App\Support\Zona;
 use Carbon\CarbonImmutable;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -53,7 +53,7 @@ class OrganizacionInfraestructuraTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        $this->travelTo(CarbonImmutable::create(2027, 3, 1, 9, 0, 0, Operacion::ZONA));
+        $this->travelTo(CarbonImmutable::create(2027, 3, 1, 9, 0, 0, Zona::ZONA));
         $this->admin = User::factory()->administrador()->create();
         [$this->laura, $this->carlos, $this->diana] = User::factory()->rol('supervisor')->count(3)->create()->all();
         $this->auditor = User::factory()->rol('auditor')->create();
@@ -149,7 +149,7 @@ class OrganizacionInfraestructuraTest extends TestCase
         $this->assertSame('Programada', $s->estado());
         $this->assertSame([$this->datos->id], $this->alcance->gestionadas($this->laura));
 
-        $this->travelTo(CarbonImmutable::create(2027, 3, 3, 9, 0, 0, Operacion::ZONA));
+        $this->travelTo(CarbonImmutable::create(2027, 3, 3, 9, 0, 0, Zona::ZONA));
         $this->assertSame('Vigente', $s->fresh()->estado());
         $this->assertSame([$this->datos->id], $this->alcance->gestionadas($this->diana));
         $this->assertSame([], $this->alcance->gestionadas($this->laura), 'Durante la sustitución las facultades pasan al sustituto.');
@@ -157,7 +157,7 @@ class OrganizacionInfraestructuraTest extends TestCase
         $this->assertSame($this->diana->id, $this->alcance->supervisorEnFunciones($this->datos)->id);
 
         $gestion->prorrogar($this->admin, $s, '2027-03-12 18:00');
-        $this->travelTo(CarbonImmutable::create(2027, 3, 12, 19, 0, 0, Operacion::ZONA));
+        $this->travelTo(CarbonImmutable::create(2027, 3, 12, 19, 0, 0, Zona::ZONA));
         $this->assertSame('Finalizada', $s->fresh()->estado());
         $this->assertSame([$this->datos->id], $this->alcance->gestionadas($this->laura), 'Al vencer vuelve sola al titular.');
         $this->assertSame([], $this->alcance->gestionadas($this->diana));
@@ -205,7 +205,7 @@ class OrganizacionInfraestructuraTest extends TestCase
         $this->assertSame(EstadoPrestamo::Autorizado, $p->fresh()->estado);
 
         $this->assertSame([$this->datos->id], $this->alcance->deTrabajo($this->pedro), 'Antes del inicio sigue en su base.');
-        $this->travelTo(CarbonImmutable::create(2027, 3, 3, 9, 0, 0, Operacion::ZONA));
+        $this->travelTo(CarbonImmutable::create(2027, 3, 3, 9, 0, 0, Zona::ZONA));
         $this->assertSame([$this->energia->id], $this->alcance->deTrabajo($this->pedro), 'Durante el préstamo trabaja solo en el destino.');
 
         // Prórroga: la pide el destino y la autoriza el origen.
@@ -215,7 +215,7 @@ class OrganizacionInfraestructuraTest extends TestCase
         $prestamos->decidirProrroga($this->laura, $p, true);
         $this->assertSame('2027-03-10', $p->fresh()->fin->toDateString());
 
-        $this->travelTo(CarbonImmutable::create(2027, 3, 11, 9, 0, 0, Operacion::ZONA));
+        $this->travelTo(CarbonImmutable::create(2027, 3, 11, 9, 0, 0, Zona::ZONA));
         $this->assertSame([$this->datos->id], $this->alcance->deTrabajo($this->pedro), 'Al vencer regresa a su base.');
         $this->assertSame(EstadoPrestamo::Finalizado, $p->fresh()->estadoVisible());
         $this->assertSame(['prestamo.solicitado', 'prestamo.autorizado', 'prestamo.prorroga_solicitada', 'prestamo.prorroga_autorizada'],

@@ -26,9 +26,7 @@ class VariableMedicion extends Model
 
     public function enUso(): bool
     {
-        return $this->medidores()->exists()
-            || PlanMantenimiento::query()->where('uso_unidad', $this->codigo)->exists()
-            || VersionCatalogoActividad::query()->where('uso_unidad', $this->codigo)->exists();
+        return $this->medidores()->exists();
     }
 
     public function etiqueta(): string

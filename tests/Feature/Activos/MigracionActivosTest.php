@@ -2,10 +2,6 @@
 
 namespace Tests\Feature\Activos;
 
-use App\Models\Actividad;
-use App\Models\Recurso;
-use App\Models\Reserva;
-use App\Models\Tarea;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -22,13 +18,16 @@ class MigracionActivosTest extends TestCase
                 $this->artisan('migrate', ['--path' => 'database/migrations/'.basename($archivo)])->assertSuccessful();
             }
         }
-        $actividad = Actividad::factory()->create();
-        Tarea::factory()->create(['actividad_id' => $actividad->id]);
-        $recurso = Recurso::factory()->en($actividad->operacion->area)->create();
-        Reserva::factory()->para($recurso, $actividad->operacion)->create(['actividad_id' => $actividad->id]);
+        // Filas previas insertadas directamente: los modelos de órdenes, actividades y recursos ya no existen. Las tablas
+        // de esos módulos siguen en esta etapa de la historia y se comparan igual (esquema y filas).
+        $responsable = DB::table('users')->insertGetId(['name' => 'Supervisora', 'email' => 'sup@ejemplo.test', 'password' => 'x',
+            'rol' => 'supervisor', 'activo' => true, 'created_at' => now(), 'updated_at' => now()]);
+        $area = DB::table('areas')->insertGetId(['codigo' => 'AREA-01', 'nombre' => 'Área previa', 'activo' => true,
+            'responsable_id' => $responsable, 'created_at' => now(), 'updated_at' => now()]);
+        DB::table('area_supervisor')->insert(['area_id' => $area, 'user_id' => $responsable]);
         $proceso = DB::table('procesos')->insertGetId(['codigo' => 'PR-01', 'nombre' => 'Proceso']);
         DB::table('subareas')->insert(['proceso_id' => $proceso, 'codigo' => 'SUB-01', 'nombre' => 'Subárea']);
-        DB::table('proceso_usuario')->insert(['proceso_id' => $proceso, 'user_id' => $actividad->responsable_id]);
+        DB::table('proceso_usuario')->insert(['proceso_id' => $proceso, 'user_id' => $responsable]);
         DB::table('eventos_auditoria')->insert(['accion' => 'anterior.conservada', 'campos' => '[]', 'created_at' => now()]);
         $tablas = ['users', 'areas', 'area_supervisor', 'operaciones', 'actividades', 'tareas', 'evidencias', 'recursos',
             'reservas_recursos', 'procesos', 'subareas', 'proceso_usuario', 'eventos_auditoria'];

@@ -31,13 +31,6 @@ class CambiarEstadoArea
                         'estado' => "No se puede desactivar el área: tiene {$integrantes} integrante(s) activo(s). Reasígnalos a otra área o desactiva sus cuentas primero.",
                     ]);
                 }
-
-                $operaciones = $area->operaciones()->noTerminales()->lockForUpdate()->count();
-                if ($operaciones > 0) {
-                    throw ValidationException::withMessages([
-                        'estado' => "No se puede desactivar el área: tiene {$operaciones} operación(es) sin finalizar ni cancelar. Ciérralas o cancélalas primero.",
-                    ]);
-                }
             }
 
             $motivo = trim((string) $motivo);

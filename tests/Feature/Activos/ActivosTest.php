@@ -8,13 +8,10 @@ use App\Actions\Seguridad\RegistrarAuditoria;
 use App\Enums\EstadoTecnico;
 use App\Models\Activo;
 use App\Models\Area;
-use App\Models\Operacion;
-use App\Models\Recurso;
 use App\Models\User;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Schema;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
@@ -323,20 +320,5 @@ class ActivosTest extends TestCase
         }
         $this->assertDatabaseCount('activos', 1);
         $this->assertTrue($activo->fresh()->activo);
-    }
-
-    public function test_no_altera_operaciones_ni_recursos_existentes(): void
-    {
-        $operacion = Operacion::factory()->create();
-        $recurso = Recurso::factory()->en($operacion->area)->create()->fresh();
-        $proceso = $this->proceso();
-        app(GuardarActivo::class)->ejecutar($this->admin(), $this->datosActivo($proceso, $this->tipo([$proceso])));
-        // M5.1 añadió el contexto (anulable) a operaciones: guardar un activo no lo asigna a órdenes existentes.
-        $this->assertSame([null, null, null], [$operacion->fresh()->proceso_id, $operacion->fresh()->subarea_id, $operacion->fresh()->activo_id]);
-        // M9.1 añadió el vínculo opcional recurso → activo: guardar un activo no lo asigna a recursos existentes.
-        $this->assertTrue(Schema::hasColumn('recursos', 'activo_id'));
-        $this->assertNull($recurso->fresh()->activo_id);
-        $this->assertSame($operacion->area_id, $operacion->fresh()->area_id);
-        $this->assertSame($recurso->toArray(), $recurso->fresh()->toArray());
     }
 }

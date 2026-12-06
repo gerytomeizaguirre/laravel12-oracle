@@ -4,7 +4,7 @@
         <h1 class="titulo-pagina">Emitir orden de compra</h1>
         <p class="mt-2 text-sm text-slate-500">{{ $solicitud->proceso?->nombre }} · {{ $solicitud->area?->nombre }}.
             @if($disponible !== null) Saldo disponible del área en el presupuesto {{ $presupuesto->anio }}: <strong>{{ App\Models\PresupuestoAnual::formato($disponible, $presupuesto->moneda) }}</strong>.
-            @else <strong class="text-red-700">No hay presupuesto anual {{ now(App\Models\Operacion::ZONA)->year }} con asignación para esta área: no se podrá emitir.</strong>@endif
+            @else <strong class="text-red-700">No hay presupuesto anual {{ now(App\Support\Zona::ZONA)->year }} con asignación para esta área: no se podrá emitir.</strong>@endif
         </p></div>
     <x-avisos />
     <form method="POST" action="{{ route('ordenes-compra.store', $solicitud) }}" class="panel grid gap-5 md:grid-cols-2" novalidate>
@@ -38,7 +38,7 @@
             @if($proveedores->isEmpty())<p class="ayuda text-red-700">No hay proveedores homologados para este proceso. Solicita la homologación en Proveedores.</p>@endif
             @error('proveedor_id')<p id="proveedor_id-error" class="error-campo">{{ $message }}</p>@enderror
         </div>
-        <x-campo name="fecha_entrega" type="date" label="Fecha de entrega" :value="now(App\Models\Operacion::ZONA)->addDays(7)->toDateString()" required />
+        <x-campo name="fecha_entrega" type="date" label="Fecha de entrega" :value="now(App\Support\Zona::ZONA)->addDays(7)->toDateString()" required />
         <div class="md:col-span-2">
             <label for="condiciones" class="mb-2 block text-sm font-medium">Condiciones (opcional)</label>
             <textarea id="condiciones" name="condiciones" rows="2" maxlength="2000" class="campo" placeholder="Forma de pago, lugar de entrega, garantía…">{{ old('condiciones') }}</textarea>

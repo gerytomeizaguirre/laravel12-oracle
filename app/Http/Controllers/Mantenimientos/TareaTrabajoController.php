@@ -12,12 +12,12 @@ use App\Models\EventoMantenimiento;
 use App\Models\LoteMaterial;
 use App\Models\Mantenimiento;
 use App\Models\Material;
-use App\Models\Operacion;
 use App\Models\SolicitudMaterial;
 use App\Models\TareaTrabajo;
 use App\Models\User;
 use App\Queries\Mantenimientos\OpcionesTareaTrabajo;
 use App\Support\ArchivosPrivados;
+use App\Support\Zona;
 use Closure;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -48,7 +48,7 @@ class TareaTrabajoController extends Controller
         ]);
         // Administrador y Auditor nunca son responsables de tareas: su vista inicial es todo su alcance (visiblePara).
         $alcance = $filtros['alcance'] ?? (in_array($actor->rolDefinido(), [Rol::Administrador, Rol::Auditor], true) ? 'todas' : 'mias');
-        $hoy = now(Operacion::ZONA)->toDateString();
+        $hoy = now(Zona::ZONA)->toDateString();
         $tareas = TareaTrabajo::query()->visiblePara($actor)
             ->when($filtros['eliminadas'] ?? false, fn ($q) => $q->onlyTrashed())
             ->when($alcance === 'mias', fn ($q) => $q->asignadaA($actor->id))

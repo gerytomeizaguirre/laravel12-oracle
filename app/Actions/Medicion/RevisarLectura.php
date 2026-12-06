@@ -4,12 +4,9 @@ namespace App\Actions\Medicion;
 
 use App\Actions\Notificaciones\NotificarEvento;
 use App\Actions\Seguridad\RegistrarAuditoria;
-use App\Enums\EstadoCicloMantenimiento;
 use App\Enums\EstadoLectura;
-use App\Models\CicloMantenimiento;
 use App\Models\LecturaMedidor;
 use App\Models\Medidor;
-use App\Models\PlanMantenimiento;
 use App\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
@@ -20,7 +17,7 @@ use Illuminate\Validation\ValidationException;
  * D-03 §2.4: revisión independiente de una lectura pendiente. Valida o rechaza un Supervisor del proceso distinto
  * de quien la registró, con motivo. Al validar se revalida la coherencia con las lecturas válidas actuales; la decisión
  * se escribe de forma condicional (una sola vez). Validar activa sus efectos y, si era la lectura de una intervención
- * conforme, abre el ciclo que esperaba esa referencia. Rechazar nunca borra la lectura.
+ * conforme. Rechazar nunca borra la lectura.
  *
  * CR-1 (D4-6): el revisor también puede DEVOLVER la lectura para corrección. La original se conserva con el revisor, la
  * fecha y el motivo; no produce efectos; su autor recibe un aviso interno y la corrección vinculada hereda la obligación
@@ -78,29 +75,11 @@ class RevisarLectura
                 $this->avisos->despuesDelCommit('lectura.devuelta', 'lectura_medidor', $lectura->id, 'devuelta', [(int) $lectura->registrado_por_id], $actor,
                     'Lectura devuelta para corrección', "Tu lectura de {$medidor->variable->nombre} del activo {$medidor->activoMedido->codigo} fue devuelta para corrección.");
             }
-            if ($nuevo === EstadoLectura::Valida) {
-                $this->abrirCiclosPendientes($lectura, $actor);
-            }
 
             return $lectura;
         });
         $this->efectos->despuesDelCommit($lectura);
 
         return $lectura;
-    }
-
-    private function abrirCiclosPendientes(LecturaMedidor $lectura, User $actor): void
-    {
-        $ciclos = CicloMantenimiento::query()->where('lectura_referencia_id', $lectura->id)
-            ->where('estado', EstadoCicloMantenimiento::PendienteReferencia->value)->lockForUpdate()->get();
-        foreach ($ciclos as $ciclo) {
-            CicloMantenimiento::query()->whereKey($ciclo->id)->where('estado', EstadoCicloMantenimiento::PendienteReferencia->value)
-                ->update(['estado' => EstadoCicloMantenimiento::Abierto->value, 'referencia_equivalente' => $lectura->getAttributes()['valor_equivalente'],
-                    'aprobada_por_id' => $actor->id, 'aprobada_at' => now(), 'updated_at' => now()]);
-            $plan = PlanMantenimiento::query()->find($ciclo->plan_mantenimiento_id);
-            $this->auditoria->registrarPlan('plan_mantenimiento.referencia_validada', $plan, $actor, ['ciclo', 'referencia'], [
-                'ciclo_id' => $ciclo->id, 'ciclo_numero' => $ciclo->numero, 'estado_ciclo' => EstadoCicloMantenimiento::Abierto->value, 'lectura_id' => $lectura->id,
-            ]);
-        }
     }
 }

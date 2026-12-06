@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\EstadoTareaTrabajo;
+use App\Support\Zona;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -28,7 +29,7 @@ class TareaTrabajo extends Model
     {
         static::saving(function (TareaTrabajo $tarea): void {
             // Versión reducida: también un proyecto de infraestructura (proyecto_infraestructura_id).
-            if (count(array_filter([$tarea->mantenimiento_id, $tarea->proyecto_id, $tarea->proyecto_infraestructura_id], fn ($v) => $v !== null)) !== 1) {
+            if (count(array_filter([$tarea->mantenimiento_id, $tarea->proyecto_infraestructura_id], fn ($v) => $v !== null)) !== 1) {
                 throw new \LogicException('Una tarea pertenece a exactamente un mantenimiento o un proyecto.');
             }
         });
@@ -66,7 +67,7 @@ class TareaTrabajo extends Model
 
     public function atrasada(): bool
     {
-        return $this->estado !== EstadoTareaTrabajo::Completada && $this->fecha_prevista->lt(now(Operacion::ZONA)->startOfDay());
+        return $this->estado !== EstadoTareaTrabajo::Completada && $this->fecha_prevista->lt(now(Zona::ZONA)->startOfDay());
     }
 
     /** Operadores adicionales de la tarea (el responsable es el principal). */

@@ -1,6 +1,7 @@
 <?php
 
 use Illuminate\Database\Migrations\Migration;
+use App\Support\Zona;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -26,7 +27,7 @@ return new class extends Migration
             $table->string('origen', 20);
             $table->unsignedBigInteger('ticket_id')->nullable();
             $table->text('falla_reportada');
-            // Instante en UTC; la interfaz lo presenta en Operacion::ZONA.
+            // Instante en UTC; la interfaz lo presenta en Zona::ZONA.
             $table->timestamp('fecha_reporte');
             $table->foreignId('reportado_por_id');
             $table->timestamps();

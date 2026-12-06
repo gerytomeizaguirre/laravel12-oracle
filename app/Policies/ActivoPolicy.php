@@ -58,7 +58,7 @@ class ActivoPolicy
     {
         return $activo->activo && $activo->proceso?->activo && $this->view($actor, $activo)
             && ($this->facultades->supervisorDelProceso($actor, $activo->proceso)
-                || $this->facultades->operadorConOrdenVigente($actor, $activo));
+                || $this->facultades->operadorConMantenimientoAbierto($actor, $activo));
     }
 
     public function cerrarIndisponibilidad(User $actor, Activo $activo): bool

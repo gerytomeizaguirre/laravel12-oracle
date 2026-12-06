@@ -23,6 +23,10 @@
                 <div class="md:col-span-2"><label class="mb-1 block text-sm font-medium" for="mantenimiento_id">Mantenimiento que necesita el apoyo</label>
                     <select id="mantenimiento_id" name="mantenimiento_id" class="campo"><option value="">Selecciona un mantenimiento</option>
                         @foreach($mantenimientos as $m)<option value="{{ $m->id }}" @selected((string) old('mantenimiento_id') === (string) $m->id)>{{ $m->codigo }} · {{ $m->nombre }}</option>@endforeach</select></div>
+                <div class="md:col-span-2"><label class="mb-1 block text-sm font-medium" for="proyecto_infraestructura_id">o proyecto que lo necesita</label>
+                    <select id="proyecto_infraestructura_id" name="proyecto_infraestructura_id" class="campo"><option value="">Selecciona un proyecto</option>
+                        @foreach($proyectos as $pr)<option value="{{ $pr->id }}" @selected((string) old('proyecto_infraestructura_id') === (string) $pr->id)>{{ $pr->codigo }} · {{ $pr->nombre }}</option>@endforeach</select>
+                    @error('proyecto_infraestructura_id')<p class="error-campo">{{ $message }}</p>@enderror</div>
                 <div><label class="mb-1 block text-sm font-medium" for="inicio">Desde</label><input id="inicio" name="inicio" type="date" class="campo" required value="{{ old('inicio') }}"></div>
                 <div><label class="mb-1 block text-sm font-medium" for="fin">Hasta</label><input id="fin" name="fin" type="date" class="campo" required value="{{ old('fin') }}"></div>
                 <div class="md:col-span-3"><label class="mb-1 block text-sm font-medium" for="motivo">Motivo</label><input id="motivo" name="motivo" class="campo" required minlength="5" maxlength="500" value="{{ old('motivo') }}"></div>
@@ -47,7 +51,7 @@
                             <tr data-prestamo="{{ $p->id }}">
                                 <td data-etiqueta="Operador">{{ $p->operador->name }}</td>
                                 <td data-etiqueta="De → a">{{ $p->origen->codigo }} → {{ $p->destino->codigo }}</td>
-                                <td data-etiqueta="Trabajo">{{ $p->mantenimiento ? $p->mantenimiento->codigo.' · '.$p->mantenimiento->nombre : ($p->proyecto?->codigo ?? '—') }}</td>
+                                <td data-etiqueta="Trabajo">{{ $p->mantenimiento ? $p->mantenimiento->codigo.' · '.$p->mantenimiento->nombre : ($p->proyectoInfraestructura ? $p->proyectoInfraestructura->codigo.' · '.$p->proyectoInfraestructura->nombre : '—') }}</td>
                                 <td data-etiqueta="Período" class="whitespace-nowrap">{{ $p->inicio->format('d/m/Y') }} – {{ $p->fin->format('d/m/Y') }}@if($p->prorroga_hasta)<span class="block text-xs text-amber-800">Prórroga pedida hasta {{ $p->prorroga_hasta->format('d/m/Y') }}</span>@endif</td>
                                 <td data-etiqueta="Estado">{{ $estado->etiqueta() }}@if($p->vigente())<span class="block text-xs text-teal-800">Vigente</span>@endif</td>
                                 <td data-etiqueta="Acciones">

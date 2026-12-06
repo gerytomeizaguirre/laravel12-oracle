@@ -5,7 +5,6 @@ namespace App\Actions\Medicion;
 use App\Actions\Seguridad\RegistrarAuditoria;
 use App\Enums\EstadoAlertaCondicion;
 use App\Models\AlertaCondicion;
-use App\Models\Operacion;
 use App\Models\SeguimientoAlertaCondicion;
 use App\Models\Ticket;
 use App\Models\User;
@@ -45,7 +44,6 @@ class GestionarAlertaCondicion
         $estado = match ($decision) {
             'descartar' => EstadoAlertaCondicion::Descartada,
             'ticket' => EstadoAlertaCondicion::Ticket,
-            'orden' => EstadoAlertaCondicion::Propuesta,
             default => throw ValidationException::withMessages(['decision' => 'Elige una decisión válida.']),
         };
         $motivo = trim($motivo);
@@ -56,23 +54,17 @@ class GestionarAlertaCondicion
         return DB::transaction(function () use ($actor, $alerta, $estado, $motivo, $vinculoId) {
             $alerta = AlertaCondicion::query()->lockForUpdate()->findOrFail($alerta->id);
             Gate::forUser($actor)->authorize('decidir', $alerta);
-            $ticketId = $operacionId = null;
+            $ticketId = null;
             if ($estado === EstadoAlertaCondicion::Ticket) {
                 $ticket = $vinculoId ? Ticket::query()->find($vinculoId) : null;
                 if (! $ticket || (int) $ticket->activo_id !== (int) $alerta->activo_id || ! Gate::forUser($actor)->allows('view', $ticket)) {
                     throw ValidationException::withMessages(['vinculo_id' => 'Indica un ticket existente del mismo activo al que tengas acceso.']);
                 }
                 $ticketId = $ticket->id;
-            } elseif ($estado === EstadoAlertaCondicion::Propuesta) {
-                $orden = $vinculoId ? Operacion::query()->find($vinculoId) : null;
-                if (! $orden || (int) $orden->activo_id !== (int) $alerta->activo_id || ! Gate::forUser($actor)->allows('view', $orden)) {
-                    throw ValidationException::withMessages(['vinculo_id' => 'Indica una orden de trabajo existente del mismo activo a la que tengas acceso.']);
-                }
-                $operacionId = $orden->id;
             }
             $afectadas = AlertaCondicion::query()->whereKey($alerta->id)->where('estado', EstadoAlertaCondicion::Abierta->value)
                 ->update(['estado' => $estado->value, 'abierta_clave' => null, 'decidida_por_id' => $actor->id, 'decidida_at' => now(),
-                    'motivo_decision' => $motivo, 'ticket_id' => $ticketId, 'operacion_id' => $operacionId, 'updated_at' => now()]);
+                    'motivo_decision' => $motivo, 'ticket_id' => $ticketId, 'updated_at' => now()]);
             if ($afectadas !== 1) {
                 throw ValidationException::withMessages(['decision' => 'La alerta ya fue decidida por otra persona. Actualiza la página.']);
             }
@@ -80,7 +72,7 @@ class GestionarAlertaCondicion
                 'texto' => $estado->etiqueta().': '.$motivo])->save();
             $this->auditoria->registrarMedicion('alerta_condicion.decidida', 'alerta_condicion', $alerta->id, $actor, ['estado', 'decision'], [
                 'estado' => ['antes' => EstadoAlertaCondicion::Abierta->value, 'despues' => $estado->value],
-                'ticket_id' => $ticketId, 'operacion_id' => $operacionId,
+                'ticket_id' => $ticketId,
             ]);
 
             return $alerta->refresh();

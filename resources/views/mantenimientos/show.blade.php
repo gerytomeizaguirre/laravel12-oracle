@@ -46,7 +46,7 @@
         @endif
     @endunless
     @if($m->trashed())
-        <div class="alerta alerta-error">Eliminado por {{ $m->eliminadoPor?->name }} el {{ $m->deleted_at->timezone(App\Models\Operacion::ZONA)->format('d/m/Y H:i') }}. Motivo: {{ $m->motivo_eliminacion }}</div>
+        <div class="alerta alerta-error">Eliminado por {{ $m->eliminadoPor?->name }} el {{ $m->deleted_at->timezone(App\Support\Zona::ZONA)->format('d/m/Y H:i') }}. Motivo: {{ $m->motivo_eliminacion }}</div>
     @endif
 
     <div class="grid gap-6 lg:grid-cols-3">
@@ -59,7 +59,7 @@
                 <div><dt class="text-xs font-semibold uppercase text-slate-500">Supervisor</dt><dd class="mt-1">{{ $m->supervisor?->name }}</dd></div>
                 <div><dt class="text-xs font-semibold uppercase text-slate-500">Responsable</dt><dd class="mt-1" data-responsable>{{ $m->responsable?->name ?? 'Sin asignar' }}</dd></div>
                 <div><dt class="text-xs font-semibold uppercase text-slate-500">Fecha programada</dt><dd class="mt-1">{{ $m->fecha_programada->format('d/m/Y') }}</dd></div>
-                <div><dt class="text-xs font-semibold uppercase text-slate-500">Inicio / fin de ejecución</dt><dd class="mt-1">{{ $m->iniciado_at?->timezone(App\Models\Operacion::ZONA)->format('d/m/Y H:i') ?? '—' }} / {{ $m->finalizado_at?->timezone(App\Models\Operacion::ZONA)->format('d/m/Y H:i') ?? '—' }}</dd></div>
+                <div><dt class="text-xs font-semibold uppercase text-slate-500">Inicio / fin de ejecución</dt><dd class="mt-1">{{ $m->iniciado_at?->timezone(App\Support\Zona::ZONA)->format('d/m/Y H:i') ?? '—' }} / {{ $m->finalizado_at?->timezone(App\Support\Zona::ZONA)->format('d/m/Y H:i') ?? '—' }}</dd></div>
                 <div class="sm:col-span-2"><dt class="text-xs font-semibold uppercase text-slate-500">Recursos utilizados</dt><dd class="mt-1 whitespace-pre-line">{{ $m->recursos_utilizados ?? '—' }}</dd></div>
             </dl>
             @if($m->descripcion)<p class="mt-4 whitespace-pre-line text-sm">{{ $m->descripcion }}</p>@endif
@@ -69,7 +69,6 @@
             <h2 class="text-lg font-semibold">Plan de ejecución</h2>
             <dl class="mt-4 space-y-3 text-sm">
                 <div><dt class="text-xs font-semibold uppercase text-slate-500">Periodicidad</dt><dd class="mt-1">{{ $m->periodicidad->etiqueta() }}</dd></div>
-                <div><dt class="text-xs font-semibold uppercase text-slate-500">Plantilla</dt><dd class="mt-1">{{ $m->planEjecucion ? $m->planEjecucion->codigo.' · '.$m->planEjecucion->versionActual?->nombre : 'Sin plantilla' }}</dd></div>
                 <div><dt class="text-xs font-semibold uppercase text-slate-500">Próximas fechas</dt>
                     <dd class="mt-1 flex flex-wrap gap-1">@foreach($proximas as $f)<span class="rounded bg-slate-100 px-2 py-0.5 text-xs">{{ $f->format('d/m/Y') }}</span>@endforeach</dd></div>
             </dl>
@@ -140,7 +139,7 @@
             @foreach($m->eventos as $e)
                 <li><p class="font-medium">{{ str_replace(['mantenimiento.', 'tarea.', 'presupuesto.', '_'], ['', 'Tarea ', 'Presupuesto: ', ' '], $e->accion) }}</p>
                     <p class="text-slate-600">{{ $e->detalle }}</p>
-                    <p class="text-xs text-slate-500">{{ $e->usuario?->name ?? 'Sistema' }} · {{ $e->created_at->timezone(App\Models\Operacion::ZONA)->format('d/m/Y H:i') }}</p></li>
+                    <p class="text-xs text-slate-500">{{ $e->usuario?->name ?? 'Sistema' }} · {{ $e->created_at->timezone(App\Support\Zona::ZONA)->format('d/m/Y H:i') }}</p></li>
             @endforeach
         </ol>
     </section>
@@ -178,7 +177,7 @@
                 <x-campo name="descripcion" label="Descripción" maxlength="255" required bag="movimiento" id="mov-descripcion" />
                 <div class="grid grid-cols-2 gap-4">
                     <x-campo name="monto" type="number" step="0.01" min="0.01" label="Monto" required bag="movimiento" id="mov-monto" />
-                    <x-campo name="fecha" type="date" label="Fecha" required bag="movimiento" id="mov-fecha" :value="now(App\Models\Operacion::ZONA)->toDateString()" />
+                    <x-campo name="fecha" type="date" label="Fecha" required bag="movimiento" id="mov-fecha" :value="now(App\Support\Zona::ZONA)->toDateString()" />
                 </div>
                 <div class="flex justify-end gap-3"><button type="button" class="enlace" data-cerrar-modal>Cancelar</button><button class="boton" type="submit">Registrar</button></div>
             </form>

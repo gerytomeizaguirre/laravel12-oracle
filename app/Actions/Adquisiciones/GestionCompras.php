@@ -18,7 +18,6 @@ use App\Models\LineaSolicitudCompra;
 use App\Models\Mantenimiento;
 use App\Models\Material;
 use App\Models\MovimientoPresupuesto;
-use App\Models\Operacion;
 use App\Models\OrdenCompra;
 use App\Models\PresupuestoAnual;
 use App\Models\Proveedor;
@@ -30,6 +29,7 @@ use App\Policies\SolicitudCompraPolicy;
 use App\Support\Inventario\Cantidades;
 use App\Support\Presupuestos\AvisosPresupuesto;
 use App\Support\Presupuestos\Dinero;
+use App\Support\Zona;
 use Brick\Math\BigDecimal;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
@@ -79,7 +79,7 @@ class GestionCompras
                 'justificacion' => $justificacion, 'estado' => EstadoSolicitudCompra::Enviada, 'version' => 1, 'token_envio' => $token,
             ]);
             $solicitud->save();
-            $solicitud->forceFill(['codigo' => sprintf('SC-%d-%06d', now(Operacion::ZONA)->year, $solicitud->id)])->save();
+            $solicitud->forceFill(['codigo' => sprintf('SC-%d-%06d', now(Zona::ZONA)->year, $solicitud->id)])->save();
             $this->guardarLineas($solicitud, $lineas);
             if ($origen !== null) {
                 // Compra pedida desde un ticket o un mantenimiento: vínculo en tabla aparte.
@@ -199,7 +199,7 @@ class GestionCompras
             if ($proveedor === null || ! GestionHomologaciones::homologadoPara($proveedor, $areaId, $procesoId)) {
                 throw ValidationException::withMessages(['proveedor_id' => 'Selecciona un proveedor activo homologado para el área y el proceso de la solicitud.']);
             }
-            $hoy = now(Operacion::ZONA)->toDateString();
+            $hoy = now(Zona::ZONA)->toDateString();
             $entrega = is_string($datos['fecha_entrega'] ?? null) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $datos['fecha_entrega']) ? $datos['fecha_entrega'] : null;
             if ($entrega === null || ! checkdate((int) substr($entrega, 5, 2), (int) substr($entrega, 8, 2), (int) substr($entrega, 0, 4)) || $entrega < $hoy) {
                 throw ValidationException::withMessages(['fecha_entrega' => 'Indica una fecha de entrega válida, desde hoy.']);
@@ -358,7 +358,7 @@ class GestionCompras
                 'importe' => number_format($centavos / 100, 2, '.', ''), 'recibida_por_id' => $actor->id, 'token_envio' => $token,
             ]);
             $recepcion->save();
-            $recepcion->forceFill(['codigo' => sprintf('RC-%d-%06d', now(Operacion::ZONA)->year, $recepcion->id)])->save();
+            $recepcion->forceFill(['codigo' => sprintf('RC-%d-%06d', now(Zona::ZONA)->year, $recepcion->id)])->save();
 
             foreach ($recibir as [$linea, $cantidad]) {
                 $movimientoMaterial = null;
@@ -511,7 +511,7 @@ class GestionCompras
     private function adjudicacion(SolicitudCompra $solicitud, ?CotizacionCompra $cotizacion, PresupuestoAnual $presupuesto, string $total, array $datos): ?string
     {
         $vigentes = CotizacionCompra::query()->where('solicitud_compra_id', $solicitud->id)->where('estado', EstadoCotizacion::Vigente)
-            ->where('moneda_id', $presupuesto->moneda_id)->whereDate('validez', '>=', now(Operacion::ZONA)->toDateString())->get(['id', 'total']);
+            ->where('moneda_id', $presupuesto->moneda_id)->whereDate('validez', '>=', now(Zona::ZONA)->toDateString())->get(['id', 'total']);
         if ($cotizacion !== null && (int) $cotizacion->moneda_id !== (int) $presupuesto->moneda_id) {
             throw ValidationException::withMessages(['cotizacion_id' => 'La cotización está en otra moneda que el presupuesto anual: no se puede adjudicar.']);
         }
@@ -540,7 +540,7 @@ class GestionCompras
     {
         $m = new MovimientoPresupuesto;
         $m->forceFill(['presupuesto_anual_id' => $p->id, 'area_id' => $orden->area_id, 'origen' => 'compra', 'orden_compra_id' => $orden->id,
-            'tipo' => $tipo, 'descripcion' => mb_substr($descripcion, 0, 255), 'fecha' => now(Operacion::ZONA)->toDateString(),
+            'tipo' => $tipo, 'descripcion' => mb_substr($descripcion, 0, 255), 'fecha' => now(Zona::ZONA)->toDateString(),
             'monto' => number_format($centavos / 100, 2, '.', ''), 'moneda_id' => $p->moneda_id, 'compromiso_origen_id' => $compromisoId,
             'registrado_por_id' => $actor->id])->save();
         $m->forceFill(['referencia' => sprintf('MP-%d-%06d', $p->anio, $m->id)])->save();

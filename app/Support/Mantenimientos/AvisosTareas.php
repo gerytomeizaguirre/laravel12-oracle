@@ -4,10 +4,10 @@ namespace App\Support\Mantenimientos;
 
 use App\Enums\EstadoTareaTrabajo;
 use App\Enums\Rol;
-use App\Models\Operacion;
 use App\Models\TareaTrabajo;
 use App\Models\User;
 use App\Notifications\AvisoInterno;
+use App\Support\Zona;
 
 /**
  * Avisos internos (campana) de tareas propias: las de hoy y las atrasadas. El Supervisor recibe además las tareas
@@ -21,7 +21,7 @@ class AvisosTareas
         if (! $usuario->puedeAcceder()) {
             return 0;
         }
-        $hoy = now(Operacion::ZONA)->toDateString();
+        $hoy = now(Zona::ZONA)->toDateString();
         $tareas = TareaTrabajo::query()->asignadaA($usuario->id)->where('estado', '!=', EstadoTareaTrabajo::Completada->value)
             ->whereDate('fecha_prevista', '<=', $hoy)->with(['mantenimiento:id,codigo', 'proyectoInfraestructura:id,codigo'])->limit(50)->get();
         $enviados = 0;

@@ -13,12 +13,12 @@ use App\Models\InfraestructuraCritica;
 use App\Models\Mantenimiento;
 use App\Models\Moneda;
 use App\Models\MovimientoPresupuesto;
-use App\Models\Operacion;
 use App\Models\PresupuestoAnual;
 use App\Models\Proceso;
 use App\Models\ReportePublico;
 use App\Models\TipoActivo;
 use App\Models\User;
+use App\Support\Zona;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\Hash;
@@ -71,7 +71,7 @@ class DemoInfraestructuraSeeder extends Seeder
         if (app()->environment('production') || ! config('demo.seed_autorizado')) {
             throw new RuntimeException('La carga demostrativa requiere un entorno no productivo y autorización explícita.');
         }
-        $hoy = CarbonImmutable::now(Operacion::ZONA)->startOfDay();
+        $hoy = CarbonImmutable::now(Zona::ZONA)->startOfDay();
         $anio = $hoy->year;
 
         // Cuentas y organización.

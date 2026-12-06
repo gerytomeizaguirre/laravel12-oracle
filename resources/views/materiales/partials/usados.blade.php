@@ -1,5 +1,5 @@
 {{-- Inventario de consumo: materiales usados en el trabajo. $materiales viene de MaterialesDelTrabajo; $ruta es la ruta
-     de consumo/devolución del contexto (actividades.materiales o mantenimientos.materiales) y $contexto su modelo. --}}
+     de consumo/devolución del contexto (mantenimientos.materiales) y $contexto su modelo. --}}
 @php($C = App\Support\Presupuestos\Dinero::class)
 <section id="materiales" class="panel scroll-mt-6 {{ $clase ?? '' }}" aria-labelledby="materiales-titulo">
     <h2 id="materiales-titulo" class="text-lg font-semibold">Materiales usados</h2>

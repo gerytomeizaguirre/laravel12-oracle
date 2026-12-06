@@ -8,7 +8,6 @@ use App\Models\Activo;
 use App\Models\Area;
 use App\Models\CodigoQr;
 use App\Models\Proceso;
-use App\Models\Recurso;
 use App\Models\User;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -39,8 +38,6 @@ class CodigosQrTest extends TestCase
 
     private Area $area;
 
-    private Recurso $recurso;
-
     protected function setUp(): void
     {
         parent::setUp();
@@ -52,14 +49,12 @@ class CodigosQrTest extends TestCase
         $this->ajeno = $this->lectorCon('supervisor', $this->proceso(['codigo' => 'HID']));
         $this->area = Area::factory()->create();
         $this->area->supervisores()->attach($this->supervisor->id);
-        $this->recurso = Recurso::factory()->en($this->area)->create(['codigo' => 'REC-TAL-01', 'nombre' => 'Taladro percutor']);
     }
 
-    private function generar(Activo|Recurso $ficha, ?User $actor = null, ?string $motivo = null): CodigoQr
+    private function generar(Activo $ficha, ?User $actor = null, ?string $motivo = null): CodigoQr
     {
-        $tipo = $ficha instanceof Activo ? 'activo' : 'recurso';
-        $this->actingAs($actor ?? $this->admin)->post(route("qr.{$tipo}.generar", $ficha), array_filter(['motivo' => $motivo]))
-            ->assertSessionHasNoErrors()->assertRedirect(route("qr.{$tipo}", $ficha));
+        $this->actingAs($actor ?? $this->admin)->post(route('qr.activo.generar', $ficha), array_filter(['motivo' => $motivo]))
+            ->assertSessionHasNoErrors()->assertRedirect(route('qr.activo', $ficha));
 
         return CodigoQr::query()->where('clave_vigente', CodigoQr::clave($ficha))->firstOrFail();
     }
@@ -190,8 +185,8 @@ class CodigosQrTest extends TestCase
 
         $this->assertLanza(fn () => DB::table('codigos_qr')->insert($base + ['token' => GestionCodigosQr::nuevoToken(),
             'clave_vigente' => CodigoQr::clave($this->equipo), 'estado' => 'vigente']));
-        $this->assertLanza(fn () => DB::table('codigos_qr')->insert($base + ['token' => GestionCodigosQr::nuevoToken(),
-            'recurso_id' => $this->recurso->id, 'clave_vigente' => 'recurso:'.$this->recurso->id, 'estado' => 'vigente']));
+        $this->assertLanza(fn () => DB::table('codigos_qr')->insert(['activo_id' => null] + $base + ['token' => GestionCodigosQr::nuevoToken(),
+            'clave_vigente' => 'activo:0', 'estado' => 'vigente']));
         $this->assertLanza(fn () => DB::table('codigos_qr')->insert($base + ['token' => GestionCodigosQr::nuevoToken(),
             'clave_vigente' => null, 'estado' => 'invalidado']));
         $this->assertLanza(fn () => DB::table('codigos_qr')->insert($base + ['token' => $codigo->tokenParaEtiqueta(),
@@ -226,14 +221,12 @@ class CodigosQrTest extends TestCase
 
     /**
      * Fase 6, integración de B-01 (D-02) en la versión reducida: el Auditor consulta todos los activos y el QR de un activo
-     * resuelve para él; los recursos M9 se retiraron, así que un QR histórico de recurso nunca resuelve.
+     * resuelve para él. Un identificador desconocido o un código que no es de un activo no revela nada.
      */
-    public function test_b01_el_qr_resuelve_solo_activos_y_nunca_un_recurso_historico(): void
+    public function test_b01_el_qr_resuelve_solo_activos(): void
     {
         $tokenActivo = $this->generar($this->equipo)->tokenParaEtiqueta();
         $historico = GestionCodigosQr::nuevoToken();
-        DB::table('codigos_qr')->insert(['token' => $historico, 'recurso_id' => $this->recurso->id, 'clave_vigente' => 'recurso:'.$this->recurso->id,
-            'estado' => 'vigente', 'generado_por_id' => $this->admin->id, 'created_at' => now(), 'updated_at' => now()]);
         $ajeno = $this->lectorCon('auditor', $this->proceso(['codigo' => 'AGUA']));
 
         $this->actingAs($ajeno)->get(route('qr.resolver', $tokenActivo))->assertRedirect(route('activos.show', $this->equipo));

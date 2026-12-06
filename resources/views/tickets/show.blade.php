@@ -13,16 +13,16 @@
         <dl class="grid gap-4 text-sm sm:grid-cols-2">
             <div><dt class="text-xs font-semibold uppercase text-slate-500">Activo</dt><dd class="mt-1">{{ $ticket->activo ? $ticket->activo->codigo.' · '.$ticket->activo->nombre : '—' }}</dd></div>
             <div><dt class="text-xs font-semibold uppercase text-slate-500">Infraestructura</dt><dd class="mt-1" data-ticket-infraestructura>{{ $ticket->infraestructura ? $ticket->infraestructura->codigo.' · '.$ticket->infraestructura->nombre : '—' }}</dd></div>
-            <div><dt class="text-xs font-semibold uppercase text-slate-500">Registrado por</dt><dd class="mt-1">{{ $ticket->creadoPor?->name }} · {{ $ticket->created_at->timezone(App\Models\Operacion::ZONA)->format('d/m/Y H:i') }}</dd></div>
+            <div><dt class="text-xs font-semibold uppercase text-slate-500">Registrado por</dt><dd class="mt-1">{{ $ticket->creadoPor?->name }} · {{ $ticket->created_at->timezone(App\Support\Zona::ZONA)->format('d/m/Y H:i') }}</dd></div>
             <div><dt class="text-xs font-semibold uppercase text-slate-500">Prioridad</dt><dd class="mt-1">{{ $ticket->prioridad?->etiqueta() ?? 'Sin prioridad' }}</dd></div>
-            @if($ticket->evaluadoPor)<div><dt class="text-xs font-semibold uppercase text-slate-500">Evaluado por</dt><dd class="mt-1">{{ $ticket->evaluadoPor->name }} · {{ $ticket->evaluado_at?->timezone(App\Models\Operacion::ZONA)->format('d/m/Y H:i') }}</dd></div>@endif
+            @if($ticket->evaluadoPor)<div><dt class="text-xs font-semibold uppercase text-slate-500">Evaluado por</dt><dd class="mt-1">{{ $ticket->evaluadoPor->name }} · {{ $ticket->evaluado_at?->timezone(App\Support\Zona::ZONA)->format('d/m/Y H:i') }}</dd></div>@endif
             @if($ticket->mantenimiento)<div><dt class="text-xs font-semibold uppercase text-slate-500">Correctivo</dt><dd class="mt-1" data-correctivo-ticket>@can('view', $ticket->mantenimiento)<a class="enlace font-mono" href="{{ route('mantenimientos.show', $ticket->mantenimiento) }}">{{ $ticket->mantenimiento->codigo }}</a>@else<span class="font-mono">{{ $ticket->mantenimiento->codigo }}</span>@endcan · {{ $ticket->mantenimiento->estado->etiqueta() }}</dd></div>@endif
-            @if($ticket->resuelto_at)<div><dt class="text-xs font-semibold uppercase text-slate-500">Resuelto</dt><dd class="mt-1">{{ $ticket->resuelto_at->timezone(App\Models\Operacion::ZONA)->format('d/m/Y H:i') }}</dd></div>@endif
+            @if($ticket->resuelto_at)<div><dt class="text-xs font-semibold uppercase text-slate-500">Resuelto</dt><dd class="mt-1">{{ $ticket->resuelto_at->timezone(App\Support\Zona::ZONA)->format('d/m/Y H:i') }}</dd></div>@endif
         </dl>
         <h2 class="mt-6 text-sm font-semibold">Descripción</h2>
         <p class="mt-1 whitespace-pre-line text-sm text-slate-700">{{ $ticket->descripcion }}</p>
         @if($ticket->estado === App\Enums\EstadoTicket::Descartado)
-            <p class="alerta alerta-aviso mt-4" data-motivo-descarte>Descartado el {{ $ticket->descartado_at?->timezone(App\Models\Operacion::ZONA)->format('d/m/Y H:i') }}. Motivo: {{ $ticket->motivo_descarte }}</p>
+            <p class="alerta alerta-aviso mt-4" data-motivo-descarte>Descartado el {{ $ticket->descartado_at?->timezone(App\Support\Zona::ZONA)->format('d/m/Y H:i') }}. Motivo: {{ $ticket->motivo_descarte }}</p>
         @endif
     </section>
 
@@ -36,7 +36,7 @@
                 <form method="POST" action="{{ route('tickets.correctivo', $ticket) }}" class="space-y-3">
                     @csrf
                     <h3 class="text-sm font-semibold">Generar el correctivo</h3>
-                    <div><label for="fecha_programada" class="mb-1 block text-sm font-medium">Fecha programada</label><input id="fecha_programada" type="date" name="fecha_programada" value="{{ old('fecha_programada', App\Models\Operacion::hoy()) }}" required class="campo"></div>
+                    <div><label for="fecha_programada" class="mb-1 block text-sm font-medium">Fecha programada</label><input id="fecha_programada" type="date" name="fecha_programada" value="{{ old('fecha_programada', App\Support\Zona::hoy()) }}" required class="campo"></div>
                     <div><label for="prioridad" class="mb-1 block text-sm font-medium">Prioridad</label><select id="prioridad" name="prioridad" class="campo"><option value="">Sin prioridad</option>@foreach($prioridades as $p)<option value="{{ $p->value }}" @selected(old('prioridad') === $p->value)>{{ $p->etiqueta() }}</option>@endforeach</select></div>
                     <div><label for="responsable_id" class="mb-1 block text-sm font-medium">Responsable (opcional)</label><select id="responsable_id" name="responsable_id" class="campo"><option value="">Asignar después</option>@foreach($operadores as $o)<option value="{{ $o->id }}" @selected((int) old('responsable_id') === $o->id)>{{ $o->name }}</option>@endforeach</select></div>
                     @foreach($errors->getBag('correctivo')->all() as $error)<p class="text-sm text-red-700">{{ $error }}</p>@endforeach

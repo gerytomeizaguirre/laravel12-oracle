@@ -5,7 +5,7 @@ namespace App\Support\Mantenimientos;
 use App\Enums\TipoMantenimiento;
 use App\Models\Activo;
 use App\Models\Mantenimiento;
-use App\Models\Operacion;
+use App\Support\Zona;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Process;
 
@@ -22,7 +22,7 @@ class PrediccionFallas
     {
         $fechas = Mantenimiento::query()->where('activo_id', $activo->id)->where('tipo', TipoMantenimiento::Correctivo->value)
             ->where('estado', 'finalizado')->whereNotNull('finalizado_at')->orderBy('finalizado_at')
-            ->pluck('finalizado_at')->map(fn ($f) => CarbonImmutable::parse($f, 'UTC')->setTimezone(Operacion::ZONA)->toDateString())
+            ->pluck('finalizado_at')->map(fn ($f) => CarbonImmutable::parse($f, 'UTC')->setTimezone(Zona::ZONA)->toDateString())
             ->values()->all();
 
         try {

@@ -49,8 +49,6 @@
             @endif
             <x-grafico-barras titulo="Mantenimientos con mayores gastos" descripcion="Suma de gastos reales registrados (no incluye reservas)." data-grafico="gasto-mantenimientos"
                 :datos="$mayoresMantenimientos" :formato="$fmt" :colores="array_fill_keys(array_column($mayoresMantenimientos, 'clave'), 'bg-marca-600')" vacio="Aún no hay gastos registrados en mantenimientos." />
-            <x-grafico-barras titulo="Proyectos con mayores gastos" descripcion="Suma de gastos reales registrados (no incluye reservas)." data-grafico="gasto-proyectos"
-                :datos="$mayoresProyectos" :formato="$fmt" :colores="array_fill_keys(array_column($mayoresProyectos, 'clave'), 'bg-teal-600')" vacio="Aún no hay gastos registrados en proyectos." />
         </div>
         <p class="mt-6 rounded-lg bg-slate-50 p-3 text-xs text-slate-600"><x-icono nombre="info" class="mr-1 inline h-4 w-4 align-text-bottom" />Estas cifras salen del estado de cuenta del presupuesto anual. Todavía no están conciliadas con los gastos y pagos del módulo financiero de las órdenes (M10).</p>
     </section>
@@ -132,7 +130,7 @@
                 <tr data-movimiento="{{ $mov->referencia }}">
                     <td class="whitespace-nowrap py-2">{{ $mov->fecha->format('d/m/Y') }}</td>
                     <td class="whitespace-nowrap font-mono text-xs">{{ $mov->referencia }}</td>
-                    <td>@if($mov->mantenimiento && auth()->user()->can('view', $mov->mantenimiento))<a class="enlace" href="{{ route('mantenimientos.show', $mov->mantenimiento) }}">{{ $mov->etiquetaOrigen() }}</a>@elseif($mov->proyecto){{ $mov->etiquetaOrigen() }}@elseif($mov->ordenCompra && auth()->user()->can('view', $mov->ordenCompra))<a class="enlace" href="{{ route('ordenes-compra.show', $mov->ordenCompra) }}">{{ $mov->etiquetaOrigen() }}</a>@else{{ $mov->etiquetaOrigen() }}@endif<br><span class="text-xs text-slate-500">{{ $mov->area?->nombre ?? 'Institucional' }}</span></td>
+                    <td>@if($mov->mantenimiento && auth()->user()->can('view', $mov->mantenimiento))<a class="enlace" href="{{ route('mantenimientos.show', $mov->mantenimiento) }}">{{ $mov->etiquetaOrigen() }}</a>@elseif($mov->origen === 'proyecto'){{ $mov->etiquetaOrigen() }}@elseif($mov->ordenCompra && auth()->user()->can('view', $mov->ordenCompra))<a class="enlace" href="{{ route('ordenes-compra.show', $mov->ordenCompra) }}">{{ $mov->etiquetaOrigen() }}</a>@else{{ $mov->etiquetaOrigen() }}@endif<br><span class="text-xs text-slate-500">{{ $mov->area?->nombre ?? 'Institucional' }}</span></td>
                     <td>{{ $mov->descripcion }}@if($mov->compromiso_origen_id)<br><span class="text-xs text-slate-500">{{ $mov->tipo === App\Enums\TipoMovimientoPresupuesto::Liberacion ? 'Cierra un compromiso: devuelve' : 'Paga un compromiso: libera' }} {{ $fmt($fila['libera']) }} reservados</span>@endif</td>
                     <td>{{ $mov->tipo === App\Enums\TipoMovimientoPresupuesto::Compromiso ? 'Reserva (compromiso)' : $mov->tipo->etiqueta() }}</td>
                     <td class="whitespace-nowrap text-right text-teal-800">{{ $fila['entrada'] ? $fmt($fila['entrada']) : '—' }}</td>
@@ -153,7 +151,7 @@
         <h2 id="historial-asig" class="text-lg font-semibold">Historial de asignaciones y cambios</h2>
         <ul class="mt-3 divide-y divide-slate-100 text-sm">
             @foreach($p->historial as $h)
-                <li class="py-2">{{ $h->created_at->timezone(App\Models\Operacion::ZONA)->format('d/m/Y H:i') }} · {{ $h->registradoPor?->name }} · <strong>{{ $h->accion }}</strong>
+                <li class="py-2">{{ $h->created_at->timezone(App\Support\Zona::ZONA)->format('d/m/Y H:i') }} · {{ $h->registradoPor?->name }} · <strong>{{ $h->accion }}</strong>
                     {{ $h->area?->nombre }}
                     @if($h->porcentaje_nuevo !== null) · {{ $h->porcentaje_anterior ?? 0 }} % → {{ $h->porcentaje_nuevo }} %@endif
                     @if($h->monto_nuevo !== null) · {{ number_format((float) $h->monto_nuevo, 2) }}@endif

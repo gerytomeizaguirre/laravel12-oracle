@@ -7,9 +7,9 @@ use App\Models\AsignacionPresupuestoInfraestructura;
 use App\Models\InfraestructuraCritica;
 use App\Models\Mantenimiento;
 use App\Models\Moneda;
-use App\Models\Operacion;
 use App\Models\PresupuestoAnual;
 use App\Models\User;
+use App\Support\Zona;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\Feature\Activos\ContextoActivos;
@@ -23,7 +23,7 @@ class PlanPanelGuiaTest extends TestCase
     public function test_plan_de_ejecucion_panel_por_infraestructura_y_guia(): void
     {
         $this->withoutVite();
-        $this->travelTo(CarbonImmutable::create(2026, 3, 10, 9, 0, 0, Operacion::ZONA));
+        $this->travelTo(CarbonImmutable::create(2026, 3, 10, 9, 0, 0, Zona::ZONA));
         $admin = User::factory()->administrador()->create();
         $area = Area::factory()->create();
         $proceso = $this->proceso(['area_id' => $area->id]);

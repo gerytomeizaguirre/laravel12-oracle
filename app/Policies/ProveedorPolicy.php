@@ -24,8 +24,9 @@ class ProveedorPolicy
         if (RevisionAsesor::administrador($actor, 'contratacion')) {
             return true;
         }
+        // Versión reducida: el Auditor consulta todo en modo lectura.
         if ($actor->rolDefinido() === Rol::Auditor) {
-            return $proveedor->contratos()->whereHas('proyecto', fn ($q) => $q->visiblePara($actor))->exists();
+            return true;
         }
 
         // B-23: sin acceso del Administrador a la ficha (contacto, contratos, homologaciones y evidencias), ni global ni
@@ -34,10 +35,9 @@ class ProveedorPolicy
             return false;
         }
 
-        return ($proveedor->area_id !== null && $proveedor->proceso_id !== null
-                && $actor->supervisaArea((int) $proveedor->area_id)
-                && $actor->tieneProcesoAsignado((int) $proveedor->proceso_id))
-            || $proveedor->contratos()->whereHas('proyecto', fn ($q) => $q->visiblePara($actor))->exists();
+        return $proveedor->area_id !== null && $proveedor->proceso_id !== null
+            && $actor->supervisaArea((int) $proveedor->area_id)
+            && $actor->tieneProcesoAsignado((int) $proveedor->proceso_id);
     }
 
     /**

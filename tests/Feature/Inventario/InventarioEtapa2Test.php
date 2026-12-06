@@ -12,11 +12,11 @@ use App\Models\Mantenimiento;
 use App\Models\Material;
 use App\Models\Moneda;
 use App\Models\MovimientoMaterial;
-use App\Models\Operacion;
 use App\Models\Proceso;
 use App\Models\TrasladoMaterial;
 use App\Models\User;
 use App\Support\Inventario\Cantidades;
+use App\Support\Zona;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -140,12 +140,12 @@ class InventarioEtapa2Test extends TestCase
         $this->assertTrue($material->controla_lotes);
         // Sin lote no entra; un lote ya vencido tampoco.
         $this->entrada($material, '5')->assertSessionHasErrors('lote', null, 'entrada');
-        $this->entrada($material, '5', ['lote' => 'L-OLD', 'vence' => now(Operacion::ZONA)->subDay()->toDateString()])->assertSessionHasErrors('vence', null, 'entrada');
-        $this->entrada($material, '5', ['lote' => 'l-largo', 'vence' => now(Operacion::ZONA)->addDays(60)->toDateString()])->assertSessionHasNoErrors();
-        $this->entrada($material, '3', ['lote' => 'L-CORTO', 'vence' => now(Operacion::ZONA)->addDays(10)->toDateString()])->assertSessionHasNoErrors();
+        $this->entrada($material, '5', ['lote' => 'L-OLD', 'vence' => now(Zona::ZONA)->subDay()->toDateString()])->assertSessionHasErrors('vence', null, 'entrada');
+        $this->entrada($material, '5', ['lote' => 'l-largo', 'vence' => now(Zona::ZONA)->addDays(60)->toDateString()])->assertSessionHasNoErrors();
+        $this->entrada($material, '3', ['lote' => 'L-CORTO', 'vence' => now(Zona::ZONA)->addDays(10)->toDateString()])->assertSessionHasNoErrors();
         $this->assertSame(['L-CORTO' => '3.000', 'L-LARGO' => '5.000'], $this->lotes($material));
         // El mismo lote con otro vencimiento se rechaza.
-        $this->entrada($material, '1', ['lote' => 'L-CORTO', 'vence' => now(Operacion::ZONA)->addDays(11)->toDateString()])->assertSessionHasErrors('vence', null, 'entrada');
+        $this->entrada($material, '1', ['lote' => 'L-CORTO', 'vence' => now(Zona::ZONA)->addDays(11)->toDateString()])->assertSessionHasErrors('vence', null, 'entrada');
 
         // FEFO: el consumo toma primero el lote que vence antes.
         $actividad = $this->actividad();
@@ -163,7 +163,7 @@ class InventarioEtapa2Test extends TestCase
         $this->assertSame('6.000', (string) Cantidades::sumar(...array_values($this->lotes($material))));
 
         // Un lote vencido no se consume (aunque haya existencia), pero sí sale en un ajuste.
-        DB::table('lotes_material')->where('material_id', $material->id)->update(['vence' => now(Operacion::ZONA)->subDay()->toDateString()]);
+        DB::table('lotes_material')->where('material_id', $material->id)->update(['vence' => now(Zona::ZONA)->subDay()->toDateString()]);
         $this->actingAs($this->operador)->post(route('mantenimientos.materiales', [$actividad, 'consumo']), [
             'material_id' => $material->id, 'cantidad' => '1', 'token_envio' => (string) Str::uuid()])->assertSessionHasErrors();
         $this->assertSame('6.000', $this->existencia($material));

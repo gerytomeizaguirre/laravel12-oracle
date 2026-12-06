@@ -64,12 +64,6 @@ class AlertaCondicion extends Model
         return $this->belongsTo(Ticket::class);
     }
 
-    /** @return BelongsTo<Operacion, $this> */
-    public function operacion(): BelongsTo
-    {
-        return $this->belongsTo(Operacion::class);
-    }
-
     /** @return HasMany<SeguimientoAlertaCondicion, $this> */
     public function seguimientos(): HasMany
     {

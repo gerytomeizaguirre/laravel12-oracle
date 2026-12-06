@@ -3,9 +3,8 @@
 namespace App\Support\Reportes;
 
 use App\Models\Area;
-use App\Models\Operacion;
 use App\Models\Proceso;
-use App\Models\Proyecto;
+use App\Support\Zona;
 use Carbon\CarbonImmutable;
 
 /**
@@ -22,7 +21,6 @@ final readonly class FiltrosReporte
         public ?Proceso $proceso = null,
         public ?string $estado = null,
         public ?string $tipo = null,
-        public ?Proyecto $proyecto = null,
     ) {}
 
     /**
@@ -33,8 +31,8 @@ final readonly class FiltrosReporte
     public function limitesUtc(): array
     {
         return [
-            CarbonImmutable::createFromFormat('!Y-m-d', $this->desde, Operacion::ZONA)->utc(),
-            CarbonImmutable::createFromFormat('!Y-m-d', $this->hasta, Operacion::ZONA)->addDay()->utc(),
+            CarbonImmutable::createFromFormat('!Y-m-d', $this->desde, Zona::ZONA)->utc(),
+            CarbonImmutable::createFromFormat('!Y-m-d', $this->hasta, Zona::ZONA)->addDay()->utc(),
         ];
     }
 
@@ -44,7 +42,7 @@ final readonly class FiltrosReporte
         return array_filter([
             'fecha' => $this->fecha, 'desde' => $this->desde, 'hasta' => $this->hasta,
             'area' => $this->area?->id, 'proceso' => $this->proceso?->id, 'estado' => $this->estado,
-            'tipo' => $this->tipo, 'proyecto' => $this->proyecto?->id,
+            'tipo' => $this->tipo,
         ], fn ($v) => $v !== null);
     }
 
@@ -61,9 +59,6 @@ final readonly class FiltrosReporte
             .(isset($criterio['aclaracion']) ? ' ('.$criterio['aclaracion'].')' : '')];
         $lineas[] = 'Área: '.($this->area ? "{$this->area->codigo} · {$this->area->nombre}" : 'todas las autorizadas');
         $lineas[] = 'Proceso: '.($this->proceso ? "{$this->proceso->codigo} · {$this->proceso->nombre}" : 'todos los autorizados');
-        if ($this->proyecto) {
-            $lineas[] = 'Proyecto: '.$this->proyecto->codigo;
-        }
         if ($this->estado !== null) {
             $lineas[] = 'Estado: '.$reporte->estados()[$this->estado];
         }

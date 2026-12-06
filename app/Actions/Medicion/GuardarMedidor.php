@@ -6,7 +6,6 @@ use App\Actions\Seguridad\RegistrarAuditoria;
 use App\Enums\TipoVariableMedicion;
 use App\Models\Activo;
 use App\Models\Medidor;
-use App\Models\PlanMantenimiento;
 use App\Models\User;
 use App\Models\VariableMedicion;
 use App\Support\Medicion\Medida;
@@ -19,7 +18,7 @@ use Illuminate\Validation\ValidationException;
  * D-03 §2.1: alta, edición y retiro de medidores de un activo (Administrador o Supervisor del proceso).
  * - Un activo puede tener o no cada variable; a lo sumo un medidor vigente por variable.
  * - La variable y la instalación son permanentes; los umbrales solo existen en medidores de condición.
- * - Retirar no borra: conserva lecturas e historial. No se retira un medidor de un plan activo; un cambio de equipo
+ * - Retirar no borra: conserva lecturas e historial. Un cambio de equipo
  *   de medición en uso se registra como sustitución (SustituirMedidor).
  */
 class GuardarMedidor
@@ -92,9 +91,6 @@ class GuardarMedidor
         return DB::transaction(function () use ($actor, $medidor) {
             $medidor = Medidor::query()->lockForUpdate()->findOrFail($medidor->id);
             Gate::forUser($actor)->authorize('update', $medidor);
-            if (PlanMantenimiento::query()->where('medidor_id', $medidor->id)->where('activo', true)->lockForUpdate()->exists()) {
-                throw ValidationException::withMessages(['medidor' => 'Un plan activo usa este medidor: desactiva el plan o registra la sustitución del medidor.']);
-            }
             $afectadas = Medidor::query()->whereKey($medidor->id)->where('activo', true)
                 ->update(['activo' => false, 'retirado_at' => now(), 'retirado_por_id' => $actor->id, 'updated_at' => now()]);
             if ($afectadas !== 1) {

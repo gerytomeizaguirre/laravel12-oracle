@@ -1,6 +1,7 @@
 <?php
 
 use Illuminate\Database\Migrations\Migration;
+use App\Support\Zona;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -28,7 +29,7 @@ return new class extends Migration
             $table->foreignId('plan_mantenimiento_id')->nullable();
             $table->string('tipo', 20);
             $table->string('resultado', 20);
-            // Instantes en UTC; la interfaz los presenta en Operacion::ZONA.
+            // Instantes en UTC; la interfaz los presenta en Zona::ZONA.
             $table->timestamp('inicio_real');
             $table->timestamp('fin_real');
             $table->foreignId('ejecutor_id');

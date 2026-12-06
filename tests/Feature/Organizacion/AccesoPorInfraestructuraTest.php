@@ -8,8 +8,8 @@ use App\Models\Activo;
 use App\Models\Area;
 use App\Models\InfraestructuraCritica;
 use App\Models\Mantenimiento;
-use App\Models\Operacion;
 use App\Models\User;
+use App\Support\Zona;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\Feature\Activos\ContextoActivos;
@@ -43,7 +43,7 @@ class AccesoPorInfraestructuraTest extends TestCase
     {
         parent::setUp();
         $this->withoutVite();
-        $this->travelTo(CarbonImmutable::create(2027, 3, 1, 9, 0, 0, Operacion::ZONA));
+        $this->travelTo(CarbonImmutable::create(2027, 3, 1, 9, 0, 0, Zona::ZONA));
         $this->admin = User::factory()->administrador()->create();
         // Supervisores y operador SIN procesos asignados ni áreas supervisadas: solo la infraestructura.
         [$this->laura, $this->carlos] = User::factory()->rol('supervisor')->count(2)->create()->all();

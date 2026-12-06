@@ -67,7 +67,7 @@
             <ul class="mt-3 divide-y divide-slate-100">
                 @foreach($fallas as $falla)
                     <li class="flex flex-wrap items-center justify-between gap-2 py-2"><a class="enlace font-medium" href="{{ route('tickets.show', $falla) }}">{{ $falla->codigo }} · {{ $falla->titulo }}</a>
-                        <span class="text-sm text-slate-500">{{ $falla->estado->etiqueta() }} · {{ $falla->created_at->timezone(App\Models\Operacion::ZONA)->format('d/m/Y') }}</span></li>
+                        <span class="text-sm text-slate-500">{{ $falla->estado->etiqueta() }} · {{ $falla->created_at->timezone(App\Support\Zona::ZONA)->format('d/m/Y') }}</span></li>
                 @endforeach
             </ul>
         @endif

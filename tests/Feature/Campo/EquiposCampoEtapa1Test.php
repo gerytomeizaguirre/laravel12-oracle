@@ -6,7 +6,6 @@ use App\Enums\EstadoMantenimiento;
 use App\Models\Activo;
 use App\Models\Area;
 use App\Models\Mantenimiento;
-use App\Models\Operacion;
 use App\Models\PeriodoIndisponibilidad;
 use App\Models\Proceso;
 use App\Models\RegistroTiempo;
@@ -14,6 +13,7 @@ use App\Models\TareaTrabajo;
 use App\Models\User;
 use App\Support\Reportes\CatalogoReportes;
 use App\Support\Reportes\FiltrosReporte;
+use App\Support\Zona;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Str;
@@ -52,7 +52,7 @@ class EquiposCampoEtapa1Test extends TestCase
     {
         parent::setUp();
         $this->withoutVite();
-        $this->travelTo(CarbonImmutable::create(2026, 3, 2, 8, 0, 0, Operacion::ZONA));
+        $this->travelTo(CarbonImmutable::create(2026, 3, 2, 8, 0, 0, Zona::ZONA));
         $this->admin = User::factory()->administrador()->create();
         $this->areaA = Area::factory()->create(['nombre' => 'Área A']);
         $areaB = Area::factory()->create(['nombre' => 'Área B']);
@@ -77,7 +77,7 @@ class EquiposCampoEtapa1Test extends TestCase
     {
         $this->actingAs($this->supervisor)->post(route('mantenimientos.store'), [
             'activo_id' => $this->activo->id, 'tipo' => $tipo, 'nombre' => $nombre, 'periodicidad' => 'mensual',
-            'fecha_programada' => now(Operacion::ZONA)->toDateString(), 'responsable_id' => $responsable->id,
+            'fecha_programada' => now(Zona::ZONA)->toDateString(), 'responsable_id' => $responsable->id,
         ])->assertSessionHasNoErrors();
 
         return Mantenimiento::query()->latest('id')->firstOrFail();
@@ -87,7 +87,7 @@ class EquiposCampoEtapa1Test extends TestCase
     {
         $t = new TareaTrabajo;
         $t->forceFill(['mantenimiento_id' => $m->id, 'descripcion' => $descripcion, 'responsable_id' => $responsable->id,
-            'fecha_prevista' => now(Operacion::ZONA)->toDateString(), 'estado' => 'pendiente', 'creado_por_id' => $this->supervisor->id])->save();
+            'fecha_prevista' => now(Zona::ZONA)->toDateString(), 'estado' => 'pendiente', 'creado_por_id' => $this->supervisor->id])->save();
 
         return $t;
     }
@@ -181,20 +181,20 @@ class EquiposCampoEtapa1Test extends TestCase
 
     public function test_informes_de_tiempo_y_confiabilidad_con_datos_conocidos(): void
     {
-        $this->travelTo(CarbonImmutable::create(2026, 3, 15, 8, 0, 0, Operacion::ZONA));
+        $this->travelTo(CarbonImmutable::create(2026, 3, 15, 8, 0, 0, Zona::ZONA));
         $correctivo = $this->mantenimiento($this->operador, 'correctivo', 'Reparar arranque');
-        $correctivo->forceFill(['estado' => EstadoMantenimiento::Finalizado, 'iniciado_at' => CarbonImmutable::create(2026, 3, 3, 8, 0, 0, Operacion::ZONA)->utc(),
-            'finalizado_at' => CarbonImmutable::create(2026, 3, 3, 11, 0, 0, Operacion::ZONA)->utc()])->save();
+        $correctivo->forceFill(['estado' => EstadoMantenimiento::Finalizado, 'iniciado_at' => CarbonImmutable::create(2026, 3, 3, 8, 0, 0, Zona::ZONA)->utc(),
+            'finalizado_at' => CarbonImmutable::create(2026, 3, 3, 11, 0, 0, Zona::ZONA)->utc()])->save();
         $tramo = fn (User $u, int $hora, int $minutos, ?string $anulado = null) => (new RegistroTiempo)->forceFill([
-            'user_id' => $u->id, 'mantenimiento_id' => $correctivo->id, 'inicio' => CarbonImmutable::create(2026, 3, 3, $hora, 0, 0, Operacion::ZONA)->utc(),
-            'fin' => CarbonImmutable::create(2026, 3, 3, $hora, 0, 0, Operacion::ZONA)->utc()->addMinutes($minutos), 'token_envio' => (string) Str::uuid(),
+            'user_id' => $u->id, 'mantenimiento_id' => $correctivo->id, 'inicio' => CarbonImmutable::create(2026, 3, 3, $hora, 0, 0, Zona::ZONA)->utc(),
+            'fin' => CarbonImmutable::create(2026, 3, 3, $hora, 0, 0, Zona::ZONA)->utc()->addMinutes($minutos), 'token_envio' => (string) Str::uuid(),
             'anulado_at' => $anulado, 'anulado_por_id' => $anulado ? $this->supervisor->id : null])->save();
         $tramo($this->operador, 8, 60);
         $tramo($this->operador2, 9, 30);
         $tramo($this->operador2, 10, 50, now()->toDateTimeString()); // anulado: no cuenta
         $periodo = fn (int $dia, bool $programada) => (new PeriodoIndisponibilidad)->forceFill([
-            'activo_id' => $this->activo->id, 'inicio_real_at' => CarbonImmutable::create(2026, 3, $dia, 6, 0, 0, Operacion::ZONA)->utc(),
-            'inicio_registrado_at' => now(), 'fin_real_at' => CarbonImmutable::create(2026, 3, $dia, 8, 0, 0, Operacion::ZONA)->utc(), 'fin_registrado_at' => now(),
+            'activo_id' => $this->activo->id, 'inicio_real_at' => CarbonImmutable::create(2026, 3, $dia, 6, 0, 0, Zona::ZONA)->utc(),
+            'inicio_registrado_at' => now(), 'fin_real_at' => CarbonImmutable::create(2026, 3, $dia, 8, 0, 0, Zona::ZONA)->utc(), 'fin_registrado_at' => now(),
             'programada' => $programada, 'causa' => 'Falla de prueba', 'token_apertura' => (string) Str::uuid(), 'token_cierre' => (string) Str::uuid(),
             'registrado_por_id' => $this->supervisor->id, 'restablecido_por_id' => $this->supervisor->id])->save();
         $periodo(3, false);

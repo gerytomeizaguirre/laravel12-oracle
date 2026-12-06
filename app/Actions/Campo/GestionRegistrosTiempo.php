@@ -57,14 +57,13 @@ class GestionRegistrosTiempo
                     $donde = $abierto->tarea?->descripcion ?? $abierto->mantenimiento?->codigo ?? 'otro trabajo';
                     throw ValidationException::withMessages(['trabajo' => "Ya tienes el cronómetro en marcha en «{$donde}». Páusalo antes de iniciar otro trabajo."]);
                 }
-                [$tarea, $mantenimiento, $proyectoId] = [null, null, null];
+                [$tarea, $mantenimiento] = [null, null];
                 if ($tareaId !== null) {
                     $tarea = TareaTrabajo::query()->with('mantenimiento')->find($tareaId);
                     if ($tarea === null || $tarea->estado === EstadoTareaTrabajo::Completada || ! Gate::forUser($actor)->allows('avanzar', $tarea)) {
                         throw ValidationException::withMessages(['trabajo' => 'No puedes registrar tiempo en esa tarea.']);
                     }
                     $mantenimiento = $tarea->mantenimiento;
-                    $proyectoId = $tarea->proyecto_id === null ? null : (int) $tarea->proyecto_id;
                 } else {
                     $mantenimiento = Mantenimiento::query()->find($mantenimientoId);
                     if ($mantenimiento === null || ! Gate::forUser($actor)->allows('ejecutar', $mantenimiento)) {
@@ -73,16 +72,15 @@ class GestionRegistrosTiempo
                 }
 
                 $registro = (new RegistroTiempo)->forceFill([
-                    'user_id' => $actor->id, 'tarea_trabajo_id' => $tarea?->id, 'mantenimiento_id' => $mantenimiento?->id, 'proyecto_id' => $proyectoId,
+                    'user_id' => $actor->id, 'tarea_trabajo_id' => $tarea?->id, 'mantenimiento_id' => $mantenimiento?->id,
                     'inicio' => now(), 'abierto_user_id' => $actor->id, 'token_envio' => $token,
                 ]);
                 $registro->save();
-                $this->auditoria->registrarTiempo('tiempo.iniciado', $registro, $actor, ['user_id', 'tarea_trabajo_id', 'mantenimiento_id', 'proyecto_id', 'inicio', 'estado'],
+                $this->auditoria->registrarTiempo('tiempo.iniciado', $registro, $actor, ['user_id', 'tarea_trabajo_id', 'mantenimiento_id', 'inicio', 'estado'],
                     array_filter([
                         'user_id' => ['antes' => null, 'despues' => $actor->id],
                         'tarea_trabajo_id' => $tarea ? ['antes' => null, 'despues' => $tarea->id] : null,
                         'mantenimiento_id' => $mantenimiento ? ['antes' => null, 'despues' => $mantenimiento->id] : null,
-                        'proyecto_id' => $proyectoId ? ['antes' => null, 'despues' => $proyectoId] : null,
                         'estado' => ['antes' => null, 'despues' => 'en_curso'],
                     ]));
 

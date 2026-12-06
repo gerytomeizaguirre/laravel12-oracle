@@ -99,7 +99,7 @@ class ReporteInventario extends ReporteConsulta
     protected function transformar(User $actor, Collection $modelos): array
     {
         $modelos->load(['material:id,codigo,nombre,unidad,area_id,almacen_id,moneda_id', 'material.area:id,nombre', 'material.almacen:id,codigo',
-            'material.moneda:id,codigo', 'actor:id,name', 'actividad:id,codigo', 'mantenimiento:id,codigo', 'traslado:id,codigo', 'conteo:id,codigo',
+            'material.moneda:id,codigo', 'actor:id,name', 'mantenimiento:id,codigo', 'traslado:id,codigo', 'conteo:id,codigo',
             'lotes:lotes_material.id,lotes_material.lote']);
         $costos = self::costos($actor);
 
@@ -112,7 +112,7 @@ class ReporteInventario extends ReporteConsulta
                 'entrada' => $m->tipo->suma() ? $cantidad : null, 'salida' => $m->tipo->suma() ? null : $cantidad,
                 'unidad' => $m->material?->unidad, 'saldo' => (string) Cantidades::de($m->existencia_resultante),
                 'lotes' => $m->lotes->isEmpty() ? null : $m->lotes->map(fn ($l) => $l->lote)->implode(', '),
-                'origen' => $m->actividad?->codigo ?? $m->mantenimiento?->codigo ?? $m->traslado?->codigo ?? $m->conteo?->codigo ?? $m->referencia,
+                'origen' => $m->mantenimiento?->codigo ?? $m->traslado?->codigo ?? $m->conteo?->codigo ?? $m->referencia,
                 'actor' => $m->actor?->name,
                 'moneda' => $costos ? $m->material?->moneda?->codigo : null,
                 'costo' => $costos && $m->costo_unitario !== null ? (string) Cantidades::costo($m->costo_unitario) : null,

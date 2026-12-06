@@ -30,12 +30,9 @@ class ProveedorController extends Controller
         $soloAlcance = $request->user()->rolDefinido() === Rol::Administrador && ! RevisionAsesor::administrador($request->user(), 'contratacion');
         // B-23/B-31: el Administrador solo lista los históricos sin alcance completo, con datos mínimos para regularizarlos.
         $consulta = Proveedor::query()->when($soloAlcance, fn ($q) => $q->pendientesDeAlcance())
-            ->when($request->user()->rolDefinido() === Rol::Auditor,
-                fn ($q) => $q->whereHas('contratos.proyecto', fn ($p) => $p->visiblePara($request->user())))
             ->when($request->user()->rolDefinido() === Rol::Supervisor,
-                fn ($q) => $q->where(fn ($b) => $b->whereIn('proceso_id', $request->user()->consultaProcesosAsignados())
-                    ->whereIn('area_id', $request->user()->idsAreasSupervisadas())
-                    ->orWhereHas('contratos.proyecto', fn ($p) => $p->visiblePara($request->user()))));
+                fn ($q) => $q->whereIn('proceso_id', $request->user()->consultaProcesosAsignados())
+                    ->whereIn('area_id', $request->user()->idsAreasSupervisadas()));
         if ($f['q'] ?? null) {
             $q = '%'.addcslashes($f['q'], '%_\\').'%';
             $consulta->where(fn ($b) => $b->where('codigo', 'like', $q)->orWhere('razon_social', 'like', $q));
@@ -110,7 +107,7 @@ class ProveedorController extends Controller
         $datos = $request->validate(['version' => ['required', 'integer', 'min:1'], 'motivo' => ['required', 'string', 'min:5', 'max:1000']]);
         $gestion->desactivar($request->user(), $proveedor, (int) $datos['version'], $datos['motivo']);
 
-        return redirect()->route('proveedores.show', $proveedor)->with('status', 'Proveedor desactivado; sus contratos permanecen.');
+        return redirect()->route('proveedores.show', $proveedor)->with('status', 'Proveedor desactivado; su historial se conserva.');
     }
 
     public function documento(Request $request, Proveedor $proveedor, GestionDocumentosProveedor $gestion): RedirectResponse

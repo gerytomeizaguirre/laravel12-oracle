@@ -24,33 +24,9 @@ class IdentificadoresMysqlTest extends TestCase
         $this->assertSame([], $largos);
     }
 
-    public function test_las_restricciones_unicas_corregidas_conservan_su_tabla_y_columna(): void
-    {
-        $esperados = [
-            'sol_cierre_comp_abierta_unique' => ['solicitudes_cierre_compromiso', 'abierta_compromiso_presupuestario_id'],
-            // La tabla hermana conserva su nombre automático (cabe en 64 caracteres).
-            'solicitudes_anulacion_gasto_abierta_gasto_id_unique' => ['solicitudes_anulacion_gasto', 'abierta_gasto_id'],
-            'evid_corr_econ_sol_anul_pago_unique' => ['evidencias_correccion_economica', 'solicitud_anulacion_pago_id'],
-            'evid_corr_econ_sol_cierre_comp_unique' => ['evidencias_correccion_economica', 'solicitud_cierre_compromiso_id'],
-        ];
-
-        foreach ($esperados as $indice => [$tabla, $columna]) {
-            $fila = DB::selectOne('SELECT tbl_name, sql FROM sqlite_master WHERE type = ? AND name = ?', ['index', $indice]);
-            $this->assertNotNull($fila, "Falta el índice {$indice}");
-            $this->assertSame($tabla, $fila->tbl_name);
-            $this->assertStringContainsString('unique index', strtolower($fila->sql));
-            $this->assertSame([$columna], array_column(DB::select("PRAGMA index_info('{$indice}')"), 'name'));
-        }
-    }
-
     public function test_las_claves_foraneas_corregidas_mantienen_referencia_y_restriccion(): void
     {
         $esperadas = [
-            ['solicitudes_cierre_compromiso', 'compromiso_presupuestario_id', 'compromisos_presupuestarios'],
-            ['solicitudes_cierre_compromiso', 'abierta_compromiso_presupuestario_id', 'compromisos_presupuestarios'],
-            ['evidencias_correccion_economica', 'solicitud_anulacion_pago_id', 'solicitudes_anulacion_pago'],
-            ['evidencias_correccion_economica', 'solicitud_cierre_compromiso_id', 'solicitudes_cierre_compromiso'],
-            ['eventos_designacion_contractual', 'designacion_contractual_id', 'designaciones_contractuales'],
             ['correcciones_periodo_indisponibilidad', 'periodo_indisponibilidad_id', 'periodos_indisponibilidad'],
         ];
 

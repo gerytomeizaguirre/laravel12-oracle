@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Enums\TipoMovimientoPresupuesto;
 use App\Support\Presupuestos\Dinero;
+use App\Support\Zona;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -66,7 +67,7 @@ class PresupuestoAnual extends Model
     /** Año anterior al actual (calendario de la organización): solo consulta. */
     public function esHistorico(): bool
     {
-        return (int) $this->anio < (int) now(Operacion::ZONA)->year;
+        return (int) $this->anio < (int) now(Zona::ZONA)->year;
     }
 
     /** Lo que se puede retirar de un área sin tocar compromisos, gastos ni historial: su saldo disponible (≥ 0). */

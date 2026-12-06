@@ -15,7 +15,7 @@
                     <tr class="border-b" data-solicitud-material="{{ $s->estado->value }}">
                         <td class="p-3"><a class="enlace font-mono" href="{{ route('solicitudes-material.show', $s) }}">{{ $s->codigo }}</a></td>
                         <td class="p-3">{{ $s->mantenimiento?->codigo }} · {{ $s->tarea?->descripcion }}</td>
-                        <td class="p-3">{{ $s->solicitadoPor?->name }}<span class="block text-xs text-slate-500">{{ $s->created_at->timezone(App\Models\Operacion::ZONA)->format('d/m/Y H:i') }}</span></td>
+                        <td class="p-3">{{ $s->solicitadoPor?->name }}<span class="block text-xs text-slate-500">{{ $s->created_at->timezone(App\Support\Zona::ZONA)->format('d/m/Y H:i') }}</span></td>
                         <td class="p-3">{{ $s->lineas_count }}</td>
                         <td class="p-3"><span class="etiqueta {{ $s->estado->clase() }}">{{ $s->estado->etiqueta() }}</span></td>
                     </tr>

@@ -3,10 +3,9 @@
 namespace Tests\Feature\Activos;
 
 use App\Actions\Activos\GestionarIndisponibilidad;
-use App\Models\Actividad;
 use App\Models\Activo;
 use App\Models\Area;
-use App\Models\Operacion;
+use App\Models\Mantenimiento;
 use App\Models\PeriodoIndisponibilidad;
 use App\Models\Proceso;
 use App\Models\User;
@@ -143,14 +142,17 @@ class PeriodosIndisponibilidadB25Test extends TestCase
             ['causa' => '', 'programada' => 'x', 'token_apertura' => 'x'])->assertSessionHasErrors(['causa', 'programada', 'token_apertura']);
     }
 
-    public function test_operador_con_actividad_vigente_en_orden_del_activo_puede_abrir_pero_no_cerrar(): void
+    public function test_operador_con_mantenimiento_abierto_del_activo_puede_abrir_pero_no_cerrar(): void
     {
         $operador = User::factory()->rol('operador')->create(['area_id' => $this->area->id]);
         $this->proceso->usuarios()->attach($operador, ['activo' => true]);
-        $orden = Operacion::factory()->en($this->area, $this->supervisor)->create([
-            'proceso_id' => $this->proceso->id, 'activo_id' => $this->activo->id, 'estado' => 'en_ejecucion',
-        ]);
-        Actividad::factory()->en($orden, $operador)->create();
+        // Sin trabajo sobre el activo no puede abrir un período.
+        $this->actingAs($operador)->post(route('activos.indisponibilidad.store', $this->activo), $this->apertura())->assertForbidden();
+        $mantenimiento = (new Mantenimiento)->forceFill(['activo_id' => $this->activo->id, 'tipo' => 'correctivo', 'nombre' => 'Falla de alimentación',
+            'periodicidad' => 'unica', 'fecha_programada' => now()->toDateString(), 'supervisor_id' => $this->supervisor->id,
+            'responsable_id' => $operador->id, 'estado' => 'en_ejecucion', 'creado_por_id' => $this->supervisor->id]);
+        $mantenimiento->save();
+        $mantenimiento->forceFill(['codigo' => sprintf('MNT-%06d', $mantenimiento->id)])->save();
         $this->actingAs($operador)->post(route('activos.indisponibilidad.store', $this->activo), $this->apertura())
             ->assertRedirect(route('activos.indisponibilidad.index', $this->activo));
         $periodo = PeriodoIndisponibilidad::query()->sole();

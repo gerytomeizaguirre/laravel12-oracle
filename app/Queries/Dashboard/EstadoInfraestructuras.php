@@ -7,11 +7,11 @@ use App\Enums\EstadoTicket;
 use App\Models\AvisoRiesgo;
 use App\Models\InfraestructuraCritica;
 use App\Models\Mantenimiento;
-use App\Models\Operacion;
 use App\Models\PresupuestoAnual;
 use App\Models\Ticket;
 use App\Models\User;
 use App\Queries\Finanzas\EstadoCuentaInfraestructura;
+use App\Support\Zona;
 
 /**
  * Panel (versión reducida): estado de cada infraestructura del alcance. Mantenimientos abiertos y atrasados, tickets
@@ -27,7 +27,7 @@ class EstadoInfraestructuras
         if (! $actor->can('viewAny', InfraestructuraCritica::class)) {
             return [];
         }
-        $hoy = Operacion::hoy();
+        $hoy = Zona::hoy();
         $presupuesto = $actor->can('finanzas.ver') ? PresupuestoAnual::query()->where('estado', 'abierto')->orderByDesc('anio')->first() : null;
         $abiertos = [EstadoMantenimiento::Programado->value, EstadoMantenimiento::Aprobado->value, EstadoMantenimiento::EnEjecucion->value, EstadoMantenimiento::EnRevision->value];
 

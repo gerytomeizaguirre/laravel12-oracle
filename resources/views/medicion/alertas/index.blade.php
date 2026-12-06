@@ -20,7 +20,7 @@
                             <td class="py-3 pr-4">{{ $alerta->variable->nombre }} ({{ $alerta->medidor->nombre }})</td>
                             <td class="py-3 pr-4"><a class="enlace" href="{{ route('alertas-condicion.show', $alerta) }}">{{ $alerta->condicion->etiqueta() }}</a></td>
                             <td class="py-3 pr-4">{{ $alerta->lecturas_asociadas }}</td>
-                            <td class="py-3">{{ $alerta->medido_at->setTimezone(\App\Models\Operacion::ZONA)->format('d/m/Y H:i') }}</td>
+                            <td class="py-3">{{ $alerta->medido_at->setTimezone(\App\Support\Zona::ZONA)->format('d/m/Y H:i') }}</td>
                         </tr>
                     @endforeach
                 </tbody>

@@ -41,12 +41,6 @@ class MovimientoMaterial extends Model
         return $this->belongsTo(Material::class, 'material_id');
     }
 
-    /** @return BelongsTo<Actividad, $this> */
-    public function actividad(): BelongsTo
-    {
-        return $this->belongsTo(Actividad::class, 'actividad_id');
-    }
-
     /** @return BelongsTo<Mantenimiento, $this> */
     public function mantenimiento(): BelongsTo
     {

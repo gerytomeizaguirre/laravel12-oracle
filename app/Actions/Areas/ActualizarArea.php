@@ -6,7 +6,6 @@ use App\Actions\Seguridad\RegistrarAuditoria;
 use App\Models\Area;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Validation\ValidationException;
 
 class ActualizarArea
 {
@@ -38,7 +37,6 @@ class ActualizarArea
                 $valores['responsable_id'] = ['antes' => $responsableAnterior, 'despues' => $area->responsable_id];
             }
             if ($nuevos !== $anteriores) {
-                $this->impedirRetiroConOperaciones($area, array_values(array_diff($anteriores, $nuevos)));
                 $area->supervisores()->sync($nuevos);
                 $this->aprobadores->revocarPorRetiro($actor, $area, array_values(array_diff($anteriores, $nuevos)));
                 $campos[] = 'supervisores';
@@ -51,27 +49,5 @@ class ActualizarArea
 
             return $area;
         });
-    }
-
-    /**
-     * No dejar operaciones activas sin supervisor habilitado: quien supervisa operaciones no
-     * terminales del área no puede ser retirado de ella hasta reasignarlas.
-     *
-     * @param  list<int>  $retirados
-     */
-    private function impedirRetiroConOperaciones(Area $area, array $retirados): void
-    {
-        if ($retirados === []) {
-            return;
-        }
-
-        $codigos = $area->operaciones()->noTerminales()->whereIn('supervisor_id', $retirados)
-            ->lockForUpdate()->orderBy('codigo')->pluck('codigo');
-        if ($codigos->isNotEmpty()) {
-            throw ValidationException::withMessages([
-                'supervisores' => 'No se puede retirar a un supervisor que tiene a cargo las operaciones activas '
-                    .$codigos->implode(', ').'. Asígnales otro supervisor del área primero.',
-            ]);
-        }
     }
 }

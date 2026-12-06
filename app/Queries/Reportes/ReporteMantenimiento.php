@@ -6,12 +6,12 @@ use App\Enums\EstadoMantenimiento;
 use App\Enums\EstadoTareaTrabajo;
 use App\Enums\TipoMantenimiento;
 use App\Models\Mantenimiento;
-use App\Models\Operacion;
 use App\Models\User;
 use App\Support\Reportes\Columna;
 use App\Support\Reportes\DefinicionReporte;
 use App\Support\Reportes\FiltrosReporte;
 use App\Support\Reportes\Formato;
+use App\Support\Zona;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 
@@ -93,7 +93,7 @@ class ReporteMantenimiento extends DefinicionReporte
         foreach (EstadoMantenimiento::cases() as $e) {
             $totales[] = self::total('Mantenimiento · '.$e->etiqueta(), (int) ($porEstado[$e->value] ?? 0));
         }
-        $totales[] = self::total('Mantenimientos vencidos sin finalizar', (clone $registrados)->where('fecha_programada', '<', Operacion::hoy())
+        $totales[] = self::total('Mantenimientos vencidos sin finalizar', (clone $registrados)->where('fecha_programada', '<', Zona::hoy())
             ->whereIn('estado', [EstadoMantenimiento::Programado->value, EstadoMantenimiento::EnEjecucion->value])->count());
 
         return $totales;
@@ -114,7 +114,7 @@ class ReporteMantenimiento extends DefinicionReporte
             'tareas as tareas_total',
             'tareas as tareas_completadas' => fn (Builder $q) => $q->where('estado', EstadoTareaTrabajo::Completada->value),
         ]);
-        $hoy = Operacion::hoy();
+        $hoy = Zona::hoy();
 
         return $mantenimientos->map(function (Mantenimiento $m) use ($hoy) {
             $vencido = ! $m->estado->cerrado() && $m->getRawOriginal('fecha_programada') < $hoy;

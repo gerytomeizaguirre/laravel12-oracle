@@ -45,7 +45,7 @@
                 @foreach($revisiones as $r)
                     <li class="py-2" data-revision="{{ $r->conforme ? 'conforme' : 'no_conforme' }}">
                         <span @class(['etiqueta', 'etiqueta-exito' => $r->conforme, 'etiqueta-aviso' => ! $r->conforme])>{{ $r->conforme ? 'Conforme' : 'No conforme' }}</span>
-                        {{ $r->revisor?->name }} · {{ $r->created_at->timezone(App\Models\Operacion::ZONA)->format('d/m/Y H:i') }}
+                        {{ $r->revisor?->name }} · {{ $r->created_at->timezone(App\Support\Zona::ZONA)->format('d/m/Y H:i') }}
                         · {{ count($r->lista) }}/{{ count(App\Models\RevisionMantenimiento::LISTA) }} puntos
                         @if($r->observaciones)<p class="mt-1 text-slate-600">{{ $r->observaciones }}</p>@endif
                     </li>

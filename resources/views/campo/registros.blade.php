@@ -24,12 +24,12 @@
             <tbody class="divide-y divide-slate-100">
             @forelse($registros as $r)
                 <tr>
-                    <td class="py-2 text-sm">{{ $r->inicio->timezone(App\Models\Operacion::ZONA)->format('d/m/Y') }}</td>
+                    <td class="py-2 text-sm">{{ $r->inicio->timezone(App\Support\Zona::ZONA)->format('d/m/Y') }}</td>
                     <td class="text-sm">{{ $r->usuario?->name }}</td>
-                    <td class="text-sm">@if($r->tarea){{ $r->tarea->descripcion }}<span class="block text-xs text-slate-500">{{ $r->mantenimiento?->codigo ?? $r->proyecto?->codigo }}</span>@else{{ $r->mantenimiento?->codigo }} · {{ $r->mantenimiento?->nombre }}@endif
+                    <td class="text-sm">@if($r->tarea){{ $r->tarea->descripcion }}<span class="block text-xs text-slate-500">{{ $r->mantenimiento?->codigo ?? $r->tarea?->proyectoInfraestructura?->codigo }}</span>@else{{ $r->mantenimiento?->codigo }} · {{ $r->mantenimiento?->nombre }}@endif
                         @if($r->nota)<span class="block text-xs text-slate-500">{{ $r->nota }}</span>@endif
                         @if($r->anulado_at)<span class="block text-xs text-red-700">Anulado por {{ $r->anuladoPor?->name }}: {{ $r->motivo_anulacion }}</span>@endif</td>
-                    <td class="text-sm tabular-nums">{{ $r->inicio->timezone(App\Models\Operacion::ZONA)->format('H:i') }}–{{ $r->fin?->timezone(App\Models\Operacion::ZONA)->format('H:i') ?? 'en curso' }}</td>
+                    <td class="text-sm tabular-nums">{{ $r->inicio->timezone(App\Support\Zona::ZONA)->format('H:i') }}–{{ $r->fin?->timezone(App\Support\Zona::ZONA)->format('H:i') ?? 'en curso' }}</td>
                     <td class="text-right text-sm tabular-nums">{{ $duracion($r->minutos()) }}</td>
                     <td>@can('anular', $r)
                         <form method="POST" action="{{ route('registros-tiempo.anular', $r) }}" class="flex flex-wrap items-end gap-2" novalidate>@csrf

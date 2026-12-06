@@ -4,8 +4,6 @@ namespace App\Queries\Reportes;
 
 use App\Enums\EstadoTicket;
 use App\Enums\TipoTicket;
-use App\Models\Operacion;
-use App\Models\OrdenCorrectiva;
 use App\Models\Ticket;
 use App\Models\User;
 use App\Support\Reportes\Columna;
@@ -70,7 +68,7 @@ class ReporteTickets extends ReporteConsulta
             new Columna('codigo', 'Código', 'codigo', 22), new Columna('titulo', 'Título', 'texto', 32), new Columna('tipo', 'Tipo', 'texto', 12),
             new Columna('prioridad', 'Prioridad', 'texto', 12), new Columna('estado', 'Estado', 'texto', 20), new Columna('proceso', 'Proceso', 'texto', 18),
             new Columna('responsable', 'Responsable', 'texto', 20), new Columna('recibido', 'Recibido', 'fecha_hora', 16),
-            new Columna('cerrado', 'Cerrado', 'fecha_hora', 16), new Columna('orden', 'Orden derivada', 'codigo', 18),
+            new Columna('cerrado', 'Cerrado', 'fecha_hora', 16), new Columna('orden', 'Mantenimiento correctivo', 'codigo', 18),
         ];
     }
 
@@ -97,20 +95,15 @@ class ReporteTickets extends ReporteConsulta
     protected function transformar(User $actor, Collection $modelos): array
     {
         $modelos->load(['proceso:id,codigo,nombre', 'responsable:id,name', 'mantenimiento:id,codigo']);
-        $correctivas = OrdenCorrectiva::query()->whereIn('ticket_id', $modelos->modelKeys())->get(['ticket_id', 'operacion_id'])->keyBy('ticket_id');
-        $visibles = Operacion::query()->visiblePara($actor)->whereIn('operaciones.id', $correctivas->pluck('operacion_id'))
-            ->pluck('codigo', 'operaciones.id');
 
-        return $modelos->map(function (Ticket $t) use ($correctivas, $visibles) {
-            $correctiva = $correctivas->get($t->id);
-
+        return $modelos->map(function (Ticket $t) {
             return [
                 'codigo' => $t->codigo, 'titulo' => $t->titulo, 'tipo' => $t->tipo->etiqueta(),
                 'prioridad' => $t->prioridad?->etiqueta() ?? 'Sin clasificar', 'estado' => $t->estado->etiqueta(),
                 'proceso' => $t->proceso?->nombre, 'responsable' => $t->responsable?->name ?? 'Sin asignar',
                 'recibido' => Formato::local($t->created_at), 'cerrado' => Formato::local($t->cerrado_at),
-                // Versión reducida: el correctivo generado desde el ticket; antes, la orden correctiva derivada.
-                'orden' => $t->mantenimiento?->codigo ?? ($correctiva === null ? null : ($visibles[$correctiva->operacion_id] ?? 'Fuera de tu alcance')),
+                // Versión reducida: el mantenimiento correctivo generado desde el ticket.
+                'orden' => $t->mantenimiento?->codigo,
                 '_url' => route('tickets.show', $t->id),
             ];
         })->all();
@@ -124,8 +117,7 @@ class ReporteTickets extends ReporteConsulta
             self::total('Total de tickets', (clone $consulta)->reorder()->count()),
             ...$this->totalesPorEstado($consulta, $this->estados(), 'tickets.estado'),
             self::total('Abiertos (sin resolver ni descartar)', (clone $consulta)->reorder()->whereNotIn('tickets.estado', [EstadoTicket::Resuelto->value, EstadoTicket::Descartado->value])->count()),
-            self::total('Derivados a orden correctiva', (clone $consulta)->reorder()->where(fn ($q) => $q->whereNotNull('tickets.mantenimiento_id')
-                ->orWhereIn('tickets.id', OrdenCorrectiva::query()->whereNotNull('ticket_id')->select('ticket_id')))->count()),
+            self::total('Con mantenimiento correctivo', (clone $consulta)->reorder()->whereNotNull('tickets.mantenimiento_id')->count()),
         ];
     }
 }

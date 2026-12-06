@@ -5,8 +5,8 @@ namespace App\Actions\Activos;
 use App\Enums\EstadoTecnico;
 use App\Enums\Rol;
 use App\Models\Activo;
-use App\Models\Operacion;
 use App\Models\TipoActivo;
+use App\Support\Zona;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Validation\Rule;
 
@@ -49,7 +49,7 @@ class ValidarActivo
 
     public static function reglasActivo(?Activo $actual, array $datos = []): array
     {
-        $hoy = Date::now(Operacion::ZONA)->toDateString();
+        $hoy = Date::now(Zona::ZONA)->toDateString();
 
         return [
             'codigo' => $actual ? ['prohibited'] : ['required', 'string', 'min:2', 'max:30', 'regex:'.self::PATRON_CODIGO, Rule::unique('activos', 'codigo')],

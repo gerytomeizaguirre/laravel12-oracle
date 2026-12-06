@@ -7,10 +7,10 @@ use App\Actions\Mantenimientos\GestionTareasTrabajo;
 use App\Enums\EstadoTareaTrabajo;
 use App\Models\Activo;
 use App\Models\Mantenimiento;
-use App\Models\Operacion;
 use App\Models\Proceso;
 use App\Models\User;
 use App\Policies\MantenimientoPolicy;
+use App\Support\Zona;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Seeder;
 use RuntimeException;
@@ -40,7 +40,7 @@ class DemoAgendaSeeder extends Seeder
         if (app()->environment('production') || ! config('demo.seed_autorizado')) {
             throw new RuntimeException('La carga demostrativa requiere un entorno no productivo y autorización explícita.');
         }
-        $hoy = CarbonImmutable::now(Operacion::ZONA)->startOfDay();
+        $hoy = CarbonImmutable::now(Zona::ZONA)->startOfDay();
         $gestion = app(GestionMantenimientos::class);
         $tareas = app(GestionTareasTrabajo::class);
         $politica = app(MantenimientoPolicy::class);

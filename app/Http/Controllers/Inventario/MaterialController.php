@@ -11,12 +11,12 @@ use App\Models\Almacen;
 use App\Models\Area;
 use App\Models\InfraestructuraCritica;
 use App\Models\Material;
-use App\Models\Operacion;
 use App\Models\Proceso;
 use App\Models\ReporteDefectoMaterial;
 use App\Models\TrasladoMaterial;
 use App\Models\User;
 use App\Support\Organizacion\AlcanceInfraestructura;
+use App\Support\Zona;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -43,7 +43,7 @@ class MaterialController extends Controller
             'alerta' => ['nullable', Rule::in(['reorden', 'minimo', 'vence'])],
             'almacen_id' => ['nullable', 'integer'],
         ]);
-        $limiteVence = now(Operacion::ZONA)->addDays(30)->toDateString();
+        $limiteVence = now(Zona::ZONA)->addDays(30)->toDateString();
         $estado = $filtros['estado'] ?? 'activos';
         $base = fn () => Material::query()->visiblePara($actor);
         $materiales = $base()->with(['area:id,codigo,nombre', 'proceso:id,codigo,nombre', 'almacen:id,codigo,nombre'])
@@ -96,7 +96,7 @@ class MaterialController extends Controller
             'areasDestino' => $request->user()->can('registrarMovimiento', $material) ? Area::query()->where('activo', true)->orderBy('nombre')->get(['id', 'nombre']) : collect(),
             'traslados' => TrasladoMaterial::query()->where(fn ($q) => $q->where('material_origen_id', $material->id)->orWhere('material_destino_id', $material->id))
                 ->with('areaDestino:id,nombre')->latest('id')->limit(10)->get(),
-            'movimientos' => $material->movimientos()->with(['actor:id,name', 'actividad:id,codigo,nombre', 'mantenimiento:id,codigo,nombre', 'lotes:lotes_material.id,lotes_material.lote', 'traslado:id,codigo', 'conteo:id,codigo'])
+            'movimientos' => $material->movimientos()->with(['actor:id,name', 'mantenimiento:id,codigo,nombre', 'lotes:lotes_material.id,lotes_material.lote', 'traslado:id,codigo', 'conteo:id,codigo'])
                 ->orderByDesc('id')->paginate(25)->withQueryString(),
             'verCostos' => $request->user()->can('verCostos', $material),
             'token' => (string) Str::uuid(),

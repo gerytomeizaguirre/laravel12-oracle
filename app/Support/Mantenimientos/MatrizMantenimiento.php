@@ -4,8 +4,8 @@ namespace App\Support\Mantenimientos;
 
 use App\Enums\TipoMantenimiento;
 use App\Models\Mantenimiento;
-use App\Models\Operacion;
 use App\Models\User;
+use App\Support\Zona;
 use Carbon\CarbonImmutable;
 use OpenSpout\Common\Entity\Cell\EmptyCell;
 use OpenSpout\Common\Entity\Cell\StringCell;
@@ -143,7 +143,7 @@ class MatrizMantenimiento
 
             $writer->addRow(new Row([new StringCell('MATRIZ DE ACTIVOS CRÍTICOS · MANTENIMIENTO PREVENTIVO '.$datos['anio'], $titulo)]));
             $writer->addRow(new Row([new StringCell('SIGO · semanas ISO reales (lunes a domingo); cada semana se asigna al mes de su jueves · generado '
-                .now(Operacion::ZONA)->format('d/m/Y H:i'), $sub)]));
+                .now(Zona::ZONA)->format('d/m/Y H:i'), $sub)]));
             $meses = [];
             foreach (range(1, 12) as $mes) {
                 $n = count(array_filter($semanas, fn ($s) => $s['mes'] === $mes));

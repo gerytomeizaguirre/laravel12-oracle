@@ -7,7 +7,7 @@
                 <p class="antetitulo">Inicio</p>
                 <h1 class="titulo-pagina">Panel de control</h1>
                 <p class="subtitulo">Situación actual de las infraestructuras, activos y trabajos que puedes consultar.</p>
-                <p class="mt-1 text-xs text-slate-500">Actualizado el {{ $corte->timezone(App\Models\Operacion::ZONA)->format('d/m/Y H:i') }}</p>
+                <p class="mt-1 text-xs text-slate-500">Actualizado el {{ $corte->timezone(App\Support\Zona::ZONA)->format('d/m/Y H:i') }}</p>
             </div>
         </header>
 

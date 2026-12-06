@@ -9,7 +9,6 @@ use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
-use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
@@ -167,18 +166,6 @@ class User extends Authenticatable
     public function esAprobadorDeArea(int $areaId): bool
     {
         return DB::table('aprobadores_area')->where('area_id', $areaId)->where('user_id', $this->id)->where('activo', true)->exists();
-    }
-
-    /** @return HasMany<Operacion, $this> */
-    public function operacionesSupervisadas(): HasMany
-    {
-        return $this->hasMany(Operacion::class, 'supervisor_id');
-    }
-
-    /** @return HasMany<Actividad, $this> */
-    public function actividadesAsignadas(): HasMany
-    {
-        return $this->hasMany(Actividad::class, 'responsable_id');
     }
 
     public function iniciales(): string

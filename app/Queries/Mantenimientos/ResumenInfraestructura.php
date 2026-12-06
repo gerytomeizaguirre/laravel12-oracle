@@ -8,12 +8,12 @@ use App\Enums\EstadoTareaTrabajo;
 use App\Models\Activo;
 use App\Models\InfraestructuraCritica;
 use App\Models\Mantenimiento;
-use App\Models\Operacion;
 use App\Models\PresupuestoAnual;
 use App\Models\ReportePublico;
 use App\Models\TareaTrabajo;
 use App\Models\User;
 use App\Policies\PresupuestoAnualPolicy;
+use App\Support\Zona;
 
 /** Contadores del panel de control para la orientación de infraestructura y mantenimiento (mismo alcance de consulta). */
 class ResumenInfraestructura
@@ -21,7 +21,7 @@ class ResumenInfraestructura
     /** @return array<string, mixed> */
     public function consultar(User $actor): array
     {
-        $hoy = now(Operacion::ZONA)->toDateString();
+        $hoy = now(Zona::ZONA)->toDateString();
         $mantenimientos = Mantenimiento::query()->visiblePara($actor);
         $datos = [
             'infraestructuras' => $actor->can('viewAny', InfraestructuraCritica::class) ? InfraestructuraCritica::query()->visiblePara($actor)->count() : null,
@@ -34,7 +34,7 @@ class ResumenInfraestructura
             'presupuesto' => null,
         ];
         if ($actor->can('viewAny', PresupuestoAnual::class)) {
-            $presupuesto = PresupuestoAnual::query()->with(['asignaciones', 'movimientos', 'moneda'])->where('anio', now(Operacion::ZONA)->year)->first();
+            $presupuesto = PresupuestoAnual::query()->with(['asignaciones', 'movimientos', 'moneda'])->where('anio', now(Zona::ZONA)->year)->first();
             if ($presupuesto) {
                 $areas = PresupuestoAnualPolicy::areasVisibles($actor);
                 $asignado = $consumido = 0;

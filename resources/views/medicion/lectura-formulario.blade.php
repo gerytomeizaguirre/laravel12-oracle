@@ -2,7 +2,7 @@
     <a class="enlace text-sm" href="{{ route('medicion.show', $medidor->activo_id) }}">Volver a la medición del activo</a>
     <h1 class="titulo-pagina mb-2 mt-5">Registrar lectura</h1>
     <p class="mb-6 text-sm text-slate-600">{{ $medidor->activoMedido->codigo }} · {{ $medidor->nombre }} · {{ $medidor->variable->etiqueta() }}.
-        @if($ultima) Última lectura válida: {{ \App\Support\Medicion\Medida::mostrar((string) $ultima->valor, $medidor->variable->decimales) }} {{ $medidor->variable->unidad }} el {{ $ultima->medido_at->setTimezone(\App\Models\Operacion::ZONA)->format('d/m/Y H:i') }}.@else Sin lecturas válidas previas.@endif</p>
+        @if($ultima) Última lectura válida: {{ \App\Support\Medicion\Medida::mostrar((string) $ultima->valor, $medidor->variable->decimales) }} {{ $medidor->variable->unidad }} el {{ $ultima->medido_at->setTimezone(\App\Support\Zona::ZONA)->format('d/m/Y H:i') }}.@else Sin lecturas válidas previas.@endif</p>
     <x-avisos />
     <form method="POST" action="{{ route('lecturas.store', $medidor) }}" class="panel grid gap-4 sm:grid-cols-2">
         @csrf

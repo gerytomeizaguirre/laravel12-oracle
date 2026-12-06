@@ -3,7 +3,7 @@
 namespace Tests\Unit\Certificacion;
 
 use App\Casts\FechaCalendario;
-use App\Models\Operacion;
+use App\Support\Zona;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Model;
 use InvalidArgumentException;
@@ -21,14 +21,14 @@ class FechasUtcE23DTest extends TestCase
         $modelo = new class extends Model {};
         $original = date_default_timezone_get();
         try {
-            foreach (['UTC', 'Pacific/Kiritimati', 'Pacific/Pago_Pago', Operacion::ZONA] as $zona) {
+            foreach (['UTC', 'Pacific/Kiritimati', 'Pacific/Pago_Pago', Zona::ZONA] as $zona) {
                 date_default_timezone_set($zona);
                 foreach (['2026-12-31', '2027-01-01', '2028-02-29', '1999-01-01'] as $dia) {
                     $this->assertSame($dia, $cast->get($modelo, 'fecha_inicio', $dia, [])->toDateString(), "{$dia} en {$zona}");
                     $this->assertSame($dia, $cast->set($modelo, 'fecha_inicio', $dia, []));
                 }
                 // Un instante con hora se guarda por su fecha local, sin convertirlo a UTC.
-                $this->assertSame('2026-12-31', $cast->set($modelo, 'fecha_inicio', CarbonImmutable::create(2026, 12, 31, 23, 30, 0, Operacion::ZONA), []));
+                $this->assertSame('2026-12-31', $cast->set($modelo, 'fecha_inicio', CarbonImmutable::create(2026, 12, 31, 23, 30, 0, Zona::ZONA), []));
                 // DATETIME heredado («Y-m-d H:i:s»): solo cuenta la parte de fecha.
                 $this->assertSame('2027-01-01', $cast->get($modelo, 'fecha_inicio', '2027-01-01 00:00:00', [])->toDateString());
             }
@@ -52,8 +52,8 @@ class FechasUtcE23DTest extends TestCase
 
     public function test_instante_minimo_de_timestamp_en_la_zona_de_presentacion(): void
     {
-        $minimo = CarbonImmutable::parse(Operacion::INSTANTE_MINIMO_UTC, 'UTC');
-        $local = fn (string $v) => CarbonImmutable::createFromFormat('!Y-m-d\TH:i', $v, Operacion::ZONA)->utc();
+        $minimo = CarbonImmutable::parse(Zona::INSTANTE_MINIMO_UTC, 'UTC');
+        $local = fn (string $v) => CarbonImmutable::createFromFormat('!Y-m-d\TH:i', $v, Zona::ZONA)->utc();
 
         // Tegucigalpa es UTC-06:00 sin horario de verano: 18:00 local del 31/12/1969 es exactamente 1970-01-01 00:00 UTC.
         $this->assertSame('1970-01-01 00:00:00', $local('1969-12-31T18:00')->format('Y-m-d H:i:s'));

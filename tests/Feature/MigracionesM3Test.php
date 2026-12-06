@@ -42,31 +42,6 @@ class MigracionesM3Test extends TestCase
         $this->assertSame(1, DB::table('areas')->count());
     }
 
-    public function test_la_base_impone_codigo_unico_y_claves_foraneas(): void
-    {
-        $this->artisan('migrate')->assertSuccessful();
-        $userId = DB::table('users')->insertGetId(['name' => 'S', 'email' => 's@example.test', 'password' => 'h', 'rol' => 'supervisor', 'activo' => true]);
-        $areaId = DB::table('areas')->insertGetId(['codigo' => 'AREA-MNT', 'nombre' => 'Mantenimiento', 'activo' => true]);
-        $fila = fn (array $cambios = []) => $cambios + [
-            'codigo' => 'OP-2026-00001', 'nombre' => 'X', 'objetivo' => 'Objetivo', 'area_id' => $areaId, 'supervisor_id' => $userId,
-            'prioridad' => 'media', 'estado' => 'borrador', 'fecha_inicio' => '2026-12-01', 'fecha_limite' => '2026-12-02',
-        ];
-        $opId = DB::table('operaciones')->insertGetId($fila());
-
-        $this->assertLanza(fn () => DB::table('operaciones')->insert($fila()));
-        $this->assertLanza(fn () => DB::table('operaciones')->insert($fila(['codigo' => 'OP-2', 'area_id' => 999])));
-        $this->assertLanza(fn () => DB::table('operaciones')->insert($fila(['codigo' => 'OP-3', 'supervisor_id' => 999])));
-        $this->assertLanza(fn () => DB::table('operacion_transiciones')->insert(['operacion_id' => 999, 'estado_nuevo' => 'borrador']));
-        $this->assertLanza(fn () => DB::table('operacion_reprogramaciones')->insert([
-            'operacion_id' => 999, 'estado' => 'en_ejecucion', 'fecha_inicio_anterior' => '2026-12-01', 'fecha_limite_anterior' => '2026-12-02',
-            'fecha_inicio_nueva' => '2026-12-01', 'fecha_limite_nueva' => '2026-12-05',
-        ]));
-        // No se borran áreas ni operaciones con historia.
-        $this->assertLanza(fn () => DB::table('areas')->where('id', $areaId)->delete());
-        DB::table('operacion_transiciones')->insert(['operacion_id' => $opId, 'estado_nuevo' => 'borrador']);
-        $this->assertLanza(fn () => DB::table('operaciones')->where('id', $opId)->delete());
-    }
-
     private function assertLanza(callable $operacion): void
     {
         try {

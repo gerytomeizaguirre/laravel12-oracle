@@ -5,7 +5,7 @@
         @php
             $atrasada = $t->atrasada();
             $completada = $t->estado === \App\Enums\EstadoTareaTrabajo::Completada;
-            $esHoy = $t->fecha_prevista?->isSameDay(now(\App\Models\Operacion::ZONA));
+            $esHoy = $t->fecha_prevista?->isSameDay(now(\App\Support\Zona::ZONA));
             $momento = match (true) { $completada => ['Completada', 'border-l-emerald-500'], $atrasada => ['Atrasada', 'border-l-red-600'], (bool) $esHoy => ['Hoy', 'border-l-marca-600'], default => ['Próxima', 'border-l-slate-300'] };
             $verProyecto = $t->proyectoInfraestructura && auth()->user()->can('view', $t->proyectoInfraestructura);
             $destino = $t->mantenimiento ? route('mantenimientos.show', $t->mantenimiento) : ($verProyecto ? route('proyectos-infraestructura.show', $t->proyectoInfraestructura) : route('tareas-trabajo.index', ['alcance' => 'mias', 'avance' => $t->id]));

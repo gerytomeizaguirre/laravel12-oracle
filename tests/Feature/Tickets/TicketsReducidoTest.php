@@ -6,9 +6,9 @@ use App\Models\Activo;
 use App\Models\Area;
 use App\Models\InfraestructuraCritica;
 use App\Models\Mantenimiento;
-use App\Models\Operacion;
 use App\Models\Ticket;
 use App\Models\User;
+use App\Support\Zona;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -46,7 +46,7 @@ class TicketsReducidoTest extends TestCase
     {
         parent::setUp();
         $this->withoutVite();
-        $this->travelTo(CarbonImmutable::create(2026, 3, 2, 9, 0, 0, Operacion::ZONA));
+        $this->travelTo(CarbonImmutable::create(2026, 3, 2, 9, 0, 0, Zona::ZONA));
         $this->admin = User::factory()->administrador()->create();
         $area = Area::factory()->create();
         $otra = Area::factory()->create();

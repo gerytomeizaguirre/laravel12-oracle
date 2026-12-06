@@ -42,7 +42,7 @@
                     </td>
                     <td class="px-4 py-3">{{ $t->responsable?->name }}</td>
                     @php($atrasada = ! $t->trashed() && $t->atrasada())
-                    @php($esHoy = ! $t->trashed() && $t->estado !== App\Enums\EstadoTareaTrabajo::Completada && $t->fecha_prevista->isSameDay(now(App\Models\Operacion::ZONA)))
+                    @php($esHoy = ! $t->trashed() && $t->estado !== App\Enums\EstadoTareaTrabajo::Completada && $t->fecha_prevista->isSameDay(now(App\Support\Zona::ZONA)))
                     <td @class(['whitespace-nowrap px-4 py-3 tabular-nums', 'font-semibold text-red-700' => $atrasada])>{{ $t->fecha_prevista->format('d/m/Y') }}
                         @if($atrasada)<span class="etiqueta etiqueta-peligro mt-1 flex w-fit">Atrasada</span>@elseif($esHoy)<span class="etiqueta etiqueta-info mt-1 flex w-fit">Hoy</span>@endif</td>
                     <td class="px-4 py-3"><x-mantenimientos.estado :estado="$t->estado" /></td>

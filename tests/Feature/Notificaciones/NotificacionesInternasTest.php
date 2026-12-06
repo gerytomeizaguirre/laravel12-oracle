@@ -5,9 +5,9 @@ namespace Tests\Feature\Notificaciones;
 use App\Models\Activo;
 use App\Models\Area;
 use App\Models\Mantenimiento;
-use App\Models\Operacion;
 use App\Models\User;
 use App\Notifications\AvisoInterno;
+use App\Support\Zona;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Notifications\DatabaseNotification;
@@ -36,7 +36,7 @@ class NotificacionesInternasTest extends TestCase
     {
         parent::setUp();
         $this->withoutVite();
-        $this->travelTo(CarbonImmutable::create(2026, 11, 27, 10, 0, 0, Operacion::ZONA));
+        $this->travelTo(CarbonImmutable::create(2026, 11, 27, 10, 0, 0, Zona::ZONA));
         $area = Area::factory()->create();
         $proceso = $this->proceso(['area_id' => $area->id]);
         $this->equipo = $this->activo($proceso, $this->tipo([$proceso]));

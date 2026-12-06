@@ -27,7 +27,6 @@ class ConsultarReporteSolicitud extends FormRequest
             'hasta' => $fecha,
             'area' => ['nullable', 'integer', 'min:1'],
             'proceso' => ['nullable', 'integer', 'min:1'],
-            'proyecto' => ['nullable', 'integer', 'min:1'],
             'estado' => ['nullable', 'string', 'regex:/^[a-z_]{1,40}$/'],
             'tipo' => ['nullable', 'string', 'regex:/^[a-z_]{1,40}$/'],
             'page' => ['nullable', 'integer', 'min:1', 'max:100000'],

@@ -12,7 +12,7 @@
                     @can('gestionaActivo', [App\Models\Mantenimiento::class, $a->activo])
                         <div class="mt-3 flex flex-wrap gap-4">
                             <form method="POST" action="{{ route('avisos-riesgo.programar', $a) }}" class="flex flex-wrap items-end gap-2">@csrf
-                                <div><label for="fecha-{{ $a->id }}" class="mb-1 block text-xs font-medium">Fecha</label><input id="fecha-{{ $a->id }}" type="date" name="fecha_programada" value="{{ App\Models\Operacion::hoy() }}" class="campo" required></div>
+                                <div><label for="fecha-{{ $a->id }}" class="mb-1 block text-xs font-medium">Fecha</label><input id="fecha-{{ $a->id }}" type="date" name="fecha_programada" value="{{ App\Support\Zona::hoy() }}" class="campo" required></div>
                                 <button class="boton" type="submit">Programar mantenimiento predictivo</button></form>
                             <form method="POST" action="{{ route('avisos-riesgo.descartar', $a) }}" class="flex flex-wrap items-end gap-2">@csrf
                                 <div><label for="motivo-{{ $a->id }}" class="sr-only">Motivo</label><input id="motivo-{{ $a->id }}" name="motivo" minlength="5" maxlength="1000" required class="campo" placeholder="Motivo para descartar"></div>

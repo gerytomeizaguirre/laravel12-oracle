@@ -2,8 +2,8 @@
 
 namespace App\Support\Reportes;
 
-use App\Models\Operacion;
 use App\Support\Presupuestos\Dinero;
+use App\Support\Zona;
 use Carbon\CarbonImmutable;
 use DateTimeInterface;
 
@@ -19,7 +19,7 @@ final class Formato
     /** Instante persistido en UTC → «Y-m-d H:i» en la zona de presentación. */
     public static function local(?DateTimeInterface $instante): ?string
     {
-        return $instante === null ? null : CarbonImmutable::instance($instante)->setTimezone(Operacion::ZONA)->format('Y-m-d H:i');
+        return $instante === null ? null : CarbonImmutable::instance($instante)->setTimezone(Zona::ZONA)->format('Y-m-d H:i');
     }
 
     /** Texto para pantalla y PDF (los valores ya vienen escapados por Blade en la vista). */

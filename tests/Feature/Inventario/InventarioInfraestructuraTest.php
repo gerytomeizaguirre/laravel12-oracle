@@ -9,13 +9,13 @@ use App\Models\InfraestructuraCritica;
 use App\Models\Mantenimiento;
 use App\Models\Material;
 use App\Models\Moneda;
-use App\Models\Operacion;
 use App\Models\ReporteDefectoMaterial;
 use App\Models\SolicitudMaterial;
 use App\Models\TareaTrabajo;
 use App\Models\TrasladoMaterial;
 use App\Models\User;
 use App\Support\Inventario\Cantidades;
+use App\Support\Zona;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
@@ -52,7 +52,7 @@ class InventarioInfraestructuraTest extends TestCase
     {
         parent::setUp();
         $this->withoutVite();
-        $this->travelTo(CarbonImmutable::create(2026, 3, 2, 9, 0, 0, Operacion::ZONA));
+        $this->travelTo(CarbonImmutable::create(2026, 3, 2, 9, 0, 0, Zona::ZONA));
         $this->admin = User::factory()->administrador()->create();
         $this->area = Area::factory()->create();
         $otra = Area::factory()->create();

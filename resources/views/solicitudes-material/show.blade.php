@@ -11,7 +11,7 @@
     <x-avisos />
     <x-errores-lista />
     <section class="panel">
-        <p class="text-sm text-slate-600">Pedida por {{ $solicitud->solicitadoPor?->name }} el {{ $solicitud->created_at->timezone(App\Models\Operacion::ZONA)->format('d/m/Y H:i') }}.@if($solicitud->motivo) Motivo: {{ $solicitud->motivo }}@endif</p>
+        <p class="text-sm text-slate-600">Pedida por {{ $solicitud->solicitadoPor?->name }} el {{ $solicitud->created_at->timezone(App\Support\Zona::ZONA)->format('d/m/Y H:i') }}.@if($solicitud->motivo) Motivo: {{ $solicitud->motivo }}@endif</p>
         @if($solicitud->decididoPor)<p class="mt-1 text-sm text-slate-600">Decidida por {{ $solicitud->decididoPor->name }}.@if($solicitud->motivo_rechazo) Motivo del rechazo: {{ $solicitud->motivo_rechazo }}@endif</p>@endif
         @php($puedeDecidir = $solicitud->estado === App\Enums\EstadoSolicitudMaterial::Solicitada && auth()->user()->can('decidir', $solicitud))
         @php($puedeUso = $solicitud->estado === App\Enums\EstadoSolicitudMaterial::Entregada && auth()->user()->can('registrarUso', $solicitud))

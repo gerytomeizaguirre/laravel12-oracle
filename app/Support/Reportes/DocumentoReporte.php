@@ -2,8 +2,8 @@
 
 namespace App\Support\Reportes;
 
-use App\Models\Operacion;
 use App\Models\User;
+use App\Support\Zona;
 use Carbon\CarbonImmutable;
 
 /**
@@ -36,7 +36,7 @@ final class DocumentoReporte
     public static function crear(DefinicionReporte $reporte, User $actor, FiltrosReporte $filtros): self
     {
         return new self($reporte, $reporte->columnas($actor), $reporte->totales($actor, $filtros), $filtros->descripcion($reporte),
-            $reporte->notas(), CatalogoReportes::alcance($actor), CarbonImmutable::now(Operacion::ZONA));
+            $reporte->notas(), CatalogoReportes::alcance($actor), CarbonImmutable::now(Zona::ZONA));
     }
 
     /**

@@ -13,7 +13,7 @@
             <p class="mt-1 text-sm text-slate-600"><span class="font-medium">Tu alcance:</span> {{ $alcance }}</p>
         </header>
 
-        @foreach(['filtros', 'exportacion', 'desde', 'hasta', 'area', 'proceso', 'proyecto', 'estado', 'tipo', 'fecha', 'reporte', 'page'] as $error)
+        @foreach(['filtros', 'exportacion', 'desde', 'hasta', 'area', 'proceso', 'estado', 'tipo', 'fecha', 'reporte', 'page'] as $error)
             @error($error)<p role="alert" class="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800">{{ $message }}</p>@enderror
         @endforeach
 
@@ -30,7 +30,7 @@
             if ($sinCategoria !== []) {
                 $categorias['Otros reportes'] = $sinCategoria;
             }
-            $nombresFiltros = ['area' => 'área', 'proceso' => 'proceso', 'proyecto' => 'proyecto', 'estado' => 'estado', 'tipo' => 'tipo'];
+            $nombresFiltros = ['area' => 'área', 'proceso' => 'proceso', 'estado' => 'estado', 'tipo' => 'tipo'];
             $verMatriz = auth()->user()->can('viewAny', App\Models\Mantenimiento::class);
         @endphp
         <nav aria-labelledby="catalogo-titulo" class="rounded-2xl border border-slate-200 bg-white p-5" data-catalogo-reportes>
@@ -103,12 +103,6 @@
                         <div><label for="proceso" class="mb-1 block text-sm font-medium">Proceso</label>
                             <select id="proceso" name="proceso" class="{{ $campo }}"><option value="">Todos los autorizados</option>
                                 @foreach($procesos as $opcion)<option value="{{ $opcion->id }}" @selected($filtros->proceso?->id === $opcion->id)>{{ $opcion->nombre }}</option>@endforeach
-                            </select></div>
-                    @endif
-                    @if(in_array('proyecto', $reporte->filtros(), true))
-                        <div><label for="proyecto" class="mb-1 block text-sm font-medium">Proyecto</label>
-                            <select id="proyecto" name="proyecto" class="{{ $campo }}"><option value="">Todos los autorizados</option>
-                                @foreach($proyectos as $opcion)<option value="{{ $opcion->id }}" @selected($filtros->proyecto?->id === $opcion->id)>{{ $opcion->codigo }}</option>@endforeach
                             </select></div>
                     @endif
                     @if($reporte->estados() !== [])

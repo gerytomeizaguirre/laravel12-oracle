@@ -40,11 +40,6 @@ class Mantenimiento extends Model
         return $this->belongsTo(Activo::class);
     }
 
-    public function planEjecucion(): BelongsTo
-    {
-        return $this->belongsTo(CatalogoActividad::class, 'catalogo_actividad_id');
-    }
-
     public function supervisor(): BelongsTo
     {
         return $this->belongsTo(User::class, 'supervisor_id');

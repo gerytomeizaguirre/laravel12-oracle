@@ -28,7 +28,7 @@
                     <td class="text-sm"><span class="font-mono text-xs">{{ $t->origen?->codigo }}</span> · {{ $t->origen?->nombre }}<span class="block text-xs text-slate-500">{{ $t->origen?->area?->nombre }}</span></td>
                     <td class="text-sm">{{ $t->destino ? $t->destino->codigo.' · '.$t->destino->nombre : 'Por definir al recibir' }}<span class="block text-xs text-slate-500">{{ $t->areaDestino?->nombre }}</span></td>
                     <td class="text-right">{{ $C::formatearCantidad($t->cantidad) }} {{ $t->origen?->unidad }}</td>
-                    <td class="text-sm">{{ $t->enviadoPor?->name }}<span class="block text-xs text-slate-500">{{ $t->created_at?->timezone(App\Models\Operacion::ZONA)->format('d/m/Y') }}</span></td>
+                    <td class="text-sm">{{ $t->enviadoPor?->name }}<span class="block text-xs text-slate-500">{{ $t->created_at?->timezone(App\Support\Zona::ZONA)->format('d/m/Y') }}</span></td>
                     <td><span class="rounded-full px-2 py-0.5 text-xs font-semibold {{ $t->estado->clase() }}">{{ $t->estado->etiqueta() }}</span></td>
                 </tr>
             @empty

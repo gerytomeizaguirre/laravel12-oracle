@@ -9,7 +9,6 @@ use App\Models\Area;
 use App\Models\Material;
 use App\Models\Moneda;
 use App\Models\MovimientoPresupuesto;
-use App\Models\Operacion;
 use App\Models\OrdenCompra;
 use App\Models\PresupuestoAnual;
 use App\Models\Proceso;
@@ -18,6 +17,7 @@ use App\Models\SolicitudCompra;
 use App\Models\User;
 use App\Support\Inventario\Cantidades;
 use App\Support\Presupuestos\EstadoCuentaPresupuesto;
+use App\Support\Zona;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -63,7 +63,7 @@ class AdquisicionesEtapa1Test extends TestCase
     {
         parent::setUp();
         $this->withoutVite();
-        $this->travelTo(CarbonImmutable::create(2026, 3, 2, 9, 0, 0, Operacion::ZONA));
+        $this->travelTo(CarbonImmutable::create(2026, 3, 2, 9, 0, 0, Zona::ZONA));
         $this->admin = User::factory()->administrador()->create();
         [$this->areaA, $this->areaB] = [Area::factory()->create(['nombre' => 'Área A']), Area::factory()->create(['nombre' => 'Área B'])];
         $this->elec = $this->proceso(['codigo' => 'ELEC', 'nombre' => 'Eléctrico', 'area_id' => $this->areaA->id]);

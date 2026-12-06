@@ -7,13 +7,13 @@ use App\Actions\Seguridad\RegistrarAuditoria;
 use App\Enums\EstadoCotizacion;
 use App\Models\CotizacionCompra;
 use App\Models\LineaCotizacionCompra;
-use App\Models\Operacion;
 use App\Models\PresupuestoAnual;
 use App\Models\Proveedor;
 use App\Models\SolicitudCompra;
 use App\Models\User;
 use App\Support\Inventario\Cantidades;
 use App\Support\Presupuestos\Dinero;
+use App\Support\Zona;
 use Brick\Math\BigDecimal;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
@@ -37,7 +37,7 @@ class GestionCotizaciones
         $token = $this->token($datos);
         $hoy = $this->hoy();
         $validez = $this->fecha($datos['validez'] ?? null, 'validez', 'Indica hasta qué fecha es válida la cotización (desde hoy y hasta un año).',
-            $hoy, now(Operacion::ZONA)->addYear()->toDateString());
+            $hoy, now(Zona::ZONA)->addYear()->toDateString());
         $plazo = is_string($datos['plazo_entrega_dias'] ?? null) && ctype_digit($datos['plazo_entrega_dias']) ? (int) $datos['plazo_entrega_dias'] : -1;
         if ($plazo < 0 || $plazo > 365) {
             throw ValidationException::withMessages(['plazo_entrega_dias' => 'Indica el plazo de entrega en días (de 0 a 365).']);

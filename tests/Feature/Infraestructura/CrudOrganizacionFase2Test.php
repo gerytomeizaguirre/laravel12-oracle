@@ -7,12 +7,12 @@ use App\Enums\EstadoTicket;
 use App\Models\Activo;
 use App\Models\Area;
 use App\Models\InfraestructuraCritica;
-use App\Models\Operacion;
 use App\Models\Proceso;
 use App\Models\Subarea;
 use App\Models\Ticket;
 use App\Models\TipoActivo;
 use App\Models\User;
+use App\Support\Zona;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -52,7 +52,7 @@ class CrudOrganizacionFase2Test extends TestCase
     {
         parent::setUp();
         $this->withoutVite();
-        $this->travelTo(CarbonImmutable::create(2026, 3, 2, 9, 0, 0, Operacion::ZONA));
+        $this->travelTo(CarbonImmutable::create(2026, 3, 2, 9, 0, 0, Zona::ZONA));
         $this->admin = User::factory()->administrador()->create();
         $this->areaA = Area::factory()->create(['nombre' => 'Área A']);
         $this->areaB = Area::factory()->create(['nombre' => 'Área B']);
@@ -215,7 +215,6 @@ class CrudOrganizacionFase2Test extends TestCase
             [(int) $ticket->infraestructura_id, (int) $ticket->activo_id, (int) $ticket->proceso_id, $ticket->estado, $ticket->tipo->value, (int) $ticket->creado_por_id]);
         // No se crea ningún mantenimiento ni orden al reportar.
         $this->assertSame(0, DB::table('mantenimientos')->count());
-        $this->assertSame(0, DB::table('operaciones')->count());
         $evento = DB::table('eventos_auditoria')->where('accion', 'ticket.creado')->sole();
         $this->assertContains('infraestructura_id', json_decode($evento->campos, true));
 

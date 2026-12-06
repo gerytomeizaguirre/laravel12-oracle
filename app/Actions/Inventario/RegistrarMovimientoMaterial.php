@@ -6,17 +6,16 @@ use App\Actions\Notificaciones\NotificarEvento;
 use App\Actions\Seguridad\RegistrarAuditoria;
 use App\Enums\EstadoLote;
 use App\Enums\TipoMovimientoMaterial;
-use App\Models\Actividad;
 use App\Models\ConteoInventario;
 use App\Models\LoteMaterial;
 use App\Models\Mantenimiento;
 use App\Models\Material;
 use App\Models\MovimientoMaterial;
-use App\Models\Operacion;
 use App\Models\TrasladoMaterial;
 use App\Models\User;
 use App\Support\Inventario\Cantidades;
 use App\Support\Presupuestos\Dinero;
+use App\Support\Zona;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -30,7 +29,7 @@ use Illuminate\Validation\ValidationException;
  *
  * - Entrada y ajustes: quien custodia el material (MaterialPolicy::registrarMovimiento). La entrada valorada recalcula
  *   el costo promedio ponderado (D-30); sin costo se valora al promedio vigente. El ajuste exige motivo.
- * - Consumo y devolución: se autorizan con la política del contexto (ActividadPolicy::agregarSeguimiento o
+ * - Consumo y devolución: se autorizan con la política del mantenimiento (
  *   MantenimientoPolicy::ejecutar), con el contexto abierto y el material activo del área (y del proceso, si lo tiene)
  *   del trabajo. La devolución no supera lo consumido menos lo ya devuelto en ese mismo contexto.
  * - Etapa 2: traslados (GestionTraslados) y ajustes de conteo físico (GestionConteos) usan este mismo punto, enlazados
@@ -69,13 +68,13 @@ class RegistrarMovimientoMaterial
     }
 
     /** @param  array<string, mixed>  $datos  cantidad, token_envio */
-    public function consumo(User $actor, Material $material, Actividad|Mantenimiento $contexto, array $datos): MovimientoMaterial
+    public function consumo(User $actor, Material $material, Mantenimiento $contexto, array $datos): MovimientoMaterial
     {
         return $this->registrar($actor, $material, TipoMovimientoMaterial::Consumo, $datos, ['contexto' => $contexto]);
     }
 
     /** @param  array<string, mixed>  $datos  cantidad, token_envio */
-    public function devolucion(User $actor, Material $material, Actividad|Mantenimiento $contexto, array $datos): MovimientoMaterial
+    public function devolucion(User $actor, Material $material, Mantenimiento $contexto, array $datos): MovimientoMaterial
     {
         return $this->registrar($actor, $material, TipoMovimientoMaterial::Devolucion, $datos, ['contexto' => $contexto]);
     }
@@ -110,9 +109,9 @@ class RegistrarMovimientoMaterial
     }
 
     /** Cantidad neta usada (consumo − devolución) de un material en un contexto. */
-    public static function netoEnContexto(int $materialId, Actividad|Mantenimiento $contexto): string
+    public static function netoEnContexto(int $materialId, Mantenimiento $contexto): string
     {
-        $columna = $contexto instanceof Actividad ? 'actividad_id' : 'mantenimiento_id';
+        $columna = 'mantenimiento_id';
         $filas = MovimientoMaterial::query()->where('material_id', $materialId)->where($columna, $contexto->getKey())
             ->whereIn('tipo', [TipoMovimientoMaterial::Consumo->value, TipoMovimientoMaterial::Devolucion->value])
             ->get(['tipo', 'cantidad']);
@@ -126,7 +125,7 @@ class RegistrarMovimientoMaterial
 
     /**
      * @param  array<string, mixed>  $datos
-     * @param  array{costo?: ?string, costoInterno?: bool, motivo?: ?string, contexto?: Actividad|Mantenimiento|null,
+     * @param  array{costo?: ?string, costoInterno?: bool, motivo?: ?string, contexto?: ?Mantenimiento,
      *     traslado?: ?TrasladoMaterial, conteo?: ?ConteoInventario, lote?: ?array{lote: ?string, vence: ?string},
      *     lotes?: ?list<array{lote: string, vence: ?string, cantidad: string}>}  $o
      */
@@ -191,7 +190,6 @@ class RegistrarMovimientoMaterial
                 $movimiento = (new MovimientoMaterial)->forceFill([
                     'material_id' => $material->id, 'tipo' => $tipo, 'cantidad' => $cantidad, 'existencia_resultante' => $resultante,
                     'costo_unitario' => $costoMovimiento, 'costo_promedio_resultante' => $promedio,
-                    'actividad_id' => $contexto instanceof Actividad ? $contexto->id : null,
                     'mantenimiento_id' => $contexto instanceof Mantenimiento ? $contexto->id : null,
                     'traslado_material_id' => ($o['traslado'] ?? null)?->id, 'conteo_inventario_id' => ($o['conteo'] ?? null)?->id,
                     'referencia' => $referencia, 'motivo' => $motivo, 'actor_id' => $actor->id, 'token_envio' => $token,
@@ -206,7 +204,7 @@ class RegistrarMovimientoMaterial
 
                 $this->auditoria->registrarMaterial('material.movimiento', $material, $actor,
                     array_values(array_filter(['movimiento', 'tipo', 'cantidad', $costo !== null ? 'costo_unitario' : null,
-                        $contexto instanceof Actividad ? 'actividad_id' : null, $contexto instanceof Mantenimiento ? 'mantenimiento_id' : null,
+                        $contexto instanceof Mantenimiento ? 'mantenimiento_id' : null,
                         $referencia !== null ? 'referencia' : null, $motivo !== null ? 'motivo' : null, $reparto !== [] ? 'lotes' : null,
                         isset($o['traslado']) ? 'traslado' : null, isset($o['conteo']) ? 'conteo' : null])),
                     array_filter([
@@ -214,7 +212,6 @@ class RegistrarMovimientoMaterial
                         'tipo' => ['antes' => null, 'despues' => $tipo->value],
                         'cantidad' => ['antes' => null, 'despues' => $cantidad],
                         'existencia_resultante' => ['antes' => $existencia, 'despues' => $resultante],
-                        'actividad_id' => $contexto instanceof Actividad ? ['antes' => null, 'despues' => $contexto->id] : null,
                         'mantenimiento_id' => $contexto instanceof Mantenimiento ? ['antes' => null, 'despues' => $contexto->id] : null,
                         'traslado_id' => isset($o['traslado']) ? ['antes' => null, 'despues' => $o['traslado']->id] : null,
                         'conteo_id' => isset($o['conteo']) ? ['antes' => null, 'despues' => $o['conteo']->id] : null,
@@ -240,7 +237,7 @@ class RegistrarMovimientoMaterial
      * @param  array<string, mixed>  $o
      * @return list<array{0: LoteMaterial, 1: string}>
      */
-    private function repartoLotes(Material $material, TipoMovimientoMaterial $tipo, string $cantidad, array $o, Actividad|Mantenimiento|null $contexto): array
+    private function repartoLotes(Material $material, TipoMovimientoMaterial $tipo, string $cantidad, array $o, ?Mantenimiento $contexto): array
     {
         if ($tipo->suma() && $tipo !== TipoMovimientoMaterial::Devolucion) {
             $partes = $o['lotes'] ?? (isset($o['lote']['lote']) ? [['lote' => $o['lote']['lote'], 'vence' => $o['lote']['vence'], 'cantidad' => $cantidad]] : null);
@@ -265,7 +262,7 @@ class RegistrarMovimientoMaterial
 
         if ($tipo === TipoMovimientoMaterial::Devolucion) {
             // Vuelve a los lotes de los que salió lo consumido en este trabajo (neto por lote).
-            $columna = $contexto instanceof Actividad ? 'actividad_id' : 'mantenimiento_id';
+            $columna = 'mantenimiento_id';
             $netos = DB::table('movimiento_lote')->join('movimientos_material', 'movimientos_material.id', '=', 'movimiento_lote.movimiento_material_id')
                 ->where('movimientos_material.material_id', $material->id)->where("movimientos_material.{$columna}", $contexto->getKey())
                 ->whereIn('movimientos_material.tipo', [TipoMovimientoMaterial::Consumo->value, TipoMovimientoMaterial::Devolucion->value])
@@ -278,7 +275,7 @@ class RegistrarMovimientoMaterial
         }
 
         // Salidas: FEFO. El consumo no usa lotes vencidos.
-        $hoy = now(Operacion::ZONA)->toDateString();
+        $hoy = now(Zona::ZONA)->toDateString();
         // Versión reducida: un lote bloqueado o defectuoso no se entrega ni se traslada (el ajuste sí puede darlo de baja).
         $lotes = LoteMaterial::query()->where('material_id', $material->id)->where('existencia', '>', 0)
             ->when($tipo !== TipoMovimientoMaterial::AjusteSalida, fn ($q) => $q->where('estado', EstadoLote::Disponible->value))
@@ -333,7 +330,7 @@ class RegistrarMovimientoMaterial
         if ($vence !== null && (! preg_match('/^\d{4}-\d{2}-\d{2}$/', $vence) || ! checkdate((int) substr($vence, 5, 2), (int) substr($vence, 8, 2), (int) substr($vence, 0, 4)))) {
             throw ValidationException::withMessages(['vence' => 'Indica una fecha de vencimiento válida.']);
         }
-        if ($vence !== null && $rechazarVencido && $vence < now(Operacion::ZONA)->toDateString()) {
+        if ($vence !== null && $rechazarVencido && $vence < now(Zona::ZONA)->toDateString()) {
             throw ValidationException::withMessages(['vence' => 'El lote ya está vencido: no se recibe.']);
         }
 
@@ -341,21 +338,14 @@ class RegistrarMovimientoMaterial
     }
 
     /** Reautoriza el contexto con bloqueo y comprueba que el material le pertenece. */
-    private function validarContexto(User $actor, Material $material, Actividad|Mantenimiento $contexto): Actividad|Mantenimiento
+    private function validarContexto(User $actor, Material $material, Mantenimiento $contexto): Mantenimiento
     {
-        if ($contexto instanceof Actividad) {
-            $contexto = Actividad::query()->with('operacion')->lockForUpdate()->findOrFail($contexto->id);
-            Gate::forUser($actor)->authorize('agregarSeguimiento', $contexto);
-            $areaId = (int) $contexto->operacion->area_id;
-            $procesoId = $contexto->operacion->proceso_id === null ? null : (int) $contexto->operacion->proceso_id;
-        } else {
-            $contexto = Mantenimiento::query()->with('activo.proceso')->lockForUpdate()->findOrFail($contexto->id);
-            Gate::forUser($actor)->authorize('ejecutar', $contexto);
-            $areaId = (int) $contexto->areaId();
-            $procesoId = $contexto->activo?->proceso_id === null ? null : (int) $contexto->activo->proceso_id;
-            $infraestructuraId = $contexto->activo?->infraestructura_id === null ? null : (int) $contexto->activo->infraestructura_id;
-        }
-        $pertenece = Material::query()->whereKey($material->id)->utilizablesEn($areaId, $procesoId, $infraestructuraId ?? null)->exists();
+        $contexto = Mantenimiento::query()->with('activo.proceso')->lockForUpdate()->findOrFail($contexto->id);
+        Gate::forUser($actor)->authorize('ejecutar', $contexto);
+        $areaId = (int) $contexto->areaId();
+        $procesoId = $contexto->activo?->proceso_id === null ? null : (int) $contexto->activo->proceso_id;
+        $infraestructuraId = $contexto->activo?->infraestructura_id === null ? null : (int) $contexto->activo->infraestructura_id;
+        $pertenece = Material::query()->whereKey($material->id)->utilizablesEn($areaId, $procesoId, $infraestructuraId)->exists();
         if (! $pertenece) {
             throw ValidationException::withMessages(['material_id' => 'Selecciona un material activo del área (y del proceso) de este trabajo.']);
         }

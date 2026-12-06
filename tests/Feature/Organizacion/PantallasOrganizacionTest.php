@@ -6,10 +6,10 @@ use App\Enums\EstadoPrestamo;
 use App\Models\Area;
 use App\Models\InfraestructuraCritica;
 use App\Models\Mantenimiento;
-use App\Models\Operacion;
 use App\Models\PrestamoOperador;
 use App\Models\SustitucionSupervisor;
 use App\Models\User;
+use App\Support\Zona;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\Feature\Activos\ContextoActivos;
@@ -38,7 +38,7 @@ class PantallasOrganizacionTest extends TestCase
     {
         parent::setUp();
         $this->withoutVite();
-        $this->travelTo(CarbonImmutable::create(2027, 3, 1, 9, 0, 0, Operacion::ZONA));
+        $this->travelTo(CarbonImmutable::create(2027, 3, 1, 9, 0, 0, Zona::ZONA));
         $this->admin = User::factory()->administrador()->create();
         [$this->laura, $this->carlos] = User::factory()->rol('supervisor')->count(2)->create()->all();
         $this->auditor = User::factory()->rol('auditor')->create();

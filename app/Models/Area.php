@@ -61,12 +61,6 @@ class Area extends Model
         return $this->hasMany(User::class, 'area_id');
     }
 
-    /** @return HasMany<Operacion, $this> */
-    public function operaciones(): HasMany
-    {
-        return $this->hasMany(Operacion::class, 'area_id');
-    }
-
     public function procesos(): HasMany
     {
         return $this->hasMany(Proceso::class, 'area_id');

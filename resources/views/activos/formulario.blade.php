@@ -88,7 +88,7 @@
             <x-campo name="marca" label="Marca (opcional)" :value="$activo->marca" maxlength="100" />
             <x-campo name="modelo" label="Modelo (opcional)" :value="$activo->modelo" maxlength="100" />
             <x-campo name="numero_serie" label="Número de serie (opcional)" :value="$activo->numero_serie" maxlength="100" />
-            <x-campo name="fecha_puesta_servicio" type="date" label="Adquisición o puesta en servicio (opcional)" :value="$fecha" :max="now(\App\Models\Operacion::ZONA)->toDateString()" />
+            <x-campo name="fecha_puesta_servicio" type="date" label="Adquisición o puesta en servicio (opcional)" :value="$fecha" :max="now(\App\Support\Zona::ZONA)->toDateString()" />
             <div>
                 <label for="estado_tecnico" class="mb-2 block text-sm font-medium">Estado técnico</label>
                 <select id="estado_tecnico" name="estado_tecnico" class="campo" required @error('estado_tecnico') aria-invalid="true" aria-describedby="estado_tecnico-error" @enderror>

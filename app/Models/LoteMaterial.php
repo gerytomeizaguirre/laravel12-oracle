@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\EstadoLote;
+use App\Support\Zona;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
@@ -26,13 +27,13 @@ class LoteMaterial extends Model
 
     public function vencido(): bool
     {
-        return $this->vence !== null && $this->vence->toDateString() < now(Operacion::ZONA)->toDateString();
+        return $this->vence !== null && $this->vence->toDateString() < now(Zona::ZONA)->toDateString();
     }
 
     /** Vence dentro de los próximos $dias días (incluye hoy); no incluye los ya vencidos. */
     public function porVencer(int $dias = 30): bool
     {
-        $hoy = now(Operacion::ZONA);
+        $hoy = now(Zona::ZONA);
 
         return $this->vence !== null && ! $this->vencido() && $this->vence->toDateString() <= $hoy->copy()->addDays($dias)->toDateString();
     }

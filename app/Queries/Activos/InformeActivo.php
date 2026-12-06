@@ -5,12 +5,12 @@ namespace App\Queries\Activos;
 use App\Models\Activo;
 use App\Models\DocumentoActivo;
 use App\Models\Mantenimiento;
-use App\Models\Operacion;
 use App\Models\PeriodoIndisponibilidad;
 use App\Models\Ticket;
 use App\Models\User;
 use App\Support\Reportes\CatalogoReportes;
 use App\Support\Reportes\FiltrosReporte;
+use App\Support\Zona;
 use Carbon\CarbonImmutable;
 
 /**
@@ -25,7 +25,7 @@ class InformeActivo
     {
         $activo->loadMissing(['tipo:id,codigo,nombre', 'proceso:id,codigo,nombre,area_id', 'proceso.area:id,nombre', 'subarea:id,codigo,nombre',
             'responsable:id,name', 'infraestructura:id,codigo,nombre']);
-        $hasta = CarbonImmutable::now(Operacion::ZONA);
+        $hasta = CarbonImmutable::now(Zona::ZONA);
         $desde = $hasta->subYear()->addDay();
         [$inicioUtc, $finUtc] = [$desde->startOfDay()->utc(), $hasta->addDay()->startOfDay()->utc()];
 

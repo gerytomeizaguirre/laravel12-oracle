@@ -5,7 +5,6 @@ namespace App\Models;
 use App\Enums\TipoProveedor;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use LogicException;
 
@@ -23,7 +22,7 @@ class Proveedor extends Model
                 throw new LogicException('La identidad y el autor del proveedor son permanentes.');
             }
         });
-        static::deleting(fn () => throw new LogicException('El proveedor conserva sus contratos históricos.'));
+        static::deleting(fn () => throw new LogicException('El proveedor conserva su historial.'));
     }
 
     protected function casts(): array
@@ -56,11 +55,6 @@ class Proveedor extends Model
     public function versiones(): HasMany
     {
         return $this->hasMany(VersionProveedor::class);
-    }
-
-    public function contratos(): BelongsToMany
-    {
-        return $this->belongsToMany(Contrato::class, 'contrato_partes')->withPivot('created_at');
     }
 
     /** Versión reducida: nombre para mostrar (comercial o, si no tiene, la razón social). */

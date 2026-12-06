@@ -6,13 +6,13 @@ use App\Models\Area;
 use App\Models\AsignacionPresupuestoInfraestructura;
 use App\Models\InfraestructuraCritica;
 use App\Models\Moneda;
-use App\Models\Operacion;
 use App\Models\PresupuestoAnual;
 use App\Models\Proveedor;
 use App\Models\ProyectoInfraestructura;
 use App\Models\TareaTrabajo;
 use App\Models\User;
 use App\Queries\Finanzas\EstadoCuentaInfraestructura;
+use App\Support\Zona;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Str;
@@ -48,7 +48,7 @@ class ProyectosInfraestructuraTest extends TestCase
     {
         parent::setUp();
         $this->withoutVite();
-        $this->travelTo(CarbonImmutable::create(2026, 3, 2, 9, 0, 0, Operacion::ZONA));
+        $this->travelTo(CarbonImmutable::create(2026, 3, 2, 9, 0, 0, Zona::ZONA));
         $this->admin = User::factory()->administrador()->create();
         $this->area = Area::factory()->create();
         $this->supervisor = User::factory()->rol('supervisor')->create(['area_id' => $this->area->id]);

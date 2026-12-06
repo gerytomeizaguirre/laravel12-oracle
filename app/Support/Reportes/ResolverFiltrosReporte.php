@@ -3,10 +3,9 @@
 namespace App\Support\Reportes;
 
 use App\Models\Area;
-use App\Models\Operacion;
 use App\Models\Proceso;
-use App\Models\Proyecto;
 use App\Models\User;
+use App\Support\Zona;
 use Carbon\CarbonImmutable;
 use Illuminate\Validation\ValidationException;
 
@@ -30,7 +29,7 @@ class ResolverFiltrosReporte
         if (! array_key_exists($fecha, $reporte->fechas())) {
             throw self::error($reporte, 'El criterio de fecha no es válido para este reporte.');
         }
-        $hoy = CarbonImmutable::createFromFormat('!Y-m-d', Operacion::hoy());
+        $hoy = CarbonImmutable::createFromFormat('!Y-m-d', Zona::hoy());
         $desde = $datos['desde'] ?? $hoy->startOfMonth()->toDateString();
         $hasta = $datos['hasta'] ?? $hoy->endOfMonth()->toDateString();
         if ($hasta < $desde) {
@@ -43,9 +42,8 @@ class ResolverFiltrosReporte
 
         $area = isset($datos['area']) ? Area::query()->visiblePara($actor)->find($datos['area']) : null;
         $proceso = isset($datos['proceso']) ? Proceso::query()->visiblePara($actor)->find($datos['proceso']) : null;
-        $proyecto = isset($datos['proyecto']) ? Proyecto::query()->visiblePara($actor)->find($datos['proyecto']) : null;
-        if ((isset($datos['area']) && ! $area) || (isset($datos['proceso']) && ! $proceso) || (isset($datos['proyecto']) && ! $proyecto)) {
-            throw self::error($reporte, 'El área, proceso o proyecto no está disponible para tu cuenta.');
+        if ((isset($datos['area']) && ! $area) || (isset($datos['proceso']) && ! $proceso)) {
+            throw self::error($reporte, 'El área o el proceso no está disponible para tu cuenta.');
         }
         if ($area && $proceso && (int) $proceso->area_id !== $area->id) {
             throw self::error($reporte, 'El proceso seleccionado no pertenece al área seleccionada.');
@@ -60,7 +58,7 @@ class ResolverFiltrosReporte
             throw self::error($reporte, 'El tipo no es válido para este reporte.');
         }
 
-        return new FiltrosReporte($fecha, $desde, $hasta, $area, $proceso, $estado, $tipo, $proyecto);
+        return new FiltrosReporte($fecha, $desde, $hasta, $area, $proceso, $estado, $tipo);
     }
 
     private static function error(DefinicionReporte $reporte, string $mensaje): ValidationException

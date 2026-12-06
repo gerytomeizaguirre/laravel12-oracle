@@ -1,4 +1,4 @@
-@php($zona = \App\Models\Operacion::ZONA)
+@php($zona = \App\Support\Zona::ZONA)
 @php($variable = $lectura->medidor->variable)
 <x-layouts.cuenta :title="'Lectura · '.$lectura->activoMedido->codigo" seccion="Activos y equipos">
     <a class="enlace text-sm" href="{{ route('medicion.show', $lectura->activo_id) }}">Volver a la medición del activo</a>

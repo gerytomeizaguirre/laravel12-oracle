@@ -13,14 +13,7 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 class AuditarDescargaPrivada
 {
     private const RUTAS = [
-        'actividades.evidencias.show' => ['evidencias', 'evidencia', 'operativa', null],
-        'proyectos.entregables.evidencias.descargar' => ['evidencias_entregable', 'evidencia', 'contractual_tecnica', null],
         'proveedores.documentos.descargar' => ['documentos_proveedor', 'documento', 'contractual_economica', null],
-        'contratos.documentos.descargar' => ['documentos_contrato', 'documento', 'contractual_economica', 'version_contrato'],
-        'contratos.garantias.documentos.descargar' => ['documentos_garantia', 'documento', 'contractual_economica', null],
-        'operaciones.presupuesto.gastos.comprobantes.download' => ['comprobantes_gasto', 'comprobante', 'contractual_economica', null],
-        'operaciones.presupuesto.pagos.comprobantes.download' => ['comprobantes_pago', 'comprobante', 'contractual_economica', null],
-        'operaciones.presupuesto.evidencias-correccion.download' => ['evidencias_correccion_economica', 'evidencia', 'contractual_economica', null],
         'activos.documentos.descargar' => ['documentos_activo', 'documento', 'operativa', null],
     ];
 
@@ -41,11 +34,6 @@ class AuditarDescargaPrivada
             return $respuesta;
         }
         $version = $campoVersion === null ? 1 : (int) DB::table($tabla)->where('id', $id)->value($campoVersion);
-        if ($tabla === 'evidencias') {
-            $meta = DB::table('evidencias')->where('id', $id)->first(['clasificacion', 'numero_version']);
-            $clase = $meta?->clasificacion ?? 'sin_clasificacion_historica';
-            $version = $meta?->numero_version;
-        }
         DB::table('eventos_auditoria')->insert([
             'user_id' => null, 'actor_id' => $request->user()->id,
             'entidad_tipo' => 'documento', 'entidad_id' => $id,

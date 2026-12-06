@@ -60,35 +60,6 @@ class GuardarActivo
         if (! $proceso || (! $mismoProceso && ! $proceso->activo)) {
             throw ValidationException::withMessages(['proceso_id' => 'Selecciona un proceso activo.']);
         }
-        if ($actual && ! $mismoProceso) {
-            // F1.3: las reglas del catálogo para este activo pertenecen a su proceso actual; moverlo las dejaría
-            // incoherentes. Se bloquean al final del orden (después del activo y los procesos).
-            $reglas = DB::table('aplicaciones_catalogo')->where('activo_id', $actual->id)->where('activo', true)
-                ->lockForUpdate()->pluck('id')->count();
-            if ($reglas > 0) {
-                throw ValidationException::withMessages(['proceso_id' => "Este activo tiene {$reglas} ".($reglas === 1 ? 'regla' : 'reglas')
-                    .' del catálogo de actividades en su proceso actual. Retíralas antes de moverlo a otro proceso.']);
-            }
-            // M5.1: las órdenes de trabajo registran el activo dentro de su proceso (clave compuesta en la base);
-            // moverlo alteraría ese historial.
-            $ordenes = DB::table('operaciones')->where('activo_id', $actual->id)->lockForUpdate()->pluck('id')->count();
-            if ($ordenes > 0) {
-                throw ValidationException::withMessages(['proceso_id' => "Este activo está asociado a {$ordenes} "
-                    .($ordenes === 1 ? 'orden de trabajo' : 'órdenes de trabajo').' en su proceso actual y no puede moverse a otro proceso.']);
-            }
-        }
-
-        $cambiaSubarea = $actual && ($actual->subarea_id === null ? null : (int) $actual->subarea_id) !== $subareaId;
-        if ($actual && (! $mismoProceso || $cambiaSubarea)) {
-            // M9.1: un recurso (M9) que representa este activo guarda su proceso (clave compuesta) y su subárea.
-            // Moverlo dejaría el recurso fuera de contexto. Bloqueo después del activo y los procesos; ActualizarRecurso
-            // también bloquea el activo antes que el recurso, de modo que ambos se serializan en la fila del activo.
-            $representado = DB::table('recursos')->where('activo_id', $actual->id)->lockForUpdate()->exists();
-            if ($representado) {
-                throw ValidationException::withMessages([$mismoProceso ? 'subarea_id' : 'proceso_id' => 'Este activo está representado por un recurso del catálogo de recursos (M9). '
-                    .'Desvincúlalo del recurso antes de cambiarlo de proceso o subárea.']);
-            }
-        }
 
         if ($subareaId !== null) {
             $subarea = Subarea::query()->lockForUpdate()->find($subareaId);

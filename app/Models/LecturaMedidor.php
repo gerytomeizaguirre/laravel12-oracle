@@ -29,7 +29,7 @@ class LecturaMedidor extends Model
     ];
 
     private const INMUTABLES = ['medidor_id', 'activo_id', 'valor', 'valor_equivalente', 'medido_at', 'registrado_at', 'registrado_por_id',
-        'origen', 'operacion_id', 'intervencion_mantenimiento_id', 'corrige_lectura_id', 'motivo_correccion', 'observaciones', 'token_envio', 'huella_envio'];
+        'origen', 'corrige_lectura_id', 'motivo_correccion', 'observaciones', 'token_envio', 'huella_envio'];
 
     protected static function booted(): void
     {

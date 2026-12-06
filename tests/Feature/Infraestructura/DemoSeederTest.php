@@ -8,7 +8,6 @@ use App\Models\InfraestructuraCritica;
 use App\Models\Mantenimiento;
 use App\Models\Moneda;
 use App\Models\MovimientoPresupuesto;
-use App\Models\Operacion;
 use App\Models\PresupuestoAnual;
 use App\Models\Proceso;
 use App\Models\Proveedor;
@@ -19,6 +18,7 @@ use App\Models\TareaTrabajo;
 use App\Models\Ticket;
 use App\Models\User;
 use App\Support\Mantenimientos\PrediccionFallas;
+use App\Support\Zona;
 use Carbon\CarbonImmutable;
 use Database\Seeders\DemoAgendaSeeder;
 use Database\Seeders\DemoAmpliacionSeeder;
@@ -53,7 +53,7 @@ class DemoSeederTest extends TestCase
     {
         $this->withoutVite();
         config(['demo.seed_autorizado' => true]);
-        $this->travelTo(CarbonImmutable::create(2026, 12, 2, 9, 0, 0, Operacion::ZONA));
+        $this->travelTo(CarbonImmutable::create(2026, 12, 2, 9, 0, 0, Zona::ZONA));
         $this->seed(DemoInfraestructuraSeeder::class);
         $conteos = fn () => [InfraestructuraCritica::count(), Activo::count(), Mantenimiento::count(), TareaTrabajo::count(),
             MovimientoPresupuesto::count(), ReportePublico::count(), ProyectoInfraestructura::count(), User::count()];
@@ -99,7 +99,7 @@ class DemoSeederTest extends TestCase
         }
         // Presupuestos de otros años: distribuidos 40/35/25 en su propio año; los pasados quedan históricos (solo consulta)
         // y el reloj de la siembra vuelve al instante de la prueba.
-        $this->assertSame('2026-12-02 09:00', now(Operacion::ZONA)->format('Y-m-d H:i'));
+        $this->assertSame('2026-12-02 09:00', now(Zona::ZONA)->format('Y-m-d H:i'));
         foreach ([2023, 2024, 2025, 2027] as $anio) {
             $otro = PresupuestoAnual::query()->with('asignaciones')->where('anio', $anio)->firstOrFail();
             $this->assertTrue($otro->demostrativo, (string) $anio);
@@ -141,7 +141,7 @@ class DemoSeederTest extends TestCase
     {
         $this->withoutVite();
         config(['demo.seed_autorizado' => true]);
-        $this->travelTo(CarbonImmutable::create(2026, 12, 2, 9, 0, 0, Operacion::ZONA));
+        $this->travelTo(CarbonImmutable::create(2026, 12, 2, 9, 0, 0, Zona::ZONA));
         $this->seed(DemoInfraestructuraSeeder::class);
         $hoy = '2026-12-02';
 
@@ -166,7 +166,7 @@ class DemoSeederTest extends TestCase
 
         // Tres semanas después, repetirlo solo añade las semanas que faltan: lo existente no cambia.
         $antes = TareaTrabajo::query()->orderBy('id')->get(['id', 'estado', 'fecha_prevista', 'responsable_id'])->toArray();
-        $this->travelTo(CarbonImmutable::create(2026, 12, 23, 9, 0, 0, Operacion::ZONA));
+        $this->travelTo(CarbonImmutable::create(2026, 12, 23, 9, 0, 0, Zona::ZONA));
         $this->seed(DemoAgendaSeeder::class);
         $despues = TareaTrabajo::query()->orderBy('id')->get(['id', 'estado', 'fecha_prevista', 'responsable_id'])->toArray();
         $this->assertSame($antes, array_slice($despues, 0, count($antes)));

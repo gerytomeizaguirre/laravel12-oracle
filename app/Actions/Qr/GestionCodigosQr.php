@@ -5,14 +5,13 @@ namespace App\Actions\Qr;
 use App\Actions\Seguridad\RegistrarAuditoria;
 use App\Models\Activo;
 use App\Models\CodigoQr;
-use App\Models\Recurso;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
 
 /**
- * Fase 5 (D-09, B-14): generar, regenerar e invalidar el QR opaco de un activo o recurso. Cada operación bloquea la
+ * Fase 5 (D-09, B-14): generar, regenerar e invalidar el QR opaco de un activo. Cada operación bloquea la
  * fila de la ficha (serializa solicitudes concurrentes), vuelve a autorizar con la ficha leída, escribe y audita en
  * la misma transacción. Regenerar invalida el anterior (deja de resolver) y lo conserva. El token nunca se audita.
  */
@@ -21,7 +20,7 @@ class GestionCodigosQr
     public function __construct(private RegistrarAuditoria $auditoria) {}
 
     /** Genera el primer QR o lo regenera; regenerar exige motivo. */
-    public function generar(User $actor, Activo|Recurso $ficha, ?string $motivo): CodigoQr
+    public function generar(User $actor, Activo $ficha, ?string $motivo): CodigoQr
     {
         return DB::transaction(function () use ($actor, $ficha, $motivo) {
             $ficha = $this->bloquear($ficha);
@@ -36,8 +35,7 @@ class GestionCodigosQr
             $codigo = new CodigoQr;
             $codigo->forceFill([
                 'token' => self::nuevoToken(),
-                'activo_id' => $ficha instanceof Activo ? $ficha->id : null,
-                'recurso_id' => $ficha instanceof Recurso ? $ficha->id : null,
+                'activo_id' => $ficha->id,
                 'clave_vigente' => CodigoQr::clave($ficha),
                 'estado' => CodigoQr::VIGENTE,
                 'generado_por_id' => $actor->id,
@@ -50,7 +48,7 @@ class GestionCodigosQr
     }
 
     /** Invalida el QR vigente sin sustituirlo (p. ej., etiqueta extraviada o retirada); exige motivo. */
-    public function invalidar(User $actor, Activo|Recurso $ficha, string $motivo): void
+    public function invalidar(User $actor, Activo $ficha, string $motivo): void
     {
         DB::transaction(function () use ($actor, $ficha, $motivo) {
             $ficha = $this->bloquear($ficha);
@@ -70,12 +68,12 @@ class GestionCodigosQr
         return rtrim(strtr(base64_encode(random_bytes(32)), '+/', '-_'), '=');
     }
 
-    private function bloquear(Activo|Recurso $ficha): Activo|Recurso
+    private function bloquear(Activo $ficha): Activo
     {
         return $ficha::query()->whereKey($ficha->getKey())->lockForUpdate()->firstOrFail();
     }
 
-    private function vigente(Activo|Recurso $ficha): ?CodigoQr
+    private function vigente(Activo $ficha): ?CodigoQr
     {
         return CodigoQr::query()->where('clave_vigente', CodigoQr::clave($ficha))->lockForUpdate()->first();
     }
@@ -88,12 +86,8 @@ class GestionCodigosQr
         ])->save();
     }
 
-    private function auditar(Activo|Recurso $ficha, string $accion, User $actor, array $valores): void
+    private function auditar(Activo $ficha, string $accion, User $actor, array $valores): void
     {
-        if ($ficha instanceof Activo) {
-            $this->auditoria->registrarActivos('activo.'.$accion, $ficha, $actor, ['qr'], $valores);
-        } else {
-            $this->auditoria->registrarRecurso('recurso.'.$accion, $ficha, $actor, ['qr'], $valores);
-        }
+        $this->auditoria->registrarActivos('activo.'.$accion, $ficha, $actor, ['qr'], $valores);
     }
 }

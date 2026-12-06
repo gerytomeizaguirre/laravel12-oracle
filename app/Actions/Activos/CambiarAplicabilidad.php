@@ -50,15 +50,6 @@ class CambiarAplicabilidad
                         'estado' => self::MENSAJE_DEPENDIENTES." ({$dependientes} en {$proceso->codigo}). Cambia antes su tipo o su proceso.",
                     ]);
                 }
-                // F1.3: tampoco si hay reglas vigentes del catálogo de actividades para esta combinación.
-                $reglas = DB::table('aplicaciones_catalogo')->where('nivel', 'tipo_activo')->where('proceso_id', $proceso->id)
-                    ->where('tipo_activo_id', $tipo->id)->where('activo', true)->lockForUpdate()->pluck('id')->count();
-                if ($reglas > 0) {
-                    throw ValidationException::withMessages([
-                        'estado' => "No se puede retirar este tipo del proceso porque hay {$reglas} ".($reglas === 1 ? 'regla vigente' : 'reglas vigentes')
-                            .' del catálogo de actividades para esta combinación. Retíralas antes desde cada plantilla.',
-                    ]);
-                }
             }
             $tipo->procesos()->syncWithoutDetaching([$proceso->id => ['activo' => $aplicable]]);
             $this->auditoria->registrarActivos($aplicable ? 'tipo_activo.aplicado' : 'tipo_activo.retirado', $tipo, $actor, ['aplicabilidad'], [

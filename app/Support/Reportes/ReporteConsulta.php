@@ -2,7 +2,6 @@
 
 namespace App\Support\Reportes;
 
-use App\Models\Operacion;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
@@ -44,15 +43,6 @@ abstract class ReporteConsulta extends DefinicionReporte
         }
 
         return $totales;
-    }
-
-    /** Subconsulta de IDs de órdenes con el área, proceso y proyecto filtrados (sin alcance: lo aplica la consulta principal). */
-    protected static function ordenesFiltradas(FiltrosReporte $filtros): Builder
-    {
-        return Operacion::query()->select('operaciones.id')
-            ->when($filtros->area, fn (Builder $q) => $q->where('area_id', $filtros->area->id))
-            ->when($filtros->proceso, fn (Builder $q) => $q->where('proceso_id', $filtros->proceso->id))
-            ->when($filtros->proyecto, fn (Builder $q) => $q->where('operaciones.id', $filtros->proyecto->operacion_id));
     }
 
     /** Aplica un rango de fechas civiles (columna DATE) o de instantes (columna TIMESTAMP en UTC). */

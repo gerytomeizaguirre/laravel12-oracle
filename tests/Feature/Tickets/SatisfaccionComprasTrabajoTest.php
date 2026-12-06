@@ -5,11 +5,11 @@ namespace Tests\Feature\Tickets;
 use App\Enums\EstadoTicket;
 use App\Models\Area;
 use App\Models\Mantenimiento;
-use App\Models\Operacion;
 use App\Models\Proceso;
 use App\Models\SolicitudCompra;
 use App\Models\Ticket;
 use App\Models\User;
+use App\Support\Zona;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -43,7 +43,7 @@ class SatisfaccionComprasTrabajoTest extends TestCase
     {
         parent::setUp();
         $this->withoutVite();
-        $this->travelTo(CarbonImmutable::create(2027, 3, 1, 9, 0, 0, Operacion::ZONA));
+        $this->travelTo(CarbonImmutable::create(2027, 3, 1, 9, 0, 0, Zona::ZONA));
         $this->admin = User::factory()->administrador()->create();
         $area = Area::factory()->create();
         $this->proceso = $this->proceso(['area_id' => $area->id]);

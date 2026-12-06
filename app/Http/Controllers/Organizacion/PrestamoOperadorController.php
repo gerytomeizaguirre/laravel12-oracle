@@ -8,6 +8,7 @@ use App\Http\Controllers\Controller;
 use App\Models\InfraestructuraCritica;
 use App\Models\Mantenimiento;
 use App\Models\PrestamoOperador;
+use App\Models\ProyectoInfraestructura;
 use App\Models\User;
 use App\Support\Organizacion\AlcanceInfraestructura;
 use Illuminate\Http\RedirectResponse;
@@ -27,7 +28,7 @@ class PrestamoOperadorController extends Controller
         $consultaTodo = in_array($actor->rol, [Rol::Administrador->value, Rol::Auditor->value], true);
         abort_unless($actor->activo && ($consultaTodo || $gestionadas !== []), 403);
 
-        $prestamos = PrestamoOperador::query()->with(['operador:id,name', 'origen:id,codigo,nombre', 'destino:id,codigo,nombre', 'mantenimiento:id,codigo,nombre', 'proyecto:id,codigo'])
+        $prestamos = PrestamoOperador::query()->with(['operador:id,name', 'origen:id,codigo,nombre', 'destino:id,codigo,nombre', 'mantenimiento:id,codigo,nombre', 'proyectoInfraestructura:id,codigo,nombre'])
             ->when(! $consultaTodo, fn ($q) => $q->where(fn ($w) => $w->whereIn('origen_id', $gestionadas)->orWhereIn('destino_id', $gestionadas)))
             ->orderByDesc('id')->limit(100)->get();
 
@@ -40,6 +41,8 @@ class PrestamoOperadorController extends Controller
                 ->with('infraestructuraBase:id,codigo')->orderBy('name')->get(['id', 'name', 'infraestructura_base_id']),
             'mantenimientos' => $gestionadas === [] ? collect() : Mantenimiento::query()->whereHas('activo', fn ($q) => $q->whereIn('infraestructura_id', $gestionadas))
                 ->whereIn('estado', ['programado', 'en_ejecucion'])->orderByDesc('id')->limit(100)->get(['id', 'codigo', 'nombre']),
+            'proyectos' => $gestionadas === [] ? collect() : ProyectoInfraestructura::query()->whereIn('infraestructura_id', $gestionadas)
+                ->whereNotIn('estado', ['cerrado', 'cancelado'])->orderByDesc('id')->limit(100)->get(['id', 'codigo', 'nombre']),
         ]);
     }
 
@@ -48,12 +51,12 @@ class PrestamoOperadorController extends Controller
         $datos = $request->validate([
             'operador_id' => ['required', 'integer', 'min:1'], 'destino_id' => ['required', 'integer', 'min:1'],
             'inicio' => ['required', 'date_format:Y-m-d'], 'fin' => ['required', 'date_format:Y-m-d'], 'motivo' => ['required', 'string', 'min:5', 'max:500'],
-            'mantenimiento_id' => ['nullable', 'integer', 'min:1'], 'proyecto_id' => ['nullable', 'integer', 'min:1'],
+            'mantenimiento_id' => ['nullable', 'integer', 'min:1'], 'proyecto_infraestructura_id' => ['nullable', 'integer', 'min:1'],
         ]);
         $gestion->solicitar($request->user(), ['operador_id' => (int) $datos['operador_id'], 'destino_id' => (int) $datos['destino_id'],
             'inicio' => $datos['inicio'], 'fin' => $datos['fin'], 'motivo' => $datos['motivo'],
             'mantenimiento_id' => isset($datos['mantenimiento_id']) ? (int) $datos['mantenimiento_id'] : null,
-            'proyecto_id' => isset($datos['proyecto_id']) ? (int) $datos['proyecto_id'] : null]);
+            'proyecto_infraestructura_id' => isset($datos['proyecto_infraestructura_id']) ? (int) $datos['proyecto_infraestructura_id'] : null]);
 
         return redirect()->route('prestamos-operador.index')->with('status', 'Préstamo solicitado: queda pendiente de la autorización del Supervisor de origen.');
     }

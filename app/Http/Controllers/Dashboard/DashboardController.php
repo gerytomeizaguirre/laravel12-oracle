@@ -6,7 +6,6 @@ use App\Enums\EstadoMantenimiento;
 use App\Enums\EstadoTareaTrabajo;
 use App\Http\Controllers\Controller;
 use App\Models\Mantenimiento;
-use App\Models\Operacion;
 use App\Models\ReportePublico;
 use App\Models\TareaTrabajo;
 use App\Models\Ticket;
@@ -14,6 +13,7 @@ use App\Queries\Dashboard\EstadoInfraestructuras;
 use App\Queries\Mantenimientos\GraficosPanel;
 use App\Queries\Mantenimientos\ResumenInfraestructura;
 use App\Queries\Tickets\BandejaTickets;
+use App\Support\Zona;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
 
@@ -30,7 +30,7 @@ class DashboardController extends Controller
     public function index(Request $request, ResumenInfraestructura $resumen, BandejaTickets $bandeja, GraficosPanel $graficos): View
     {
         $actor = $request->user();
-        $hoy = now(Operacion::ZONA)->toDateString();
+        $hoy = now(Zona::ZONA)->toDateString();
         $verTickets = $actor->can('viewAny', Ticket::class);
         $verQr = $actor->can('viewAny', ReportePublico::class);
         $abiertos = [EstadoMantenimiento::Programado->value, EstadoMantenimiento::EnEjecucion->value];

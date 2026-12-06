@@ -5,10 +5,10 @@ namespace Tests\Feature\Infraestructura;
 use App\Models\Area;
 use App\Models\InfraestructuraCritica;
 use App\Models\Mantenimiento;
-use App\Models\Operacion;
 use App\Models\PresupuestoAnual;
 use App\Models\ProyectoInfraestructura;
 use App\Models\User;
+use App\Support\Zona;
 use Carbon\CarbonImmutable;
 use Database\Seeders\DemoInfraestructuraSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -27,7 +27,7 @@ class EnlacesSegunPermisoTest extends TestCase
         parent::setUp();
         $this->withoutVite();
         config(['demo.seed_autorizado' => true]);
-        $this->travelTo(CarbonImmutable::create(2026, 12, 2, 9, 0, 0, Operacion::ZONA));
+        $this->travelTo(CarbonImmutable::create(2026, 12, 2, 9, 0, 0, Zona::ZONA));
         $this->seed(DemoInfraestructuraSeeder::class);
     }
 

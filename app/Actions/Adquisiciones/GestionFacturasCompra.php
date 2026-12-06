@@ -6,11 +6,11 @@ use App\Actions\Notificaciones\NotificarEvento;
 use App\Actions\Seguridad\RegistrarAuditoria;
 use App\Enums\EstadoFacturaCompra;
 use App\Models\FacturaCompra;
-use App\Models\Operacion;
 use App\Models\OrdenCompra;
 use App\Models\PagoCompra;
 use App\Models\User;
 use App\Support\Presupuestos\Dinero;
+use App\Support\Zona;
 use Brick\Math\BigDecimal;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
@@ -49,7 +49,7 @@ class GestionFacturasCompra
             $orden = OrdenCompra::query()->with('recepciones')->lockForUpdate()->findOrFail($orden->id);
             Gate::forUser($actor)->authorize('facturar', $orden);
             $fecha = $this->fecha($datos['fecha_emision'] ?? null, 'fecha_emision', 'Indica la fecha de emisión: desde la emisión de la orden y hasta hoy.',
-                $orden->emitida_at?->timezone(Operacion::ZONA)->toDateString(), $this->hoy());
+                $orden->emitida_at?->timezone(Zona::ZONA)->toDateString(), $this->hoy());
             if (FacturaCompra::query()->where('proveedor_id', $orden->proveedor_id)->where('numero_clave', $clave)->exists()) {
                 throw ValidationException::withMessages(['numero' => 'Este proveedor ya tiene registrada una factura con ese número.']);
             }

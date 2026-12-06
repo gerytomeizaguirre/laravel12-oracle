@@ -10,13 +10,13 @@ use App\Models\Mantenimiento;
 use App\Models\Material;
 use App\Models\Medidor;
 use App\Models\Moneda;
-use App\Models\Operacion;
 use App\Models\PresupuestoAnual;
 use App\Models\SolicitudMaterial;
 use App\Models\TareaTrabajo;
 use App\Models\Ticket;
 use App\Models\User;
 use App\Support\Inventario\Cantidades;
+use App\Support\Zona;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
@@ -41,7 +41,7 @@ class FallaUpsTest extends TestCase
     {
         $this->withoutVite();
         Storage::fake('privado');
-        $this->travelTo(CarbonImmutable::create(2026, 3, 2, 9, 0, 0, Operacion::ZONA));
+        $this->travelTo(CarbonImmutable::create(2026, 3, 2, 9, 0, 0, Zona::ZONA));
         $admin = User::factory()->administrador()->create();
         $area = Area::factory()->create();
         $proceso = $this->proceso(['area_id' => $area->id]);

@@ -10,7 +10,6 @@ use App\Models\InfraestructuraCritica;
 use App\Models\Mantenimiento;
 use App\Models\Moneda;
 use App\Models\MovimientoPresupuesto;
-use App\Models\Operacion;
 use App\Models\PresupuestoAnual;
 use App\Models\Proceso;
 use App\Models\ReportePublico;
@@ -20,6 +19,7 @@ use App\Models\User;
 use App\Support\Mantenimientos\AvisosTareas;
 use App\Support\Mantenimientos\MatrizMantenimiento;
 use App\Support\Mantenimientos\PrediccionFallas;
+use App\Support\Zona;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
@@ -64,7 +64,7 @@ class FlujoInfraestructuraMantenimientoTest extends TestCase
         parent::setUp();
         $this->withoutVite();
         Storage::fake('privado');
-        $this->travelTo(CarbonImmutable::create(2026, 3, 2, 9, 0, 0, Operacion::ZONA)); // lunes, semana ISO 10
+        $this->travelTo(CarbonImmutable::create(2026, 3, 2, 9, 0, 0, Zona::ZONA)); // lunes, semana ISO 10
 
         $this->admin = User::factory()->administrador()->create(['name' => 'Admin Demo']);
         [$this->areaA, $this->areaB, $this->areaC] = [Area::factory()->create(['nombre' => 'Área A']), Area::factory()->create(['nombre' => 'Área B']), Area::factory()->create(['nombre' => 'Área C'])];
@@ -323,7 +323,7 @@ class FlujoInfraestructuraMantenimientoTest extends TestCase
     public function test_presupuesto_de_un_anio_pasado_es_historico_y_solo_consulta(): void
     {
         $p = $this->presupuesto();
-        $this->travelTo(CarbonImmutable::create(2027, 1, 10, 9, 0, 0, Operacion::ZONA));
+        $this->travelTo(CarbonImmutable::create(2027, 1, 10, 9, 0, 0, Zona::ZONA));
         $this->actingAs($this->admin)->put(route('presupuestos-anuales.distribuir', $p), ['porcentajes' => [$this->areaA->id => 10]])->assertForbidden();
         $this->actingAs($this->admin)->post(route('presupuestos-anuales.reasignar', $p), ['desde' => $this->areaA->id, 'hacia' => $this->areaB->id,
             'monto' => '100', 'motivo' => 'Ajuste anual'])->assertForbidden();

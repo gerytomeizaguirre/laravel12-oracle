@@ -26,7 +26,7 @@
                         <td class="p-3">{{ $t->activo ? $t->activo->codigo.' · '.$t->activo->nombre : '—' }}@if($t->infraestructura)<span class="block text-xs text-slate-500">{{ $t->infraestructura->codigo }}</span>@endif</td>
                         <td class="p-3"><span class="etiqueta {{ $t->estado->clase() }}">{{ $t->estado->etiqueta() }}</span></td>
                         <td class="p-3">{{ $t->mantenimiento?->codigo ?? '—' }}</td>
-                        <td class="p-3">{{ $t->creadoPor?->name }}<span class="block text-xs text-slate-500">{{ $t->created_at->timezone(App\Models\Operacion::ZONA)->format('d/m/Y H:i') }}</span></td>
+                        <td class="p-3">{{ $t->creadoPor?->name }}<span class="block text-xs text-slate-500">{{ $t->created_at->timezone(App\Support\Zona::ZONA)->format('d/m/Y H:i') }}</span></td>
                     </tr>
                 @empty
                     <tr><td colspan="6" class="p-6 text-center text-sm text-slate-600">No hay tickets en tu alcance con esos filtros.</td></tr>

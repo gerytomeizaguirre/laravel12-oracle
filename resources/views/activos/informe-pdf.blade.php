@@ -1,5 +1,5 @@
 @php
-    $z = App\Models\Operacion::ZONA;
+    $z = App\Support\Zona::ZONA;
     $f = fn ($c) => $c ? Carbon\Carbon::parse($c)->timezone($z)->format('d/m/Y H:i') : '—';
     $d = fn ($c) => $c ? Carbon\Carbon::parse($c)->format('d/m/Y') : '—';
     $h = fn ($v) => $v === null ? '—' : App\Support\Presupuestos\Dinero::formatearCantidad($v).' h';

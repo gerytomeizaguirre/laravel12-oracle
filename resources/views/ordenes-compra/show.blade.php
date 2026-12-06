@@ -18,7 +18,7 @@
 
     <dl class="mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <div class="rounded-2xl border border-slate-100 bg-white p-5 shadow-sm"><dt class="text-xs font-semibold uppercase tracking-widest text-slate-500">Entrega</dt><dd class="mt-2 text-xl font-semibold">{{ $orden->fecha_entrega?->format('d/m/Y') }}</dd></div>
-        <div class="rounded-2xl border border-slate-100 bg-white p-5 shadow-sm"><dt class="text-xs font-semibold uppercase tracking-widest text-slate-500">Emitida</dt><dd class="mt-2 font-semibold">{{ $orden->emitidaPor?->name }}</dd><dd class="text-xs text-slate-500">{{ $orden->emitida_at?->timezone(App\Models\Operacion::ZONA)->format('d/m/Y H:i') }}</dd></div>
+        <div class="rounded-2xl border border-slate-100 bg-white p-5 shadow-sm"><dt class="text-xs font-semibold uppercase tracking-widest text-slate-500">Emitida</dt><dd class="mt-2 font-semibold">{{ $orden->emitidaPor?->name }}</dd><dd class="text-xs text-slate-500">{{ $orden->emitida_at?->timezone(App\Support\Zona::ZONA)->format('d/m/Y H:i') }}</dd></div>
         @if($verCostos)
             <div class="rounded-2xl border border-slate-100 bg-white p-5 shadow-sm"><dt class="text-xs font-semibold uppercase tracking-widest text-slate-500">Total</dt><dd class="mt-2 text-xl font-semibold">{{ $fmt($orden->total) }}</dd></div>
             <div class="rounded-2xl border border-slate-100 bg-white p-5 shadow-sm"><dt class="text-xs font-semibold uppercase tracking-widest text-slate-500">Recibido (gasto)</dt><dd class="mt-2 text-xl font-semibold">{{ $fmt($orden->recepciones->sum(fn ($r) => (float) $r->importe)) }}</dd></div>
@@ -93,7 +93,7 @@
             <h2 id="recepciones-titulo" class="text-lg font-semibold">Recepciones</h2>
             <ul class="mt-3 divide-y divide-slate-100 text-sm">
                 @foreach($orden->recepciones as $r)
-                    <li class="py-2"><span class="font-mono">{{ $r->codigo }}</span> · {{ $r->recibidaPor?->name }} · {{ $r->created_at?->timezone(App\Models\Operacion::ZONA)->format('d/m/Y H:i') }}
+                    <li class="py-2"><span class="font-mono">{{ $r->codigo }}</span> · {{ $r->recibidaPor?->name }} · {{ $r->created_at?->timezone(App\Support\Zona::ZONA)->format('d/m/Y H:i') }}
                         · {{ $r->conforme ? 'Conforme' : 'Con diferencias' }}@if($verCostos) · {{ $fmt($r->importe) }}@endif
                         @if($r->observaciones)<span class="block text-xs text-slate-500">{{ $r->observaciones }}</span>@endif</li>
                 @endforeach
@@ -144,7 +144,7 @@
                         <form method="POST" action="{{ route('facturas-compra.pagar', $f) }}" class="mt-3 grid gap-3 md:grid-cols-4" novalidate>
                             @csrf <input type="hidden" name="token_envio" value="{{ (string) Illuminate\Support\Str::uuid() }}">
                             @error('token_envio', $bolsa)<p class="error-campo md:col-span-4" role="alert">{{ $message }}</p>@enderror
-                            <x-campo name="fecha" :id="'pago-fecha-'.$f->id" :bag="$bolsa" type="date" label="Fecha del pago" :value="now(App\Models\Operacion::ZONA)->toDateString()" required />
+                            <x-campo name="fecha" :id="'pago-fecha-'.$f->id" :bag="$bolsa" type="date" label="Fecha del pago" :value="now(App\Support\Zona::ZONA)->toDateString()" required />
                             <x-campo name="importe" :id="'pago-importe-'.$f->id" :bag="$bolsa" label="Importe" inputmode="decimal" :value="$f->saldo()" required />
                             <x-campo name="referencia" :id="'pago-referencia-'.$f->id" :bag="$bolsa" label="Referencia" maxlength="100" required />
                             <div class="self-end"><button type="submit" class="boton">Registrar pago</button></div>

@@ -8,11 +8,11 @@ use App\Enums\EstadoTraslado;
 use App\Enums\TipoMovimientoMaterial;
 use App\Models\Area;
 use App\Models\Material;
-use App\Models\Operacion;
 use App\Models\TrasladoMaterial;
 use App\Models\User;
 use App\Support\Inventario\Cantidades;
 use App\Support\Presupuestos\Dinero;
+use App\Support\Zona;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -59,7 +59,7 @@ class GestionTraslados
                     'estado' => EstadoTraslado::EnTransito, 'motivo' => $motivo, 'enviado_por_id' => $actor->id, 'version' => 1, 'token_envio' => $token,
                 ]);
                 $traslado->save();
-                $traslado->forceFill(['codigo' => sprintf('TR-%d-%06d', now(Operacion::ZONA)->year, $traslado->id)])->save();
+                $traslado->forceFill(['codigo' => sprintf('TR-%d-%06d', now(Zona::ZONA)->year, $traslado->id)])->save();
                 $salida = $this->inventario->trasladoSalida($actor, $origen, $traslado, $cantidad);
                 $traslado->forceFill(['costo_unitario' => $salida->costo_unitario])->save();
                 $this->auditoria->registrarInventario('traslado.enviado', $traslado, $actor,
@@ -113,7 +113,7 @@ class GestionTraslados
                 'enviado_por_id' => $actor->id, 'solicitado_por_id' => $actor->id, 'version' => 1, 'token_envio' => $token,
             ]);
             $traslado->save();
-            $traslado->forceFill(['codigo' => sprintf('TR-%d-%06d', now(Operacion::ZONA)->year, $traslado->id)])->save();
+            $traslado->forceFill(['codigo' => sprintf('TR-%d-%06d', now(Zona::ZONA)->year, $traslado->id)])->save();
             $this->auditoria->registrarInventario('traslado.solicitado', $traslado, $actor, ['codigo', 'material_origen_id', 'area_destino_id', 'cantidad', 'estado', 'motivo'], [
                 'codigo' => ['antes' => null, 'despues' => $traslado->codigo], 'material_origen_id' => ['antes' => null, 'despues' => $origen->id],
                 'area_destino_id' => ['antes' => null, 'despues' => $destino->area_id], 'cantidad' => ['antes' => null, 'despues' => $cantidad],

@@ -23,9 +23,7 @@ class IndisponibilidadController extends Controller
 
         return view('activos.indisponibilidad', [
             'activo' => $activo,
-            'periodos' => $activo->periodosIndisponibilidad()->with(['registradoPor:id,name', 'restablecidoPor:id,name', 'correcciones',
-                // B-26: intervenciones vinculadas con el código de su orden (el enlace respeta la Policy de la orden).
-                'intervenciones' => fn ($q) => $q->with('operacion')->orderBy('id')])
+            'periodos' => $activo->periodosIndisponibilidad()->with(['registradoPor:id,name', 'restablecidoPor:id,name', 'correcciones'])
                 ->orderByDesc('inicio_real_at')->paginate(15),
             'abierto' => $activo->periodosIndisponibilidad()->whereNull('fin_real_at')->first(),
             'resumen' => $resumen->calcular($activo),

@@ -6,7 +6,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
-/** Hecho temporal de indisponibilidad; los minutos de intervenciones antiguas no son períodos. */
+/** Hecho temporal de indisponibilidad de un activo. */
 class PeriodoIndisponibilidad extends Model
 {
     protected $table = 'periodos_indisponibilidad';
@@ -51,12 +51,6 @@ class PeriodoIndisponibilidad extends Model
     public function correcciones(): HasMany
     {
         return $this->hasMany(CorreccionPeriodoIndisponibilidad::class);
-    }
-
-    /** B-26: intervenciones M6.3 vinculadas a este período (mismo activo, intervalos coincidentes). */
-    public function intervenciones(): HasMany
-    {
-        return $this->hasMany(IntervencionMantenimiento::class, 'periodo_indisponibilidad_id');
     }
 
     /** Minutos del período cerrado según sus instantes reales; null mientras sigue abierto. Nunca suma minutos legados. */

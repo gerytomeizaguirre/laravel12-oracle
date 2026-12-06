@@ -5,7 +5,7 @@ namespace App\Support\Mantenimientos;
 use App\Enums\EstadoLectura;
 use App\Models\LecturaMedidor;
 use App\Models\Medidor;
-use App\Models\Operacion;
+use App\Support\Zona;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Process;
 
@@ -40,7 +40,7 @@ class PrediccionLecturas
             return ['estado' => 'servicio_no_disponible', 'observaciones' => count($puntos)];
         }
         if ($datos['estado'] === 'riesgo') {
-            $datos['fecha_estimada'] = $referencia->addSeconds((int) round($datos['dia_estimado'] * 86400))->setTimezone(Operacion::ZONA)->toDateString();
+            $datos['fecha_estimada'] = $referencia->addSeconds((int) round($datos['dia_estimado'] * 86400))->setTimezone(Zona::ZONA)->toDateString();
         }
 
         return $datos;

@@ -10,11 +10,11 @@ use App\Models\Area;
 use App\Models\ConteoInventario;
 use App\Models\LineaConteoInventario;
 use App\Models\Material;
-use App\Models\Operacion;
 use App\Models\User;
 use App\Policies\MaterialPolicy;
 use App\Support\Inventario\Cantidades;
 use App\Support\Presupuestos\Dinero;
+use App\Support\Zona;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -78,7 +78,7 @@ class GestionConteos
                 $conteo = (new ConteoInventario)->forceFill(['area_id' => $area->id, 'almacen_id' => $almacenId, 'estado' => EstadoConteo::Abierto,
                     'creado_por_id' => $actor->id, 'version' => 1, 'token_envio' => $token]);
                 $conteo->save();
-                $conteo->forceFill(['codigo' => sprintf('CI-%d-%06d', now(Operacion::ZONA)->year, $conteo->id)])->save();
+                $conteo->forceFill(['codigo' => sprintf('CI-%d-%06d', now(Zona::ZONA)->year, $conteo->id)])->save();
                 foreach ($materiales as $m) {
                     (new LineaConteoInventario)->forceFill(['conteo_inventario_id' => $conteo->id, 'material_id' => $m->id,
                         'existencia_sistema' => (string) Cantidades::de($m->existencia)])->save();

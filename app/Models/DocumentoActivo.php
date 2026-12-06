@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\TipoDocumentoActivo;
+use App\Support\Zona;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -45,11 +46,11 @@ class DocumentoActivo extends Model
 
     public function vencido(): bool
     {
-        return $this->vence !== null && $this->vence->toDateString() < now(Operacion::ZONA)->toDateString();
+        return $this->vence !== null && $this->vence->toDateString() < now(Zona::ZONA)->toDateString();
     }
 
     public function porVencer(int $dias = 60): bool
     {
-        return $this->vence !== null && ! $this->vencido() && $this->vence->toDateString() <= now(Operacion::ZONA)->addDays($dias)->toDateString();
+        return $this->vence !== null && ! $this->vencido() && $this->vence->toDateString() <= now(Zona::ZONA)->addDays($dias)->toDateString();
     }
 }

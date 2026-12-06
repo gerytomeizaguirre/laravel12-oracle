@@ -16,7 +16,6 @@ use App\Models\InfraestructuraCritica;
 use App\Models\Mantenimiento;
 use App\Models\Moneda;
 use App\Models\MovimientoPresupuesto;
-use App\Models\Operacion;
 use App\Models\PresupuestoAnual;
 use App\Models\Proceso;
 use App\Models\Proveedor;
@@ -27,6 +26,7 @@ use App\Models\TipoActivo;
 use App\Models\User;
 use App\Support\Mantenimientos\AvisosTareas;
 use App\Support\Presupuestos\AvisosPresupuesto;
+use App\Support\Zona;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Carbon;
@@ -63,7 +63,7 @@ class DemoAmpliacionSeeder extends Seeder
         if (app()->environment('production') || ! config('demo.seed_autorizado')) {
             throw new RuntimeException('La carga demostrativa requiere un entorno no productivo y autorización explícita.');
         }
-        $this->hoy = CarbonImmutable::now(Operacion::ZONA)->startOfDay();
+        $this->hoy = CarbonImmutable::now(Zona::ZONA)->startOfDay();
         $this->admin = User::query()->where('email', 'admin@demo.sigo')->firstOrFail();
         $this->laura = User::query()->where('email', 'supervisor@demo.sigo')->firstOrFail();
         $this->pedro = User::query()->where('email', 'operador@demo.sigo')->firstOrFail();
@@ -185,7 +185,7 @@ class DemoAmpliacionSeeder extends Seeder
             if (! PresupuestoAnual::query()->where('anio', $anio)->exists()) {
                 $reloj = Carbon::getTestNow();
                 if ($anio < $h->year) {
-                    Carbon::setTestNow(CarbonImmutable::create($anio, 1, 15, 9, 0, 0, Operacion::ZONA));
+                    Carbon::setTestNow(CarbonImmutable::create($anio, 1, 15, 9, 0, 0, Zona::ZONA));
                 }
                 try {
                     $p = $presupuestos->crear($this->admin, ['anio' => $anio, 'moneda_id' => $hnl->id, 'monto_total' => $monto, 'demostrativo' => true,

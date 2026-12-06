@@ -10,7 +10,6 @@ use App\Enums\Prioridad;
 use App\Enums\Rol;
 use App\Enums\TipoMantenimiento;
 use App\Models\Activo;
-use App\Models\CatalogoActividad;
 use App\Models\EventoMantenimiento;
 use App\Models\Mantenimiento;
 use App\Models\RevisionMantenimiento;
@@ -38,13 +37,6 @@ class GestionMantenimientos
                 throw ValidationException::withMessages(['activo_id' => 'Selecciona un activo habilitado de un proceso asignado de tus áreas.']);
             }
             $responsable = isset($datos['responsable_id']) ? $this->operadorApto((int) $datos['responsable_id'], $activo) : null;
-            $plan = null;
-            if (! empty($datos['catalogo_actividad_id'])) {
-                $plan = CatalogoActividad::query()->with('versionActual.criterios')->where('activo', true)->find($datos['catalogo_actividad_id']);
-                if (! $plan) {
-                    throw ValidationException::withMessages(['catalogo_actividad_id' => 'Selecciona un plan de ejecución vigente.']);
-                }
-            }
             $tipo = TipoMantenimiento::from($datos['tipo']);
             $periodicidad = $tipo === TipoMantenimiento::Preventivo
                 ? PeriodicidadMantenimiento::from($datos['periodicidad'] ?? 'unica') : PeriodicidadMantenimiento::Unica;
@@ -52,7 +44,7 @@ class GestionMantenimientos
             $mantenimiento = new Mantenimiento;
             $mantenimiento->forceFill([
                 'activo_id' => $activo->id, 'tipo' => $tipo, 'nombre' => $datos['nombre'], 'descripcion' => $datos['descripcion'] ?? null,
-                'catalogo_actividad_id' => $plan?->id, 'periodicidad' => $periodicidad,
+                'periodicidad' => $periodicidad,
                 'fecha_programada' => $datos['fecha_programada'],
                 'fecha_fin_programacion' => $periodicidad === PeriodicidadMantenimiento::Unica ? null : ($datos['fecha_fin_programacion'] ?? null),
                 'supervisor_id' => $actor->id, 'responsable_id' => $responsable?->id, 'estado' => EstadoMantenimiento::Programado,
@@ -63,18 +55,7 @@ class GestionMantenimientos
             ])->save();
             $mantenimiento->forceFill(['codigo' => sprintf('MNT-%06d', $mantenimiento->id)])->save();
             EventoMantenimiento::registrar($actor, 'mantenimiento.programado',
-                $tipo->etiqueta().' · '.$periodicidad->etiqueta().' desde '.$mantenimiento->fecha_programada->format('d/m/Y')
-                .($plan ? ' · plan '.$plan->codigo : ''), ['mantenimiento_id' => $mantenimiento->id]);
-
-            // Plan de ejecución: sus criterios vigentes se copian como tareas (no se aplican cambios retrospectivos).
-            if ($plan?->versionActual) {
-                foreach ($plan->versionActual->criterios as $criterio) {
-                    $this->nuevaTarea($actor, $mantenimiento, [
-                        'descripcion' => mb_substr($criterio->descripcion, 0, 255), 'responsable_id' => $responsable?->id ?? $actor->id,
-                        'fecha_prevista' => $mantenimiento->fecha_programada->toDateString(),
-                    ]);
-                }
-            }
+                $tipo->etiqueta().' · '.$periodicidad->etiqueta().' desde '.$mantenimiento->fecha_programada->format('d/m/Y'), ['mantenimiento_id' => $mantenimiento->id]);
 
             return $mantenimiento;
         });
@@ -272,7 +253,7 @@ class GestionMantenimientos
         $siguiente = new Mantenimiento;
         $siguiente->forceFill([
             'activo_id' => $cerrado->activo_id, 'tipo' => $cerrado->tipo, 'nombre' => $cerrado->nombre, 'descripcion' => $cerrado->descripcion,
-            'catalogo_actividad_id' => $cerrado->catalogo_actividad_id, 'periodicidad' => $cerrado->periodicidad,
+            'periodicidad' => $cerrado->periodicidad,
             'fecha_programada' => $fecha->toDateString(), 'fecha_fin_programacion' => $cerrado->fecha_fin_programacion?->toDateString(),
             'supervisor_id' => $cerrado->supervisor_id, 'responsable_id' => $cerrado->responsable_id, 'estado' => EstadoMantenimiento::Programado,
             'creado_por_id' => $actor->id, 'mantenimiento_origen_id' => $cerrado->id,

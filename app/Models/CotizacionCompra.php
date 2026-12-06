@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\EstadoCotizacion;
+use App\Support\Zona;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -52,6 +53,6 @@ class CotizacionCompra extends Model
     /** Vigente y dentro de su validez (hoy incluido): se puede adjudicar. */
     public function adjudicable(): bool
     {
-        return $this->estado === EstadoCotizacion::Vigente && $this->validez->toDateString() >= now(Operacion::ZONA)->toDateString();
+        return $this->estado === EstadoCotizacion::Vigente && $this->validez->toDateString() >= now(Zona::ZONA)->toDateString();
     }
 }

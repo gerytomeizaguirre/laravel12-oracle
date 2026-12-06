@@ -25,7 +25,7 @@ class ActualizarMantenimientoSolicitud extends FormRequest
             'fecha_fin_programacion' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:fecha_programada'],
             'recursos_utilizados' => ['nullable', 'string', 'max:1000'],
             'prioridad' => ['nullable', Rule::enum(Prioridad::class)],
-            'activo_id' => ['prohibited'], 'tipo' => ['prohibited'], 'catalogo_actividad_id' => ['prohibited'], 'responsable_id' => ['prohibited'],
+            'activo_id' => ['prohibited'], 'tipo' => ['prohibited'], 'responsable_id' => ['prohibited'],
         ];
     }
 

@@ -47,37 +47,6 @@ class MigracionesM4Test extends TestCase
         $this->assertSame($opId, (int) DB::table('operaciones')->value('id'));
     }
 
-    public function test_la_base_impone_codigo_unico_claves_foraneas_y_conserva_la_historia(): void
-    {
-        $this->artisan('migrate')->assertSuccessful();
-        [, , $opId, $operadorId] = $this->datosM3();
-        $fila = fn (array $cambios = []) => $cambios + [
-            'codigo' => 'ACT-2026-00001', 'operacion_id' => $opId, 'nombre' => 'X', 'descripcion' => 'Descripción', 'responsable_id' => $operadorId,
-            'prioridad' => 'media', 'estado' => 'pendiente', 'fecha_inicio' => '2026-12-01', 'fecha_limite' => '2026-12-02',
-        ];
-        $actId = DB::table('actividades')->insertGetId($fila());
-
-        $this->assertLanza(fn () => DB::table('actividades')->insert($fila()));
-        $this->assertLanza(fn () => DB::table('actividades')->insert($fila(['codigo' => 'ACT-2', 'operacion_id' => 999])));
-        $this->assertLanza(fn () => DB::table('actividades')->insert($fila(['codigo' => 'ACT-3', 'responsable_id' => 999])));
-        $this->assertLanza(fn () => DB::table('tareas')->insert(['actividad_id' => 999, 'titulo' => 'T', 'orden' => 1, 'fecha_inicio' => '2026-12-01', 'fecha_limite' => '2026-12-01']));
-        $this->assertLanza(fn () => DB::table('actividad_transiciones')->insert(['actividad_id' => 999, 'estado_nuevo' => 'pendiente']));
-        $this->assertLanza(fn () => DB::table('actividad_notas')->insert(['actividad_id' => 999, 'contenido' => 'x']));
-        $this->assertLanza(fn () => DB::table('evidencias')->insert(['actividad_id' => 999, 'nombre_original' => 'a.pdf', 'ruta' => 'r', 'mime' => 'application/pdf', 'tamano' => 1]));
-        DB::table('evidencias')->insert(['actividad_id' => $actId, 'nombre_original' => 'a.pdf', 'ruta' => 'evidencias/x.pdf', 'mime' => 'application/pdf', 'tamano' => 1]);
-        $this->assertLanza(fn () => DB::table('evidencias')->insert(['actividad_id' => $actId, 'nombre_original' => 'b.pdf', 'ruta' => 'evidencias/x.pdf', 'mime' => 'application/pdf', 'tamano' => 1]));
-        $reprogramacion = ['estado' => 'pendiente', 'fecha_inicio_anterior' => '2026-12-01', 'fecha_limite_anterior' => '2026-12-02',
-            'fecha_inicio_nueva' => '2026-12-01', 'fecha_limite_nueva' => '2026-12-03'];
-        $this->assertLanza(fn () => DB::table('actividad_reprogramaciones')->insert(['actividad_id' => 999] + $reprogramacion));
-        DB::table('actividad_reprogramaciones')->insert(['actividad_id' => $actId, 'user_id' => $operadorId] + $reprogramacion);
-
-        // No se borran operaciones, actividades ni responsables con historia.
-        DB::table('tareas')->insert(['actividad_id' => $actId, 'titulo' => 'T', 'orden' => 1, 'fecha_inicio' => '2026-12-01', 'fecha_limite' => '2026-12-01']);
-        $this->assertLanza(fn () => DB::table('actividades')->where('id', $actId)->delete());
-        $this->assertLanza(fn () => DB::table('operaciones')->where('id', $opId)->delete());
-        $this->assertLanza(fn () => DB::table('users')->where('id', $operadorId)->delete());
-    }
-
     /** @return array{0: int, 1: int, 2: int, 3: int} */
     private function datosM3(): array
     {

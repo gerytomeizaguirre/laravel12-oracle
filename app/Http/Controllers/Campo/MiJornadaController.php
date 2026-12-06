@@ -8,10 +8,10 @@ use App\Enums\EstadoTareaTrabajo;
 use App\Enums\Rol;
 use App\Http\Controllers\Controller;
 use App\Models\Mantenimiento;
-use App\Models\Operacion;
 use App\Models\RegistroTiempo;
 use App\Models\TareaTrabajo;
 use App\Models\User;
+use App\Support\Zona;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -32,8 +32,8 @@ class MiJornadaController extends Controller
         $actor = $request->user();
         abort_unless($actor->puedeAcceder(), 403);
         $ejecuta = in_array($actor->rolDefinido(), [Rol::Operador, Rol::Supervisor], true);
-        $hoy = now(Operacion::ZONA)->toDateString();
-        $inicioDia = now(Operacion::ZONA)->startOfDay()->utc();
+        $hoy = now(Zona::ZONA)->toDateString();
+        $inicioDia = now(Zona::ZONA)->startOfDay()->utc();
         $tramosHoy = RegistroTiempo::query()->vigentes()->where('user_id', $actor->id)->where('inicio', '>=', $inicioDia)->get();
         $minutos = fn (string $campo, int $id) => $tramosHoy->where($campo, $id)->sum(fn (RegistroTiempo $r) => $r->minutos());
 
@@ -84,15 +84,15 @@ class MiJornadaController extends Controller
             'desde' => ['nullable', 'date_format:Y-m-d'], 'hasta' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:desde'],
             'usuario_id' => ['nullable', 'integer'], 'estado' => ['nullable', Rule::in(['vigentes', 'anulados'])],
         ]);
-        $desde = $filtros['desde'] ?? now(Operacion::ZONA)->subDays(6)->toDateString();
-        $hasta = $filtros['hasta'] ?? now(Operacion::ZONA)->toDateString();
+        $desde = $filtros['desde'] ?? now(Zona::ZONA)->subDays(6)->toDateString();
+        $hasta = $filtros['hasta'] ?? now(Zona::ZONA)->toDateString();
         $base = fn () => RegistroTiempo::query()->visiblePara($actor)
-            ->where('inicio', '>=', now(Operacion::ZONA)->setDateFrom($desde)->startOfDay()->utc())
-            ->where('inicio', '<', now(Operacion::ZONA)->setDateFrom($hasta)->addDay()->startOfDay()->utc())
+            ->where('inicio', '>=', now(Zona::ZONA)->setDateFrom($desde)->startOfDay()->utc())
+            ->where('inicio', '<', now(Zona::ZONA)->setDateFrom($hasta)->addDay()->startOfDay()->utc())
             ->when($filtros['usuario_id'] ?? null, fn (Builder $q, $u) => $q->where('user_id', (int) $u));
         $registros = $base()->when(($filtros['estado'] ?? 'vigentes') === 'anulados', fn (Builder $q) => $q->whereNotNull('anulado_at'), fn (Builder $q) => $q->vigentes())
             ->with(['usuario:id,name', 'tarea:id,descripcion', 'mantenimiento:id,codigo,nombre,activo_id', 'mantenimiento.activo:id,codigo,proceso_id', 'mantenimiento.activo.proceso:id,area_id',
-                'proyecto:id,codigo,operacion_id', 'proyecto.operacion:id,area_id', 'anuladoPor:id,name'])
+                'tarea.proyectoInfraestructura:id,codigo', 'anuladoPor:id,name'])
             ->latest('inicio')->paginate(30)->withQueryString();
 
         return view('campo.registros', [

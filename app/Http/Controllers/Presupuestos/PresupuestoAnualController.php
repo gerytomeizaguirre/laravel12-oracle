@@ -58,7 +58,7 @@ class PresupuestoAnualController extends Controller
         $actor = $request->user();
         $presupuesto->load(['moneda', 'asignaciones.area:id,codigo,nombre', 'historial.area:id,nombre', 'historial.registradoPor:id,name']);
         $presupuesto->load(['movimientos' => fn ($q) => $q->orderBy('fecha')->orderBy('id'),
-            'movimientos.area:id,nombre', 'movimientos.mantenimiento:id,codigo,nombre', 'movimientos.proyecto:id,codigo,operacion_id,coordinador_id', 'movimientos.proyecto.operacion', 'movimientos.moneda', 'movimientos.ordenCompra:id,codigo,area_id,proceso_id,solicitud_compra_id']);
+            'movimientos.area:id,nombre', 'movimientos.mantenimiento:id,codigo,nombre', 'movimientos.moneda', 'movimientos.ordenCompra:id,codigo,area_id,proceso_id,solicitud_compra_id']);
         $visibles = PresupuestoAnualPolicy::areasVisibles($actor);
         $filtros = $request->validate([
             'area' => ['nullable', 'integer', 'min:1'],
@@ -75,14 +75,14 @@ class PresupuestoAnualController extends Controller
             ->when($filtros['tipo'] ?? null, fn ($c, $t) => $c->filter(fn ($f) => $f['mov']->tipo->value === $t));
         $sinConciliar = EstadoCuentaPresupuesto::areasSinConciliar($presupuesto->movimientos, $balances);
         // Fase 2 (H.11): mayores gastos reales (solo movimientos de tipo gasto; ni compromisos ni pagos de M10) por
-        // mantenimiento y por proyecto, dentro de las áreas visibles para la cuenta.
+        // mantenimiento, dentro de las áreas visibles para la cuenta.
         $gastosVisibles = $presupuesto->movimientos
             ->filter(fn ($m) => $m->tipo === TipoMovimientoPresupuesto::Gasto && ($visibles === null || in_array((int) $m->area_id, $visibles, true)));
-        $mayores = fn (string $relacion, callable $etiqueta, ?string $ruta) => $gastosVisibles->filter(fn ($m) => $m->{$relacion} !== null)
+        $mayores = fn (string $relacion, callable $etiqueta, string $ruta) => $gastosVisibles->filter(fn ($m) => $m->{$relacion} !== null)
             ->groupBy(fn ($m) => $m->{$relacion}->id)
             ->map(fn ($grupo) => ['clave' => (string) $grupo->first()->{$relacion}->id, 'etiqueta' => $etiqueta($grupo->first()->{$relacion}),
                 // Solo se enlaza lo que la cuenta puede abrir; el resto se muestra como texto.
-                'url' => $ruta !== null && $actor->can('view', $grupo->first()->{$relacion}) ? route($ruta, $grupo->first()->{$relacion}) : null, 'valor' => (int) $grupo->sum(fn ($m) => PresupuestoAnual::centavos($m->monto))])
+                'url' => $actor->can('view', $grupo->first()->{$relacion}) ? route($ruta, $grupo->first()->{$relacion}) : null, 'valor' => (int) $grupo->sum(fn ($m) => PresupuestoAnual::centavos($m->monto))])
             ->sortByDesc('valor')->take(5)->values()->all();
         $totalCentavos = PresupuestoAnual::centavos($presupuesto->monto_total);
         $distribuido = (int) $presupuesto->asignaciones->sum(fn ($a) => $presupuesto->montoArea($a));
@@ -100,7 +100,6 @@ class PresupuestoAnualController extends Controller
                 ->sum(fn ($m) => PresupuestoAnual::centavos($m->monto)),
             'todasLasAreas' => $visibles === null,
             'mayoresMantenimientos' => $mayores('mantenimiento', fn ($m) => $m->codigo.' · '.$m->nombre, 'mantenimientos.show'),
-            'mayoresProyectos' => $mayores('proyecto', fn ($p) => 'Proyecto '.$p->codigo, null),
         ]);
     }
 

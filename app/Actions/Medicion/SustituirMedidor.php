@@ -5,9 +5,7 @@ namespace App\Actions\Medicion;
 use App\Actions\Seguridad\RegistrarAuditoria;
 use App\Enums\EstadoLectura;
 use App\Enums\OrigenLectura;
-use App\Models\CicloMantenimiento;
 use App\Models\Medidor;
-use App\Models\PlanMantenimiento;
 use App\Models\User;
 use App\Support\Medicion\Medida;
 use Illuminate\Support\Facades\DB;
@@ -19,7 +17,7 @@ use Illuminate\Validation\ValidationException;
  * 1. lectura final válida del medidor anterior (sin regresión);
  * 2. medidor nuevo con base = (lectura inicial del nuevo, uso equivalente al retirar el anterior);
  * 3. lectura inicial del nuevo, con el mismo uso equivalente: el uso acumulado continúa sin salto ni reinicio;
- * 4. el anterior queda retirado y los planes y ciclos vigentes pasan al nuevo con la misma referencia equivalente.
+ * 4. el anterior queda retirado.
  * Todo en una transacción; nada se borra.
  */
 class SustituirMedidor
@@ -44,7 +42,7 @@ class SustituirMedidor
                 throw ValidationException::withMessages(['lectura_final' => 'Solo los medidores de uso acumulado se sustituyen con continuidad de uso. Un medidor de condición se retira y se crea otro.']);
             }
             $final = $this->lecturas->insertar($actor, $anterior, $datos['lectura_final'] ?? null, $datos['medido_final_at'] ?? null,
-                OrigenLectura::SustitucionFinal, null, null, $motivo);
+                OrigenLectura::SustitucionFinal, $motivo);
             if ($final->estado !== EstadoLectura::Valida) {
                 throw ValidationException::withMessages(['lectura_final' => 'La lectura final no es coherente con el historial ('.implode(' ', $final->textosMotivos()).') Revísala antes de sustituir el medidor.']);
             }
@@ -65,17 +63,11 @@ class SustituirMedidor
             ]);
             $nuevo->save();
             $nuevo->load(['variable', 'activoMedido.proceso']);
-            $inicial = $this->lecturas->insertar($actor, $nuevo, $inicialValor, null, OrigenLectura::SustitucionInicial, null, null, $motivo,
+            $inicial = $this->lecturas->insertar($actor, $nuevo, $inicialValor, null, OrigenLectura::SustitucionInicial, $motivo,
                 medidoUtc: $instalado);
-            $planes = PlanMantenimiento::query()->where('medidor_id', $anterior->id)->lockForUpdate()->pluck('id');
-            PlanMantenimiento::query()->whereKey($planes)->update(['medidor_id' => $nuevo->id, 'updated_at' => now()]);
-            CicloMantenimiento::query()->where('medidor_id', $anterior->id)->whereNotNull('abierto_plan_id')->update(['medidor_id' => $nuevo->id, 'updated_at' => now()]);
-            foreach (PlanMantenimiento::query()->whereKey($planes)->get() as $plan) {
-                $this->auditoria->registrarPlan('plan_mantenimiento.medidor_sustituido', $plan, $actor, ['medidor_id'], ['medidor_id' => ['antes' => $anterior->id, 'despues' => $nuevo->id]]);
-            }
             $this->auditoria->registrarMedicion('medidor.sustituido', 'medidor', $anterior->id, $actor, ['activo', 'sustitucion'], [
                 'medidor_anterior_id' => $anterior->id, 'medidor_nuevo_id' => $nuevo->id, 'lectura_final_id' => $final->id, 'lectura_inicial_id' => $inicial->id,
-                'base_valor' => $inicialValor, 'base_acumulado' => $acumulado, 'planes_trasladados' => $planes->count(), 'activo' => ['antes' => true, 'despues' => false],
+                'base_valor' => $inicialValor, 'base_acumulado' => $acumulado, 'activo' => ['antes' => true, 'despues' => false],
             ]);
 
             return [$nuevo, $inicial];

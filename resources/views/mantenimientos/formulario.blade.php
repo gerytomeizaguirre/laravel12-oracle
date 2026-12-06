@@ -23,14 +23,6 @@
         <fieldset class="rounded-xl border border-slate-200 p-4 md:col-span-2">
             <legend class="px-2 text-sm font-semibold">Plan de ejecución</legend>
             <div class="grid gap-4 md:grid-cols-3">
-                <div>
-                    <label for="catalogo_actividad_id" class="mb-2 block text-sm font-medium">Plantilla del plan (opcional)</label>
-                    <select id="catalogo_actividad_id" name="catalogo_actividad_id" class="campo">
-                        <option value="">Sin plantilla (tareas manuales)</option>
-                        @foreach($planes as $p)<option value="{{ $p->id }}" @selected((string) old('catalogo_actividad_id') === (string) $p->id)>{{ $p->codigo }} · {{ $p->versionActual?->nombre }}</option>@endforeach
-                    </select>
-                    @error('catalogo_actividad_id')<p class="mt-2 text-sm text-red-700">{{ $message }}</p>@enderror
-                </div>
                 @if($tipo === App\Enums\TipoMantenimiento::Preventivo)
                 <div>
                     <label for="periodicidad" class="mb-2 block text-sm font-medium">Periodicidad</label>

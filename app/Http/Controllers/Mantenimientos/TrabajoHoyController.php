@@ -7,8 +7,8 @@ use App\Enums\EstadoTareaTrabajo;
 use App\Enums\Rol;
 use App\Http\Controllers\Controller;
 use App\Models\Mantenimiento;
-use App\Models\Operacion;
 use App\Models\TareaTrabajo;
+use App\Support\Zona;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
 
@@ -24,8 +24,8 @@ class TrabajoHoyController extends Controller
     {
         $actor = $request->user();
         abort_unless($actor->puedeAcceder(), 403);
-        $hoy = now(Operacion::ZONA)->toDateString();
-        $limite = now(Operacion::ZONA)->addDays(7)->toDateString();
+        $hoy = now(Zona::ZONA)->toDateString();
+        $limite = now(Zona::ZONA)->addDays(7)->toDateString();
         $relaciones = ['responsable:id,name', 'mantenimiento:id,codigo,nombre,activo_id,estado', 'mantenimiento.activo:id,codigo,nombre',
             'proyectoInfraestructura:id,codigo,nombre,estado,supervisor_id,infraestructura_id'];
         $esSupervisor = $actor->rolDefinido() === Rol::Supervisor;

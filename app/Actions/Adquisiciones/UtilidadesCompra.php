@@ -2,8 +2,8 @@
 
 namespace App\Actions\Adquisiciones;
 
-use App\Models\Operacion;
 use App\Support\ArchivosPrivados;
+use App\Support\Zona;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Str;
@@ -73,7 +73,7 @@ trait UtilidadesCompra
 
     private function hoy(): string
     {
-        return now(Operacion::ZONA)->toDateString();
+        return now(Zona::ZONA)->toDateString();
     }
 
     private function id(mixed $valor): ?int

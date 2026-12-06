@@ -9,9 +9,9 @@
         <section class="panel lg:col-span-2">
             <dl class="grid gap-4 text-sm sm:grid-cols-2">
                 <div><dt class="text-xs font-semibold uppercase text-slate-500">Activo</dt><dd class="mt-1"><a class="enlace" href="{{ route('activos.show', $r->activo) }}">{{ $r->activo->codigo }} · {{ $r->activo->nombre }}</a></dd></div>
-                <div><dt class="text-xs font-semibold uppercase text-slate-500">Recibido</dt><dd class="mt-1">{{ $r->created_at->timezone(App\Models\Operacion::ZONA)->format('d/m/Y H:i') }}</dd></div>
+                <div><dt class="text-xs font-semibold uppercase text-slate-500">Recibido</dt><dd class="mt-1">{{ $r->created_at->timezone(App\Support\Zona::ZONA)->format('d/m/Y H:i') }}</dd></div>
                 <div><dt class="text-xs font-semibold uppercase text-slate-500">Contacto</dt><dd class="mt-1">{{ $r->contacto ?? 'No indicado' }}</dd></div>
-                <div><dt class="text-xs font-semibold uppercase text-slate-500">Revisión</dt><dd class="mt-1">{{ $r->revisadoPor ? $r->revisadoPor->name.' · '.$r->revisado_at->timezone(App\Models\Operacion::ZONA)->format('d/m/Y H:i') : 'Pendiente' }}</dd></div>
+                <div><dt class="text-xs font-semibold uppercase text-slate-500">Revisión</dt><dd class="mt-1">{{ $r->revisadoPor ? $r->revisadoPor->name.' · '.$r->revisado_at->timezone(App\Support\Zona::ZONA)->format('d/m/Y H:i') : 'Pendiente' }}</dd></div>
             </dl>
             <p class="mt-4 whitespace-pre-line text-sm">{{ $r->descripcion }}</p>
             @if($r->motivo_decision)<p class="mt-3 text-sm text-slate-600"><strong>Observación:</strong> {{ $r->motivo_decision }}</p>@endif
@@ -36,7 +36,7 @@
                         @csrf
                         <h2 class="font-semibold">Crear mantenimiento correctivo</h2>
                         <select name="responsable_id" class="campo" aria-label="Operador responsable">@foreach($operadores as $o)<option value="{{ $o->id }}">{{ $o->name }} · {{ $o->rolDefinido()?->etiqueta() }}</option>@endforeach</select>
-                        <x-campo name="fecha_programada" type="date" label="Fecha programada" :value="now(App\Models\Operacion::ZONA)->toDateString()" bag="correctivo" />
+                        <x-campo name="fecha_programada" type="date" label="Fecha programada" :value="now(App\Support\Zona::ZONA)->toDateString()" bag="correctivo" />
                         <button class="boton w-full" type="submit">Crear correctivo y asignar</button>
                     </form>
                 @elseif($r->estado === App\Enums\EstadoReportePublico::EnAtencion)

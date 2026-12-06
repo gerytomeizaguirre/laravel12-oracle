@@ -38,10 +38,10 @@ class RegistrarLectura
 
     /**
      * @param  array{valor: mixed, medido_at: ?string, observaciones?: ?string, token_envio?: ?string}  $datos
-     * @param  bool  $autorizada  true cuando la acción que llama ya autorizó al actor (p. ej., la intervención)
+     * @param  bool  $autorizada  true cuando la acción que llama ya autorizó al actor
      */
     public function ejecutar(User $actor, Medidor $medidor, array $datos, OrigenLectura $origen = OrigenLectura::Manual,
-        ?int $operacionId = null, ?int $intervencionId = null, bool $autorizada = false): LecturaMedidor
+        bool $autorizada = false): LecturaMedidor
     {
         $token = isset($datos['token_envio']) && $datos['token_envio'] !== '' ? (string) $datos['token_envio'] : null;
         $observaciones = isset($datos['observaciones']) && trim((string) $datos['observaciones']) !== '' ? trim((string) $datos['observaciones']) : null;
@@ -51,7 +51,7 @@ class RegistrarLectura
         }
 
         try {
-            $lectura = DB::transaction(function () use ($actor, $medidor, $datos, $origen, $operacionId, $intervencionId, $autorizada, $token, $huella, $observaciones) {
+            $lectura = DB::transaction(function () use ($actor, $medidor, $datos, $origen, $autorizada, $token, $huella, $observaciones) {
                 $medidor = Medidor::query()->with(['variable', 'activoMedido'])->lockForUpdate()->findOrFail($medidor->id);
                 if (! $autorizada) {
                     Gate::forUser($actor)->authorize('registrarLectura', $medidor);
@@ -63,7 +63,7 @@ class RegistrarLectura
                     throw ValidationException::withMessages(['medidor_id' => 'La variable de medición está desactivada en el catálogo.']);
                 }
 
-                return $this->insertar($actor, $medidor, $datos['valor'], $datos['medido_at'] ?? null, $origen, $operacionId, $intervencionId, $observaciones, $token, $huella);
+                return $this->insertar($actor, $medidor, $datos['valor'], $datos['medido_at'] ?? null, $origen, $observaciones, $token, $huella);
             });
         } catch (UniqueConstraintViolationException $error) {
             if ($token !== null && ($previa = $this->reenvio($actor, $token, $huella)) !== null) {
@@ -81,8 +81,8 @@ class RegistrarLectura
      *
      * @param  list<string>  $motivosHeredados  CR-1: obligación de revisión independiente que hereda una corrección
      */
-    public function insertar(User $actor, Medidor $medidor, mixed $valor, ?string $medidoLocal, OrigenLectura $origen, ?int $operacionId,
-        ?int $intervencionId, ?string $observaciones, ?string $token = null, ?string $huella = null, ?int $corrige = null,
+    public function insertar(User $actor, Medidor $medidor, mixed $valor, ?string $medidoLocal, OrigenLectura $origen,
+        ?string $observaciones, ?string $token = null, ?string $huella = null, ?int $corrige = null,
         ?CarbonImmutable $medidoUtc = null, ?string $motivoCorreccion = null, array $motivosHeredados = []): LecturaMedidor
     {
         $normalizado = Medida::valor($valor, $medidor->variable->tipo === TipoVariableMedicion::Condicion);
@@ -106,7 +106,7 @@ class RegistrarLectura
             'medidor_id' => $medidor->id, 'activo_id' => $medidor->activo_id, 'valor' => $normalizado,
             'valor_equivalente' => $medidor->esUso() ? $medidor->equivalente($normalizado) : null,
             'medido_at' => $medido, 'registrado_at' => $registrado, 'registrado_por_id' => $actor->id, 'origen' => $origen,
-            'operacion_id' => $operacionId, 'intervencion_mantenimiento_id' => $intervencionId, 'estado' => $estado,
+            'estado' => $estado,
             'motivos_revision' => $motivos ?: null, 'corrige_lectura_id' => $corrige, 'motivo_correccion' => $motivoCorreccion, 'observaciones' => $observaciones,
             'token_envio' => $token, 'huella_envio' => $token ? $huella : null,
         ]);
@@ -117,7 +117,6 @@ class RegistrarLectura
                 'medidor_id' => $medidor->id, 'activo_id' => $medidor->activo_id, 'lectura_id' => $lectura->id, 'valor' => $normalizado,
                 'valor_equivalente' => $lectura->getAttributes()['valor_equivalente'], 'medido_at' => $medido->format('Y-m-d H:i:s'),
                 'estado' => $estado->value, 'motivos_revision' => $motivos, 'origen' => $origen->value, 'corrige_lectura_id' => $corrige,
-                'operacion_id' => $operacionId, 'intervencion_id' => $intervencionId,
             ]);
 
         if ($estado === EstadoLectura::EnRevision) {

@@ -7,11 +7,11 @@ use App\Actions\Proyectos\GestionHomologaciones;
 use App\Enums\EstadoCotizacion;
 use App\Enums\EstadoOrdenCompra;
 use App\Http\Controllers\Controller;
-use App\Models\Operacion;
 use App\Models\OrdenCompra;
 use App\Models\PresupuestoAnual;
 use App\Models\Proveedor;
 use App\Models\SolicitudCompra;
+use App\Support\Zona;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -41,7 +41,7 @@ class OrdenCompraController extends Controller
     {
         Gate::authorize('emitirOrden', $solicitud);
         $solicitud->load(['lineas.material:id,codigo,nombre', 'area:id,nombre', 'proceso:id,nombre']);
-        $anio = (int) now(Operacion::ZONA)->year;
+        $anio = (int) now(Zona::ZONA)->year;
         $presupuesto = PresupuestoAnual::query()->with(['asignaciones', 'movimientos', 'moneda'])->where('anio', $anio)->first();
 
         return view('ordenes-compra.crear', [
@@ -50,7 +50,7 @@ class OrdenCompraController extends Controller
                 ->filter(fn (Proveedor $p) => GestionHomologaciones::homologadoPara($p, (int) $solicitud->area_id, (int) $solicitud->proceso_id))->values(),
             'presupuesto' => $presupuesto,
             'cotizaciones' => $solicitud->cotizaciones()->with('proveedor:id,codigo,razon_social')->where('estado', EstadoCotizacion::Vigente)
-                ->whereDate('validez', '>=', now(Operacion::ZONA)->toDateString())->orderBy('total')->get(),
+                ->whereDate('validez', '>=', now(Zona::ZONA)->toDateString())->orderBy('total')->get(),
             'umbral' => (string) config('compras.umbral_cotizaciones'),
             'minimoCotizaciones' => (int) config('compras.minimo_cotizaciones'),
             'disponible' => $presupuesto?->asignaciones->firstWhere('area_id', $solicitud->area_id) ? $presupuesto->balanceArea((int) $solicitud->area_id)['disponible'] : null,

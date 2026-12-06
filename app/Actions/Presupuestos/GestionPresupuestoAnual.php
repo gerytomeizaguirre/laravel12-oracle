@@ -11,7 +11,6 @@ use App\Models\Mantenimiento;
 use App\Models\Moneda;
 use App\Models\MovimientoPresupuesto;
 use App\Models\PresupuestoAnual;
-use App\Models\Proyecto;
 use App\Models\User;
 use App\Support\Presupuestos\AvisosPresupuesto;
 use Illuminate\Support\Facades\DB;
@@ -22,7 +21,7 @@ use Illuminate\Validation\ValidationException;
  * Presupuesto anual por áreas:
  * - el Administrador crea el presupuesto del año y distribuye porcentajes (suma ≤ 100 %; el resto es saldo
  *   institucional no distribuido), con historial de cada cambio y su movimiento de asignación (no es efectivo);
- * - el Supervisor registra compromisos, gastos reales e ingresos de sus mantenimientos y proyectos contra el área;
+ * - el Supervisor registra compromisos, gastos reales e ingresos de sus mantenimientos contra el área;
  * - un gasto puede liquidar un compromiso (lo sustituye: no se descuenta dos veces) y nunca supera el disponible.
  */
 class GestionPresupuestoAnual
@@ -98,7 +97,7 @@ class GestionPresupuestoAnual
                     (new AsignacionPresupuestoArea)->forceFill(['presupuesto_anual_id' => $actual->id, 'area_id' => $areaId, 'porcentaje' => $nuevo])->save();
                 }
                 $this->historial($actor, $actual, $areaId, $asignacion ? 'asignacion.modificada' : 'asignacion.creada', $anterior, $nuevo, $montoAnterior, $montoNuevo, $motivo);
-                $this->movimiento($actor, $actual, $areaId, 'institucional', null, null, TipoMovimientoPresupuesto::Asignacion,
+                $this->movimiento($actor, $actual, $areaId, 'institucional', null, TipoMovimientoPresupuesto::Asignacion,
                     sprintf('Distribución %s %%%s', rtrim(rtrim(number_format($nuevo, 2, '.', ''), '0'), '.'), $motivo ? ' — '.$motivo : ''),
                     now()->toDateString(), ($montoNuevo - $montoAnterior) / 100);
                 $actual->unsetRelation('movimientos');
@@ -106,17 +105,17 @@ class GestionPresupuestoAnual
         });
     }
 
-    /** Compromiso, gasto real o ingreso real originado en un mantenimiento o un proyecto. */
-    public function registrarMovimiento(User $actor, Mantenimiento|Proyecto $origen, array $datos): MovimientoPresupuesto
+    /** Compromiso, gasto real o ingreso real originado en un mantenimiento. */
+    public function registrarMovimiento(User $actor, Mantenimiento $origen, array $datos): MovimientoPresupuesto
     {
-        Gate::forUser($actor)->authorize($origen instanceof Mantenimiento ? 'update' : 'gestionarObra', $origen);
+        Gate::forUser($actor)->authorize('update', $origen);
 
         $movimiento = DB::transaction(function () use ($actor, $origen, $datos) {
             $tipo = TipoMovimientoPresupuesto::from($datos['tipo']);
             if (! in_array($tipo, TipoMovimientoPresupuesto::operativos(), true)) {
                 throw ValidationException::withMessages(['tipo' => 'Tipo de movimiento no permitido.']);
             }
-            $areaId = $origen instanceof Mantenimiento ? $origen->areaId() : $origen->operacion?->area_id;
+            $areaId = $origen->areaId();
             if ($areaId === null) {
                 throw ValidationException::withMessages(['tipo' => 'El origen no tiene un área responsable.']);
             }
@@ -134,7 +133,7 @@ class GestionPresupuestoAnual
             if ($tipo === TipoMovimientoPresupuesto::Gasto && ! empty($datos['compromiso_origen_id'])) {
                 $compromiso = $presupuesto->movimientos->first(fn ($m) => $m->id === (int) $datos['compromiso_origen_id']
                     && $m->tipo === TipoMovimientoPresupuesto::Compromiso
-                    && ($origen instanceof Mantenimiento ? (int) $m->mantenimiento_id === $origen->id : (int) $m->proyecto_id === $origen->id));
+                    && (int) $m->mantenimiento_id === $origen->id);
                 if (! $compromiso) {
                     throw ValidationException::withMessages(['compromiso_origen_id' => 'El compromiso no corresponde a este origen.']);
                 }
@@ -149,12 +148,11 @@ class GestionPresupuestoAnual
                 throw ValidationException::withMessages(['monto' => 'El monto supera el saldo disponible del área ('
                     .PresupuestoAnual::formato($balance['disponible'], $presupuesto->moneda).').']);
             }
-            $movimiento = $this->movimiento($actor, $presupuesto, (int) $areaId, $origen instanceof Mantenimiento ? 'mantenimiento' : 'proyecto',
-                $origen instanceof Mantenimiento ? $origen->id : null, $origen instanceof Proyecto ? $origen->id : null, $tipo,
+            $movimiento = $this->movimiento($actor, $presupuesto, (int) $areaId, 'mantenimiento', $origen->id, $tipo,
                 $datos['descripcion'], $fecha, $centavos / 100, $compromisoId);
             EventoMantenimiento::registrar($actor, 'presupuesto.'.$tipo->value, $movimiento->referencia.' · '.$datos['descripcion'].' · '
                 .PresupuestoAnual::formato($centavos, $presupuesto->moneda),
-                $origen instanceof Mantenimiento ? ['mantenimiento_id' => $origen->id] : ['proyecto_id' => $origen->id]);
+                ['mantenimiento_id' => $origen->id]);
 
             return $movimiento;
         });
@@ -183,8 +181,8 @@ class GestionPresupuestoAnual
                 throw ValidationException::withMessages(['monto' => 'El área de origen no tiene saldo disponible suficiente.']);
             }
             $fecha = now()->toDateString();
-            $this->movimiento($actor, $actual, $desde, 'institucional', null, null, TipoMovimientoPresupuesto::Reasignacion, 'Reasignación (salida) — '.$motivo, $fecha, -$centavos / 100);
-            $this->movimiento($actor, $actual, $hacia, 'institucional', null, null, TipoMovimientoPresupuesto::Reasignacion, 'Reasignación (entrada) — '.$motivo, $fecha, $centavos / 100);
+            $this->movimiento($actor, $actual, $desde, 'institucional', null, TipoMovimientoPresupuesto::Reasignacion, 'Reasignación (salida) — '.$motivo, $fecha, -$centavos / 100);
+            $this->movimiento($actor, $actual, $hacia, 'institucional', null, TipoMovimientoPresupuesto::Reasignacion, 'Reasignación (entrada) — '.$motivo, $fecha, $centavos / 100);
             $this->historial($actor, $actual, $desde, 'reasignacion.salida', null, null, null, -$centavos, $motivo);
             $this->historial($actor, $actual, $hacia, 'reasignacion.entrada', null, null, null, $centavos, $motivo);
         });
@@ -213,19 +211,19 @@ class GestionPresupuestoAnual
                 throw ValidationException::withMessages(['monto' => 'Solo se puede retirar el saldo disponible del área ('
                     .PresupuestoAnual::formato($retirable, $actual->moneda).'); lo comprometido y lo gastado se conservan.']);
             }
-            $this->movimiento($actor, $actual, $areaId, 'institucional', null, null, TipoMovimientoPresupuesto::Reasignacion,
+            $this->movimiento($actor, $actual, $areaId, 'institucional', null, TipoMovimientoPresupuesto::Reasignacion,
                 ($centavos === $retirable ? 'Retiro del saldo disponible' : 'Reducción de la asignación').' (vuelve al saldo institucional) — '.$motivo,
                 now()->toDateString(), -$centavos / 100);
             $this->historial($actor, $actual, $areaId, 'asignacion.retirada', null, null, null, -$centavos, $motivo);
         });
     }
 
-    private function movimiento(User $actor, PresupuestoAnual $p, ?int $areaId, string $origen, ?int $mantenimientoId, ?int $proyectoId,
+    private function movimiento(User $actor, PresupuestoAnual $p, ?int $areaId, string $origen, ?int $mantenimientoId,
         TipoMovimientoPresupuesto $tipo, string $descripcion, string $fecha, float $monto, ?int $compromisoId = null): MovimientoPresupuesto
     {
         $m = new MovimientoPresupuesto;
         $m->forceFill(['presupuesto_anual_id' => $p->id, 'area_id' => $areaId, 'origen' => $origen, 'mantenimiento_id' => $mantenimientoId,
-            'proyecto_id' => $proyectoId, 'tipo' => $tipo, 'descripcion' => mb_substr($descripcion, 0, 255), 'fecha' => $fecha,
+            'tipo' => $tipo, 'descripcion' => mb_substr($descripcion, 0, 255), 'fecha' => $fecha,
             'monto' => number_format($monto, 2, '.', ''), 'moneda_id' => $p->moneda_id, 'compromiso_origen_id' => $compromisoId,
             'registrado_por_id' => $actor->id])->save();
         $m->forceFill(['referencia' => sprintf('MP-%d-%06d', $p->anio, $m->id)])->save();

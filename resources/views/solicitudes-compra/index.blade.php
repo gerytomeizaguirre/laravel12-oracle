@@ -48,7 +48,7 @@
                     <td class="text-sm">{{ $s->proceso?->nombre }}<span class="block text-xs text-slate-500">{{ $s->area?->nombre }}</span></td>
                     <td class="text-sm">{{ $s->solicitante?->name }}</td>
                     <td class="text-sm">{{ $s->lineas_count }}</td>
-                    <td class="text-sm">{{ $s->created_at?->timezone(App\Models\Operacion::ZONA)->format('d/m/Y') }}</td>
+                    <td class="text-sm">{{ $s->created_at?->timezone(App\Support\Zona::ZONA)->format('d/m/Y') }}</td>
                     <td><span class="rounded-full px-2 py-0.5 text-xs font-semibold {{ $s->estado->clase() }}">{{ $s->estado->etiqueta() }}</span></td>
                 </tr>
             @empty

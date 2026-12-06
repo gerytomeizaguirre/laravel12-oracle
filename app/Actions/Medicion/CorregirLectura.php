@@ -6,10 +6,8 @@ use App\Actions\Seguridad\RegistrarAuditoria;
 use App\Enums\EstadoLectura;
 use App\Enums\OrigenLectura;
 use App\Models\AlertaCondicion;
-use App\Models\CicloMantenimiento;
 use App\Models\LecturaMedidor;
 use App\Models\Medidor;
-use App\Models\OcurrenciaMantenimiento;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -19,7 +17,7 @@ use Illuminate\Validation\ValidationException;
  * D-03 §2.4: corrección auditable. El Supervisor del proceso registra una lectura NUEVA que sustituye a la original;
  * la original pasa a «corregida» con el motivo y se conserva intacta. La nueva se evalúa como cualquier lectura (puede
  * quedar en revisión, y entonces la revisa otro Supervisor). No se corrige una lectura que ya produjo efectos
- * trazables: referencia de un ciclo, hito de una ocurrencia o alerta de condición.
+ * trazables: las que forman parte de una alerta de condición.
  *
  * CR-1 (D4-6): solo se corrige una lectura válida o devuelta por el revisor; una pendiente de revisión independiente no
  * se retira de la bandeja corrigiéndola. La original conserva intacta su decisión de revisión (revisor, fecha y motivo);
@@ -45,11 +43,9 @@ class CorregirLectura
             $medidor = Medidor::query()->with(['variable', 'activoMedido.proceso'])->lockForUpdate()->findOrFail($original->medidor_id);
             $original = LecturaMedidor::query()->lockForUpdate()->findOrFail($original->id);
             Gate::forUser($actor)->authorize('corregir', $original);
-            $usada = CicloMantenimiento::query()->where('lectura_referencia_id', $original->id)->exists()
-                || OcurrenciaMantenimiento::query()->where('lectura_medidor_id', $original->id)->exists()
-                || AlertaCondicion::query()->where('lectura_medidor_id', $original->id)->orWhere('ultima_lectura_id', $original->id)->exists();
+            $usada = AlertaCondicion::query()->where('lectura_medidor_id', $original->id)->orWhere('ultima_lectura_id', $original->id)->exists();
             if ($usada) {
-                throw ValidationException::withMessages(['valor' => 'La lectura ya es referencia de un ciclo, hito de una ocurrencia o parte de una alerta: no se corrige, para conservar la trazabilidad. Registra una lectura nueva o, si es una referencia, aprueba otra en el plan.']);
+                throw ValidationException::withMessages(['valor' => 'La lectura es parte de una alerta de condición: no se corrige, para conservar la trazabilidad. Registra una lectura nueva.']);
             }
             $afectadas = LecturaMedidor::query()->whereKey($original->id)
                 ->whereIn('estado', [EstadoLectura::Valida->value, EstadoLectura::Devuelta->value])
@@ -58,7 +54,7 @@ class CorregirLectura
                 throw ValidationException::withMessages(['valor' => 'La lectura cambió mientras la corregías. Actualiza la página.']);
             }
             $nueva = $this->registrar->insertar($actor, $medidor, $datos['valor'] ?? null, $datos['medido_at'] ?? null, OrigenLectura::Correccion,
-                $original->operacion_id, null, isset($datos['observaciones']) && trim((string) $datos['observaciones']) !== '' ? trim((string) $datos['observaciones']) : null,
+                isset($datos['observaciones']) && trim((string) $datos['observaciones']) !== '' ? trim((string) $datos['observaciones']) : null,
                 corrige: $original->id, motivoCorreccion: $motivo, motivosHeredados: $this->obligacionHeredada($original));
             $this->auditoria->registrarMedicion('lectura_medidor.corregida', 'lectura_medidor', $original->id, $actor, ['estado', 'correccion'], [
                 'lectura_id' => $nueva->id, 'corrige_lectura_id' => $original->id, 'medidor_id' => $medidor->id, 'motivo_correccion' => $motivo,

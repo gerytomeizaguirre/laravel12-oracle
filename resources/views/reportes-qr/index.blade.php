@@ -16,7 +16,7 @@
                 <tr><td class="px-4 py-3 font-mono"><a class="enlace" href="{{ route('reportes-qr.show', $r) }}">{{ $r->codigo }}</a></td>
                     <td class="px-4 py-3">{{ $r->activo?->codigo }} · {{ $r->activo?->nombre }}</td>
                     <td class="px-4 py-3">{{ \Illuminate\Support\Str::limit($r->descripcion, 80) }}</td>
-                    <td class="px-4 py-3">{{ $r->created_at->timezone(App\Models\Operacion::ZONA)->format('d/m/Y H:i') }}</td>
+                    <td class="px-4 py-3">{{ $r->created_at->timezone(App\Support\Zona::ZONA)->format('d/m/Y H:i') }}</td>
                     <td class="px-4 py-3">{{ $r->estado->etiqueta() }}</td>
                     <td class="px-4 py-3">@if($r->mantenimiento)<a class="enlace" href="{{ route('mantenimientos.show', $r->mantenimiento) }}">{{ $r->mantenimiento->codigo }}</a>@else — @endif</td></tr>
             @empty

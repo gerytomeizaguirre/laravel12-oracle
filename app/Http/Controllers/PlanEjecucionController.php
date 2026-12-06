@@ -5,9 +5,9 @@ namespace App\Http\Controllers;
 use App\Enums\EstadoTareaTrabajo;
 use App\Models\InfraestructuraCritica;
 use App\Models\Mantenimiento;
-use App\Models\Operacion;
 use App\Models\ProyectoInfraestructura;
 use App\Models\TareaTrabajo;
+use App\Support\Zona;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
@@ -24,7 +24,7 @@ class PlanEjecucionController extends Controller
         abort_unless($actor->puedeAcceder() && $actor->rolDefinido() !== null, 403);
         $f = $request->validate(['desde' => ['nullable', 'date_format:Y-m-d'], 'hasta' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:desde'],
             'infraestructura' => ['nullable', 'integer']]);
-        $hoy = CarbonImmutable::parse(Operacion::hoy());
+        $hoy = CarbonImmutable::parse(Zona::hoy());
         $desde = isset($f['desde']) ? CarbonImmutable::parse($f['desde']) : $hoy->subDays(7);
         $hasta = isset($f['hasta']) ? CarbonImmutable::parse($f['hasta']) : $hoy->addDays(30);
         $infra = isset($f['infraestructura']) ? (int) $f['infraestructura'] : null;

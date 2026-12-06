@@ -1,4 +1,4 @@
-@php($zona = \App\Models\Operacion::ZONA)
+@php($zona = \App\Support\Zona::ZONA)
 <x-layouts.cuenta :title="'Medición · '.$activo->codigo" seccion="Activos y equipos">
     <a class="enlace text-sm" href="{{ route('activos.show', $activo) }}">Volver a la ficha del activo</a>
     <div class="mb-6 mt-5">

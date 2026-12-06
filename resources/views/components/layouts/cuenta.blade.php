@@ -113,7 +113,7 @@
                                         <button type="submit" class="block w-full rounded-md text-left">
                                             <span class="block font-semibold text-slate-900">{{ $aviso->data['titulo'] ?? 'Notificación' }}</span>
                                             <span class="block break-words text-slate-600">{{ \Illuminate\Support\Str::limit($aviso->data['mensaje'] ?? '', 110) }}</span>
-                                            <span class="mt-1 block text-xs text-slate-500"><time datetime="{{ $aviso->created_at->toIso8601String() }}" title="{{ $aviso->created_at->timezone(\App\Models\Operacion::ZONA)->format('d/m/Y H:i') }}">{{ $aviso->created_at->locale('es')->diffForHumans() }}</time> · {{ $leida ? 'Leída' : 'Sin leer' }}</span>
+                                            <span class="mt-1 block text-xs text-slate-500"><time datetime="{{ $aviso->created_at->toIso8601String() }}" title="{{ $aviso->created_at->timezone(\App\Support\Zona::ZONA)->format('d/m/Y H:i') }}">{{ $aviso->created_at->locale('es')->diffForHumans() }}</time> · {{ $leida ? 'Leída' : 'Sin leer' }}</span>
                                         </button>
                                     </form>
                                     @unless($leida)

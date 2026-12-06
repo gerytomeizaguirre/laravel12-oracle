@@ -33,8 +33,6 @@
                         <p class="mt-1 text-xs text-slate-500">{{ $relacion ? ($relacion->pivot->activo ? 'Habilitado' : 'Retirado; se conserva el registro') : 'No habilitado' }}@if($proceso->dependientes_count > 0) · {{ $proceso->dependientes_count }} {{ (int) $proceso->dependientes_count === 1 ? 'activo registrado' : 'activos registrados' }}@endif</p></div>
                     @if($relacion?->pivot->activo && $proceso->dependientes_count > 0)
                         <p class="max-w-xs text-right text-xs text-slate-600">No se puede retirar: hay activos que dependen de esta relación.</p>
-                    @elseif($relacion?->pivot->activo && $proceso->reglas_catalogo_count > 0)
-                        <p class="max-w-xs text-right text-xs text-slate-600">No se puede retirar: hay reglas vigentes del catálogo de actividades para este tipo en el proceso.</p>
                     @elseif($relacion?->pivot->activo)
                         <form method="POST" action="{{ route('tipos-activo.procesos.retirar', [$tipo, $proceso]) }}" data-confirmar="¿Retirar {{ $tipo->codigo }} del proceso {{ $proceso->codigo }}? Dejará de ofrecerse para nuevos activos de ese proceso.">
                             @csrf @method('PATCH')<button type="submit" class="enlace">Retirar</button>

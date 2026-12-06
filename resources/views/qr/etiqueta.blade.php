@@ -1,6 +1,6 @@
 <x-layouts.cuenta :title="'Código QR de '.$ficha->codigo" seccion="Activos y equipos">
     @php
-        $zona = App\Models\Operacion::ZONA;
+        $zona = App\Support\Zona::ZONA;
         $rutaFicha = route('activos.show', $ficha);
     @endphp
     <p class="mb-4 text-sm text-slate-500">

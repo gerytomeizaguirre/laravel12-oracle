@@ -40,12 +40,6 @@ class RegistroTiempo extends Model
         return $this->belongsTo(Mantenimiento::class)->withTrashed();
     }
 
-    /** @return BelongsTo<Proyecto, $this> */
-    public function proyecto(): BelongsTo
-    {
-        return $this->belongsTo(Proyecto::class);
-    }
-
     /** @return BelongsTo<User, $this> */
     public function anuladoPor(): BelongsTo
     {
@@ -63,13 +57,13 @@ class RegistroTiempo extends Model
         return (int) max(0, floor($this->inicio->diffInSeconds($this->fin ?? now(), true) / 60));
     }
 
-    /** Área de la que depende el trabajo: la del activo del mantenimiento o la de la orden del proyecto. */
+    /** Área de la que depende el trabajo: la del activo del mantenimiento o la de la infraestructura del proyecto. */
     public function areaId(): ?int
     {
         if ($this->mantenimiento !== null) {
             return $this->mantenimiento->areaId();
         }
-        $area = $this->proyecto?->operacion?->area_id;
+        $area = $this->tarea?->proyectoInfraestructura?->infraestructura?->area_id;
 
         return $area === null ? null : (int) $area;
     }
@@ -82,7 +76,7 @@ class RegistroTiempo extends Model
 
     /**
      * Cada persona ve sus tramos. Supervisor, Auditor y Administrador ven además los del trabajo que pueden consultar
-     * (Mantenimiento::visiblePara y Proyecto::visiblePara). El Operador ve solo los suyos.
+     * (Mantenimiento::visiblePara y las tareas de proyectos que puede consultar). El Operador ve solo los suyos.
      *
      * @param  Builder<RegistroTiempo>  $consulta
      */
@@ -94,7 +88,8 @@ class RegistroTiempo extends Model
             Rol::Supervisor, Rol::Auditor => $consulta->where(fn (Builder $q) => $q->where('registros_tiempo.user_id', $actor->id)
                 ->orWhereIn('registros_tiempo.mantenimiento_id', Mantenimiento::query()->withTrashed()->visiblePara($actor)->select('mantenimientos.id'))
                 ->orWhere(fn (Builder $p) => $p->whereNull('registros_tiempo.mantenimiento_id')
-                    ->whereIn('registros_tiempo.proyecto_id', Proyecto::query()->visiblePara($actor)->select('proyectos.id')))),
+                    ->whereIn('registros_tiempo.tarea_trabajo_id', TareaTrabajo::query()->whereNotNull('proyecto_infraestructura_id')
+                        ->visiblePara($actor)->select('tareas_trabajo.id')))),
             Rol::Operador => $consulta->where('registros_tiempo.user_id', $actor->id),
             default => $consulta->whereRaw('1 = 0'),
         };

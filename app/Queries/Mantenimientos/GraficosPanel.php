@@ -9,9 +9,9 @@ use App\Enums\Rol;
 use App\Enums\TipoMantenimiento;
 use App\Models\Activo;
 use App\Models\Mantenimiento;
-use App\Models\Operacion;
 use App\Models\TareaTrabajo;
 use App\Models\User;
+use App\Support\Zona;
 
 /**
  * Fase 2 (D): series de los gráficos del panel de control. Todas parten de los mismos alcances de consulta que los
@@ -23,7 +23,7 @@ class GraficosPanel
     /** @return array{estados: list<array{etiqueta: string, valor: int, clave: string}>, tipos: list<array{etiqueta: string, valor: int, clave: string}>, tareas: array{completadas: int, al_dia: int, atrasadas: int, propias: bool}, criticidad: list<array{etiqueta: string, valor: int, clave: string}>|null, agenda: array{hoy: int, proximas: int}|null} */
     public function consultar(User $actor): array
     {
-        $hoy = now(Operacion::ZONA)->toDateString();
+        $hoy = now(Zona::ZONA)->toDateString();
 
         $porEstado = Mantenimiento::query()->visiblePara($actor)->selectRaw('estado, count(*) as total')->groupBy('estado')->pluck('total', 'estado');
         $estados = array_map(fn (EstadoMantenimiento $e) => ['clave' => $e->value, 'etiqueta' => $e->etiqueta(), 'valor' => (int) ($porEstado[$e->value] ?? 0)],
@@ -61,7 +61,7 @@ class GraficosPanel
             $agenda = [
                 'hoy' => (clone $propiasPendientes)->whereDate('fecha_prevista', $hoy)->count(),
                 'proximas' => (clone $propiasPendientes)->whereDate('fecha_prevista', '>', $hoy)
-                    ->whereDate('fecha_prevista', '<=', now(Operacion::ZONA)->addDays(7)->toDateString())->count(),
+                    ->whereDate('fecha_prevista', '<=', now(Zona::ZONA)->addDays(7)->toDateString())->count(),
             ];
         }
 

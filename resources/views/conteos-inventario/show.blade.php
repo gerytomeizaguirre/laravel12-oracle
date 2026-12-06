@@ -5,7 +5,7 @@
         <p class="antetitulo">Gestión de inventario · <a class="enlace" href="{{ route('conteos-inventario.index') }}">Conteos físicos</a></p>
         <h1 class="titulo-pagina flex flex-wrap items-center gap-3">{{ $conteo->codigo }}
             <span class="rounded-full px-3 py-1 text-xs font-semibold uppercase {{ $conteo->estado->clase() }}">{{ $conteo->estado->etiqueta() }}</span></h1>
-        <p class="mt-2 text-sm text-slate-500">{{ $conteo->area?->nombre }} · {{ $conteo->almacen ? $conteo->almacen->codigo.' '.$conteo->almacen->nombre : 'toda el área' }} · abrió {{ $conteo->creadoPor?->name }} el {{ $conteo->created_at?->timezone(App\Models\Operacion::ZONA)->format('d/m/Y H:i') }}
+        <p class="mt-2 text-sm text-slate-500">{{ $conteo->area?->nombre }} · {{ $conteo->almacen ? $conteo->almacen->codigo.' '.$conteo->almacen->nombre : 'toda el área' }} · abrió {{ $conteo->creadoPor?->name }} el {{ $conteo->created_at?->timezone(App\Support\Zona::ZONA)->format('d/m/Y H:i') }}
             @if($conteo->presentadoPor) · presentó {{ $conteo->presentadoPor->name }}@endif @if($conteo->decididoPor) · {{ $conteo->estado === App\Enums\EstadoConteo::Aprobado ? 'aprobó' : 'anuló' }} {{ $conteo->decididoPor->name }}@endif</p>
         @if($conteo->motivo)<p class="mt-2 rounded-lg bg-orange-50 p-3 text-sm text-orange-900">{{ $conteo->motivo }}</p>@endif
     </div>

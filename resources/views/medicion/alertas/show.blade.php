@@ -1,4 +1,4 @@
-@php($zona = \App\Models\Operacion::ZONA)
+@php($zona = \App\Support\Zona::ZONA)
 @php($d = $alerta->variable->decimales)
 <x-layouts.cuenta :title="'Alerta de condición · '.$alerta->activoMedido->codigo" seccion="Activos y equipos">
     <a class="enlace text-sm" href="{{ route('alertas-condicion.index') }}">Volver a las alertas</a>
@@ -16,7 +16,7 @@
             <div><dt class="text-xs font-semibold uppercase text-slate-500">Lecturas fuera de rango asociadas</dt><dd class="mt-1">{{ $alerta->lecturas_asociadas }}</dd></div>
             @if($alerta->decididaPor)
                 <div><dt class="text-xs font-semibold uppercase text-slate-500">Decisión</dt><dd class="mt-1">{{ $alerta->decididaPor->name }}, {{ $alerta->decidida_at->setTimezone($zona)->format('d/m/Y H:i') }}
-                    @if($alerta->ticket) · ticket {{ $alerta->ticket->codigo }}@endif @if($alerta->operacion) · orden {{ $alerta->operacion->codigo }}@endif</dd></div>
+                    @if($alerta->ticket) · ticket {{ $alerta->ticket->codigo }}@endif</dd></div>
             @endif
         </dl>
     </section>
@@ -53,7 +53,6 @@
                     <select id="decision" name="decision" class="campo" required>
                         <option value="descartar" @selected(old('decision') === 'descartar')>Descartar con justificación</option>
                         <option value="ticket" @selected(old('decision') === 'ticket')>Vincular un ticket existente</option>
-                        <option value="orden" @selected(old('decision') === 'orden')>Vincular una orden correctiva existente</option>
                     </select></div>
                 <x-campo name="vinculo_id" type="number" label="N.º interno del ticket u orden (si se vincula)" min="1" step="1" />
                 <div class="sm:col-span-2"><label for="motivo" class="mb-2 block text-sm font-medium">Justificación</label>

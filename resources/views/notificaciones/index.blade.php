@@ -52,7 +52,7 @@
                             <p class="flex flex-wrap items-center gap-2 text-xs font-semibold text-slate-500"><span class="uppercase tracking-wide">{{ $tipos[$aviso->type] ?? 'Aviso' }}</span> @unless($leida)<span class="etiqueta etiqueta-info">Sin leer</span>@else<span class="etiqueta etiqueta-neutra">Leída</span>@endunless</p>
                             <p class="mt-1 font-semibold">{{ $aviso->data['titulo'] ?? 'Notificación' }}</p>
                             <p class="break-words text-sm text-slate-700">{{ $aviso->data['mensaje'] ?? '' }}</p>
-                            <p class="mt-1 text-xs text-slate-500"><time datetime="{{ $aviso->created_at->toIso8601String() }}">{{ $aviso->created_at->timezone(\App\Models\Operacion::ZONA)->format('d/m/Y H:i') }}</time> · {{ $aviso->created_at->locale('es')->diffForHumans() }}</p>
+                            <p class="mt-1 text-xs text-slate-500"><time datetime="{{ $aviso->created_at->toIso8601String() }}">{{ $aviso->created_at->timezone(\App\Support\Zona::ZONA)->format('d/m/Y H:i') }}</time> · {{ $aviso->created_at->locale('es')->diffForHumans() }}</p>
                         </div>
                         <div class="flex flex-wrap gap-2">
                             <form method="POST" action="{{ route('notificaciones.abrir', $aviso->id) }}">@csrf

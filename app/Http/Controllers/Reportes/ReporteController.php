@@ -6,9 +6,7 @@ use App\Actions\Seguridad\RegistrarAuditoria;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Reportes\ConsultarReporteSolicitud;
 use App\Models\Area;
-use App\Models\Operacion;
 use App\Models\Proceso;
-use App\Models\Proyecto;
 use App\Models\User;
 use App\Support\Concurrencia\LecturaConsistente;
 use App\Support\Reportes\CatalogoReportes;
@@ -18,6 +16,7 @@ use App\Support\Reportes\DocumentoReporte;
 use App\Support\Reportes\GeneradorPdf;
 use App\Support\Reportes\GeneradorXlsx;
 use App\Support\Reportes\ResolverFiltrosReporte;
+use App\Support\Zona;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Response;
@@ -57,11 +56,10 @@ class ReporteController extends Controller
         return view('reportes.index', [
             'disponibles' => $disponibles, 'reporte' => $reporte, 'filtros' => $filtros, 'columnas' => $reporte->columnas($actor),
             'paginas' => $paginas, 'totales' => $totales, 'descripcionFiltros' => $filtros->descripcion($reporte),
-            'alcance' => CatalogoReportes::alcance($actor), 'generado' => CarbonImmutable::now(Operacion::ZONA),
+            'alcance' => CatalogoReportes::alcance($actor), 'generado' => CarbonImmutable::now(Zona::ZONA),
             'exportar' => fn (string $formato) => route('reportes.exportar', ['reporte' => $clave, 'formato' => $formato] + $filtros->consulta()),
             'areas' => in_array('area', $reporte->filtros(), true) ? Area::query()->visiblePara($actor)->orderBy('nombre')->get(['id', 'codigo', 'nombre']) : collect(),
             'procesos' => in_array('proceso', $reporte->filtros(), true) ? Proceso::query()->visiblePara($actor)->orderBy('nombre')->get(['id', 'area_id', 'codigo', 'nombre']) : collect(),
-            'proyectos' => in_array('proyecto', $reporte->filtros(), true) ? Proyecto::query()->visiblePara($actor)->orderBy('codigo')->get(['id', 'codigo']) : collect(),
         ]);
     }
 

@@ -1,4 +1,4 @@
-@php($zona = \App\Models\Operacion::ZONA)
+@php($zona = \App\Support\Zona::ZONA)
 @php($condicion = $medidor->variable->tipo === \App\Enums\TipoVariableMedicion::Condicion)
 <x-layouts.cuenta :title="'Medidor · '.$medidor->nombre" seccion="Activos y equipos">
     <a class="enlace text-sm" href="{{ route('medicion.show', $medidor->activo_id) }}">Volver a la medición del activo</a>

@@ -10,8 +10,8 @@ use App\Models\InfraestructuraCritica;
 use App\Models\LecturaMedidor;
 use App\Models\Mantenimiento;
 use App\Models\Medidor;
-use App\Models\Operacion;
 use App\Models\User;
+use App\Support\Zona;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -76,7 +76,7 @@ class RiesgoPredictivoTest extends TestCase
         $this->assertEqualsWithDelta(20.0, $resultado['dias_hasta'], 0.01);
         $this->assertEqualsWithDelta(0.0, $resultado['error_dias'], 0.01);
         $aviso = AvisoRiesgo::query()->sole();
-        $this->assertSame([AvisoRiesgo::ABIERTO, now(Operacion::ZONA)->addDays(20)->toDateString()], [$aviso->estado, $aviso->fecha_estimada->toDateString()]);
+        $this->assertSame([AvisoRiesgo::ABIERTO, now(Zona::ZONA)->addDays(20)->toDateString()], [$aviso->estado, $aviso->fecha_estimada->toDateString()]);
         $this->assertSame(0, Mantenimiento::query()->count());
 
         // Reevaluar actualiza el mismo aviso abierto.

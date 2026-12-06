@@ -4,12 +4,10 @@ namespace Tests\Feature\Infraestructura;
 
 use App\Models\Activo;
 use App\Models\Area;
-use App\Models\CatalogoActividad;
 use App\Models\InfraestructuraCritica;
 use App\Models\Mantenimiento;
-use App\Models\Operacion;
 use App\Models\User;
-use App\Models\VersionCatalogoActividad;
+use App\Support\Zona;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -35,7 +33,7 @@ class CrudMantenimientosFase2Test extends TestCase
     {
         parent::setUp();
         $this->withoutVite();
-        $this->travelTo(CarbonImmutable::create(2026, 3, 2, 9, 0, 0, Operacion::ZONA));
+        $this->travelTo(CarbonImmutable::create(2026, 3, 2, 9, 0, 0, Zona::ZONA));
         $this->admin = User::factory()->administrador()->create();
         $area = Area::factory()->create();
         $otra = Area::factory()->create();
@@ -62,27 +60,6 @@ class CrudMantenimientosFase2Test extends TestCase
             'nombre' => 'Trabajo '.$tipo, 'periodicidad' => 'mensual', 'fecha_programada' => '2026-03-10'])->assertSessionHasNoErrors();
 
         return Mantenimiento::query()->latest('id')->firstOrFail();
-    }
-
-    public function test_formulario_y_ficha_con_plan_del_catalogo_usan_su_version_actual(): void
-    {
-        // Con una plantilla activa, la carga de la versión actual (latestOfMany) con columnas sin tabla era ambigua
-        // en MySQL y SQLite: el formulario de alta y la ficha respondían 500.
-        $plan = new CatalogoActividad;
-        $plan->forceFill(['codigo' => 'PM-TAB', 'activo' => true])->save();
-        foreach ([1 => 'Revisión de tablero v1', 2 => 'Revisión de tablero v2'] as $numero => $nombre) {
-            $version = new VersionCatalogoActividad;
-            $version->forceFill(['catalogo_actividad_id' => $plan->id, 'numero' => $numero, 'nombre' => $nombre, 'periodicidad' => 'bajo_demanda',
-                'evidencia_requerida' => false])->save();
-            $version->criterios()->forceCreate(['orden' => 1, 'descripcion' => 'Ajustar bornes', 'obligatorio' => true]);
-        }
-        foreach (['preventivo', 'correctivo', 'predictivo'] as $tipo) {
-            $this->actingAs($this->supervisor)->get(route('mantenimientos.create', ['tipo' => $tipo]))->assertOk()
-                ->assertSee('PM-TAB · Revisión de tablero v2')->assertDontSee('Revisión de tablero v1');
-        }
-        $m = $this->crear('preventivo', ['catalogo_actividad_id' => $plan->id]);
-        $this->assertSame($plan->id, $m->catalogo_actividad_id);
-        $this->actingAs($this->supervisor)->get(route('mantenimientos.show', $m))->assertOk()->assertSee('Revisión de tablero v2');
     }
 
     public function test_nuevo_mantenimiento_elige_primero_el_tipo(): void

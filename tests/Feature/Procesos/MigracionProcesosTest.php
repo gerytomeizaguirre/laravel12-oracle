@@ -2,10 +2,6 @@
 
 namespace Tests\Feature\Procesos;
 
-use App\Models\Actividad;
-use App\Models\Recurso;
-use App\Models\Reserva;
-use App\Models\Tarea;
 use App\Models\User;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
@@ -23,10 +19,13 @@ class MigracionProcesosTest extends TestCase
                 $this->artisan('migrate', ['--path' => 'database/migrations/'.basename($archivo)])->assertSuccessful();
             }
         }
-        $actividad = Actividad::factory()->create();
-        Tarea::factory()->create(['actividad_id' => $actividad->id]);
-        $recurso = Recurso::factory()->en($actividad->operacion->area)->create();
-        Reserva::factory()->para($recurso, $actividad->operacion)->create(['actividad_id' => $actividad->id]);
+        // Filas previas insertadas directamente: los modelos de órdenes, actividades y recursos ya no existen. Las tablas
+        // de esos módulos siguen en esta etapa de la historia y se comparan igual (esquema y filas).
+        $responsable = DB::table('users')->insertGetId(['name' => 'Supervisora', 'email' => 'sup@ejemplo.test', 'password' => 'x',
+            'rol' => 'supervisor', 'activo' => true, 'created_at' => now(), 'updated_at' => now()]);
+        $area = DB::table('areas')->insertGetId(['codigo' => 'AREA-01', 'nombre' => 'Área previa', 'activo' => true,
+            'responsable_id' => $responsable, 'created_at' => now(), 'updated_at' => now()]);
+        DB::table('area_supervisor')->insert(['area_id' => $area, 'user_id' => $responsable]);
         DB::table('eventos_auditoria')->insert(['accion' => 'anterior.conservada', 'campos' => '[]', 'created_at' => now()]);
         $tablas = ['users', 'areas', 'area_supervisor', 'operaciones', 'actividades', 'tareas', 'evidencias', 'recursos', 'reservas_recursos', 'eventos_auditoria'];
         $antes = [];
@@ -42,9 +41,9 @@ class MigracionProcesosTest extends TestCase
         $this->assertDatabaseCount('subareas', 0);
         $this->assertDatabaseCount('proceso_usuario', 0);
         // Datos NUEVOS descartables únicamente en :memory:, para probar orden del down y FK.
-        $p = DB::table('procesos')->insertGetId(['codigo' => 'PR-01', 'nombre' => 'Proceso', 'area_id' => $actividad->operacion->area_id]);
+        $p = DB::table('procesos')->insertGetId(['codigo' => 'PR-01', 'nombre' => 'Proceso', 'area_id' => $area]);
         DB::table('subareas')->insert(['proceso_id' => $p, 'codigo' => 'SUB-01', 'nombre' => 'Subárea']);
-        DB::table('proceso_usuario')->insert(['proceso_id' => $p, 'user_id' => $actividad->responsable_id]);
+        DB::table('proceso_usuario')->insert(['proceso_id' => $p, 'user_id' => $responsable]);
         $this->artisan('migrate:rollback', ['--path' => self::RUTA, '--step' => 1])->assertSuccessful();
         foreach (['procesos', 'subareas', 'proceso_usuario'] as $tabla) {
             $this->assertFalse(Schema::hasTable($tabla));

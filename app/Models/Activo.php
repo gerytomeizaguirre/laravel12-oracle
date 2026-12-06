@@ -25,12 +25,6 @@ class Activo extends Model
             'token_publico_revocado_at' => 'datetime'];
     }
 
-    /** Órdenes de trabajo (operaciones) asociadas al activo (M5.1). */
-    public function operaciones(): HasMany
-    {
-        return $this->hasMany(Operacion::class, 'activo_id');
-    }
-
     public function periodosIndisponibilidad(): HasMany
     {
         return $this->hasMany(PeriodoIndisponibilidad::class);

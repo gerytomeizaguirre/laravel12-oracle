@@ -17,7 +17,13 @@ class MigracionTicketsM71Test extends TestCase
     public function test_migracion_aditiva_unicidad_relaciones_y_reversion_protegida(): void
     {
         $ruta = 'database/migrations/2027_02_01_000001_crear_tickets_m71.php';
-        $this->artisan('migrate')->assertSuccessful(); // TestCase fuerza SQLite :memory:.
+        // Se migra la historia hasta M7.1 incluida (TestCase fuerza SQLite :memory:): las migraciones posteriores retiran
+        // tablas del ciclo anterior de tickets y no se revierten.
+        foreach (glob(database_path('migrations/*.php')) as $archivo) {
+            if (strcmp(basename($archivo), '2027_02_01_000002') < 0) {
+                $this->artisan('migrate', ['--path' => 'database/migrations/'.basename($archivo)])->assertSuccessful();
+            }
+        }
         $this->assertTrue(Schema::hasTable('tickets'));
         $this->assertTrue(Schema::hasTable('asignaciones_ticket'));
         $usuario = User::factory()->create();

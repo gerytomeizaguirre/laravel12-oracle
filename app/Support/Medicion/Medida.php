@@ -2,7 +2,7 @@
 
 namespace App\Support\Medicion;
 
-use App\Models\Operacion;
+use App\Support\Zona;
 use Brick\Math\BigDecimal;
 use Brick\Math\RoundingMode;
 use Carbon\CarbonImmutable;
@@ -67,7 +67,7 @@ final class Medida
         if ($local === null || preg_match('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/', $local) !== 1) {
             return null;
         }
-        $instante = CarbonImmutable::createFromFormat('!Y-m-d\TH:i', $local, Operacion::ZONA);
+        $instante = CarbonImmutable::createFromFormat('!Y-m-d\TH:i', $local, Zona::ZONA);
 
         return $instante === false || $instante->format('Y-m-d\TH:i') !== $local ? null : $instante->utc();
     }

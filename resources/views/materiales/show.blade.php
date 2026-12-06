@@ -132,7 +132,7 @@
             <ul class="mt-3 divide-y divide-slate-100 text-sm">
                 @foreach($defectos as $d)
                     <li class="py-3" data-defecto="{{ $d->estado }}">
-                        <p><span class="font-mono">{{ $d->codigo }}</span> · lote {{ $d->lote?->lote }} · {{ $d->etiquetaEstado() }} · {{ $d->reportadoPor?->name }}, {{ $d->created_at->timezone(App\Models\Operacion::ZONA)->format('d/m/Y H:i') }}</p>
+                        <p><span class="font-mono">{{ $d->codigo }}</span> · lote {{ $d->lote?->lote }} · {{ $d->etiquetaEstado() }} · {{ $d->reportadoPor?->name }}, {{ $d->created_at->timezone(App\Support\Zona::ZONA)->format('d/m/Y H:i') }}</p>
                         <p class="text-slate-600">{{ $d->descripcion }}@if($d->evidencia_ruta) · <a class="enlace" href="{{ route('defectos-material.evidencia', $d) }}">Evidencia</a>@endif</p>
                         @if($d->motivo_decision)<p class="text-slate-600">Decisión de {{ $d->decididoPor?->name }}: {{ $d->motivo_decision }}</p>@endif
                         @if($d->estado === App\Models\ReporteDefectoMaterial::CONFIRMADO)
@@ -210,11 +210,10 @@
             <tbody class="divide-y divide-slate-100">
             @forelse($movimientos as $mov)
                 <tr>
-                    <td class="py-2 text-sm">{{ $mov->created_at?->timezone(App\Models\Operacion::ZONA)->format('d/m/Y H:i') }}</td>
+                    <td class="py-2 text-sm">{{ $mov->created_at?->timezone(App\Support\Zona::ZONA)->format('d/m/Y H:i') }}</td>
                     <td class="text-sm">{{ $mov->tipo->etiqueta() }}@if($mov->motivo)<span class="block text-xs text-slate-500">{{ $mov->motivo }}</span>@endif</td>
                     <td class="text-sm">
-                        @if($mov->actividad){{ $mov->actividad->codigo }}
-                        @elseif($mov->mantenimiento)@can('view', $mov->mantenimiento)<a class="enlace" href="{{ route('mantenimientos.show', $mov->mantenimiento) }}">{{ $mov->mantenimiento->codigo }}</a>@else{{ $mov->mantenimiento->codigo }}@endcan
+                        @if($mov->mantenimiento)@can('view', $mov->mantenimiento)<a class="enlace" href="{{ route('mantenimientos.show', $mov->mantenimiento) }}">{{ $mov->mantenimiento->codigo }}</a>@else{{ $mov->mantenimiento->codigo }}@endcan
                         @elseif($mov->traslado)<a class="enlace" href="{{ route('traslados-material.show', $mov->traslado) }}">{{ $mov->traslado->codigo }}</a>
                         @elseif($mov->conteo)@can('view', $mov->conteo)<a class="enlace" href="{{ route('conteos-inventario.show', $mov->conteo) }}">{{ $mov->conteo->codigo }}</a>@else{{ $mov->conteo->codigo }}@endcan
                         @else{{ $mov->referencia ?? '—' }}@endif

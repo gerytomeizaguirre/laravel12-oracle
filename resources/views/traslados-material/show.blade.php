@@ -4,7 +4,7 @@
         <p class="antetitulo">Gestión de inventario · <a class="enlace" href="{{ route('traslados-material.index') }}">Traslados</a></p>
         <h1 class="titulo-pagina flex flex-wrap items-center gap-3">{{ $traslado->codigo }}
             <span class="rounded-full px-3 py-1 text-xs font-semibold uppercase {{ $traslado->estado->clase() }}">{{ $traslado->estado->etiqueta() }}</span></h1>
-        <p class="mt-2 text-sm text-slate-500">Envió {{ $traslado->enviadoPor?->name }} el {{ $traslado->created_at?->timezone(App\Models\Operacion::ZONA)->format('d/m/Y H:i') }}: {{ $traslado->motivo }}</p>
+        <p class="mt-2 text-sm text-slate-500">Envió {{ $traslado->enviadoPor?->name }} el {{ $traslado->created_at?->timezone(App\Support\Zona::ZONA)->format('d/m/Y H:i') }}: {{ $traslado->motivo }}</p>
     </div>
     @include('materiales.partials.pestanas', ['activa' => 'traslados'])
     <x-avisos />
@@ -14,7 +14,7 @@
             <dd class="text-xs text-slate-500">{{ $traslado->origen?->area?->nombre }}</dd></div>
         <div class="rounded-2xl border border-slate-100 bg-white p-5 shadow-sm"><dt class="text-xs font-semibold uppercase tracking-widest text-slate-500">Destino</dt>
             <dd class="mt-2 font-semibold">@if($traslado->destino)@can('view', $traslado->destino)<a class="enlace" href="{{ route('materiales.show', $traslado->destino) }}">{{ $traslado->destino->codigo }}</a>@else{{ $traslado->destino->codigo }}@endcan · {{ $traslado->destino->nombre }}@else Por definir al recibir @endif</dd>
-            <dd class="text-xs text-slate-500">{{ $traslado->areaDestino?->nombre }}@if($traslado->recibidoPor) · recibió {{ $traslado->recibidoPor->name }} el {{ $traslado->recibido_at?->timezone(App\Models\Operacion::ZONA)->format('d/m/Y H:i') }}@endif</dd></div>
+            <dd class="text-xs text-slate-500">{{ $traslado->areaDestino?->nombre }}@if($traslado->recibidoPor) · recibió {{ $traslado->recibidoPor->name }} el {{ $traslado->recibido_at?->timezone(App\Support\Zona::ZONA)->format('d/m/Y H:i') }}@endif</dd></div>
         <div class="rounded-2xl border border-slate-100 bg-white p-5 shadow-sm"><dt class="text-xs font-semibold uppercase tracking-widest text-slate-500">Cantidad</dt>
             <dd class="mt-2 text-xl font-semibold">{{ $C::formatearCantidad($traslado->cantidad) }} {{ $traslado->origen?->unidad }}</dd>
             @if($verCostos && $traslado->costo_unitario !== null)<dd class="text-xs text-slate-500">Costo unitario {{ $C::simbolo($traslado->origen?->moneda?->codigo) }} {{ $C::formatear($traslado->costo_unitario, 4) }}</dd>@endif</div>

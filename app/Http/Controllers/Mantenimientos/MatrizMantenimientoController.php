@@ -4,9 +4,9 @@ namespace App\Http\Controllers\Mantenimientos;
 
 use App\Http\Controllers\Controller;
 use App\Models\Mantenimiento;
-use App\Models\Operacion;
 use App\Support\Mantenimientos\MatrizMantenimiento;
 use App\Support\Reportes\DirectorioTemporal;
+use App\Support\Zona;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Gate;
@@ -45,6 +45,6 @@ class MatrizMantenimientoController extends Controller
 
     private function anio(Request $request): int
     {
-        return (int) ($request->validate(['anio' => ['nullable', 'integer', 'between:2000,2100']])['anio'] ?? now(Operacion::ZONA)->year);
+        return (int) ($request->validate(['anio' => ['nullable', 'integer', 'between:2000,2100']])['anio'] ?? now(Zona::ZONA)->year);
     }
 }

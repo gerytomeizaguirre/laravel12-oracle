@@ -9,7 +9,7 @@ use App\Enums\Rol;
 use App\Models\InfraestructuraCritica;
 use App\Models\Mantenimiento;
 use App\Models\PrestamoOperador;
-use App\Models\Proyecto;
+use App\Models\ProyectoInfraestructura;
 use App\Models\TareaTrabajo;
 use App\Models\User;
 use App\Support\Organizacion\AlcanceInfraestructura;
@@ -28,7 +28,7 @@ class GestionPrestamos
 {
     public function __construct(private RegistrarAuditoria $auditoria, private AlcanceInfraestructura $alcance) {}
 
-    /** @param  array{operador_id: int, destino_id: int, inicio: string, fin: string, motivo: string, mantenimiento_id?: ?int, proyecto_id?: ?int}  $datos */
+    /** @param  array{operador_id: int, destino_id: int, inicio: string, fin: string, motivo: string, mantenimiento_id?: ?int, proyecto_infraestructura_id?: ?int}  $datos */
     public function solicitar(User $actor, array $datos): PrestamoOperador
     {
         return DB::transaction(function () use ($actor, $datos) {
@@ -52,7 +52,7 @@ class GestionPrestamos
 
             $prestamo = new PrestamoOperador;
             $prestamo->forceFill(['operador_id' => $operador->id, 'origen_id' => $operador->infraestructura_base_id, 'destino_id' => $destino->id,
-                'mantenimiento_id' => $mantenimientoId, 'proyecto_id' => $proyectoId, 'inicio' => $inicio, 'fin' => $fin, 'motivo' => trim($datos['motivo']),
+                'mantenimiento_id' => $mantenimientoId, 'proyecto_infraestructura_id' => $proyectoId, 'inicio' => $inicio, 'fin' => $fin, 'motivo' => trim($datos['motivo']),
                 'estado' => EstadoPrestamo::Solicitado, 'solicitado_por_id' => $actor->id])->save();
             $this->registrar('prestamo.solicitado', $prestamo, $actor, ['estado', 'inicio', 'fin', 'motivo']);
 
@@ -133,7 +133,7 @@ class GestionPrestamos
     private function trabajo(InfraestructuraCritica $destino, array $datos): array
     {
         $mantenimientoId = ($datos['mantenimiento_id'] ?? null) ?: null;
-        $proyectoId = ($datos['proyecto_id'] ?? null) ?: null;
+        $proyectoId = ($datos['proyecto_infraestructura_id'] ?? null) ?: null;
         if (($mantenimientoId === null) === ($proyectoId === null)) {
             throw ValidationException::withMessages(['mantenimiento_id' => 'Indica el mantenimiento o el proyecto que necesita el apoyo (uno de los dos).']);
         }
@@ -143,9 +143,11 @@ class GestionPrestamos
             if (! $enDestino) {
                 throw ValidationException::withMessages(['mantenimiento_id' => 'El mantenimiento debe ser de un activo de la infraestructura de destino.']);
             }
-        } elseif (! Proyecto::query()->whereKey($proyectoId)->exists()) {
-            // La relación proyecto–infraestructura se incorpora en la etapa 7; hasta entonces solo se valida que exista.
-            throw ValidationException::withMessages(['proyecto_id' => 'Selecciona un proyecto existente.']);
+        } else {
+            $proyecto = ProyectoInfraestructura::query()->find($proyectoId);
+            if ($proyecto === null || $proyecto->estado->terminal() || (int) $proyecto->infraestructura_id !== $destino->id) {
+                throw ValidationException::withMessages(['proyecto_infraestructura_id' => 'El proyecto debe estar abierto y ser de la infraestructura de destino.']);
+            }
         }
 
         return [$mantenimientoId === null ? null : (int) $mantenimientoId, $proyectoId === null ? null : (int) $proyectoId];
@@ -197,7 +199,7 @@ class GestionPrestamos
     {
         $this->auditoria->registrarOrganizacionInfraestructura($accion, 'prestamo_operador', $p->id, $actor, $p->operador()->first(), $campos, [
             'operador_id' => $p->operador_id, 'origen_id' => $p->origen_id, 'destino_id' => $p->destino_id, 'mantenimiento_id' => $p->mantenimiento_id,
-            'proyecto_id' => $p->proyecto_id, 'estado' => $p->estado->value, 'inicio' => $p->inicio?->toDateString(), 'fin' => $p->fin?->toDateString(),
+            'proyecto_infraestructura_id' => $p->proyecto_infraestructura_id, 'estado' => $p->estado->value, 'inicio' => $p->inicio?->toDateString(), 'fin' => $p->fin?->toDateString(),
             'prorroga_hasta' => $p->prorroga_hasta?->toDateString(),
         ]);
     }

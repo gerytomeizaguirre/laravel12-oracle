@@ -47,9 +47,9 @@ class PrestamoOperador extends Model
         return $this->belongsTo(Mantenimiento::class);
     }
 
-    public function proyecto(): BelongsTo
+    public function proyectoInfraestructura(): BelongsTo
     {
-        return $this->belongsTo(Proyecto::class);
+        return $this->belongsTo(ProyectoInfraestructura::class, 'proyecto_infraestructura_id');
     }
 
     /** Autorizados cuyo período incluye hoy (fecha civil de la organización). */

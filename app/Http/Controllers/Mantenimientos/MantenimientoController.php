@@ -14,7 +14,6 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Mantenimientos\ActualizarMantenimientoSolicitud;
 use App\Http\Requests\Mantenimientos\GuardarMantenimientoSolicitud;
 use App\Models\Activo;
-use App\Models\CatalogoActividad;
 use App\Models\Mantenimiento;
 use App\Models\PresupuestoAnual;
 use App\Models\RegistroTiempo;
@@ -77,8 +76,6 @@ class MantenimientoController extends Controller
             'tipo' => $tipo,
             'activos' => $activos,
             'preseleccion' => (int) $request->query('activo'),
-            'planes' => CatalogoActividad::query()->where('activo', true)->with('versionActual:versiones_catalogo_actividad.id,versiones_catalogo_actividad.catalogo_actividad_id,nombre,periodicidad')
-                ->orderBy('codigo')->get(['id', 'codigo']),
             'responsables' => $this->responsables($activos->pluck('proceso_id')->unique()->all()),
         ]);
     }
@@ -93,7 +90,7 @@ class MantenimientoController extends Controller
     public function edit(Mantenimiento $mantenimiento): View
     {
         Gate::authorize('editar', $mantenimiento);
-        $mantenimiento->load(['activo:id,codigo,nombre', 'planEjecucion.versionActual:versiones_catalogo_actividad.id,versiones_catalogo_actividad.catalogo_actividad_id,nombre']);
+        $mantenimiento->load(['activo:id,codigo,nombre']);
 
         return view('mantenimientos.editar', ['mantenimiento' => $mantenimiento]);
     }
@@ -110,7 +107,7 @@ class MantenimientoController extends Controller
         Gate::authorize('view', $mantenimiento);
         $actor = $request->user();
         $mantenimiento->load(['activo.infraestructura:id,codigo,nombre', 'activo.proceso:id,codigo,nombre,area_id', 'activo.proceso.area:id,nombre',
-            'planEjecucion.versionActual', 'supervisor:id,name', 'responsable:id,name', 'eliminadoPor:id,name', 'eventos.usuario:id,name',
+            'supervisor:id,name', 'responsable:id,name', 'eliminadoPor:id,name', 'eventos.usuario:id,name',
             'reportePublico:id,codigo,estado']);
         $tareas = $mantenimiento->tareas()->withTrashed()->with(['responsable:id,name', 'operadores:id,name'])->orderBy('fecha_prevista')->orderBy('id')->get();
         $tareasActivas = $tareas->reject(fn ($tarea) => $tarea->trashed());

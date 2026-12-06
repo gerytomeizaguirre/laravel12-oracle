@@ -24,7 +24,7 @@
             <h2 id="en-curso-titulo" class="text-sm font-semibold uppercase tracking-wide text-marca-800">Cronómetro en marcha</h2>
             <p class="mt-1 text-lg font-semibold">{{ $abierto->tarea?->descripcion ?? ($abierto->mantenimiento?->codigo.' · '.$abierto->mantenimiento?->nombre) }}</p>
             <p class="mt-2 text-4xl font-bold tabular-nums text-marca-900" data-cronometro="{{ $abierto->inicio->toIso8601String() }}" aria-live="off">{{ $duracion($abierto->minutos()) }}</p>
-            <p class="text-xs text-slate-500">Desde las {{ $abierto->inicio->timezone(App\Models\Operacion::ZONA)->format('H:i') }}@if($abierto->inicio->lt(now()->subHours(12))) · <strong class="text-red-700">lleva más de 12 horas: páusalo si ya no trabajas en esto.</strong>@endif</p>
+            <p class="text-xs text-slate-500">Desde las {{ $abierto->inicio->timezone(App\Support\Zona::ZONA)->format('H:i') }}@if($abierto->inicio->lt(now()->subHours(12))) · <strong class="text-red-700">lleva más de 12 horas: páusalo si ya no trabajas en esto.</strong>@endif</p>
             <form method="POST" action="{{ route('mi-jornada.pausar', $abierto) }}" class="mt-4 grid gap-3" novalidate>
                 @csrf
                 <label for="nota" class="text-sm font-medium">Nota del tramo (opcional)</label>

@@ -8,11 +8,11 @@ use App\Models\Activo;
 use App\Models\Area;
 use App\Models\InfraestructuraCritica;
 use App\Models\Mantenimiento;
-use App\Models\Operacion;
 use App\Models\Proceso;
 use App\Models\TareaTrabajo;
 use App\Models\Ticket;
 use App\Models\User;
+use App\Support\Zona;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
@@ -43,7 +43,7 @@ class MantenimientosTareasFase1Test extends TestCase
         parent::setUp();
         $this->withoutVite();
         Storage::fake('privado');
-        $this->travelTo(CarbonImmutable::create(2026, 3, 2, 9, 0, 0, Operacion::ZONA));
+        $this->travelTo(CarbonImmutable::create(2026, 3, 2, 9, 0, 0, Zona::ZONA));
         $this->admin = User::factory()->administrador()->create();
         $area = Area::factory()->create(['nombre' => 'Área A']);
         $this->elec = $this->proceso(['codigo' => 'ELEC', 'area_id' => $area->id]);
@@ -184,7 +184,7 @@ class MantenimientosTareasFase1Test extends TestCase
             'proceso_id' => $p->id, 'creado_por_id' => $p->is($ajeno) ? $this->admin->id : $this->operador->id, 'estado' => EstadoTicket::Registrado, 'version' => 1]))->save();
         $ticket($this->elec, 'Breaker disparado en planta');
         $ticket($ajeno, 'Falla de otra área');
-        $this->travelTo(CarbonImmutable::create(2026, 3, 5, 9, 0, 0, Operacion::ZONA));
+        $this->travelTo(CarbonImmutable::create(2026, 3, 5, 9, 0, 0, Zona::ZONA));
 
         $html = $this->contenidoPrincipal($this->actingAs($this->supervisor)->get(route('dashboard'))->assertOk());
         foreach (['data-contador="infraestructuras"', 'data-contador="activos"', 'data-contador="mant_atrasados"', 'data-contador="tareas_atrasadas"',

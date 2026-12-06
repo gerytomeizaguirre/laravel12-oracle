@@ -25,7 +25,7 @@ class CodigoQr extends Model
     protected static function booted(): void
     {
         static::updating(function (CodigoQr $codigo) {
-            if ($codigo->isDirty(['token', 'activo_id', 'recurso_id', 'generado_por_id', 'created_at'])
+            if ($codigo->isDirty(['token', 'activo_id', 'generado_por_id', 'created_at'])
                 || $codigo->getRawOriginal('estado') === self::INVALIDADO) {
                 throw new LogicException('El identificador, su ficha y su autor son permanentes; un QR invalidado no se reactiva.');
             }
@@ -43,11 +43,6 @@ class CodigoQr extends Model
         return $this->belongsTo(Activo::class);
     }
 
-    public function recurso(): BelongsTo
-    {
-        return $this->belongsTo(Recurso::class);
-    }
-
     public function generadoPor(): BelongsTo
     {
         return $this->belongsTo(User::class, 'generado_por_id');
@@ -63,15 +58,15 @@ class CodigoQr extends Model
         return $this->estado === self::VIGENTE;
     }
 
-    /** Ficha identificada (activo o recurso). */
-    public function ficha(): Activo|Recurso
+    /** Ficha identificada: el activo. */
+    public function ficha(): ?Activo
     {
-        return $this->activo_id !== null ? $this->activo : $this->recurso;
+        return $this->activo;
     }
 
-    public static function clave(Activo|Recurso $ficha): string
+    public static function clave(Activo $ficha): string
     {
-        return ($ficha instanceof Activo ? 'activo' : 'recurso').':'.$ficha->id;
+        return 'activo:'.$ficha->id;
     }
 
     /** Identificador para la etiqueta: solo se expone a quien puede gestionar el QR (vista de etiqueta). */
