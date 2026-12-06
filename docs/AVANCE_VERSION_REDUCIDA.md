@@ -22,12 +22,16 @@ se harán cuando el usuario lo autorice, posiblemente en un sitio nuevo y no en 
 | 0b5b7fe | 4b | Solicitudes de materiales desde la tarea: autorización total o parcial (o rechazo con motivo), entrega como consumo del mantenimiento, registro de lo consumido y devolución del sobrante |
 | 97e6ccc | 4c | Material defectuoso: el reporte desde la tarea bloquea todo el lote; lo entregado sin usar se devuelve; el Supervisor libera el lote o confirma el defecto |
 | d13b14e | 4d | Transferencias solicitadas por el destino y autorizadas total o parcialmente (o rechazadas) por el origen; verificado con 20 pedidas y 12 autorizadas |
+| 7b53bbc | 5a | El pago de la factura lo confirma por separado el Supervisor financiero, que consulta todas las compras |
+| 8ed77c8 | 5b | Recepción con defectuosos (no entran al inventario ni al gasto) y reclamos al proveedor: envío, sustitución con lote nuevo, reembolso confirmado por el financiero, rechazo y cierre. Verificado: 100 → 70 conformes, 5 defectuosos, 25 pendientes |
+| cfdf4f0 | 5c | «Solicitar compra para esta tarea» desde la sección «Materiales» de la tarea |
 
 Notas:
 
 - El Auditor consulta todas las infraestructuras, mantenimientos y tickets.
 - El reporte anónimo por QR (reportes-qr) se conserva tal como estaba; su unión con los tickets queda para la etapa 9.
-- Regresión completa tras la etapa 4: 209/209 archivos.
+- Regresión completa tras la etapa 5: 209/209 archivos.
+- En transición, las compras siguen ligadas al área y al proceso; pasarlas a la infraestructura y limitar la solicitud a operadores queda para la limpieza final. Los contratistas se registran en la etapa 7.
 - Las tablas de los módulos eliminados siguen en la base de datos. Se borrarán en una sola migración destructiva al
   final, junto con áreas, subáreas y procesos, para revisarla y autorizarla una vez.
 
@@ -36,11 +40,9 @@ Notas:
 1. **Tanda B de eliminación:** órdenes, actividades, autorización, recepción, finanzas por orden, planes M6
    anteriores, catálogo anterior, recursos y reservas. Va con la etapa 7, porque los proyectos usan hoy la orden
    central.
-2. **Etapa 5:** compras y reclamos (recepción parcial, pago separado por el Supervisor financiero, reclamos completos;
-   proveedores y contratistas).
-3. **Etapa 6:** finanzas (presupuesto institucional, distribución, estado de cuenta, reasignación parcial, cierre
+2. **Etapa 6:** finanzas (presupuesto institucional, distribución, estado de cuenta, reasignación parcial, cierre
    anual; el Administrador sin importes).
-4. **Etapa 7:** proyectos de infraestructura nueva y dentro de una existente (interno, externo e híbrido).
-5. **Etapa 8:** predictivo con Python en el servidor.
-6. **Etapa 9:** menú nuevo, dashboard, plan de ejecución, reportes centralizados y guía de uso; migración final
+3. **Etapa 7:** proyectos de infraestructura nueva y dentro de una existente (interno, externo e híbrido).
+4. **Etapa 8:** predictivo con Python en el servidor.
+5. **Etapa 9:** menú nuevo, dashboard, plan de ejecución, reportes centralizados y guía de uso; migración final
    destructiva (tablas eliminadas, áreas, subáreas, procesos y retiro del respaldo transitorio).
