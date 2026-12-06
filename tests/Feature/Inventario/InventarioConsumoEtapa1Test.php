@@ -326,6 +326,6 @@ class InventarioConsumoEtapa1Test extends TestCase
     public function test_menu_muestra_materiales_en_gestion_de_inventario(): void
     {
         $this->actingAs($this->operador)->get(route('materiales.index'))->assertOk()
-            ->assertSeeInOrder(['Gestión de inventario', 'Recursos y reservas', 'Materiales']);
+            ->assertSeeInOrder(['Materiales', 'Inventario', 'Solicitudes de materiales']);
     }
 }

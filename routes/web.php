@@ -29,6 +29,7 @@ use App\Http\Controllers\Operaciones\OperacionController;
 use App\Http\Controllers\Operaciones\RecepcionOperacionController;
 use App\Http\Controllers\Perfil\DosPasosController;
 use App\Http\Controllers\Perfil\PerfilController;
+use App\Http\Controllers\PlanEjecucionController;
 use App\Http\Controllers\Presupuestos\AjustePoscierreController;
 use App\Http\Controllers\Presupuestos\CatalogoPresupuestarioController;
 use App\Http\Controllers\Presupuestos\CompromisoController;
@@ -105,6 +106,9 @@ Route::middleware('cuenta.privada')->group(function () {
         Route::get('/panel/indicadores', [DashboardController::class, 'indicadores'])->name('panel.indicadores');
         // M11.2: calendario institucional (solo lectura; el alcance lo aplica la consulta) y notificaciones internas propias.
         Route::get('/calendario', [CalendarioController::class, 'index'])->name('calendario');
+        // Versión reducida, etapa 9: plan de ejecución y guía de uso.
+        Route::get('/plan-ejecucion', PlanEjecucionController::class)->name('plan-ejecucion');
+        Route::view('/guia', 'guia.index')->name('guia');
         Route::prefix('notificaciones')->name('notificaciones.')->controller(NotificacionController::class)->group(function () {
             Route::get('/', 'index')->name('index');
             Route::patch('/leidas', 'leerSeleccionadas')->name('leer-seleccionadas');

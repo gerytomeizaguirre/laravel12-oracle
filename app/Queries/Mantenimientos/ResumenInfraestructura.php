@@ -26,7 +26,7 @@ class ResumenInfraestructura
         $datos = [
             'infraestructuras' => $actor->can('viewAny', InfraestructuraCritica::class) ? InfraestructuraCritica::query()->visiblePara($actor)->count() : null,
             'activos' => $actor->can('viewAny', Activo::class) ? Activo::query()->visiblePara($actor)->where('activo', true)->count() : null,
-            'mant_pendientes' => (clone $mantenimientos)->whereIn('estado', [EstadoMantenimiento::Programado->value, EstadoMantenimiento::EnEjecucion->value])->count(),
+            'mant_pendientes' => (clone $mantenimientos)->whereIn('estado', [EstadoMantenimiento::Programado->value, EstadoMantenimiento::Aprobado->value, EstadoMantenimiento::EnEjecucion->value, EstadoMantenimiento::EnRevision->value])->count(),
             'mant_finalizados' => (clone $mantenimientos)->where('estado', EstadoMantenimiento::Finalizado->value)->count(),
             'tickets_pendientes' => $actor->can('viewAny', ReportePublico::class)
                 ? ReportePublico::query()->visiblePara($actor)->whereIn('estado', [EstadoReportePublico::Recibido->value, EstadoReportePublico::Aceptado->value])->count() : null,

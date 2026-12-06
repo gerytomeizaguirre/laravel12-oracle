@@ -12,6 +12,7 @@ use App\Models\Proceso;
 use App\Models\ReportePublico;
 use App\Models\TareaTrabajo;
 use App\Models\Ticket;
+use App\Queries\Dashboard\EstadoInfraestructuras;
 use App\Queries\Dashboard\PanelOperativo;
 use App\Queries\Mantenimientos\GraficosPanel;
 use App\Queries\Mantenimientos\ResumenInfraestructura;
@@ -49,6 +50,8 @@ class DashboardController extends Controller
             ->orderBy('fecha_programada')->orderBy('id')->limit(self::LIMITE_LISTAS)->get();
 
         return view('dashboard.index', [
+            // Versión reducida: estado de cada infraestructura (atrasos, tickets, riesgos y saldo con permiso).
+            'estadoInfraestructuras' => app(EstadoInfraestructuras::class)->consultar($actor),
             'resumen' => $resumen->consultar($actor) + [
                 'mant_atrasados' => Mantenimiento::query()->visiblePara($actor)->whereIn('estado', $abiertos)->whereDate('fecha_programada', '<', $hoy)->count(),
             ],

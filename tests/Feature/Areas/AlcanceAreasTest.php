@@ -42,7 +42,8 @@ class AlcanceAreasTest extends TestCase
     public function test_los_cuatro_roles_ven_el_menu_y_el_listado(): void
     {
         foreach ([User::factory()->administrador()->create(), User::factory()->rol('auditor')->create(), $this->supervisor, $this->operador] as $usuario) {
-            $this->actingAs($usuario)->get(route('perfil.edit'))->assertOk()->assertSee(route('areas.index'), false);
+            // Versión reducida: las áreas salen del menú (se retiran al final); el listado sigue disponible en transición.
+            $this->actingAs($usuario)->get(route('perfil.edit'))->assertOk()->assertDontSee(route('areas.index'), false);
             $this->get(route('areas.index'))->assertOk();
         }
     }

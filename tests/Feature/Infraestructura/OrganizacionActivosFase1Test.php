@@ -112,7 +112,9 @@ class OrganizacionActivosFase1Test extends TestCase
         // Menú: «Infraestructuras críticas» dentro de Gestión de activos (orden del asesor); ya no es una pestaña de Activos.
         $html = $this->actingAs($this->admin)->get(route('activos.index'))->assertOk()->getContent();
         preg_match('/<nav aria-label="Navegación principal".*?<\/nav>/s', $html, $nav);
-        $this->assertMatchesRegularExpression('/Gestión de activos.*Activos.*Infraestructuras críticas.*Configuración.*Áreas.*Subáreas/su', html_entity_decode($nav[0]));
+        // Versión reducida: «Organización» agrupa infraestructuras y activos; áreas y subáreas salen del menú.
+        $this->assertMatchesRegularExpression('/Organización.*Infraestructuras críticas.*Activos/su', html_entity_decode($nav[0]));
+        $this->assertStringNotContainsString('Subáreas', html_entity_decode($nav[0]));
         $this->assertStringNotContainsString('Abrir ficha por código', $this->contenidoPrincipal($this->actingAs($this->admin)->get(route('activos.index'))));
 
         // Ficha del área: subáreas, infraestructuras y número de activos, sin historial de auditoría visible.

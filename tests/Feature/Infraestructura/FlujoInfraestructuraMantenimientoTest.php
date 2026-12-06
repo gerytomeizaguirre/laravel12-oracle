@@ -172,16 +172,13 @@ class FlujoInfraestructuraMantenimientoTest extends TestCase
         // Fase 2: cada opción lleva un icono decorativo; se compara solo su texto.
         preg_match_all('/<a [^>]*>(.*?)<\/a>/s', $nav[0], $textos);
         $textos[1] = array_map(fn (string $t) => trim(strip_tags($t)), $textos[1]);
-        // Orden pedido por el asesor: Inicio, Órdenes de trabajo, Mantenimiento preventivo, Gestión de activos, Gestión de
-        // inventario, Checklists e inspecciones, Gestión de proveedores, Gestión de equipos de campo, Adquisiciones,
-        // Análisis e informes y Configuración.
-        $this->assertSame(['Panel de control', 'Notificaciones', 'Órdenes de trabajo', 'Tickets y correctivos', 'Proyectos', 'Proyectos de infraestructura', 'Mantenimientos', 'Riesgo predictivo',
-            'Planes preventivos', 'Catálogo de actividades', 'Activos', 'Infraestructuras críticas', 'Recursos y reservas', 'Materiales', 'Solicitudes de materiales', 'Reclamos a proveedores',
-            'Proveedores', 'Tareas por ejecutar', 'Tareas', 'Calendario', 'Compras', 'Contratos', 'Presupuestos', 'Reportes',
-            'Organización', 'Préstamos de operadores', 'Áreas', 'Subáreas', 'Usuarios', 'Monedas'], array_map('html_entity_decode', $textos[1]));
+        // Versión reducida (docs/SIGO_VERSION_REDUCIDA.md §7). Menú del Administrador (sin Finanzas: no ve importes).
+        $this->assertSame(['Panel de control', 'Notificaciones', 'Infraestructuras críticas', 'Activos', 'Responsables y sustituciones', 'Préstamos de operadores',
+            'Mantenimientos', 'Tickets', 'Riesgo predictivo', 'Tareas por ejecutar', 'Tareas', 'Proyectos de infraestructura', 'Plan de ejecución',
+            'Inventario', 'Solicitudes de materiales', 'Transferencias', 'Compras', 'Reclamos a proveedores', 'Proveedores y contratistas', 'Reportes',
+            'Usuarios', 'Monedas', 'Guía de uso'], array_map('html_entity_decode', $textos[1]));
         preg_match_all('/<p class="menu-grupo">(.*?)<\/p>/', $nav[0], $grupos);
-        $this->assertSame(['Inicio', 'Órdenes de trabajo', 'Mantenimiento preventivo', 'Gestión de activos', 'Gestión de inventario',
-            'Gestión de proveedores', 'Gestión de equipos de campo', 'Adquisiciones', 'Análisis e informes', 'Configuración'],
+        $this->assertSame(['Dashboard', 'Organización', 'Mantenimiento', 'Proyectos', 'Plan de ejecución', 'Materiales', 'Reportes', 'Seguridad y configuración'],
             array_map('html_entity_decode', $grupos[1]));
         // «Mi perfil» y «Cerrar sesión» solo están en el menú del usuario del encabezado.
         $this->assertStringNotContainsString('Cerrar sesión', $nav[0]);

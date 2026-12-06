@@ -108,7 +108,7 @@ class CrudOrganizacionFase2Test extends TestCase
             ->assertSee('aria-current="page">Infraestructuras críticas</li>', false)
             ->assertDontSee('aria-current="page">Organización</li>', false)
             ->assertSee('data-tabla-mantenimientos', false)->assertSee('tabla-apilable', false);
-        $this->actingAs($this->admin)->get(route('areas.index'))->assertOk()->assertSee('aria-current="page">Áreas</li>', false);
+        $this->actingAs($this->admin)->get(route('areas.index'))->assertOk();
     }
 
     public function test_ficha_del_area_presenta_subareas_infraestructuras_y_activos_por_secciones(): void

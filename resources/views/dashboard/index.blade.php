@@ -12,6 +12,29 @@
             <a class="boton-secundario" href="{{ route('panel.indicadores') }}" data-enlace-indicadores><x-icono nombre="reportes" />Ver indicadores detallados</a>
         </header>
 
+        @if($estadoInfraestructuras !== [])
+            <section class="panel" aria-labelledby="estado-infra-titulo" data-estado-infraestructuras>
+                <h2 id="estado-infra-titulo" class="text-lg font-semibold">Estado de cada infraestructura</h2>
+                <div class="mt-3 overflow-x-auto">
+                    <table class="tabla min-w-[640px]">
+                        <thead><tr class="border-b text-slate-600"><th class="p-2">Infraestructura</th><th class="p-2">Mantenimientos abiertos</th><th class="p-2">Atrasados</th><th class="p-2">Tickets sin resolver</th><th class="p-2">Riesgos predictivos</th>@if(collect($estadoInfraestructuras)->contains(fn ($e) => $e['disponible'] !== null))<th class="p-2">Saldo disponible</th>@endif</tr></thead>
+                        <tbody>
+                            @foreach($estadoInfraestructuras as $e)
+                                <tr class="border-b" data-estado-infra="{{ $e['infraestructura']->codigo }}">
+                                    <td class="p-2"><a class="enlace" href="{{ route('infraestructuras.show', $e['infraestructura']) }}">{{ $e['infraestructura']->codigo }}</a> · {{ $e['infraestructura']->nombre }}</td>
+                                    <td class="p-2">{{ $e['mantenimientos'] }}</td>
+                                    <td class="p-2">@if($e['atrasados'] > 0)<span class="etiqueta etiqueta-peligro">{{ $e['atrasados'] }}</span>@else 0 @endif</td>
+                                    <td class="p-2">{{ $e['tickets'] }}</td>
+                                    <td class="p-2">@if($e['riesgos'] > 0)<a class="enlace" href="{{ route('avisos-riesgo.index') }}">{{ $e['riesgos'] }}</a>@else 0 @endif</td>
+                                    @if($e['disponible'] !== null)<td class="p-2">{{ App\Models\PresupuestoAnual::formato($e['disponible'], $e['moneda']) }}</td>@endif
+                                </tr>
+                            @endforeach
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+        @endif
+
         @if($graficos['agenda'])
             {{-- Operador y Supervisor: primero su propio trabajo (solo tareas asignadas a su cuenta). --}}
             @php($ag = $graficos['agenda'])
