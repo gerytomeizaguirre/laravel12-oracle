@@ -4,7 +4,6 @@ namespace Tests\Feature\Usuarios;
 
 use App\Actions\Usuarios\CambiarEstadoUsuario;
 use App\Enums\Rol;
-use App\Models\Area;
 use App\Models\User;
 use App\Notifications\InvitacionUsuario;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -20,14 +19,7 @@ class GestionUsuariosTest extends TestCase
 {
     use RefreshDatabase;
 
-    private ?Area $area = null;
-
     /** Área activa compartida: el rol Operador exige área principal desde M2. */
-    private function area(): Area
-    {
-        return $this->area ??= Area::factory()->create();
-    }
-
     private function datos(array $cambios = []): array
     {
         return $cambios + [
@@ -37,7 +29,6 @@ class GestionUsuariosTest extends TestCase
             'cargo' => 'Especialista de mantenimiento',
             'rol' => 'operador',
             'activo' => '1',
-            'area_id' => (string) $this->area()->id,
         ];
     }
 
@@ -75,9 +66,7 @@ class GestionUsuariosTest extends TestCase
         $this->assertSame([
             'rol' => ['antes' => null, 'despues' => 'operador'],
             'activo' => ['antes' => null, 'despues' => true],
-            'area_id' => ['antes' => null, 'despues' => $this->area()->id],
         ], json_decode($creado->valores, true));
-        $this->assertSame($this->area()->id, $usuario->area_id);
         $this->assertCount(1, $this->eventos('invitacion.enviada'));
         $this->assertStringNotContainsStringIgnoringCase('maría', DB::table('eventos_auditoria')->get()->toJson());
     }
@@ -107,6 +96,7 @@ class GestionUsuariosTest extends TestCase
             ->assertSessionHasErrors(['name', 'email', 'telefono']);
         $this->post(route('usuarios.store'), $this->datos(['password' => 'Secreta-2026!', 'password_confirmation' => 'Secreta-2026!']))
             ->assertSessionHasErrors(['password', 'password_confirmation']);
+        // Versión reducida: el área tampoco se acepta (sin áreas).
         $this->post(route('usuarios.store'), $this->datos(['area_id' => 3, 'creado_por_id' => 99, 'contrasena_pendiente' => 0]))
             ->assertSessionHasErrors(['area_id', 'creado_por_id', 'contrasena_pendiente']);
 
@@ -156,7 +146,7 @@ class GestionUsuariosTest extends TestCase
         $usuario = User::factory()->rol('supervisor')->create(['name' => 'Laura Gómez', 'telefono' => '+504 2222-3333', 'cargo' => 'Jefa de turno']);
         $this->actingAs($admin)->put(route('usuarios.update', $usuario), [
             'name' => 'Laura Gómez', 'email' => $usuario->email, 'telefono' => '+504 2222-3333',
-            'cargo' => 'Jefa de turno', 'rol' => 'operador', 'activo' => '1', 'area_id' => $this->area()->id,
+            'cargo' => 'Jefa de turno', 'rol' => 'operador', 'activo' => '1',
         ])->assertSessionHasNoErrors();
 
         $this->get(route('usuarios.show', $usuario))->assertOk()
@@ -205,9 +195,9 @@ class GestionUsuariosTest extends TestCase
     public function test_guardar_sin_cambios_no_genera_auditoria(): void
     {
         $admin = User::factory()->administrador()->create();
-        $usuario = User::factory()->create(['telefono' => null, 'cargo' => null, 'area_id' => $this->area()->id]);
+        $usuario = User::factory()->create(['telefono' => null, 'cargo' => null]);
         $this->actingAs($admin)->put(route('usuarios.update', $usuario), [
-            'name' => $usuario->name, 'email' => $usuario->email, 'rol' => 'operador', 'activo' => '1', 'area_id' => $this->area()->id,
+            'name' => $usuario->name, 'email' => $usuario->email, 'rol' => 'operador', 'activo' => '1',
         ])->assertSessionHasNoErrors();
         $this->assertCount(0, $this->eventos('usuario.actualizado'));
     }
@@ -217,7 +207,7 @@ class GestionUsuariosTest extends TestCase
         $admin = User::factory()->administrador()->create();
         $usuario = User::factory()->create();
         $otro = User::factory()->create();
-        $base = ['name' => 'X', 'email' => $usuario->email, 'rol' => 'operador', 'activo' => '1', 'area_id' => $this->area()->id];
+        $base = ['name' => 'X', 'email' => $usuario->email, 'rol' => 'operador', 'activo' => '1'];
 
         $this->actingAs($admin)->put(route('usuarios.update', $usuario), ['email' => $otro->email] + $base)->assertSessionHasErrors('email');
         $this->put(route('usuarios.update', $usuario), $base + ['password' => 'Otra-Clave-2026!'])->assertSessionHasErrors('password');
@@ -357,7 +347,7 @@ class GestionUsuariosTest extends TestCase
         $otro = User::factory()->administrador()->create();
         $this->actingAs($otro)->get(route('usuarios.index'))->assertOk();
 
-        $this->actingAs($admin)->put(route('usuarios.update', $otro), ['name' => $otro->name, 'email' => $otro->email, 'rol' => 'operador', 'activo' => '1', 'area_id' => $this->area()->id])
+        $this->actingAs($admin)->put(route('usuarios.update', $otro), ['name' => $otro->name, 'email' => $otro->email, 'rol' => 'operador', 'activo' => '1'])
             ->assertSessionHasNoErrors();
         $this->actingAs($otro->fresh())->get(route('usuarios.index'))->assertForbidden();
     }

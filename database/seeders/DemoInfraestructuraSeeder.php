@@ -108,6 +108,8 @@ class DemoInfraestructuraSeeder extends Seeder
         // Infraestructura crítica y activos (estructura de la «Ruta de trabajo» de referencia).
         $infraElec = $this->infraestructura('DEMO-INF-ELEC', 'Infraestructura eléctrica', $areaA, 'Edificio central · sótano', 'alta');
         $infraFrio = $this->infraestructura('DEMO-INF-REFRI', 'Sistema de refrigeración', $areaB, 'Bloque de laboratorios', 'alta');
+        // Versión reducida: el operador trabaja en la infraestructura eléctrica (su base).
+        $this->operador->forceFill(['infraestructura_base_id' => $infraElec->id])->save();
         $planta = $this->activo('DEMO-PLT-01', 'Planta eléctrica de emergencia', $elec, $tPlanta, $infraElec);
         $trafo = $this->activo('DEMO-TRF-01', 'Transformadores', $elec, $tTrafo, $infraElec);
         $this->activo('DEMO-TAB-01', 'Tableros eléctricos', $elec, $tTablero, $infraElec);
@@ -170,9 +172,10 @@ class DemoInfraestructuraSeeder extends Seeder
         if (! ReportePublico::query()->where('activo_id', $aire->id)->exists()) {
             $r = $reportes->recibir($aire->fresh(), 'El aire acondicionado del laboratorio 2 gotea agua y no enfría (demo).', 'Visitante · 9999-0000', null, hash('sha256', 'demo'));
             $reportes->decidir($this->supervisor, $r, 'aceptado', 'Falla confirmada por teléfono (demo)', null);
-            $correctivo = $reportes->crearCorrectivo($this->supervisor, $r, ['responsable_id' => $this->operador->id, 'fecha_programada' => $hoy->toDateString()]);
+            // El aire es de la infraestructura de refrigeración: lo atiende su Supervisora (el operador trabaja en la eléctrica).
+            $correctivo = $reportes->crearCorrectivo($this->supervisor, $r, ['responsable_id' => $this->supervisor->id, 'fecha_programada' => $hoy->toDateString()]);
             $tareas->crearEnMantenimiento($this->supervisor, $correctivo, ['descripcion' => 'Revisar drenaje y carga de refrigerante',
-                'responsable_id' => $this->operador->id, 'fecha_prevista' => $hoy->toDateString()]);
+                'responsable_id' => $this->supervisor->id, 'fecha_prevista' => $hoy->toDateString()]);
         }
         if (! ReportePublico::query()->where('activo_id', $planta->id)->exists()) {
             $reportes->recibir($planta->fresh(), 'Ruido metálico al arrancar la planta durante la prueba semanal (demo).', null, null, hash('sha256', 'demo-2'));
@@ -259,17 +262,19 @@ class DemoInfraestructuraSeeder extends Seeder
         if ($m) {
             return $m;
         }
+        // El responsable es el operador si trabaja en esa infraestructura; si no, su Supervisor en funciones.
+        $responsable = (int) $this->operador->fresh()->infraestructura_base_id === (int) $activo->infraestructura_id ? $this->operador : $this->supervisor;
         $m = $gestion->crear($this->supervisor, ['activo_id' => $activo->id, 'tipo' => 'preventivo', 'nombre' => $nombre, 'periodicidad' => $periodicidad,
-            'fecha_programada' => $inicio->toDateString(), 'responsable_id' => $this->operador->id,
+            'fecha_programada' => $inicio->toDateString(), 'responsable_id' => $responsable->id,
             'descripcion' => 'Plan de ejecución demostrativo ('.$periodicidad.').', 'recursos_utilizados' => 'Herramienta básica, EPP, insumos de limpieza']);
         if (collect($listaTareas)->contains(fn ($x) => $x[2])) {
             $gestion->cambiarEstado($this->supervisor, $m, 'aprobado', 'Aprobado (demo)');
         }
         foreach ($listaTareas as [$descripcion, $fecha, $completada]) {
-            $t = $tareas->crearEnMantenimiento($this->supervisor, $m, ['descripcion' => $descripcion, 'responsable_id' => $this->operador->id,
+            $t = $tareas->crearEnMantenimiento($this->supervisor, $m, ['descripcion' => $descripcion, 'responsable_id' => $responsable->id,
                 'fecha_prevista' => $fecha->toDateString()]);
             if ($completada) {
-                $tareas->avanzar($this->operador, $t, EstadoTareaTrabajo::Completada->value, 'Realizado sin novedades (demo)', null);
+                $tareas->avanzar($responsable, $t, EstadoTareaTrabajo::Completada->value, 'Realizado sin novedades (demo)', null);
             }
         }
 

@@ -50,6 +50,8 @@ class DemoCoberturaSeeder extends Seeder
                 'codigo' => $codigo,
                 'nombre' => $nombre.' (demo)', 'area_id' => $area->id, 'ubicacion' => 'Zona académica de demostración',
                 'descripcion' => 'Infraestructura ficticia para SIGO', 'criticidad' => 'media', 'estado' => 'operativa', 'creado_por_id' => $admin->id,
+                // Versión reducida: cada infraestructura tiene un Supervisor titular.
+                'supervisor_id' => $area->is($areaC) ? $supervisor->id : $carlos->id,
             ])->save());
             $tipo = TipoActivo::query()->where('codigo', $codigoTipo)->first()
                 ?? tap(new TipoActivo, fn ($t) => $t->forceFill(['codigo' => $codigoTipo, 'nombre' => $nombreTipo.' (demo)', 'activo' => true])->save());
@@ -75,7 +77,7 @@ class DemoCoberturaSeeder extends Seeder
         $this->movimientos($supervisor, $hoy);
         if (! Ticket::query()->where('titulo', 'DEMO-SIGO: inspección del radioenlace')->exists()) {
             $radio = Activo::query()->where('codigo', 'DEMO-RAD-01')->firstOrFail();
-            app(GestionTickets::class)->registrar($operador, [
+            app(GestionTickets::class)->registrar($carlos, [
                 'token_envio' => (string) Str::uuid(), 'tipo' => 'falla', 'titulo' => 'DEMO-SIGO: inspección del radioenlace',
                 'descripcion' => 'Pérdida intermitente de señal en el radioenlace ficticio.', 'activo_id' => $radio->id,
             ]);

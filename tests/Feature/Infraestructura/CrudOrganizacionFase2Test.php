@@ -78,7 +78,10 @@ class CrudOrganizacionFase2Test extends TestCase
             'criticidad' => 'alta', 'estado' => 'operativa',
         ])->assertSessionHasNoErrors();
         // Versión reducida: el Supervisor del área de prueba es el titular de la infraestructura.
-        InfraestructuraCritica::query()->latest('id')->firstOrFail()->forceFill(['supervisor_id' => $this->supervisor->id])->save();
+        $infra = InfraestructuraCritica::query()->latest('id')->firstOrFail();
+        $infra->forceFill(['supervisor_id' => $this->supervisor->id])->save();
+        // El operador trabaja en la primera infraestructura creada (su base).
+        $this->operador->infraestructura_base_id ?? $this->operador->forceFill(['infraestructura_base_id' => $infra->id])->save();
 
         return InfraestructuraCritica::query()->latest('id')->firstOrFail();
     }

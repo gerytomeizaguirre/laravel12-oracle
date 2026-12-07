@@ -10,6 +10,7 @@ use App\Models\Mantenimiento;
 use App\Models\Proceso;
 use App\Models\User;
 use App\Policies\MantenimientoPolicy;
+use App\Support\Organizacion\AlcanceInfraestructura;
 use App\Support\Zona;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Seeder;
@@ -58,8 +59,9 @@ class DemoAgendaSeeder extends Seeder
         $activos = Activo::query()->with('proceso')->where('activo', true)->orderBy('id')->get();
 
         foreach ($ejecutores as $indice => $ejecutor) {
-            // Un activo de un proceso del ejecutor que gestione algún Supervisor (preferentemente el mismo, si lo es).
-            $candidatos = $activos->filter(fn (Activo $a) => $ejecutor->tieneProcesoAsignado((int) $a->proceso_id))->values();
+            // Un activo de una infraestructura donde trabaja el ejecutor (la suya si es Supervisor) que gestione algún Supervisor.
+            $propias = $ejecutor->rol === 'supervisor' ? app(AlcanceInfraestructura::class)->gestionadas($ejecutor) : app(AlcanceInfraestructura::class)->deTrabajo($ejecutor);
+            $candidatos = $activos->filter(fn (Activo $a) => in_array((int) $a->infraestructura_id, $propias, true))->values();
             $par = null;
             foreach ($candidatos->slice($indice % max(1, $candidatos->count()))->concat($candidatos) as $activo) {
                 $gestor = $ejecutor->rol === 'supervisor' && $politica->gestionaActivo($ejecutor, $activo)

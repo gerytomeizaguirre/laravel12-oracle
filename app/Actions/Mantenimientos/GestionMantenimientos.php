@@ -310,7 +310,7 @@ class GestionMantenimientos
     {
         $usuario = User::query()->where('activo', true)->find($usuarioId);
         // Versión reducida: un operador que trabaja en la infraestructura del activo (base o préstamo vigente) o su
-        // Supervisor en funciones. Transición: también el criterio anterior por proceso asignado.
+        // Supervisor en funciones.
         $alcance = app(AlcanceInfraestructura::class);
         $enInfraestructura = $usuario && $activo->infraestructura_id !== null && match ($usuario->rolDefinido()) {
             Rol::Operador => in_array((int) $activo->infraestructura_id, $alcance->deTrabajo($usuario), true),
@@ -318,7 +318,7 @@ class GestionMantenimientos
             default => false,
         };
         $apto = $usuario && in_array($usuario->rolDefinido(), [Rol::Operador, Rol::Supervisor], true)
-            && ($enInfraestructura || $usuario->tieneProcesoAsignado((int) $activo->proceso_id));
+            && $enInfraestructura;
         if (! $apto) {
             throw ValidationException::withMessages(['responsable_id' => 'El responsable debe ser un operador de la infraestructura del activo o su Supervisor.']);
         }

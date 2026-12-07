@@ -19,11 +19,4 @@ class ActualizarUsuarioSolicitud extends GuardarUsuarioSolicitud
     {
         return Rule::unique('users', 'email')->ignore($this->route('usuario'));
     }
-
-    protected function areaActual(): ?int
-    {
-        $usuario = $this->route('usuario');
-
-        return $usuario instanceof User && $usuario->area_id !== null ? (int) $usuario->area_id : null;
-    }
 }

@@ -12,13 +12,11 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Usuarios\ActualizarUsuarioSolicitud;
 use App\Http\Requests\Usuarios\GuardarUsuarioSolicitud;
 use App\Http\Requests\Usuarios\ListarUsuariosSolicitud;
-use App\Models\Area;
 use App\Models\User;
 use App\Queries\Usuarios\HistorialAuditoriaUsuario;
 use App\Queries\Usuarios\ListadoUsuarios;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
@@ -34,7 +32,6 @@ class UsuarioController extends Controller
             'contadores' => $listado->contadores(),
             'filtros' => $filtros,
             'roles' => Rol::cases(),
-            'areas' => Area::query()->orderBy('codigo')->get(['id', 'codigo', 'nombre']),
         ]);
     }
 
@@ -45,16 +42,7 @@ class UsuarioController extends Controller
         return view('usuarios.crear', [
             'usuario' => (new User)->forceFill(['activo' => true, 'rol' => Rol::Operador->value]),
             'roles' => Rol::cases(),
-            'areas' => $this->opcionesDeArea(null),
         ]);
-    }
-
-    /** Áreas activas, más la actual del usuario aunque esté inactiva, para no perderla al editar. */
-    private function opcionesDeArea(?int $actual): Collection
-    {
-        return Area::query()
-            ->where(fn ($q) => $q->where('activo', true)->when($actual !== null, fn ($q) => $q->orWhere('id', $actual)))
-            ->orderBy('codigo')->get(['id', 'codigo', 'nombre', 'activo']);
     }
 
     public function store(GuardarUsuarioSolicitud $request, CrearUsuario $crear, EnviarAccesoUsuario $enviarAcceso): RedirectResponse
@@ -80,7 +68,7 @@ class UsuarioController extends Controller
     public function show(Request $request, User $usuario, HistorialAuditoriaUsuario $historial): View
     {
         Gate::authorize('view', $usuario);
-        $usuario->loadMissing(['creadoPor:id,name', 'area:id,codigo,nombre,activo', 'areasSupervisadas:id,codigo,nombre,activo']);
+        $usuario->loadMissing(['creadoPor:id,name', 'infraestructuraBase:id,codigo,nombre']);
 
         return view('usuarios.show', [
             'usuario' => $usuario,
@@ -96,7 +84,6 @@ class UsuarioController extends Controller
         return view('usuarios.editar', [
             'usuario' => $usuario,
             'roles' => Rol::cases(),
-            'areas' => $this->opcionesDeArea($usuario->area_id === null ? null : (int) $usuario->area_id),
         ]);
     }
 

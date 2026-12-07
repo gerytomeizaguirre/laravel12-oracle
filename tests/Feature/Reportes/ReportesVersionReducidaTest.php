@@ -49,13 +49,15 @@ class ReportesVersionReducidaTest extends TestCase
         $area = Area::factory()->create();
         $this->otra = Area::factory()->create();
         $proceso = $this->proceso(['codigo' => 'ELEC', 'area_id' => $area->id]);
-        $this->equipo = $this->activo($proceso, $this->tipo([$proceso]), ['codigo' => 'TAB-01', 'nombre' => 'Tablero']);
         $this->supervisor = $this->lectorCon('supervisor', $proceso);
         $this->supervisor->forceFill(['area_id' => $area->id])->save();
         $area->supervisores()->attach($this->supervisor->id);
         $this->operador = $this->lectorCon('operador', $proceso);
         $this->operador->forceFill(['area_id' => $area->id])->save();
         $this->auditor = $this->lectorCon('auditor', $proceso);
+        // El activo se crea al final: queda en la infraestructura del área, con su Supervisor y sus operadores.
+        $this->equipo = $this->activo($proceso, $this->tipo([$proceso]), ['codigo' => 'TAB-01', 'nombre' => 'Tablero']);
+        $this->operador->refresh();
     }
 
     private function consulta(array $q = []): array

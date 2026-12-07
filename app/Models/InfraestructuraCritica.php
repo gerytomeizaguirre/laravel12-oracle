@@ -4,7 +4,6 @@ namespace App\Models;
 
 use App\Enums\Criticidad;
 use App\Enums\EstadoInfraestructura;
-use App\Enums\Rol;
 use App\Support\Organizacion\AlcanceInfraestructura;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -60,8 +59,7 @@ class InfraestructuraCritica extends Model
      */
     public function scopeVisiblePara(Builder $consulta, User $actor): Builder
     {
-        // Versión reducida: alcance por infraestructura (titular, sustituto vigente, base u operador prestado). Transición:
-        // también la regla anterior por área y proceso, hasta eliminar áreas y procesos.
+        // Versión reducida: alcance por infraestructura (titular, sustituto vigente, base u operador prestado).
         if (! $actor->puedeAcceder()) {
             return $consulta->whereRaw('1 = 0');
         }
@@ -70,10 +68,6 @@ class InfraestructuraCritica extends Model
             return $consulta;
         }
 
-        return $consulta->where(fn (Builder $q) => $q->whereIn($q->qualifyColumn('id'), $visibles ?: [0])->orWhere(fn (Builder $l) => match ($actor->rolDefinido()) {
-            Rol::Supervisor => $l->whereIn('area_id', $actor->idsAreasSupervisadas() ?: [0]),
-            Rol::Operador => $l->whereHas('activos', fn ($a) => $a->whereIn('proceso_id', $actor->consultaProcesosAsignados())),
-            default => $l->whereRaw('1 = 0'),
-        }));
+        return $consulta->whereIn($consulta->qualifyColumn('id'), $visibles ?: [0]);
     }
 }

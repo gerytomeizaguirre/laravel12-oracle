@@ -26,6 +26,7 @@ use App\Models\Ticket;
 use App\Models\TipoActivo;
 use App\Models\User;
 use App\Support\Mantenimientos\AvisosTareas;
+use App\Support\Organizacion\AlcanceInfraestructura;
 use App\Support\Presupuestos\AvisosPresupuesto;
 use App\Support\Zona;
 use Carbon\CarbonImmutable;
@@ -117,6 +118,9 @@ class DemoAmpliacionSeeder extends Seeder
         $infraHidro = $this->infraestructura('DEMO-INF-HIDRO', 'Sistema hidráulico', $areaD, 'Cisterna principal y casa de bombas', 'alta');
         $infraSeg = $this->infraestructura('DEMO-INF-SEG', 'Seguridad electrónica', $areaE, 'Garita y perímetro del campus', 'media');
         $infraRed = $this->infraestructura('DEMO-INF-RED', 'Red de datos y servidores', $areaE, 'Centro de datos · edificio central', 'alta');
+        // Versión reducida: cada operador tiene una infraestructura base.
+        $this->maria->forceFill(['infraestructura_base_id' => $infraHidro->id])->save();
+        $this->jose->forceFill(['infraestructura_base_id' => $infraRed->id])->save();
         $infraElec = InfraestructuraCritica::query()->where('codigo', 'DEMO-INF-ELEC')->firstOrFail();
         $infraFrio = InfraestructuraCritica::query()->where('codigo', 'DEMO-INF-REFRI')->firstOrFail();
         $ups = $this->activo('DEMO-UPS-01', 'UPS del centro de datos', $elec, $tUps, $infraElec);
@@ -239,9 +243,9 @@ class DemoAmpliacionSeeder extends Seeder
         $registrar = app(GestionTickets::class);
         foreach ([
             [$this->pedro, $elec, Activo::query()->where('codigo', 'DEMO-PLT-01')->firstOrFail(), 'falla', 'Planta eléctrica no transfiere automáticamente'],
-            [$this->pedro, $clima, Activo::query()->where('codigo', 'DEMO-AAC-01')->firstOrFail(), 'falla', 'Aire del laboratorio 2 con ruido excesivo'],
+            [$this->laura, $clima, Activo::query()->where('codigo', 'DEMO-AAC-01')->firstOrFail(), 'falla', 'Aire del laboratorio 2 con ruido excesivo'],
             [$this->maria, $hidro, $bomba, 'falla', 'Baja presión en el bloque de aulas'],
-            [$this->jose, $tic, $camara, 'solicitud', 'Instalar cámara adicional en el parqueo'],
+            [$this->carlos, $tic, $camara, 'solicitud', 'Instalar cámara adicional en el parqueo'],
             [$this->jose, $tic, $servidor, 'falla', 'Corte intermitente de red en el piso 3'],
         ] as [$autor, $proceso, $activo, $tipo, $titulo]) {
             if (! Ticket::query()->where('titulo', $titulo.' (demo)')->exists()) {
@@ -342,6 +346,15 @@ class DemoAmpliacionSeeder extends Seeder
     {
         if (Mantenimiento::query()->where('activo_id', $activo->id)->where('nombre', $nombre)->exists()) {
             return;
+        }
+        // Versión reducida: lo programa el Supervisor en funciones de la infraestructura del activo; el responsable es el
+        // operador indicado si trabaja allí, otro operador de esa infraestructura o, si no hay, el propio Supervisor.
+        $alcance = app(AlcanceInfraestructura::class);
+        $infraestructura = $activo->infraestructura()->first();
+        $supervisor = ($infraestructura ? $alcance->supervisorEnFunciones($infraestructura) : null) ?? $supervisor;
+        if (! in_array((int) $activo->infraestructura_id, $alcance->deTrabajo($responsable->fresh()), true)) {
+            $responsable = User::query()->where('rol', 'operador')->where('activo', true)->where('infraestructura_base_id', $activo->infraestructura_id)
+                ->orderBy('id')->first() ?? $supervisor;
         }
         $m = $gestion->crear($supervisor, ['activo_id' => $activo->id, 'tipo' => $tipo, 'nombre' => $nombre, 'periodicidad' => $periodicidad,
             'fecha_programada' => $inicio->toDateString(), 'responsable_id' => $responsable->id,

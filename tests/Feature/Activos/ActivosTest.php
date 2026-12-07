@@ -8,6 +8,7 @@ use App\Actions\Seguridad\RegistrarAuditoria;
 use App\Enums\EstadoTecnico;
 use App\Models\Activo;
 use App\Models\Area;
+use App\Models\InfraestructuraCritica;
 use App\Models\User;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -202,47 +203,57 @@ class ActivosTest extends TestCase
     }
 
     #[DataProvider('lectores')]
-    public function test_lectores_consultan_solo_activos_de_procesos_asignados_y_no_modifican(string $rol): void
+    public function test_lectores_consultan_solo_activos_de_su_infraestructura_y_no_modifican(string $rol): void
     {
-        $area = Area::factory()->create();
-        $permitido = $this->proceso(['area_id' => $area->id]);
-        $ajeno = $this->proceso(['area_id' => $area->id]);
-        $tipo = $this->tipo([$permitido, $ajeno]);
-        $usuario = $this->lectorCon($rol, $permitido);
-        $usuario->forceFill(['area_id' => $area->id])->save();
-        $visible = $this->activo($permitido, $tipo, ['nombre' => 'Equipo permitido']);
-        $oculto = $this->activo($ajeno, $tipo, ['nombre' => 'Equipo secreto', 'responsable_id' => $usuario->id]);
+        $proceso = $this->proceso();
+        $tipo = $this->tipo([$proceso]);
+        $usuario = User::factory()->rol($rol)->create();
+        // Versión reducida: el Supervisor es titular de su infraestructura y el Operador trabaja en ella (base).
+        $propia = $this->infraestructuraDe($rol === 'supervisor' ? $usuario : null);
+        $ajena = $this->infraestructuraDe(null);
+        if ($rol === 'operador') {
+            $usuario->forceFill(['infraestructura_base_id' => $propia->id])->save();
+        }
+        $visible = $this->activo($proceso, $tipo, ['nombre' => 'Equipo permitido', 'infraestructura_id' => $propia->id]);
+        $oculto = $this->activo($proceso, $tipo, ['nombre' => 'Equipo secreto', 'responsable_id' => $usuario->id, 'infraestructura_id' => $ajena->id]);
 
-        // Versión reducida: el Auditor consulta todas las infraestructuras y sus activos (docs/SIGO_VERSION_REDUCIDA.md §3).
+        // El Auditor consulta todas las infraestructuras y sus activos (docs/SIGO_VERSION_REDUCIDA.md §3).
         $listado = $this->actingAs($usuario)->get(route('activos.index'))->assertOk()->assertSee('Equipo permitido')->assertDontSee('+ Registrar activo');
         $rol === 'auditor' ? $listado->assertSee('Equipo secreto') : $listado->assertDontSee('Equipo secreto');
         $this->get(route('activos.show', $visible))->assertOk()->assertDontSee('Editar ficha');
         $rol === 'auditor' ? $this->get(route('activos.show', $oculto))->assertOk()->assertDontSee('Editar ficha')
             : $this->get(route('activos.show', $oculto))->assertForbidden();
-        if ($rol !== 'auditor') {
-            $this->get(route('activos.index', ['proceso_id' => $ajeno->id]))->assertOk()->assertDontSee('Equipo secreto')->assertSee('No hay activos para mostrar');
-        }
         foreach (['activos.create' => [], 'activos.edit' => [$visible]] as $ruta => $p) {
             $this->get(route($ruta, $p))->assertForbidden();
         }
-        $this->post(route('activos.store'), $this->datosActivo($permitido, $tipo))->assertForbidden();
+        $this->post(route('activos.store'), $this->datosActivo($proceso, $tipo))->assertForbidden();
         $this->put(route('activos.update', $visible), ['nombre' => 'Ataque'])->assertForbidden();
         $this->patch(route('activos.desactivar', $visible))->assertForbidden();
         $this->patch(route('activos.activar', $oculto))->assertForbidden();
         $this->assertDatabaseCount('eventos_auditoria', 0);
         if ($rol === 'auditor') {
-            // El Auditor consulta todos los activos y la revocación de un proceso ya no limita su consulta.
             $this->assertEqualsCanonicalizing([$visible->id, $oculto->id], Activo::query()->visiblePara($usuario)->pluck('id')->all());
 
             return;
         }
         $this->assertSame([$visible->id], Activo::query()->visiblePara($usuario)->pluck('id')->all());
 
-        // Revocar el acceso al proceso retira la visibilidad.
-        $permitido->usuarios()->updateExistingPivot($usuario->id, ['activo' => false]);
+        // Dejar la infraestructura (otro titular o otra base) retira la visibilidad.
+        $rol === 'supervisor' ? $propia->forceFill(['supervisor_id' => User::factory()->rol('supervisor')->create()->id])->save()
+            : $usuario->forceFill(['infraestructura_base_id' => $ajena->id])->save();
         $this->get(route('activos.show', $visible))->assertForbidden();
         $this->expectException(AuthorizationException::class);
-        app(GuardarActivo::class)->ejecutar($usuario, $this->datosActivo($permitido, $tipo));
+        app(GuardarActivo::class)->ejecutar($usuario->fresh(), $this->datosActivo($proceso, $tipo));
+    }
+
+    /** Infraestructura de prueba con su Supervisor titular (o sin titular). */
+    private function infraestructuraDe(?User $titular): InfraestructuraCritica
+    {
+        $infraestructura = new InfraestructuraCritica;
+        $infraestructura->forceFill(['codigo' => 'INF-'.fake()->unique()->numerify('####'), 'nombre' => 'Infraestructura de prueba',
+            'area_id' => Area::factory()->create()->id, 'criticidad' => 'alta', 'estado' => 'operativa', 'supervisor_id' => $titular?->id])->save();
+
+        return $infraestructura;
     }
 
     public function test_anonimo_y_cuentas_inactivas_no_acceden(): void
@@ -264,17 +275,18 @@ class ActivosTest extends TestCase
         $ajeno = $this->proceso(['codigo' => 'PR-SECRETO']);
         $this->subarea($ajeno, ['codigo' => 'SUB-SECRETA']);
         $bomba = $this->tipo([$proceso], ['nombre' => 'Bombas de agua']);
+        $propia = $this->infraestructuraDe(null);
         $servidor = $this->tipo([$ajeno], ['nombre' => 'Servidores secretos']);
         for ($i = 1; $i <= 17; $i++) {
-            $this->activo($proceso, $bomba, ['codigo' => sprintf('BOM-%03d', $i), 'subarea_id' => $i <= 3 ? $sub->id : null,
+            $this->activo($proceso, $bomba, ['infraestructura_id' => $propia->id, 'codigo' => sprintf('BOM-%03d', $i), 'subarea_id' => $i <= 3 ? $sub->id : null,
                 'estado_tecnico' => $i === 1 ? 'averiado' : 'operativo', 'activo' => $i !== 2, 'numero_serie' => $i === 5 ? 'SERIE-XYZ' : null]);
         }
-        $this->activo($ajeno, $servidor, ['codigo' => 'SRV-001', 'estado_tecnico' => 'averiado']);
-        // El alcance por proceso se comprueba con un operador: el Auditor ahora consulta todas las infraestructuras.
-        $auditor = $this->lectorCon('operador', $proceso);
+        $this->activo($ajeno, $servidor, ['codigo' => 'SRV-001', 'estado_tecnico' => 'averiado', 'infraestructura_id' => $this->infraestructuraDe(null)->id]);
+        // El alcance se comprueba con un operador de la infraestructura: el Auditor consulta todas.
+        $auditor = User::factory()->rol('operador')->create(['infraestructura_base_id' => $propia->id]);
 
         $this->actingAs($auditor)->get(route('activos.index'))->assertOk()->assertSee('Mostrando 1–15 de 17 activos')
-            ->assertSee(['PR-A', 'SUB-A', 'Bombas de agua'])->assertDontSee('PR-SECRETO')->assertDontSee('SUB-SECRETA')->assertDontSee('Servidores secretos')
+            ->assertSee(['PR-A', 'Bombas de agua'])->assertDontSee('PR-SECRETO')->assertDontSee('SUB-SECRETA')->assertDontSee('Servidores secretos')
             ->assertViewHas('contadores', fn ($c) => $c['total'] === 17 && $c['averiado'] === 1 && $c['inactivos'] === 1 && $c['operativo'] === 15);
         $this->get(route('activos.index', ['page' => 2]))->assertSee('BOM-017');
         $this->get(route('activos.index', ['q' => 'serie-xyz']))->assertSee('BOM-005')->assertDontSee('BOM-004');
@@ -295,7 +307,8 @@ class ActivosTest extends TestCase
 
         $this->actingAs($supervisor)->get(route('activos.show', $activo))->assertForbidden();
         $this->actingAs($admin)->get(route('activos.show', $activo))->assertSee('data-aviso-responsable', false)->assertSee('Activo registrado');
-        $proceso->usuarios()->attach($supervisor, ['activo' => true]);
+        // Versión reducida: al ser titular de la infraestructura del activo deja de faltarle acceso.
+        $activo->forceFill(['infraestructura_id' => $this->infraestructuraDe($supervisor)->id])->save();
         $this->get(route('activos.show', $activo))->assertDontSee('data-aviso-responsable', false);
         $this->actingAs($supervisor)->get(route('activos.show', $activo))->assertOk()->assertDontSee('Historial de cambios');
         $auditor = $this->lectorCon('auditor', $proceso);

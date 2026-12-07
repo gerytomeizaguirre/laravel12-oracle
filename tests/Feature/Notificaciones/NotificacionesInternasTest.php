@@ -39,7 +39,6 @@ class NotificacionesInternasTest extends TestCase
         $this->travelTo(CarbonImmutable::create(2026, 11, 27, 10, 0, 0, Zona::ZONA));
         $area = Area::factory()->create();
         $proceso = $this->proceso(['area_id' => $area->id]);
-        $this->equipo = $this->activo($proceso, $this->tipo([$proceso]));
         $this->supervisor = $this->lectorCon('supervisor', $proceso);
         $this->supervisor->forceFill(['area_id' => $area->id])->save();
         $area->supervisores()->attach($this->supervisor->id);
@@ -47,6 +46,8 @@ class NotificacionesInternasTest extends TestCase
         $this->pedro->forceFill(['name' => 'Pedro Operador', 'area_id' => $area->id])->save();
         $this->lucia = $this->lectorCon('operador', $proceso);
         $this->lucia->forceFill(['name' => 'Lucía Paz', 'area_id' => $area->id])->save();
+        // El activo se crea al final: queda en la infraestructura del área, con su Supervisor y sus operadores.
+        $this->equipo = $this->activo($proceso, $this->tipo([$proceso]));
     }
 
     private function avisar(User $usuario, string $titulo, ?Mantenimiento $mantenimiento = null): DatabaseNotification

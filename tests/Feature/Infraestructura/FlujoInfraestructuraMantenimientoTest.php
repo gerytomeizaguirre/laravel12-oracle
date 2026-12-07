@@ -137,6 +137,7 @@ class FlujoInfraestructuraMantenimientoTest extends TestCase
         $infra = InfraestructuraCritica::query()->latest('id')->firstOrFail();
         // Versión reducida: el Supervisor del área de prueba es el titular de la infraestructura.
         $infra->forceFill(['supervisor_id' => $this->supervisor->id])->save();
+        $this->operador->forceFill(['infraestructura_base_id' => $infra->id])->save();
 
         return $infra;
     }

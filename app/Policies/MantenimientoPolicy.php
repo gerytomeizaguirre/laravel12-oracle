@@ -38,22 +38,16 @@ class MantenimientoPolicy
     /** Facultad sobre un activo concreto (también para elegirlo en el formulario). */
     public function gestionaActivo(User $actor, Activo $activo): bool
     {
-        $proceso = $activo->proceso;
         if (RevisionAsesor::administrador($actor, 'mantenimientos')) {
-            return $proceso !== null && $proceso->area_id !== null && $activo->activo;
+            return $activo->infraestructura_id !== null && $activo->activo;
         }
 
         if (! $this->create($actor) || ! $activo->activo) {
             return false;
         }
-        // Versión reducida: solo el Supervisor en funciones de la infraestructura del activo. Transición: también el
-        // criterio anterior (proceso asignado y área supervisada), hasta eliminar áreas y procesos.
-        if ($activo->infraestructura_id !== null && app(AlcanceInfraestructura::class)->gestiona($actor, (int) $activo->infraestructura_id)) {
-            return true;
-        }
 
-        return $proceso !== null && $proceso->area_id !== null
-            && $actor->tieneProcesoAsignado((int) $proceso->id) && $actor->supervisaArea((int) $proceso->area_id);
+        // Versión reducida: solo el Supervisor en funciones de la infraestructura del activo.
+        return $activo->infraestructura_id !== null && app(AlcanceInfraestructura::class)->gestiona($actor, (int) $activo->infraestructura_id);
     }
 
     public function update(User $actor, Mantenimiento $mantenimiento): bool

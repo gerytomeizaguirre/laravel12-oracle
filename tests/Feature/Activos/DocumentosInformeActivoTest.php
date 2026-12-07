@@ -56,6 +56,8 @@ class DocumentosInformeActivoTest extends TestCase
         $this->ajeno = $this->lectorCon('supervisor', $hidro);
         $otraArea->supervisores()->attach($this->ajeno->id);
         $this->activo = $this->activo($this->elec, $this->tipo([$this->elec]), ['codigo' => 'GEN-01', 'nombre' => 'Generador principal']);
+        // El activo queda en la infraestructura del área: el operador del área trabaja en ella.
+        $this->operador->refresh();
     }
 
     private function subir(User $actor, array $cambios = [], ?UploadedFile $archivo = null)

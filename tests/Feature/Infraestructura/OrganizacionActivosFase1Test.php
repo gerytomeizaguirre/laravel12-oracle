@@ -102,6 +102,8 @@ class OrganizacionActivosFase1Test extends TestCase
     public function test_a_permisos_y_ubicacion_en_organizacion(): void
     {
         $infra = $this->crearInfra();
+        // Versión reducida: el Supervisor consulta la infraestructura de la que es titular.
+        $infra->forceFill(['supervisor_id' => $this->supervisor->id])->save();
         $this->actingAs($this->supervisor)->get(route('infraestructuras.create'))->assertForbidden();
         $this->actingAs($this->supervisor)->put(route('infraestructuras.update', $infra), ['nombre' => 'x', 'area_id' => $this->areaA->id,
             'criticidad' => 'alta', 'estado' => 'operativa'])->assertForbidden();
@@ -146,7 +148,7 @@ class OrganizacionActivosFase1Test extends TestCase
 
     public function test_b1_activo_historico_sin_infraestructura_se_sigue_editando(): void
     {
-        $historico = $this->activo($this->elec, $this->tipo, ['codigo' => 'HIST-1']);
+        $historico = $this->activo($this->elec, $this->tipo, ['codigo' => 'HIST-1', 'infraestructura_id' => null]);
         $this->assertNull($historico->infraestructura_id);
         $sinFijos = collect($this->datosActivo($this->elec, $this->tipo))->except(['codigo', 'activo'])->all();
         $this->actingAs($this->admin)->put(route('activos.update', $historico), ['nombre' => 'Histórico renombrado'] + $sinFijos)->assertSessionHasNoErrors();

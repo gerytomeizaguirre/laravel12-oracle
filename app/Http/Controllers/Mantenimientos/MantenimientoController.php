@@ -7,7 +7,6 @@ use App\Actions\Mantenimientos\GestionTareasTrabajo;
 use App\Actions\Presupuestos\GestionPresupuestoAnual;
 use App\Enums\EstadoMantenimiento;
 use App\Enums\EstadoTareaTrabajo;
-use App\Enums\Rol;
 use App\Enums\TipoMantenimiento;
 use App\Enums\TipoMovimientoPresupuesto;
 use App\Http\Controllers\Controller;
@@ -19,10 +18,10 @@ use App\Models\PresupuestoAnual;
 use App\Models\RegistroTiempo;
 use App\Models\RevisionMantenimiento;
 use App\Models\SolicitudCompra;
-use App\Models\User;
 use App\Policies\PresupuestoAnualPolicy;
 use App\Queries\Finanzas\EstadoCuentaInfraestructura;
 use App\Queries\Inventario\MaterialesDelTrabajo;
+use App\Queries\Mantenimientos\OpcionesTareaTrabajo;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -77,7 +76,7 @@ class MantenimientoController extends Controller
             'tipo' => $tipo,
             'activos' => $activos,
             'preseleccion' => (int) $request->query('activo'),
-            'responsables' => $this->responsables($activos->pluck('proceso_id')->unique()->all()),
+            'responsables' => app(OpcionesTareaTrabajo::class)->responsables($activos->pluck('infraestructura_id')->filter()->all()),
         ]);
     }
 
@@ -137,7 +136,7 @@ class MantenimientoController extends Controller
             'totalTareas' => $totalTareas,
             'completadas' => $completadas,
             'avanceTareas' => $totalTareas > 0 ? (int) round($completadas * 100 / $totalTareas) : null,
-            'responsables' => $this->responsables([$mantenimiento->activo->proceso_id]),
+            'responsables' => app(OpcionesTareaTrabajo::class)->responsables(array_filter([$mantenimiento->activo->infraestructura_id])),
             'verCostos' => $verCostos,
             // Inventario de consumo: lo usado en el mantenimiento y, para quien lo ejecuta, lo que puede consumir.
             'puedeRegistrarMateriales' => $puede = $actor->can('ejecutar', $mantenimiento),
@@ -232,11 +231,4 @@ class MantenimientoController extends Controller
     }
 
     /** Operadores y Supervisores activos con alguno de los procesos indicados. */
-    private function responsables(array $procesos)
-    {
-        return User::query()->where('activo', true)->whereIn('rol', [Rol::Operador->value, Rol::Supervisor->value])
-            ->whereHas('procesos', fn ($q) => $q->whereIn('procesos.id', $procesos ?: [0])->where('proceso_usuario.activo', true))
-            ->with(['procesos' => fn ($q) => $q->where('proceso_usuario.activo', true)->select('procesos.id')])
-            ->orderBy('name')->get(['id', 'name', 'rol']);
-    }
 }

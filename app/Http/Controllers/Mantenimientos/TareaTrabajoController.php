@@ -75,10 +75,10 @@ class TareaTrabajoController extends Controller
         $actor = $request->user();
         $mantenimientos = $this->opciones->mantenimientos($actor);
         abort_if($mantenimientos->isEmpty(), 403, 'No gestionas mantenimientos abiertos en los que puedas crear tareas.');
-        $procesos = $mantenimientos->toBase()->map(fn ($m) => $m->activo?->proceso_id)->filter()->unique()->values()->all();
+        $infraestructuras = $mantenimientos->toBase()->map(fn ($m) => $m->activo?->infraestructura_id)->filter()->unique()->values()->all();
 
         return view('tareas-trabajo.crear', [
-            'mantenimientos' => $mantenimientos, 'responsables' => $this->opciones->responsables($procesos),
+            'mantenimientos' => $mantenimientos, 'responsables' => $this->opciones->responsables($infraestructuras),
             'preseleccion' => ['pertenece_a' => 'mantenimiento', 'mantenimiento_id' => (int) $request->query('mantenimiento')],
         ]);
     }
@@ -104,11 +104,11 @@ class TareaTrabajoController extends Controller
         Gate::authorize('view', $tarea);
         $tarea->load(['responsable:id,name', 'operadores:id,name', 'creadoPor:id,name', 'eliminadoPor:id,name',
             'mantenimiento' => fn ($q) => $q->withTrashed()->with('activo:id,codigo,nombre,proceso_id,infraestructura_id'), 'proyectoInfraestructura:id,codigo,nombre,estado,supervisor_id']);
-        $proceso = $this->opciones->procesoDe($tarea);
+        $infraestructura = $this->opciones->infraestructuraDe($tarea);
 
         return view('tareas-trabajo.show', [
             'tarea' => $tarea,
-            'responsables' => $request->user()->can('gestionar', $tarea) ? $this->opciones->responsables($proceso ? [$proceso] : []) : collect(),
+            'responsables' => $request->user()->can('gestionar', $tarea) ? $this->opciones->responsables($infraestructura ? [$infraestructura] : []) : collect(),
             'eventos' => EventoMantenimiento::query()->where('tarea_trabajo_id', $tarea->id)->with('usuario:id,name')
                 ->orderByDesc('created_at')->orderByDesc('id')->limit(30)->get(),
             // Versión reducida: solicitudes de materiales de la tarea y, para su operador, el inventario del trabajo.

@@ -45,15 +45,6 @@
             </select>
         </div>
         <div>
-            <label for="area" class="mb-2 block text-sm font-medium">Área</label>
-            <select id="area" name="area" class="campo">
-                <option value="">Todas</option>
-                @foreach($areas as $opcion)
-                    <option value="{{ $opcion->id }}" @selected($filtros['area'] === $opcion->id)>{{ $opcion->etiqueta() }}</option>
-                @endforeach
-            </select>
-        </div>
-        <div>
             <label for="estado" class="mb-2 block text-sm font-medium">Estado</label>
             <select id="estado" name="estado" class="campo">
                 <option value="">Todos</option>
@@ -90,7 +81,7 @@
                             <th scope="col" class="px-5 py-4 font-semibold">Usuario</th>
                             <th scope="col" class="px-5 py-4 font-semibold">Correo electrónico</th>
                             <th scope="col" class="px-5 py-4 font-semibold">Rol</th>
-                            <th scope="col" class="px-5 py-4 font-semibold">Área</th>
+                            <th scope="col" class="px-5 py-4 font-semibold">Infraestructura base</th>
                             <th scope="col" class="px-5 py-4 font-semibold">Estado</th>
                             <th scope="col" class="px-5 py-4 font-semibold">Registro</th>
                             <th scope="col" class="px-5 py-4 text-right font-semibold">Acciones</th>
@@ -111,10 +102,10 @@
                                 <td class="break-all px-5 py-4 text-slate-700">{{ $fila->email }}</td>
                                 <td class="px-5 py-4"><x-usuarios.rol :usuario="$fila" /></td>
                                 <td class="px-5 py-4 text-slate-700">
-                                    @if($fila->area)
-                                        <span title="{{ $fila->area->codigo }}">{{ $fila->area->nombre }}</span>
+                                    @if($fila->infraestructuraBase)
+                                        <span title="{{ $fila->infraestructuraBase->codigo }}">{{ $fila->infraestructuraBase->nombre }}</span>
                                     @else
-                                        <span class="text-slate-400">Sin área</span>
+                                        <span class="text-slate-400">—</span>
                                     @endif
                                 </td>
                                 <td class="px-5 py-4"><x-usuarios.estado :usuario="$fila" /></td>

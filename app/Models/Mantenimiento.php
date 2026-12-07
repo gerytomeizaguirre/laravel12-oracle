@@ -107,7 +107,7 @@ class Mantenimiento extends Model
     }
 
     /**
-     * Administrador y Auditor: todos. Supervisor: procesos asignados de sus áreas. Operador: los
+     * Administrador y Auditor: todos. Supervisor: los de sus infraestructuras (el financiero, todos). Operador: los
      * que tiene como responsable o con tareas suyas.
      */
     public function scopeVisiblePara(Builder $consulta, User $actor): Builder
@@ -116,12 +116,8 @@ class Mantenimiento extends Model
             Rol::Administrador => $consulta,
             // Versión reducida: el Auditor consulta todas las infraestructuras.
             Rol::Auditor => $consulta,
-            // Versión reducida: el Supervisor ve los mantenimientos de sus infraestructuras (el financiero, todos). Transición:
-            // también por proceso y área, hasta eliminarlos.
-            Rol::Supervisor => $actor->supervisor_financiero ? $consulta : $consulta->whereHas('activo', fn ($q) => $q
-                ->where(fn ($w) => $w->whereIn('infraestructura_id', app(AlcanceInfraestructura::class)->visibles($actor) ?: [0])
-                    ->orWhere(fn ($l) => $l->whereIn('proceso_id', $actor->consultaProcesosAsignados())
-                        ->whereHas('proceso', fn ($p) => $p->whereIn('area_id', $actor->idsAreasSupervisadas() ?: [0]))))),
+            Rol::Supervisor => $actor->supervisor_financiero ? $consulta : $consulta->whereHas('activo',
+                fn ($q) => $q->whereIn('infraestructura_id', app(AlcanceInfraestructura::class)->visibles($actor) ?: [0])),
             Rol::Operador => $consulta->where(fn ($q) => $q->where('responsable_id', $actor->id)
                 ->orWhereHas('tareas', fn ($t) => $t->asignadaA($actor->id))),
             default => $consulta->whereRaw('1 = 0'),

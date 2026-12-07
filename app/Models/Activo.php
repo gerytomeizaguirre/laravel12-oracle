@@ -68,7 +68,7 @@ class Activo extends Model
         return $this->token_publico !== null && $this->token_publico_revocado_at === null ? $this->token_publico : null;
     }
 
-    /** Alcance de consulta: el del proceso (asignación explícita). Responsable o área no conceden acceso. */
+    /** Alcance de consulta: los activos de las infraestructuras visibles. El responsable no concede acceso. */
     public function scopeVisiblePara(Builder $consulta, User $actor): void
     {
         if (! $actor->tienePermiso('activos.consultar')) {
@@ -76,13 +76,11 @@ class Activo extends Model
 
             return;
         }
-        // Versión reducida: activos de las infraestructuras visibles. Transición: también por el proceso, hasta eliminarlo.
         $visibles = app(AlcanceInfraestructura::class)->visibles($actor);
         if ($visibles === null) {
             return;
         }
-        $consulta->where(fn (Builder $q) => $q->whereIn($q->qualifyColumn('infraestructura_id'), $visibles ?: [0])
-            ->orWhereHas('proceso', fn (Builder $p) => $p->visiblePara($actor)));
+        $consulta->whereIn($consulta->qualifyColumn('infraestructura_id'), $visibles ?: [0]);
     }
 
     /**

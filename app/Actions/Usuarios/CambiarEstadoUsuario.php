@@ -13,7 +13,6 @@ class CambiarEstadoUsuario
     public function __construct(
         private RegistrarAuditoria $auditoria,
         private ProtegerUltimoAdministrador $ultimoAdministrador,
-        private AjustarResponsabilidadesDeArea $responsabilidades,
     ) {}
 
     public function ejecutar(User $actor, User $usuario, bool $activo): User
@@ -30,7 +29,6 @@ class CambiarEstadoUsuario
             }
 
             $this->ultimoAdministrador->verificar($usuario, (string) $usuario->rol, $activo, 'estado');
-            $this->responsabilidades->aplicar($actor, $usuario, (string) $usuario->rol, $activo, $usuario->area_id, 'estado');
 
             $usuario->activo = $activo;
             if (! $activo) {

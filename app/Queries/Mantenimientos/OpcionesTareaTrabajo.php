@@ -8,6 +8,7 @@ use App\Models\Mantenimiento;
 use App\Models\TareaTrabajo;
 use App\Models\User;
 use App\Policies\TareaTrabajoPolicy;
+use App\Support\Organizacion\AlcanceInfraestructura;
 use Illuminate\Support\Collection;
 
 /**
@@ -25,7 +26,7 @@ class OpcionesTareaTrabajo
 
         return Mantenimiento::query()->visiblePara($actor)
             ->whereNotIn('estado', [EstadoMantenimiento::Finalizado->value, EstadoMantenimiento::Cancelado->value])
-            ->with(['activo:id,codigo,nombre,proceso_id,activo', 'activo.proceso:id,area_id'])->orderBy('codigo')
+            ->with(['activo:id,codigo,nombre,infraestructura_id,activo'])->orderBy('codigo')
             ->get(['id', 'codigo', 'nombre', 'activo_id', 'estado', 'deleted_at'])
             ->filter(fn (Mantenimiento $m) => $actor->can('gestionarEn', [TareaTrabajo::class, $m]))->values();
     }
@@ -35,21 +36,36 @@ class OpcionesTareaTrabajo
         return $this->mantenimientos($actor)->isNotEmpty();
     }
 
-    /** Operadores y Supervisores activos con acceso vigente a los procesos indicados (el servidor revalida al guardar). */
-    public function responsables(array $procesos): Collection
+    /**
+     * Operadores que trabajan en las infraestructuras indicadas (base o préstamo vigente) y sus Supervisores en funciones;
+     * cada uno lleva `infraestructuras_trabajo` para acotar el selector en el formulario. El servidor revalida al guardar.
+     *
+     * @param  list<int>  $infraestructuras
+     * @return Collection<int, User>
+     */
+    public function responsables(array $infraestructuras): Collection
     {
-        return User::query()->where('activo', true)->whereIn('rol', [Rol::Operador->value, Rol::Supervisor->value])
-            ->whereHas('procesos', fn ($q) => $q->whereIn('procesos.id', $procesos ?: [0])->where('proceso_usuario.activo', true))
-            ->with(['procesos' => fn ($q) => $q->where('proceso_usuario.activo', true)->select('procesos.id')])
-            ->orderBy('name')->get(['id', 'name', 'rol']);
+        $alcance = app(AlcanceInfraestructura::class);
+        $ids = array_values(array_unique(array_map('intval', $infraestructuras)));
+        if ($ids === []) {
+            return collect();
+        }
+
+        return User::query()->where('activo', true)->whereIn('rol', [Rol::Operador->value, Rol::Supervisor->value])->orderBy('name')->get()
+            ->map(function (User $u) use ($alcance, $ids) {
+                $propias = $u->rolDefinido() === Rol::Operador ? $alcance->deTrabajo($u) : $alcance->gestionadas($u);
+
+                return $u->setAttribute('infraestructuras_trabajo', array_values(array_intersect($propias, $ids)));
+            })
+            ->filter(fn (User $u) => $u->infraestructuras_trabajo !== [])->values();
     }
 
-    public function procesoDe(TareaTrabajo $tarea): ?int
+    public function infraestructuraDe(TareaTrabajo $tarea): ?int
     {
-        $proceso = $tarea->mantenimiento_id !== null
-            ? $tarea->mantenimiento()->withTrashed()->first()?->activo?->proceso_id
+        $infraestructura = $tarea->mantenimiento_id !== null
+            ? $tarea->mantenimiento()->withTrashed()->first()?->activo?->infraestructura_id
             : null;
 
-        return $proceso === null ? null : (int) $proceso;
+        return $infraestructura === null ? null : (int) $infraestructura;
     }
 }

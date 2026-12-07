@@ -43,7 +43,6 @@ class ReporteMantenimientoTest extends TestCase
         $otra = Area::factory()->create();
         $proceso = $this->proceso(['codigo' => 'ELEC', 'area_id' => $area->id]);
         $hidro = $this->proceso(['codigo' => 'HIDRO', 'area_id' => $otra->id]);
-        $this->equipo = $this->activo($proceso, $this->tipo([$proceso]), ['codigo' => 'TAB-01', 'nombre' => 'Tablero']);
         $this->supervisor = $this->lectorCon('supervisor', $proceso);
         $this->supervisor->forceFill(['area_id' => $area->id])->save();
         $area->supervisores()->attach($this->supervisor->id);
@@ -51,6 +50,9 @@ class ReporteMantenimientoTest extends TestCase
         $this->operador->forceFill(['area_id' => $area->id])->save();
         $this->ajeno = $this->lectorCon('supervisor', $hidro);
         $otra->supervisores()->attach($this->ajeno->id);
+        // El activo se crea al final: queda en la infraestructura del área, con su Supervisor y su operador.
+        $this->equipo = $this->activo($proceso, $this->tipo([$proceso]), ['codigo' => 'TAB-01', 'nombre' => 'Tablero']);
+        $this->operador->refresh();
     }
 
     private function correctivo(?string $prioridad, string $tipo = 'correctivo'): Mantenimiento

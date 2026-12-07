@@ -42,13 +42,14 @@ class CodigosQrTest extends TestCase
     {
         parent::setUp();
         $this->admin = User::factory()->administrador()->create();
-        $this->proceso = $this->proceso(['codigo' => 'ELEC', 'nombre' => 'Eléctrico']);
-        $this->equipo = $this->activo($this->proceso, $this->tipo([$this->proceso]), ['codigo' => 'GEN-001', 'nombre' => 'Generador principal']);
+        $this->area = Area::factory()->create();
+        $this->proceso = $this->proceso(['codigo' => 'ELEC', 'nombre' => 'Eléctrico', 'area_id' => $this->area->id]);
         $this->auditor = $this->lectorCon('auditor', $this->proceso);
         $this->supervisor = $this->lectorCon('supervisor', $this->proceso);
         $this->ajeno = $this->lectorCon('supervisor', $this->proceso(['codigo' => 'HID']));
-        $this->area = Area::factory()->create();
         $this->area->supervisores()->attach($this->supervisor->id);
+        // El activo se crea al final: queda en la infraestructura del área, con su Supervisor y sus operadores.
+        $this->equipo = $this->activo($this->proceso, $this->tipo([$this->proceso]), ['codigo' => 'GEN-001', 'nombre' => 'Generador principal']);
     }
 
     private function generar(Activo $ficha, ?User $actor = null, ?string $motivo = null): CodigoQr

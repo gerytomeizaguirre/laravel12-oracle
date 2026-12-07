@@ -44,10 +44,9 @@
         <p class="alerta alerta-error">Equipo averiado: sigue habilitado en el catálogo para que pueda registrarse un mantenimiento correctivo cuando ese módulo esté disponible.</p>
     @endif
     @can('update', $activo)
-        @if($activo->responsable && $activo->responsable->activo && ! $activo->proceso->tieneAccesoExplicito($activo->responsable))
+        @if($activo->responsable && $activo->responsable->activo && ! $activo->responsable->can('view', $activo))
             <p class="mb-5 rounded-xl bg-amber-50 p-4 text-sm text-amber-900" role="status" data-aviso-responsable>
-                {{ $activo->responsable->name }} es responsable de este activo, pero no tiene acceso explícito al proceso {{ $activo->proceso->codigo }}: ser responsable no concede acceso.
-                @can('update', $activo->proceso)<a class="enlace" href="{{ route('procesos.accesos.index', $activo->proceso) }}">Concédelo desde los accesos del proceso</a> si debe consultarlo.@endcan
+                {{ $activo->responsable->name }} es responsable de este activo, pero no trabaja en su infraestructura ni la tiene a cargo: ser responsable no concede acceso.
             </p>
         @endif
     @endcan

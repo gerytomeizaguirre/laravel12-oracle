@@ -74,6 +74,8 @@ class CrudTareasFase2Test extends TestCase
         }
         $this->activo = $this->activo($this->elec, $tipo, ['codigo' => 'PLT-1', 'infraestructura_id' => $this->infra($area, 'INF-A')->id]);
         $this->activoAjeno = $this->activo($hidro, $tipo, ['codigo' => 'BMB-1', 'infraestructura_id' => $this->infra($otra, 'INF-B')->id]);
+        $this->operador->refresh();
+        $this->operadorAjeno->refresh();
     }
 
     private function infra(Area $area, string $codigo): InfraestructuraCritica

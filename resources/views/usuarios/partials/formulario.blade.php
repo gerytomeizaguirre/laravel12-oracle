@@ -49,23 +49,6 @@
             @endif
         </fieldset>
 
-        <div class="mt-6">
-            <label for="area_id" class="mb-2 block text-sm font-medium">Área principal</label>
-            <select id="area_id" name="area_id" class="campo sm:max-w-md" aria-describedby="area_id-ayuda @error('area_id') area_id-error @enderror"
-                @error('area_id') aria-invalid="true" @enderror>
-                <option value="">Sin área principal</option>
-                @foreach($areas as $opcion)
-                    <option value="{{ $opcion->id }}" @selected((string) old('area_id', $usuario->area_id) === (string) $opcion->id)>
-                        {{ $opcion->etiqueta() }}{{ $opcion->activo ? '' : ' (inactiva)' }}
-                    </option>
-                @endforeach
-            </select>
-            <p id="area_id-ayuda" class="mt-2 text-xs leading-5 text-slate-500">Obligatoria para Operador; opcional para los demás roles. Las áreas a cargo de un supervisor se asignan desde la ficha del área.</p>
-            @error('area_id')<p id="area_id-error" class="mt-2 text-sm text-red-700">{{ $message }}</p>@enderror
-            @if($areas->isEmpty())
-                <p class="mt-2 text-sm text-amber-800">No hay áreas activas. @can('create', App\Models\Area::class)<a href="{{ route('areas.create') }}" class="enlace">Registra un área</a> antes de crear operadores.@endcan</p>
-            @endif
-        </div>
 
         <fieldset class="mt-6 rounded-xl bg-slate-50 p-4" @error('activo') aria-describedby="activo-error" @enderror>
             <legend class="sr-only">Estado de la cuenta</legend>

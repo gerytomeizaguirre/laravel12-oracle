@@ -34,8 +34,8 @@ class ActivoPolicy
     }
 
     /**
-     * Documentos del activo: los sube y retira quien administra activos o un Supervisor del área del proceso del activo
-     * con ese proceso asignado. Consultar y descargar sigue la regla de ver el activo.
+     * Documentos del activo: los sube y retira quien administra activos o el Supervisor en funciones de su
+     * infraestructura. Consultar y descargar sigue la regla de ver el activo.
      */
     public function gestionarDocumentos(User $actor, Activo $activo): bool
     {
@@ -44,9 +44,7 @@ class ActivoPolicy
         }
 
         return $actor->tienePermiso('activos.administrar')
-            || ($activo->infraestructura_id !== null && app(AlcanceInfraestructura::class)->gestiona($actor, (int) $activo->infraestructura_id))
-            || ($actor->rolDefinido() === Rol::Supervisor && $activo->proceso !== null
-                && $actor->supervisaArea((int) $activo->proceso->area_id) && $actor->tieneProcesoAsignado((int) $activo->proceso_id));
+            || ($activo->infraestructura_id !== null && app(AlcanceInfraestructura::class)->gestiona($actor, (int) $activo->infraestructura_id));
     }
 
     public function verHistorial(User $actor, Activo $activo): bool

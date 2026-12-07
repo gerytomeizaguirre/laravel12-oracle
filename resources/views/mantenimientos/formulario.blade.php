@@ -6,7 +6,7 @@
             <span class="text-slate-600">{{ $tipo->descripcion() }}</span>
             <a class="enlace" href="{{ route('mantenimientos.create', array_filter(['activo' => $preseleccion ?: null])) }}">Cambiar tipo</a></p></div>
     @if($activos->isEmpty())
-        <div class="panel text-sm text-slate-600">No tienes activos habilitados en procesos asignados de tus áreas.</div>
+        <div class="panel text-sm text-slate-600">No tienes activos habilitados en las infraestructuras a tu cargo.</div>
     @else
     <form method="POST" action="{{ route('mantenimientos.store') }}" class="panel grid gap-5 md:grid-cols-2" data-envio-unico novalidate>
         @csrf
@@ -14,7 +14,7 @@
             <label for="activo_id" class="mb-2 block text-sm font-medium">Activo</label>
             <select id="activo_id" name="activo_id" class="campo" required @error('activo_id') aria-invalid="true" aria-describedby="activo_id-error" @enderror>
                 <option value="">Selecciona un activo</option>
-                @foreach($activos as $a)<option value="{{ $a->id }}" data-proceso="{{ $a->proceso_id }}" @selected((string) old('activo_id', $preseleccion) === (string) $a->id)>{{ $a->codigo }} · {{ $a->nombre }}{{ $a->infraestructura ? ' — '.$a->infraestructura->nombre : '' }}</option>@endforeach
+                @foreach($activos as $a)<option value="{{ $a->id }}" data-proceso="{{ $a->infraestructura_id }}" @selected((string) old('activo_id', $preseleccion) === (string) $a->id)>{{ $a->codigo }} · {{ $a->nombre }}{{ $a->infraestructura ? ' — '.$a->infraestructura->nombre : '' }}</option>@endforeach
             </select>
             @error('activo_id')<p id="activo_id-error" class="mt-2 text-sm text-red-700">{{ $message }}</p>@enderror
         </div>
@@ -36,7 +36,7 @@
                     <label for="responsable_id" class="mb-2 block text-sm font-medium">Responsable (Operador)</label>
                     <select id="responsable_id" name="responsable_id" class="campo">
                         <option value="">Asignar después</option>
-                        @foreach($responsables as $r)<option value="{{ $r->id }}" data-procesos="{{ $r->procesos->pluck('id')->implode(',') }}" @selected((string) old('responsable_id') === (string) $r->id)>{{ $r->name }} · {{ $r->rolDefinido()?->etiqueta() }}</option>@endforeach
+                        @foreach($responsables as $r)<option value="{{ $r->id }}" data-procesos="{{ implode(',', $r->infraestructuras_trabajo ?? []) }}" @selected((string) old('responsable_id') === (string) $r->id)>{{ $r->name }} · {{ $r->rolDefinido()?->etiqueta() }}</option>@endforeach
                     </select>
                     @error('responsable_id')<p class="mt-2 text-sm text-red-700">{{ $message }}</p>@enderror
                 </div>
