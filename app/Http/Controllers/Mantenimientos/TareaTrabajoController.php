@@ -45,8 +45,8 @@ class TareaTrabajoController extends Controller
             'pertenece_a' => ['nullable', Rule::in(['mantenimiento', 'proyecto'])],
             'responsable_id' => ['nullable', 'integer', 'min:1'],
         ]);
-        // Administrador y Auditor nunca son responsables de tareas: su vista inicial es todo su alcance (visiblePara).
-        $alcance = $filtros['alcance'] ?? (in_array($actor->rolDefinido(), [Rol::Administrador, Rol::Auditor], true) ? 'todas' : 'mias');
+        // Administrador nunca son responsables de tareas: su vista inicial es todo su alcance (visiblePara).
+        $alcance = $filtros['alcance'] ?? ($actor->rolDefinido() === Rol::Administrador ? 'todas' : 'mias');
         $hoy = now(Zona::ZONA)->toDateString();
         $tareas = TareaTrabajo::query()->visiblePara($actor)
             ->when($filtros['eliminadas'] ?? false, fn ($q) => $q->onlyTrashed())

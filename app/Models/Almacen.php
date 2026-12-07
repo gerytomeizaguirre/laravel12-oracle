@@ -36,12 +36,12 @@ class Almacen extends Model
         return $this->hasMany(Material::class, 'almacen_id');
     }
 
-    /** Administrador, Auditor y financiero: todos (consulta); Supervisor y Operador: los de sus infraestructuras. */
+    /** Administrador: todos (consulta); Supervisor y Operador: los de sus infraestructuras. */
     public function scopeVisiblePara(Builder $consulta, User $usuario): void
     {
         $infraestructuras = app(AlcanceInfraestructura::class)->visibles($usuario);
         match ($usuario->tienePermiso('recursos.consultar') ? $usuario->rolDefinido() : null) {
-            Rol::Administrador, Rol::Auditor => null,
+            Rol::Administrador => null,
             Rol::Supervisor, Rol::Operador => $infraestructuras === null ? null
                 : $consulta->whereIn($this->qualifyColumn('infraestructura_id'), $infraestructuras ?: [0]),
             default => $consulta->whereRaw('1 = 0'),

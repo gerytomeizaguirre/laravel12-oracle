@@ -59,7 +59,7 @@ class ReporteInventario extends ReporteConsulta
 
     private static function costos(User $actor): bool
     {
-        return in_array($actor->rolDefinido(), [Rol::Supervisor, Rol::Auditor], true);
+        return in_array($actor->rolDefinido(), [Rol::Supervisor, Rol::Administrador], true);
     }
 
     public function columnas(User $actor): array

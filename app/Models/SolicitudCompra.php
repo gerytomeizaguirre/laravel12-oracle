@@ -54,7 +54,7 @@ class SolicitudCompra extends Model
     }
 
     /**
-     * Administrador y Auditor: todas (consulta). Supervisor: las de sus infraestructuras (el financiero, todas).
+     * Administrador: todas (consulta). Supervisor: las de sus infraestructuras.
      * Operador: las que él solicitó.
      */
     public function scopeVisiblePara(Builder $consulta, User $usuario): void
@@ -73,7 +73,7 @@ class SolicitudCompra extends Model
     {
         $visibles = app(AlcanceInfraestructura::class)->visibles($usuario);
         match ($usuario->puedeAcceder() ? $usuario->rolDefinido() : null) {
-            Rol::Administrador, Rol::Auditor => null,
+            Rol::Administrador => null,
             Rol::Supervisor => $visibles === null ? null : $consulta->whereIn($modelo->qualifyColumn('infraestructura_id'), $visibles ?: [0]),
             Rol::Operador => $operador($consulta),
             default => $consulta->whereRaw('1 = 0'),

@@ -14,7 +14,7 @@ use App\Support\RevisionAsesor;
  * temporal de revisión del asesor (config/revision.php, «inventario»). El consumo y la devolución no se autorizan aquí:
  * los decide la política del mantenimiento donde se usa el material (RegistrarMovimientoMaterial).
  *
- * Costos: Auditor, Supervisor financiero y Supervisor de la infraestructura. El Administrador no recibe detalle
+ * Costos: Administrador y Supervisor de la infraestructura. El Administrador no recibe detalle
  * económico (B-23) y el Operador tampoco: ambos ven cantidades, nunca costos.
  */
 class MaterialPolicy
@@ -31,7 +31,7 @@ class MaterialPolicy
             return false;
         }
 
-        return in_array($actor->rolDefinido(), [Rol::Administrador, Rol::Auditor], true)
+        return $actor->rolDefinido() === Rol::Administrador
             || ($material->infraestructura_id !== null && app(AlcanceInfraestructura::class)->puedeVer($actor, (int) $material->infraestructura_id));
     }
 
@@ -75,9 +75,8 @@ class MaterialPolicy
     public function verCostos(User $actor, Material $material): bool
     {
         return $this->view($actor, $material) && $actor->puedeAcceder() && match ($actor->rolDefinido()) {
-            Rol::Auditor => true,
-            Rol::Supervisor => $actor->supervisor_financiero
-                || ($material->infraestructura_id !== null && app(AlcanceInfraestructura::class)->gestiona($actor, (int) $material->infraestructura_id)),
+            Rol::Administrador => true,
+            Rol::Supervisor => $material->infraestructura_id !== null && app(AlcanceInfraestructura::class)->gestiona($actor, (int) $material->infraestructura_id),
             default => false,
         };
     }

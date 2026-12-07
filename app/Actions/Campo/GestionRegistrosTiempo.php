@@ -19,7 +19,7 @@ use Illuminate\Validation\ValidationException;
  * Equipos de campo, etapa 1 (docs/EQUIPOS_CAMPO_ETAPA1.md): cronómetro de trabajo.
  *
  * - Inicia quien puede ejecutar el trabajo: el responsable de la tarea (o quien la gestiona) o quien ejecuta el
- *   mantenimiento, siempre Operador o Supervisor. El Administrador y el Auditor no registran tiempo.
+ *   mantenimiento, siempre Operador o Supervisor. El Administrador no registra tiempo.
  * - Una persona tiene como máximo un tramo en curso (fila de usuario bloqueada y restricción única en la base).
  * - Pausar cierra el tramo; reanudar abre uno nuevo. El cronómetro no cambia el estado del trabajo.
  * - Un tramo cerrado no se edita: lo anula, con motivo, un Supervisor del área distinto de quien lo registró.

@@ -18,9 +18,9 @@ class TareasUnificadasTest extends TestCase
         $supervisor = $this->crearSupervisor();
         $infra = $this->crearInfraestructura($supervisor);
         $operador = $this->crearOperador($infra);
-        $auditor = User::factory()->rol('auditor')->create();
+        $admin = User::factory()->administrador()->create();
 
-        foreach ([$supervisor, $operador, $auditor] as $usuario) {
+        foreach ([$supervisor, $operador, $admin] as $usuario) {
             foreach (['trabajo-hoy' => 'por_ejecutar', 'tareas-trabajo.index' => 'todas', 'plan-ejecucion' => 'plan'] as $ruta => $pestana) {
                 $html = $this->actingAs($usuario)->get(route($ruta))->assertOk()->assertSee('data-pestanas-tareas', false)->getContent();
                 preg_match('/<nav aria-label="Navegación principal".*?<\/nav>/s', $html, $nav);

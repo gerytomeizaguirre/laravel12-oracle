@@ -31,7 +31,7 @@ class ProyectoInfraestructuraController extends Controller
             'creaNueva' => $actor->rolDefinido() === Rol::Administrador,
             'infraestructurasPropias' => $actor->rolDefinido() === Rol::Supervisor
                 ? InfraestructuraCritica::query()->whereIn('id', app(AlcanceInfraestructura::class)->gestionadas($actor) ?: [0])->orderBy('codigo')->get(['id', 'codigo', 'nombre']) : collect(),
-            'supervisores' => User::query()->where('activo', true)->where('rol', Rol::Supervisor->value)->where('supervisor_financiero', false)->orderBy('name')->get(['id', 'name']),
+            'supervisores' => User::query()->where('activo', true)->where('rol', Rol::Supervisor->value)->orderBy('name')->get(['id', 'name']),
             'proveedores' => Proveedor::query()->orderBy('razon_social')->get(['id', 'razon_social', 'nombre_comercial']),
         ]);
     }
@@ -58,7 +58,7 @@ class ProyectoInfraestructuraController extends Controller
             'operadores' => User::query()->where('activo', true)->where('rol', Rol::Operador->value)->orderBy('name')->get(['id', 'name', 'rol', 'activo'])
                 ->filter(fn (User $u) => $proyecto->esNueva() || in_array((int) $proyecto->infraestructura_id, $alcance->deTrabajo($u), true))->values(),
             'esSupervisor' => (int) $proyecto->supervisor_id === $request->user()->id,
-            'verImportes' => $request->user()->rolDefinido() !== Rol::Administrador,
+            'verImportes' => $request->user()->rolDefinido() !== Rol::Operador,
         ]);
     }
 

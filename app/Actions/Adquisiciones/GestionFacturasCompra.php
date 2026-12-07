@@ -133,11 +133,10 @@ class GestionFacturasCompra
         });
     }
 
-    /** Aviso a los Supervisores financieros: la factura queda por pagar. */
+    /** Aviso a los Supervisores de la infraestructura: la factura queda por pagar. */
     private function avisarPago(OrdenCompra $orden, FacturaCompra $factura, User $actor): void
     {
-        $destinatarios = User::query()->where('activo', true)->where('id', '!=', $actor->id)->where('rol', Rol::Supervisor->value)
-            ->where('supervisor_financiero', true)->pluck('id');
+        $destinatarios = app(\App\Support\Organizacion\AlcanceInfraestructura::class)->idsSupervisores($orden->infraestructura_id, $actor);
         $this->avisos->despuesDelCommit('compra.factura', 'orden_compra', (int) $orden->id, 'factura:'.$factura->id, $destinatarios, $actor,
             "Factura por pagar en {$orden->codigo}", "Factura {$factura->numero} del proveedor, registrada por {$actor->name}.");
     }

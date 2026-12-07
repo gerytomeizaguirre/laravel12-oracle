@@ -41,7 +41,7 @@ class InteraccionesB26B31Test extends TestCase
             '2029_01_16_000001_compras_y_presupuesto_por_infraestructura',
             '2029_01_17_000001_inventario_por_infraestructura',
             '2029_01_18_000001_activos_sin_proceso_ni_subarea',
-            '2029_01_19_000001_retirar_areas_y_procesos', '2029_01_20_000001_retirar_reclamos_y_defectos', '2029_01_21_000001_operadores_en_varias_infraestructuras', '2029_01_22_000001_varios_supervisores_por_infraestructura'],
+            '2029_01_19_000001_retirar_areas_y_procesos', '2029_01_20_000001_retirar_reclamos_y_defectos', '2029_01_21_000001_operadores_en_varias_infraestructuras', '2029_01_22_000001_varios_supervisores_por_infraestructura', '2029_01_23_000001_solo_tres_roles'],
             DB::table('migrations')->where('migration', '>=', '2028_07_01')->orderBy('id')->pluck('migration')->all());
         $this->assertTrue(DB::table('migrations')->where('migration', '2028_03_02_000001_contratacion_independiente_d06')->exists());
         $this->assertTrue(\Schema::hasColumn('proveedores', 'tipo'));

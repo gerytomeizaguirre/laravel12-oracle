@@ -18,7 +18,7 @@ class AlmacenPolicy
     public function view(User $actor, Almacen $almacen): bool
     {
         return match ($actor->tienePermiso('recursos.consultar') ? $actor->rolDefinido() : null) {
-            Rol::Administrador, Rol::Auditor => true,
+            Rol::Administrador => true,
             Rol::Supervisor, Rol::Operador => $almacen->infraestructura_id !== null
                 && app(AlcanceInfraestructura::class)->puedeVer($actor, (int) $almacen->infraestructura_id),
             default => false,

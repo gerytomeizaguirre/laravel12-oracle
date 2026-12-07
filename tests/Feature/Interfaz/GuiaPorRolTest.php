@@ -17,17 +17,15 @@ class GuiaPorRolTest extends TestCase
         $cuentas = [
             'administrador' => User::factory()->administrador()->create(),
             'supervisor' => User::factory()->rol('supervisor')->create(),
-            'financiero' => User::factory()->rol('supervisor')->create(['supervisor_financiero' => true]),
             'operador' => User::factory()->rol('operador')->create(),
-            'auditor' => User::factory()->rol('auditor')->create(),
         ];
         foreach ($cuentas as $rol => $usuario) {
             $html = $this->actingAs($usuario)->get(route('guia'))->assertOk()
                 ->assertSee('data-guia-roles', false)->assertSee('data-flujograma', false)->getContent();
             $this->assertMatchesRegularExpression('/id="rol-'.$rol.'"[^>]*open/', $html, $rol);
-            $this->assertSame(5, substr_count($html, 'data-guia-rol='), $rol);
+            $this->assertSame(3, substr_count($html, 'data-guia-rol='), $rol);
         }
         $this->actingAs($cuentas['operador'])->get(route('guia'))->assertSee('Falla y mantenimiento correctivo')->assertSee('Mi jornada');
-        $this->actingAs($cuentas['financiero'])->get(route('guia'))->assertSee('Confirma el pago')->assertSee('Presupuesto anual');
+        $this->actingAs($cuentas['administrador'])->get(route('guia'))->assertSee('Presupuesto anual')->assertDontSee('Supervisor financiero')->assertDontSee('Auditor');
     }
 }

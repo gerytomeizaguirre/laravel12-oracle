@@ -20,8 +20,7 @@ class OrdenCompraPolicy
     public function view(User $actor, OrdenCompra $orden): bool
     {
         return match ($actor->puedeAcceder() ? $actor->rolDefinido() : null) {
-            Rol::Administrador, Rol::Auditor => true,
-            // El Supervisor financiero (visibles = todas) confirma los pagos de todas las compras.
+            Rol::Administrador => true,
             Rol::Supervisor => app(AlcanceInfraestructura::class)->puedeVer($actor, (int) $orden->infraestructura_id),
             Rol::Operador => (int) $orden->solicitud?->solicitante_id === $actor->id,
             default => false,

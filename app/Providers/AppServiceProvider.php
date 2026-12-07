@@ -40,11 +40,11 @@ class AppServiceProvider extends ServiceProvider
             Gate::define($permiso, fn (User $usuario) => $usuario->tienePermiso($permiso));
         }
 
-        // Versión reducida, etapa 6: finanzas por infraestructura. El Administrador no ve importes.
-        Gate::define('finanzas.ver', fn (User $u) => $u->puedeAcceder() && ($u->rolDefinido() === Rol::Auditor
-            || ($u->rolDefinido() === Rol::Supervisor && ($u->supervisor_financiero || app(AlcanceInfraestructura::class)->gestionadas($u) !== []))));
-        Gate::define('finanzas.gestionar', fn (User $u) => $u->puedeAcceder() && $u->rolDefinido() === Rol::Supervisor && (bool) $u->supervisor_financiero);
-        Gate::define('finanzas.decidirReasignacion', fn (User $u, ReasignacionPresupuesto $r) => $u->puedeAcceder() && ! $u->supervisor_financiero
+        // Ajuste del asesor: el Administrador pone y reparte el presupuesto anual; cada Supervisor maneja el de sus infraestructuras.
+        Gate::define('finanzas.ver', fn (User $u) => $u->puedeAcceder() && ($u->rolDefinido() === Rol::Administrador
+            || ($u->rolDefinido() === Rol::Supervisor && app(AlcanceInfraestructura::class)->gestionadas($u) !== [])));
+        Gate::define('finanzas.gestionar', fn (User $u) => $u->puedeAcceder() && $u->rolDefinido() === Rol::Administrador);
+        Gate::define('finanzas.decidirReasignacion', fn (User $u, ReasignacionPresupuesto $r) => $u->puedeAcceder()
             && app(AlcanceInfraestructura::class)->gestiona($u, (int) $r->origen_infraestructura_id));
 
         // Avisos internos de tareas pendientes de hoy y atrasadas al iniciar sesión (idempotentes; nunca bloquean el acceso).

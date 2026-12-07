@@ -11,7 +11,7 @@ class ReportePublicoPolicy
 {
     public function viewAny(User $actor): bool
     {
-        return $actor->puedeAcceder() && in_array($actor->rolDefinido(), [Rol::Administrador, Rol::Auditor, Rol::Supervisor], true);
+        return $actor->puedeAcceder() && in_array($actor->rolDefinido(), [Rol::Administrador, Rol::Supervisor], true);
     }
 
     public function view(User $actor, ReportePublico $reporte): bool

@@ -30,7 +30,7 @@ class AvisoInterno extends Notification
         // Tareas de mantenimientos y proyectos: pendientes de hoy y atrasadas (al iniciar sesión o abrir el trabajo de hoy).
         'tarea.hoy' => 'Tarea para hoy',
         'tarea.atrasada' => 'Tarea atrasada',
-        // Supervisión del presupuesto anual (administradores y auditores).
+        // Supervisión del presupuesto anual (administradores).
         'presupuesto.movimiento' => 'Movimiento de presupuesto',
         // Inventario de consumo: la existencia de un material llegó a su punto de reorden (custodios del área).
         'material.reorden' => 'Material en punto de reorden',

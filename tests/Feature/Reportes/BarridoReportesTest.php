@@ -23,7 +23,7 @@ use ZipArchive;
 /**
  * Barrido de la reportería con los datos de demostración (más inventario, tiempo y un correctivo finalizado): cada
  * informe disponible para cada cuenta abre su vista previa y produce un PDF y un XLSX reales. El Supervisor titular y
- * el Auditor ven filas en cada informe con datos de su alcance.
+ * el Administrador ven filas en cada informe con datos de su alcance.
  */
 class BarridoReportesTest extends TestCase
 {
@@ -101,7 +101,7 @@ class BarridoReportesTest extends TestCase
         $sinDatos = User::query()->where('email', 'supervisor2@demo.sigo')->firstOrFail();
         $this->como($sinDatos)->get(route('reportes.index', ['reporte' => 'inventario']))->assertOk()
             ->assertSee('data-reporte-vacio', false)->assertSee('data-periodos-rapidos', false)->assertSee('Últimos 3 meses');
-        foreach (['supervisor@demo.sigo', 'auditor@demo.sigo'] as $correo) {
+        foreach (['supervisor@demo.sigo', 'admin@demo.sigo'] as $correo) {
             foreach (['mantenimiento', 'tickets', 'inventario', 'tiempo', 'confiabilidad'] as $clave) {
                 if (isset($conteos[$correo][$clave])) {
                     $this->assertGreaterThan(0, $conteos[$correo][$clave], "{$correo} {$clave} sin filas");

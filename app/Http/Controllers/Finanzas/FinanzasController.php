@@ -28,7 +28,7 @@ class FinanzasController extends Controller
         $actor = $request->user();
         $presupuestos = PresupuestoAnual::query()->with('moneda')->orderByDesc('anio')->get();
         $presupuesto = $presupuestos->firstWhere('id', $request->integer('presupuesto')) ?? $presupuestos->first();
-        $todas = $actor->can('finanzas.gestionar') || $actor->rolDefinido() === Rol::Auditor;
+        $todas = $actor->can('finanzas.gestionar');
         $infraestructuras = InfraestructuraCritica::query()->where('estado', '!=', EstadoInfraestructura::DadaDeBaja->value)
             ->when(! $todas, fn ($q) => $q->whereIn('id', app(AlcanceInfraestructura::class)->gestionadas($actor) ?: [0]))
             ->orderBy('codigo')->get(['id', 'codigo', 'nombre']);

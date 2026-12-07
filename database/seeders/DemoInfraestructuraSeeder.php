@@ -29,7 +29,7 @@ use RuntimeException;
  * DATOS DEMOSTRATIVOS para la presentación académica (sin datos institucionales). Solo para una base local de
  * desarrollo: se niega a ejecutarse en producción. Idempotente: puede repetirse sin duplicar; nunca borra nada.
  *
- * Cuentas: admin@demo.sigo · supervisor@demo.sigo · operador@demo.sigo · auditor@demo.sigo (y las de la ampliación). La
+ * Cuentas: admin@demo.sigo · supervisor@demo.sigo · operador@demo.sigo (y las de la ampliación). La
  * contraseña no se versiona: ver contrasena().
  */
 class DemoInfraestructuraSeeder extends Seeder
@@ -63,8 +63,6 @@ class DemoInfraestructuraSeeder extends Seeder
 
     private User $operador;
 
-    private User $auditor;
-
     public function run(): void
     {
         if (app()->environment('production') || ! config('demo.seed_autorizado')) {
@@ -77,7 +75,6 @@ class DemoInfraestructuraSeeder extends Seeder
         $this->admin = $this->usuario('admin@demo.sigo', 'Ana Administradora', 'administrador');
         $this->supervisor = $this->usuario('supervisor@demo.sigo', 'Laura Gómez', 'supervisor');
         $this->operador = $this->usuario('operador@demo.sigo', 'Pedro Martínez', 'operador');
-        $this->auditor = $this->usuario('auditor@demo.sigo', 'Sofía Auditora', 'auditor');
         $tPlanta = $this->tipo('DEMO-PLANTA', 'Planta eléctrica');
         $tTrafo = $this->tipo('DEMO-TRAFO', 'Transformador');
         $tTablero = $this->tipo('DEMO-TABLERO', 'Tablero eléctrico');
@@ -102,10 +99,9 @@ class DemoInfraestructuraSeeder extends Seeder
             }
         }
 
-        // Presupuesto anual: L 1,000,000, creado y distribuido por el Supervisor financiero entre las infraestructuras
+        // Presupuesto anual: L 1,000,000, creado y distribuido por el Administrador entre las infraestructuras
         // (eléctrica L 400,000 · refrigeración L 350,000; el resto queda sin distribuir hasta la ampliación).
-        $financiero = $this->usuario('financiero@demo.sigo', 'Marta Finanzas', 'supervisor');
-        $financiero->forceFill(['supervisor_financiero' => true])->save();
+        $financiero = $this->admin;
         $presupuestos = app(GestionPresupuestoAnual::class);
         $presupuesto = PresupuestoAnual::query()->where('anio', $anio)->first()
             ?? $presupuestos->crear($financiero, ['anio' => $anio, 'moneda_id' => $hnl->id, 'monto_total' => '1000000', 'demostrativo' => true,

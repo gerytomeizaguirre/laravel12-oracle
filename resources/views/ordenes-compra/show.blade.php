@@ -143,7 +143,7 @@
                             <div class="self-end"><button type="submit" class="boton">Registrar pago</button></div>
                         </form>
                     @elseif($f->estado === App\Enums\EstadoFacturaCompra::Registrada)
-                        <p class="ayuda mt-2">El pago lo confirma por separado el Supervisor financiero.</p>
+                        <p class="ayuda mt-2">El pago lo confirma un Supervisor de la infraestructura.</p>
                     @endif
                     @can('anular', $f)
                         <form method="POST" action="{{ route('facturas-compra.anular', $f) }}" class="mt-3 flex flex-wrap items-end gap-2" novalidate>@csrf

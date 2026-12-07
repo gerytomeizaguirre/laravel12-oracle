@@ -5,7 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
-/** Parte del presupuesto institucional asignada a una infraestructura por el Supervisor financiero. */
+/** Parte del presupuesto institucional asignada a una infraestructura por el Administrador. */
 class AsignacionPresupuestoInfraestructura extends Model
 {
     protected $table = 'asignaciones_presupuesto_infraestructura';

@@ -69,14 +69,14 @@ class Material extends Model
     }
 
     /**
-     * Mismo criterio que MaterialPolicy::view. Administrador, Auditor y Supervisor financiero: todos (consulta).
+     * Mismo criterio que MaterialPolicy::view. Administrador: todos (consulta).
      * Supervisor: el inventario de sus infraestructuras. Operador: el de las infraestructuras donde trabaja.
      */
     public function scopeVisiblePara(Builder $consulta, User $usuario): void
     {
         $infraestructuras = app(AlcanceInfraestructura::class)->visibles($usuario);
         match ($usuario->tienePermiso('recursos.consultar') ? $usuario->rolDefinido() : null) {
-            Rol::Administrador, Rol::Auditor => null,
+            Rol::Administrador => null,
             Rol::Supervisor, Rol::Operador => $infraestructuras === null ? null
                 : $consulta->whereIn($this->qualifyColumn('infraestructura_id'), $infraestructuras ?: [0]),
             default => $consulta->whereRaw('1 = 0'),

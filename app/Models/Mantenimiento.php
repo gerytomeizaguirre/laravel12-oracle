@@ -107,16 +107,14 @@ class Mantenimiento extends Model
     }
 
     /**
-     * Administrador y Auditor: todos. Supervisor: los de sus infraestructuras (el financiero, todos). Operador: los
+     * Administrador: todos. Supervisor: los de sus infraestructuras. Operador: los
      * que tiene como responsable o con tareas suyas.
      */
     public function scopeVisiblePara(Builder $consulta, User $actor): Builder
     {
         return match ($actor->puedeAcceder() ? $actor->rolDefinido() : null) {
             Rol::Administrador => $consulta,
-            // Versión reducida: el Auditor consulta todas las infraestructuras.
-            Rol::Auditor => $consulta,
-            Rol::Supervisor => $actor->supervisor_financiero ? $consulta : $consulta->whereHas('activo',
+            Rol::Supervisor => $consulta->whereHas('activo',
                 fn ($q) => $q->whereIn('infraestructura_id', app(AlcanceInfraestructura::class)->visibles($actor) ?: [0])),
             Rol::Operador => $consulta->where(fn ($q) => $q->where('responsable_id', $actor->id)
                 ->orWhereHas('tareas', fn ($t) => $t->asignadaA($actor->id))),

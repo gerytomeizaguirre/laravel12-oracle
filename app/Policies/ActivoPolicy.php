@@ -49,7 +49,7 @@ class ActivoPolicy
 
     public function verHistorial(User $actor, Activo $activo): bool
     {
-        return in_array($actor->rolDefinido(), [Rol::Administrador, Rol::Auditor], true) && $this->view($actor, $activo);
+        return $actor->rolDefinido() === Rol::Administrador && $this->view($actor, $activo);
     }
 
     public function abrirIndisponibilidad(User $actor, Activo $activo): bool

@@ -24,7 +24,7 @@ class RegistrarAuditoria
 {
     /** Nombres de campos admitidos por entidad. Nunca se guardan sus valores, salvo VALORES. */
     private const CAMPOS = [
-        // Versión reducida, etapa 1: responsable de infraestructura, infraestructuras del operador y Supervisor financiero; sustitución
+        // Versión reducida, etapa 1: responsable de infraestructura, infraestructuras del operador y Supervisores de cada infraestructura; sustitución
         // temporal del titular (identificadores, fechas y estados; los motivos no se copian).
         'responsable_infraestructura' => ['supervisores', 'infraestructuras'],
         // Fase 2: baja y reactivación de una infraestructura crítica (estado y motivo).

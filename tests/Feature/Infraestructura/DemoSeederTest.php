@@ -82,7 +82,7 @@ class DemoSeederTest extends TestCase
         }
         $p = PresupuestoAnual::query()->with(['asignaciones', 'movimientos'])->where('anio', 2026)->firstOrFail();
         $this->assertTrue($p->demostrativo);
-        // El Supervisor financiero distribuyó todo el presupuesto entre las cinco infraestructuras de la demostración.
+        // El Administrador distribuyó todo el presupuesto entre las cinco infraestructuras de la demostración.
         $this->assertSame(100000000, (int) $p->asignaciones->sum(fn ($a) => PresupuestoAnual::centavos($a->monto)));
         $cuentas = app(EstadoCuentaInfraestructura::class);
         $disponible = fn (string $codigo) => $cuentas->calcular($p, (int) InfraestructuraCritica::query()->where('codigo', $codigo)->value('id'))['disponible'];
@@ -112,24 +112,20 @@ class DemoSeederTest extends TestCase
         $supervisor = User::query()->where('email', 'supervisor@demo.sigo')->firstOrFail();
         $this->flushSession(); // cada cuenta demo tiene su propio hash de contraseña (auth.session)
         $this->actingAs($supervisor)->get(route('matriz-mantenimiento.index', ['anio' => 2026]))->assertOk()->assertSee('Preventivo de planta eléctrica de emergencia');
-        // El Administrador no ve importes; el Supervisor financiero consulta el presupuesto anual.
+        // El Administrador pone el presupuesto anual y lo consulta.
         $admin = User::query()->where('email', 'admin@demo.sigo')->firstOrFail();
         $this->flushSession();
-        $this->actingAs($admin)->get(route('presupuestos-anuales.show', $p))->assertForbidden();
-        $this->flushSession();
-        $this->actingAs(User::query()->where('email', 'financiero@demo.sigo')->firstOrFail())->get(route('presupuestos-anuales.show', $p))
-            ->assertOk()->assertSee('Datos demostrativos');
+        $this->actingAs($admin)->get(route('presupuestos-anuales.show', $p))->assertOk()->assertSee('Datos demostrativos');
 
         // Campana: al menos cinco avisos para operadores y supervisores de la demo.
         foreach (['operador@demo.sigo', 'operador2@demo.sigo', 'operador3@demo.sigo', 'supervisor@demo.sigo', 'supervisor2@demo.sigo',
-            'admin@demo.sigo', 'auditor@demo.sigo', 'auditor2@demo.sigo'] as $correo) {
+            'admin@demo.sigo'] as $correo) {
             $this->assertGreaterThanOrEqual(5, User::query()->where('email', $correo)->firstOrFail()->notifications()->count(), $correo);
         }
-        // El aviso de presupuesto abre el presupuesto anual para el Auditor (la entidad se reautoriza al abrir).
-        $auditor = User::query()->where('email', 'auditor@demo.sigo')->firstOrFail();
-        $aviso = $auditor->notifications()->where('type', 'presupuesto.movimiento')->firstOrFail();
+        // El aviso de presupuesto abre el presupuesto anual para el Administrador (la entidad se reautoriza al abrir).
+        $aviso = $admin->notifications()->where('type', 'presupuesto.movimiento')->firstOrFail();
         $this->flushSession();
-        $this->actingAs($auditor)->post(route('notificaciones.abrir', $aviso->id))->assertRedirect(route('presupuestos-anuales.show', $p));
+        $this->actingAs($admin)->post(route('notificaciones.abrir', $aviso->id))->assertRedirect(route('presupuestos-anuales.show', $p));
         // Idempotencia: repetir el seeder no duplica avisos.
         $avisos = DatabaseNotification::query()->count();
         $this->seed(DemoInfraestructuraSeeder::class);
@@ -153,8 +149,8 @@ class DemoSeederTest extends TestCase
             $this->assertMatchesRegularExpression('/data-contador-hoy>[1-9]/', $html, $correo);
             $this->assertGreaterThan(0, substr_count($this->actingAs($u)->get(route('tareas-trabajo.index'))->assertOk()->getContent(), url('/mantenimientos').'/'), $correo);
         }
-        // Administrador y Auditores consultan el trabajo de su alcance (sin acciones); el segundo Auditor también tiene alcance.
-        foreach (['admin@demo.sigo', 'auditor@demo.sigo', 'auditor2@demo.sigo'] as $correo) {
+        // El Administrador consulta el trabajo de su alcance (sin acciones).
+        foreach (['admin@demo.sigo'] as $correo) {
             $u = User::query()->where('email', $correo)->firstOrFail();
             $this->flushSession();
             $html = $this->actingAs($u)->get(route('trabajo-hoy'))->assertOk()->assertSee('data-trabajo-alcance', false)

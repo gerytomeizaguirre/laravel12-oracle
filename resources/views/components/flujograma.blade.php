@@ -7,9 +7,7 @@
     $colores = [
         'Administrador' => 'bg-violet-100 text-violet-900 border-violet-200',
         'Supervisor' => 'bg-sky-100 text-sky-900 border-sky-200',
-        'Supervisor financiero' => 'bg-emerald-100 text-emerald-900 border-emerald-200',
         'Operador' => 'bg-amber-100 text-amber-900 border-amber-200',
-        'Auditor' => 'bg-slate-200 text-slate-800 border-slate-300',
         'Sistema' => 'bg-rose-100 text-rose-900 border-rose-200',
         'Cualquier persona' => 'bg-orange-100 text-orange-900 border-orange-200',
     ];

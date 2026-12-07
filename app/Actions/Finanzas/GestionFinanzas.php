@@ -16,7 +16,7 @@ use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
 
 /**
- * Finanzas por infraestructura (versión reducida). El Supervisor financiero distribuye el presupuesto institucional
+ * Finanzas por infraestructura (versión reducida). El Administrador distribuye el presupuesto institucional
  * (puede quedar saldo sin distribuir), propone y ejecuta reasignaciones que decide el Supervisor de origen, y cierra
  * el ejercicio: el saldo disponible de cada infraestructura vuelve al presupuesto institucional.
  */

@@ -11,7 +11,7 @@ use App\Support\Organizacion\AlcanceInfraestructura;
 /**
  * Inventario: conteo físico. Lo abre, cuenta, presenta y aprueba (ajustando la existencia), devuelve o anula el
  * Supervisor en funciones de la infraestructura: en la versión reducida cada infraestructura tiene un único
- * responsable. El Auditor y el Supervisor financiero consultan; el Operador no participa.
+ * responsable. El Administrador consulta; el Operador no participa.
  */
 class ConteoInventarioPolicy
 {
@@ -23,7 +23,7 @@ class ConteoInventarioPolicy
     public function view(User $actor, ConteoInventario $conteo): bool
     {
         return match ($actor->tienePermiso('recursos.consultar') ? $actor->rolDefinido() : null) {
-            Rol::Administrador, Rol::Auditor => true,
+            Rol::Administrador => true,
             Rol::Supervisor => $conteo->infraestructura_id !== null
                 && app(AlcanceInfraestructura::class)->puedeVer($actor, (int) $conteo->infraestructura_id),
             default => false,

@@ -69,8 +69,7 @@ class CatalogoReportes
     public static function alcance(User $actor): string
     {
         return match ($actor->rolDefinido()) {
-            Rol::Administrador => 'Administrador: todas las infraestructuras, sin importes.',
-            Rol::Auditor => 'Auditor: todas las infraestructuras, en solo lectura.',
+            Rol::Administrador => 'Administrador: todas las infraestructuras, con importes.',
             Rol::Supervisor => 'Supervisor: las infraestructuras que supervisas.',
             Rol::Operador => 'Operador: registros vinculados a tu trabajo asignado, sin información económica.',
             default => 'Sin alcance.',

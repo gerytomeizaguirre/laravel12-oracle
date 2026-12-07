@@ -10,7 +10,7 @@ use App\Models\User;
 
 /**
  * Adquisiciones, etapa 2: facturas y pagos. Consulta quien ve costos de la orden. Registra la factura el Supervisor de
- * la infraestructura (OrdenCompraPolicy::facturar); la paga el Supervisor financiero, distinto de quien la registró. Se anula solo sin pagos.
+ * la infraestructura (OrdenCompraPolicy::facturar); la paga el Supervisor de la infraestructura. Se anula solo sin pagos.
  */
 class FacturaCompraPolicy
 {
@@ -25,9 +25,9 @@ class FacturaCompraPolicy
     {
         $orden = $factura->orden;
 
-        // Versión reducida: el pago lo confirma por separado el Supervisor financiero (no quien registró la factura).
-        return $factura->estado === EstadoFacturaCompra::Registrada && (int) $factura->registrada_por_id !== $actor->id
-            && $orden !== null && $actor->puedeAcceder() && $actor->rolDefinido() === Rol::Supervisor && (bool) $actor->supervisor_financiero;
+        // Ajuste del asesor: el pago lo confirma el Supervisor de la infraestructura de la compra.
+        return $factura->estado === EstadoFacturaCompra::Registrada && $orden !== null
+            && SolicitudCompra::supervisa($actor, (int) $orden->infraestructura_id);
     }
 
     public function anular(User $actor, FacturaCompra $factura): bool

@@ -11,7 +11,7 @@ use App\Support\Organizacion\AlcanceInfraestructura;
 /**
  * Adquisiciones (versión reducida). El Operador solicita la compra desde su trabajo en una infraestructura donde
  * trabaja; el Supervisor en funciones de esa infraestructura la autoriza, la devuelve o la rechaza, cotiza, emite la
- * orden, recibe y cierra (OrdenCompraPolicy); el Supervisor financiero confirma el pago por separado. El Administrador
+ * orden, recibe y cierra (OrdenCompraPolicy); un Supervisor de la infraestructura confirma el pago. El Administrador
  * consulta sin importes (B-23) y no actúa (B-30).
  */
 class SolicitudCompraPolicy
@@ -24,7 +24,7 @@ class SolicitudCompraPolicy
     public function view(User $actor, SolicitudCompra $solicitud): bool
     {
         return match ($actor->puedeAcceder() ? $actor->rolDefinido() : null) {
-            Rol::Administrador, Rol::Auditor => true,
+            Rol::Administrador => true,
             Rol::Supervisor => app(AlcanceInfraestructura::class)->puedeVer($actor, (int) $solicitud->infraestructura_id),
             Rol::Operador => (int) $solicitud->solicitante_id === $actor->id,
             default => false,
@@ -63,12 +63,12 @@ class SolicitudCompraPolicy
             && SolicitudCompra::supervisa($actor, (int) $solicitud->infraestructura_id);
     }
 
-    /** Importes: Supervisor en funciones de la infraestructura, Supervisor financiero y Auditor. Nunca el Administrador (B-23) ni el Operador. */
+    /** Importes: el Administrador (pone el presupuesto) y el Supervisor de la infraestructura. Nunca el Operador. */
     public static function veCostos(User $actor, ?int $infraestructuraId): bool
     {
         return $actor->puedeAcceder() && match ($actor->rolDefinido()) {
-            Rol::Supervisor => $actor->supervisor_financiero || SolicitudCompra::supervisa($actor, $infraestructuraId),
-            Rol::Auditor => true,
+            Rol::Administrador => true,
+            Rol::Supervisor => SolicitudCompra::supervisa($actor, $infraestructuraId),
             default => false,
         };
     }

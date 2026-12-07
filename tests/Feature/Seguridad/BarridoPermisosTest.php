@@ -13,8 +13,8 @@ use Illuminate\Support\Facades\Route as Rutas;
 use Tests\TestCase;
 
 /**
- * Barrido de permisos por rol con los datos de demostración: ninguna pantalla responde con error 500, y el Auditor
- * (solo lectura) no logra ninguna escritura. Imprime la matriz de acceso a las pantallas principales para revisarla.
+ * Barrido de permisos por rol (tres roles) con los datos de demostración: ninguna pantalla responde con error 500, y
+ * una cuenta sin facultades no logra ninguna escritura. Imprime la matriz de acceso a las pantallas principales para revisarla.
  */
 class BarridoPermisosTest extends TestCase
 {
@@ -35,8 +35,8 @@ class BarridoPermisosTest extends TestCase
         $this->travelTo(CarbonImmutable::create(2026, 12, 2, 9, 0, 0, Zona::ZONA));
         $this->seed(DemoInfraestructuraSeeder::class);
         $cuentas = [
-            'Administrador' => 'admin@demo.sigo', 'Supervisor' => 'supervisor@demo.sigo', 'Financiero' => 'financiero@demo.sigo',
-            'Operador' => 'operador@demo.sigo', 'Auditor' => 'auditor@demo.sigo',
+            'Administrador' => 'admin@demo.sigo', 'Supervisor' => 'supervisor@demo.sigo', 'Supervisor2' => 'supervisor2@demo.sigo',
+            'Operador' => 'operador@demo.sigo',
         ];
         $errores = [];
         $matriz = [];
@@ -50,21 +50,21 @@ class BarridoPermisosTest extends TestCase
             }
         }
 
-        // El Auditor no escribe: ninguna petición de escritura cambia datos ni deja un evento de auditoría de negocio.
-        $auditor = User::query()->where('email', 'auditor@demo.sigo')->firstOrFail();
+        // Una cuenta sin facultades de escritura (Operador sin infraestructuras) no logra escribir nada.
+        $auditor = User::factory()->rol('operador')->create();
         $antes = $this->huella();
         foreach (['POST', 'PUT', 'PATCH', 'DELETE'] as $metodo) {
             foreach ($this->rutas($metodo) as [$nombre, $url]) {
                 $estado = $this->como($auditor)->call($metodo, $url, ['_token' => csrf_token()])->status();
                 if ($estado >= 500) {
-                    $errores[] = "Auditor {$metodo} {$nombre} → {$estado}";
+                    $errores[] = "Sin facultades {$metodo} {$nombre} → {$estado}";
                 }
             }
         }
         $despues = $this->huella();
         foreach ($antes as $tabla => $conteo) {
             if ($despues[$tabla] !== $conteo) {
-                $errores[] = "El Auditor cambió {$tabla}: {$conteo} → {$despues[$tabla]}";
+                $errores[] = "La cuenta sin facultades cambió {$tabla}: {$conteo} → {$despues[$tabla]}";
             }
         }
 
@@ -77,13 +77,13 @@ class BarridoPermisosTest extends TestCase
 
         // Reglas del diseño que el barrido debe confirmar.
         $esperado = [
-            ['solicitudes-compra.create', 'Operador', 200], ['solicitudes-compra.create', 'Supervisor', 403],
-            ['mantenimientos.create', 'Supervisor', 200], ['mantenimientos.create', 'Financiero', 403], ['mantenimientos.create', 'Operador', 403],
-            ['usuarios.index', 'Administrador', 200], ['usuarios.index', 'Supervisor', 403], ['usuarios.index', 'Auditor', 403],
-            ['finanzas.index', 'Administrador', 403], ['finanzas.index', 'Operador', 403], ['finanzas.index', 'Financiero', 200],
-            ['presupuestos-anuales.create', 'Financiero', 200], ['presupuestos-anuales.create', 'Supervisor', 403],
-            ['organizacion.index', 'Supervisor', 403], ['organizacion.index', 'Administrador', 200],
-            ['reportes-qr.index', 'Operador', 403], ['tickets.create', 'Auditor', 403], ['activos.create', 'Supervisor', 403],
+            ['solicitudes-compra.create', 'Operador', 200],
+            ['mantenimientos.create', 'Supervisor', 200], ['mantenimientos.create', 'Operador', 403], ['mantenimientos.create', 'Administrador', 403],
+            ['usuarios.index', 'Administrador', 200], ['usuarios.index', 'Supervisor', 403], ['usuarios.index', 'Operador', 403],
+            ['finanzas.index', 'Administrador', 200], ['finanzas.index', 'Supervisor', 200], ['finanzas.index', 'Operador', 403],
+            ['presupuestos-anuales.create', 'Administrador', 200], ['presupuestos-anuales.create', 'Supervisor', 403],
+            ['organizacion.index', 'Administrador', 200], ['organizacion.index', 'Supervisor', 403], ['organizacion.index', 'Operador', 403],
+            ['reportes-qr.index', 'Operador', 403], ['reportes-qr.index', 'Supervisor', 200], ['activos.create', 'Supervisor', 403],
         ];
         foreach ($esperado as [$pantalla, $rol, $estado]) {
             $this->assertSame($estado, $matriz[$pantalla][$rol] ?? null, "{$rol} en {$pantalla}");

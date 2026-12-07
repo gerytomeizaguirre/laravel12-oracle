@@ -1,6 +1,6 @@
 <x-layouts.cuenta title="Finanzas" seccion="Finanzas">
     <h1 class="titulo-pagina">Finanzas</h1>
-    <p class="mb-6 mt-1 text-sm text-slate-600">El Supervisor financiero distribuye el presupuesto institucional entre las infraestructuras, propone reasignaciones que decide el Supervisor de origen y cierra el ejercicio: los saldos vuelven al presupuesto institucional.</p>
+    <p class="mb-6 mt-1 text-sm text-slate-600">El Administrador crea el presupuesto anual y lo distribuye entre las infraestructuras; cada Supervisor maneja el de las suyas. El Administrador propone reasignaciones, que decide un Supervisor de la infraestructura de origen, y cierra el ejercicio: los saldos vuelven al presupuesto institucional.</p>
     <x-avisos />
     <x-errores-lista />
     @if(! $presupuesto)

@@ -23,7 +23,7 @@
 
     @if(! $proyecto->estado->terminal())
         <section class="panel mt-6 space-y-4" data-acciones-proyecto>
-            @if(in_array($proyecto->estado->value, ['creado', 'en_planificacion'], true) && (($proyecto->esNueva() && auth()->user()->supervisor_financiero) || (! $proyecto->esNueva() && $esSupervisor)))
+            @if(in_array($proyecto->estado->value, ['creado', 'en_planificacion'], true) && (($proyecto->esNueva() && auth()->user()->rol === 'administrador') || (! $proyecto->esNueva() && $esSupervisor)))
                 <form method="POST" action="{{ route('proyectos-infraestructura.presupuesto', $proyecto) }}" class="flex flex-wrap items-end gap-2">
                     @csrf
                     <div><label for="presupuesto_anual_id" class="mb-1 block text-sm font-medium">Ejercicio</label><select id="presupuesto_anual_id" name="presupuesto_anual_id" class="campo">@foreach($presupuestos as $pa)<option value="{{ $pa->id }}">{{ $pa->anio }}</option>@endforeach</select></div>

@@ -29,9 +29,9 @@ class TrabajoHoyController extends Controller
         $relaciones = ['responsable:id,name', 'mantenimiento:id,codigo,nombre,activo_id,estado', 'mantenimiento.activo:id,codigo,nombre',
             'proyectoInfraestructura:id,codigo,nombre,estado,supervisor_id,infraestructura_id'];
         $esSupervisor = $actor->rolDefinido() === Rol::Supervisor;
-        // Administrador y Auditor no ejecutan trabajo: en lugar de una página siempre vacía consultan, sin acciones, el
+        // Administrador no ejecutan trabajo: en lugar de una página siempre vacía consultan, sin acciones, el
         // trabajo del día de su alcance (mismo visiblePara que Tareas y Mantenimientos; no se amplía ningún acceso).
-        $consulta = in_array($actor->rolDefinido(), [Rol::Administrador, Rol::Auditor], true);
+        $consulta = $actor->rolDefinido() === Rol::Administrador;
         $base = fn () => TareaTrabajo::query()
             ->when($consulta, fn ($q) => $q->visiblePara($actor), fn ($q) => $q->asignadaA($actor->id))
             ->where('estado', '!=', EstadoTareaTrabajo::Completada->value)->with($relaciones);

@@ -58,12 +58,12 @@ class ConteoInventario extends Model
         return $this->hasMany(LineaConteoInventario::class, 'conteo_inventario_id')->orderBy('id');
     }
 
-    /** Administrador, Auditor y financiero: todos; Supervisor: los de sus infraestructuras. El Operador no cuenta. */
+    /** Administrador: todos; Supervisor: los de sus infraestructuras. El Operador no cuenta. */
     public function scopeVisiblePara(Builder $consulta, User $usuario): void
     {
         $infraestructuras = app(AlcanceInfraestructura::class)->visibles($usuario);
         match ($usuario->tienePermiso('recursos.consultar') ? $usuario->rolDefinido() : null) {
-            Rol::Administrador, Rol::Auditor => null,
+            Rol::Administrador => null,
             Rol::Supervisor => $infraestructuras === null ? null
                 : $consulta->whereIn($this->qualifyColumn('infraestructura_id'), $infraestructuras ?: [0]),
             default => $consulta->whereRaw('1 = 0'),

@@ -116,7 +116,7 @@ class MantenimientoController extends Controller
         $anio = (int) $mantenimiento->fecha_programada->format('Y');
         $infraestructuraId = $mantenimiento->activo?->infraestructura_id === null ? null : (int) $mantenimiento->activo->infraestructura_id;
         // Los importes (costos del mantenimiento y presupuesto de la infraestructura) siguen la regla del presupuesto
-        // anual: Auditor, Supervisor financiero y Supervisor de la infraestructura. El Administrador y el Operador no los
+        // anual: Administrador y Supervisor de la infraestructura. El Operador no los
         // reciben, ni siquiera en el HTML.
         $infraestructurasPresupuesto = PresupuestoAnualPolicy::infraestructurasVisibles($actor);
         $verCostos = $actor->can('viewAny', PresupuestoAnual::class)

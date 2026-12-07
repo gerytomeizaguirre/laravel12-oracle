@@ -7,7 +7,6 @@ enum Rol: string
     case Administrador = 'administrador';
     case Supervisor = 'supervisor';
     case Operador = 'operador';
-    case Auditor = 'auditor';
 
     /** Permisos implementados hasta ahora, con su descripción para la interfaz. */
     public const PERMISOS = [
@@ -54,10 +53,9 @@ enum Rol: string
     public function descripcion(): string
     {
         return match ($this) {
-            self::Administrador => 'Administra usuarios, roles, catálogos y configuración global.',
-            self::Supervisor => 'Planifica, asigna y supervisa operaciones de sus áreas a cargo.',
+            self::Administrador => 'Administra usuarios, infraestructuras, supervisores, operadores y el presupuesto anual.',
+            self::Supervisor => 'Planifica, asigna y supervisa el trabajo, las compras y el presupuesto de sus infraestructuras.',
             self::Operador => 'Ejecuta actividades, registra avances y reporta incidencias.',
-            self::Auditor => 'Consulta registros e informes sin modificar datos de negocio.',
         };
     }
 
@@ -68,7 +66,7 @@ enum Rol: string
             'perfil.ver', 'perfil.actualizar', 'perfil.contrasena', 'operaciones.consultar', 'actividades.consultar',
             'recursos.consultar', 'procesos.consultar', 'activos.consultar', 'catalogo.consultar', 'mantenimiento.consultar',
             'tickets.consultar', 'proyectos.consultar' => true,
-            'tickets.registrar' => $this !== self::Auditor,
+            'tickets.registrar' => true,
             'proveedores.consultar', 'contratos.consultar' => $this !== self::Operador,
             'proveedores.gestionar' => $this === self::Supervisor,
             // B-22 (D-07 §4.4.1, A-03): el triage y la observación de supervisión son del Supervisor del proceso; el
@@ -85,7 +83,7 @@ enum Rol: string
             'recursos.custodia' => $this === self::Administrador,
             // M10.1/B-23: ni el Operador ni el Administrador consultan expedientes económicos por su rol.
             // Aprobar exige la facultad expresa y la independencia comprobadas por OperacionPolicy.
-            'presupuestos.consultar' => $this === self::Supervisor || $this === self::Auditor,
+            'presupuestos.consultar' => $this === self::Supervisor || $this === self::Administrador,
             // D-04: ser Administrador no concede gestión económica; la designación se valida por orden.
             'presupuestos.gestionar' => $this === self::Supervisor,
             'presupuestos.administrar' => $this === self::Administrador,

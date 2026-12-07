@@ -54,7 +54,7 @@ class ProyectoInfraestructura extends Model
     }
 
     /**
-     * Administrador, Auditor y Supervisor financiero: todos. Supervisor: los que dirige y los de sus infraestructuras.
+     * Administrador: todos. Supervisor: los que dirige y los de sus infraestructuras.
      * Operador: aquellos en los que tiene tareas.
      */
     public function scopeVisiblePara(Builder $consulta, User $actor): Builder
@@ -64,8 +64,8 @@ class ProyectoInfraestructura extends Model
         }
 
         return match ($actor->rolDefinido()) {
-            Rol::Administrador, Rol::Auditor => $consulta,
-            Rol::Supervisor => $actor->supervisor_financiero ? $consulta : $consulta->where(fn (Builder $q) => $q->where('supervisor_id', $actor->id)
+            Rol::Administrador => $consulta,
+            Rol::Supervisor => $consulta->where(fn (Builder $q) => $q->where('supervisor_id', $actor->id)
                 ->orWhereIn('infraestructura_id', app(AlcanceInfraestructura::class)->visibles($actor) ?: [0])),
             Rol::Operador => $consulta->whereHas('tareas', fn (Builder $t) => $t->asignadaA($actor->id)),
             default => $consulta->whereRaw('1 = 0'),

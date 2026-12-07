@@ -66,11 +66,9 @@ class DemoAmpliacionSeeder extends Seeder
         $this->admin = User::query()->where('email', 'admin@demo.sigo')->firstOrFail();
         $this->laura = User::query()->where('email', 'supervisor@demo.sigo')->firstOrFail();
         $this->pedro = User::query()->where('email', 'operador@demo.sigo')->firstOrFail();
-        $auditor = User::query()->where('email', 'auditor@demo.sigo')->firstOrFail();
         $this->carlos = $this->usuario('supervisor2@demo.sigo', 'Carlos Rivera', 'supervisor');
         $this->maria = $this->usuario('operador2@demo.sigo', 'María López', 'operador');
         $this->jose = $this->usuario('operador3@demo.sigo', 'José Hernández', 'operador');
-        $this->usuario('auditor2@demo.sigo', 'Daniel Castro', 'auditor');
 
         // Finanzas: monedas y categorías presupuestarias.
         foreach ([['MAT', 'Materiales e insumos'], ['SER', 'Servicios contratados'], ['MOB', 'Mano de obra'], ['EQP', 'Equipos y repuestos'], ['OBR', 'Obras civiles']] as [$c, $n]) {
@@ -136,9 +134,9 @@ class DemoAmpliacionSeeder extends Seeder
             ['Diagnóstico del banco de baterías', $h->subDays(1), false],
         ]);
 
-        // Presupuesto del año: el Supervisor financiero reparte el saldo sin distribuir entre las nuevas infraestructuras.
+        // Presupuesto del año: el Administrador reparte el saldo sin distribuir entre las nuevas infraestructuras.
         $presupuestos = app(GestionPresupuestoAnual::class);
-        $financiero = User::query()->where('email', 'financiero@demo.sigo')->firstOrFail();
+        $financiero = $this->admin;
         $actual = PresupuestoAnual::query()->where('anio', $h->year)->first();
         if ($actual && ! $actual->asignaciones()->where('infraestructura_id', $infraRed->id)->exists()) {
             foreach ([[$infraHidro, '100000'], [$infraSeg, '50000'], [$infraRed, '100000']] as [$infra, $monto]) {
@@ -251,7 +249,7 @@ class DemoAmpliacionSeeder extends Seeder
                     'correo' => 'contacto'.($i + 1).'@proveedor-demo.test', 'telefono' => '2200-00'.str_pad((string) ($i + 1), 2, '0', STR_PAD_LEFT),
                     'direccion' => 'Tegucigalpa (demo)', 'tipo' => 'empresa']);
         }
-        // Avisos de supervisión del presupuesto (administradores y auditores), también de los movimientos ya cargados.
+        // Avisos de supervisión del presupuesto (administradores), también de los movimientos ya cargados.
         foreach (MovimientoPresupuesto::query()->whereIn('tipo', ['compromiso', 'gasto', 'ingreso'])->orderBy('id')->get() as $movimiento) {
             app(AvisosPresupuesto::class)->movimiento($movimiento);
         }

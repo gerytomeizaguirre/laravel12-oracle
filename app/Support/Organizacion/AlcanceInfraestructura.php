@@ -67,7 +67,7 @@ class AlcanceInfraestructura
         }
 
         return match ($usuario->rolDefinido()) {
-            Rol::Administrador, Rol::Auditor => null,
+            Rol::Administrador => null,
             Rol::Supervisor => $this->gestionadas($usuario),
             Rol::Operador => $this->deTrabajo($usuario),
             default => [],

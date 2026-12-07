@@ -41,7 +41,7 @@ use Illuminate\Validation\ValidationException;
 
 /**
  * Adquisiciones (versión reducida): solicitud del Operador desde su trabajo → autorización del Supervisor de la
- * infraestructura → orden de compra → recepción; el pago lo confirma por separado el Supervisor financiero.
+ * infraestructura → orden de compra → recepción; el pago lo confirma un Supervisor de la infraestructura.
  *
  * - Cada acto se reautoriza con la fila bloqueada y se audita en la misma transacción.
  * - Emitir la orden compromete el presupuesto anual de la infraestructura por su total, si hay saldo disponible.

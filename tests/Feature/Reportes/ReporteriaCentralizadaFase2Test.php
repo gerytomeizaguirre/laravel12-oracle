@@ -25,7 +25,7 @@ class ReporteriaCentralizadaFase2Test extends TestCase
     public function test_cada_rol_solo_ve_los_reportes_autorizados(): void
     {
         $this->withoutVite();
-        foreach (['operador', 'auditor', 'supervisor'] as $rol) {
+        foreach (['operador', 'administrador', 'supervisor'] as $rol) {
             $usuario = User::factory()->rol($rol)->create();
             $respuesta = $this->actingAs($usuario)->get(route('reportes.index'));
             if ($respuesta->status() === 403) {

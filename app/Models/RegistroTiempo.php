@@ -75,7 +75,7 @@ class RegistroTiempo extends Model
     }
 
     /**
-     * Cada persona ve sus tramos. Supervisor, Auditor y Administrador ven además los del trabajo que pueden consultar
+     * Cada persona ve sus tramos. Supervisor y Administrador ven además los del trabajo que pueden consultar
      * (Mantenimiento::visiblePara y las tareas de proyectos que puede consultar). El Operador ve solo los suyos.
      *
      * @param  Builder<RegistroTiempo>  $consulta
@@ -85,7 +85,7 @@ class RegistroTiempo extends Model
         $rol = $actor->puedeAcceder() ? $actor->rolDefinido() : null;
         match ($rol) {
             Rol::Administrador => null,
-            Rol::Supervisor, Rol::Auditor => $consulta->where(fn (Builder $q) => $q->where('registros_tiempo.user_id', $actor->id)
+            Rol::Supervisor => $consulta->where(fn (Builder $q) => $q->where('registros_tiempo.user_id', $actor->id)
                 ->orWhereIn('registros_tiempo.mantenimiento_id', Mantenimiento::query()->withTrashed()->visiblePara($actor)->select('mantenimientos.id'))
                 ->orWhere(fn (Builder $p) => $p->whereNull('registros_tiempo.mantenimiento_id')
                     ->whereIn('registros_tiempo.tarea_trabajo_id', TareaTrabajo::query()->whereNotNull('proyecto_infraestructura_id')

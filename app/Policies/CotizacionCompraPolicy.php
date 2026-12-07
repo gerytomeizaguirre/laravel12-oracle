@@ -10,7 +10,7 @@ use App\Models\User;
 
 /**
  * Adquisiciones, etapa 2: las cotizaciones llevan precios, así que solo las consulta quien ve costos de la compra
- * (Supervisor de la infraestructura, financiero y Auditor; nunca Administrador ni Operador). Las registra o descarta el
+ * (Supervisor de la infraestructura y Administrador; nunca el Operador). Las registra o descarta el
  * Supervisor de la infraestructura mientras la solicitud está aprobada y sin orden.
  */
 class CotizacionCompraPolicy

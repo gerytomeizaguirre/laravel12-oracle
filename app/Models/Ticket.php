@@ -68,7 +68,7 @@ class Ticket extends Model
     }
 
     /**
-     * Administrador, Auditor y Supervisor financiero: todos. Supervisor: los de sus infraestructuras y los propios.
+     * Administrador: todos. Supervisor: los de sus infraestructuras y los propios.
      * Operador: los propios y los de los correctivos en los que tiene tareas.
      */
     public function scopeVisiblePara(Builder $query, User $actor): void
@@ -80,7 +80,7 @@ class Ticket extends Model
         }
         $visibles = app(AlcanceInfraestructura::class)->visibles($actor);
         match ($actor->rolDefinido()) {
-            Rol::Administrador, Rol::Auditor => null,
+            Rol::Administrador => null,
             Rol::Supervisor => $visibles === null ? null : $query->where(fn (Builder $q) => $q->where('creado_por_id', $actor->id)
                 ->orWhereIn('infraestructura_id', $visibles ?: [0])
                 ->orWhereHas('activo', fn (Builder $a) => $a->whereIn('infraestructura_id', $visibles ?: [0]))),

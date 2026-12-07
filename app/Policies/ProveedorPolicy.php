@@ -30,7 +30,7 @@ class ProveedorPolicy
     {
         return RevisionAsesor::administrador($actor, 'contratacion')
             || ($actor->tienePermiso('proveedores.gestionar') && $actor->puedeAcceder() && $actor->rolDefinido() === Rol::Supervisor
-                && ! $actor->supervisor_financiero && app(AlcanceInfraestructura::class)->gestionadas($actor) !== []);
+                && app(AlcanceInfraestructura::class)->gestionadas($actor) !== []);
     }
 
     public function update(User $actor, Proveedor $proveedor): bool

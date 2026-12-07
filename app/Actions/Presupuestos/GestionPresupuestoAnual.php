@@ -17,7 +17,7 @@ use Illuminate\Validation\ValidationException;
 
 /**
  * Presupuesto anual institucional (versión reducida):
- * - el Supervisor financiero crea el presupuesto del año; su distribución entre infraestructuras, las reasignaciones
+ * - el Administrador crea el presupuesto del año; su distribución entre infraestructuras, las reasignaciones
  *   y el cierre se gestionan en Finanzas (GestionFinanzas);
  * - el Supervisor registra compromisos, gastos reales e ingresos de sus mantenimientos contra la infraestructura del
  *   activo;

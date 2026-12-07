@@ -11,7 +11,7 @@ use App\Models\ProyectoInfraestructura;
 use App\Models\ReasignacionPresupuesto;
 
 /**
- * Estado de cuenta de una infraestructura en un ejercicio, en centavos: asignado por el Supervisor financiero,
+ * Estado de cuenta de una infraestructura en un ejercicio, en centavos: asignado por el Administrador,
  * reasignaciones ejecutadas (entradas menos salidas), compromisos pendientes y gastos de sus mantenimientos y compras,
  * ingresos reales y disponible. Un gasto o una liberación que cierra un compromiso lo sustituye: no se descuenta dos
  * veces.
@@ -45,7 +45,7 @@ class EstadoCuentaInfraestructura
             'ingresos' => $ingresos, 'disponible' => $asignado + $reasignado + $ingresos - $comprometido - $ejecutado];
     }
 
-    /** ¿El Supervisor financiero asignó presupuesto a la infraestructura en este ejercicio? */
+    /** ¿El Administrador asignó presupuesto a la infraestructura en este ejercicio? */
     public function tieneAsignacion(PresupuestoAnual $presupuesto, int $infraestructuraId): bool
     {
         return AsignacionPresupuestoInfraestructura::query()->where('presupuesto_anual_id', $presupuesto->id)

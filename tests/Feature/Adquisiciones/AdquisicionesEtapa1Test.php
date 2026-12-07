@@ -71,10 +71,10 @@ class AdquisicionesEtapa1Test extends TestCase
         $this->crearInfraestructura($this->carlos);
         $this->infra = $this->crearInfraestructura($this->laura, []);
         $this->operador = $this->crearOperador($this->infra);
-        $this->auditor = User::factory()->rol('auditor')->create();
+        $this->auditor = User::factory()->administrador()->create();
         $this->ajeno = $this->crearSupervisor();
         $this->otraInfra = $this->crearInfraestructura($this->ajeno, []);
-        $this->financiero = $this->crearSupervisor(['name' => 'Finanzas', 'supervisor_financiero' => true]);
+        $this->financiero = $this->admin;
         $this->gtq = new Moneda;
         $this->gtq->forceFill(['codigo' => 'GTQ', 'nombre' => 'Quetzal', 'activo' => true, 'creado_por_id' => $this->admin->id])->save();
 
@@ -225,9 +225,8 @@ class AdquisicionesEtapa1Test extends TestCase
             'token_envio' => (string) Str::uuid()])->assertForbidden();
         $this->como($this->laura)->post(route('ordenes-compra.recibir', $orden), ['cantidades' => [$orden->lineas[0]->id => '1'], 'conforme' => '1',
             'token_envio' => (string) Str::uuid()])->assertSessionHasNoErrors();
-        // El Administrador consulta sin actuar ni ver importes.
-        $this->como($this->admin)->get(route('ordenes-compra.show', $orden))->assertOk()->assertDontSee('Recibido (gasto)')
-            ->assertDontSee('Presupuesto de la infraestructura')->assertDontSee('Registrar recepción');
+        // El Administrador consulta con importes (pone el presupuesto), sin actuar sobre la compra.
+        $this->como($this->admin)->get(route('ordenes-compra.show', $orden))->assertOk()->assertDontSee('Registrar recepción');
         $this->como($this->admin)->get(route('solicitudes-compra.create'))->assertForbidden();
     }
 
@@ -280,7 +279,7 @@ class AdquisicionesEtapa1Test extends TestCase
             'lineas' => [], 'token_envio' => (string) Str::uuid()])->assertSessionHasErrors('lineas');
 
         $s = $this->aprobada();
-        // Lectura: el Supervisor ajeno y otro Operador no la ven; el Auditor sí.
+        // Lectura: el Supervisor ajeno y otro Operador no la ven; el Administrador sí.
         $this->como($this->ajeno)->get(route('solicitudes-compra.show', $s))->assertForbidden();
         $otro = User::factory()->rol('operador')->create();
         $this->como($otro)->get(route('solicitudes-compra.show', $s))->assertForbidden();
@@ -357,6 +356,24 @@ class AdquisicionesEtapa1Test extends TestCase
         }
         $this->assertSame(1, OrdenCompra::query()->count());
         $this->assertSame(1, MovimientoPresupuesto::query()->where('tipo', TipoMovimientoPresupuesto::Compromiso)->count());
+    }
+
+    /** Ajuste del asesor: el Supervisor de la infraestructura registra la factura y confirma el pago; otro Supervisor no. */
+    public function test_el_supervisor_de_la_infraestructura_paga_la_factura(): void
+    {
+        $this->emitir($this->aprobada(), $this->laura)->assertSessionHasNoErrors();
+        $orden = \App\Models\OrdenCompra::query()->firstOrFail();
+        $linea = $orden->lineas()->firstOrFail();
+        $this->como($this->laura)->post(route('ordenes-compra.recibir', $orden), ['cantidades' => [$linea->id => (string) $linea->cantidad], 'conforme' => '1',
+            'token_envio' => (string) Str::uuid()])->assertSessionHasNoErrors();
+        $this->como($this->laura)->post(route('facturas-compra.store', $orden), ['numero' => 'F-001', 'fecha_emision' => '2026-03-02',
+            'importe' => '50.00', 'token_envio' => (string) Str::uuid()])->assertSessionHasNoErrors();
+        $factura = \App\Models\FacturaCompra::query()->sole();
+        $this->como($this->carlos)->post(route('facturas-compra.pagar', $factura), ['fecha' => '2026-03-02', 'importe' => '50.00',
+            'referencia' => 'TRF-1', 'token_envio' => (string) Str::uuid()])->assertForbidden();
+        $this->como($this->laura)->post(route('facturas-compra.pagar', $factura), ['fecha' => '2026-03-02', 'importe' => '50.00',
+            'referencia' => 'TRF-1', 'token_envio' => (string) Str::uuid()])->assertSessionHasNoErrors();
+        $this->assertSame(1, \App\Models\PagoCompra::query()->count());
     }
 
     public function test_nueva_solicitud_sin_origen_permite_elegir_el_trabajo(): void

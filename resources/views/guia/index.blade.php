@@ -4,10 +4,7 @@
 --}}
 @php
     $u = auth()->user();
-    $miRol = match (true) {
-        $u->rolDefinido() === App\Enums\Rol::Supervisor && $u->supervisor_financiero => 'financiero',
-        default => $u->rolDefinido()?->value ?? 'operador',
-    };
+    $miRol = $u->rolDefinido()?->value ?? 'operador';
 
     $flujos = [
         'correctivo' => ['Falla y mantenimiento correctivo', [
@@ -42,13 +39,13 @@
             ['Supervisor', 'Emite la orden', 'Con el proveedor y los precios; se compromete el presupuesto.'],
             ['Supervisor', 'Recibe', 'Puede ser en partes; lo recibido entra al inventario y se registra el gasto.'],
             ['Supervisor', 'Registra la factura', 'En la orden de compra.'],
-            ['Supervisor financiero', 'Confirma el pago', 'Siempre una persona distinta de quien registró la factura.'],
+            ['Supervisor', 'Confirma el pago', 'Se descuenta del presupuesto de la infraestructura.'],
         ]],
         'presupuesto' => ['Presupuesto anual', [
-            ['Supervisor financiero', 'Crea el presupuesto', 'Del año, con su moneda y monto institucional (Presupuesto).'],
-            ['Supervisor financiero', 'Lo distribuye', 'Asigna un monto a cada infraestructura.'],
-            ['Supervisor', 'Consume y consulta', 'Las compras comprometen y gastan; ve el estado de cuenta de la suya.'],
-            ['Supervisor financiero', 'Reasigna y cierra', 'Mueve saldo entre infraestructuras; al cierre, lo que sobra vuelve al presupuesto institucional.'],
+            ['Administrador', 'Crea el presupuesto', 'Del año, con su moneda y monto institucional (Presupuesto).'],
+            ['Administrador', 'Lo distribuye', 'Asigna un monto a cada infraestructura.'],
+            ['Supervisor', 'Maneja el de su infraestructura', 'Sus compras comprometen, gastan y se pagan; ve su estado de cuenta.'],
+            ['Administrador', 'Reasigna y cierra', 'Mueve saldo entre infraestructuras; al cierre, lo que sobra vuelve al presupuesto institucional.'],
         ]],
         'proyecto' => ['Proyecto de infraestructura', [
             ['Administrador', 'Crea el proyecto', 'Para una infraestructura nueva. Dentro de una existente lo crea su Supervisor.'],
@@ -62,26 +59,20 @@
             ['Administrador', 'Crea las infraestructuras', 'Y les asigna uno o varios Supervisores (Supervisores y operadores).'],
             ['Administrador', 'Asigna operadores', 'Un operador puede trabajar en varias infraestructuras (Supervisores y operadores).'],
             ['Administrador', 'Registra los activos', 'Con su tipo e infraestructura; genera el QR para reportar fallas.'],
-            ['Supervisor financiero', 'Carga el presupuesto', 'Y lo distribuye entre las infraestructuras.'],
+            ['Administrador', 'Carga el presupuesto', 'Y lo distribuye entre las infraestructuras.'],
         ], 'Una infraestructura puede tener varios Supervisores; todos tienen las mismas facultades sobre ella.'],
     ];
 
     $roles = [
-        'administrador' => ['Administrador', 'Organiza el sistema: usuarios, infraestructuras y sus Supervisores, operadores, activos y proyectos de infraestructura nueva. No ve importes.',
-            ['Usuarios', 'Infraestructuras críticas', 'Activos', 'Supervisores y operadores', 'Proyectos de infraestructura', 'Reportes'],
-            ['organizacion', 'proyecto', 'correctivo']],
-        'supervisor' => ['Supervisor de infraestructura', 'Responde por su infraestructura: planifica y aprueba los mantenimientos, atiende los tickets y reportes por QR, autoriza materiales y compras, revisa la calidad y cierra.',
+        'administrador' => ['Administrador', 'Organiza el sistema: usuarios, infraestructuras y sus Supervisores, operadores, activos y proyectos de infraestructura nueva. Pone y reparte el presupuesto anual.',
+            ['Usuarios', 'Infraestructuras críticas', 'Activos', 'Supervisores y operadores', 'Presupuesto', 'Proyectos de infraestructura', 'Reportes'],
+            ['organizacion', 'presupuesto', 'proyecto', 'correctivo']],
+        'supervisor' => ['Supervisor de infraestructura', 'Responde por sus infraestructuras (puede compartirlas con otros Supervisores): planifica los mantenimientos, asigna las tareas, atiende tickets y reportes por QR, maneja materiales, compras y el presupuesto de la infraestructura, revisa la calidad y cierra.',
             ['Panel de control', 'Mantenimientos', 'Tickets', 'Riesgo predictivo', 'Tareas', 'Inventario', 'Solicitudes de materiales', 'Compras', 'Presupuesto', 'Reportes'],
-            ['correctivo', 'preventivo', 'predictivo', 'materiales', 'compra', 'proyecto']],
-        'financiero' => ['Supervisor financiero', 'Administra el dinero: crea y distribuye el presupuesto anual, reasigna saldos, confirma los pagos de las compras y cierra el ejercicio. No tiene infraestructura a cargo.',
-            ['Presupuesto', 'Compras', 'Proveedores y contratistas', 'Reportes'],
-            ['presupuesto', 'compra']],
+            ['correctivo', 'preventivo', 'predictivo', 'materiales', 'compra', 'presupuesto', 'proyecto']],
         'operador' => ['Operador', 'Ejecuta el trabajo en las infraestructuras que le asignaron: sus tareas, el avance, las evidencias, los materiales y el tiempo. Reporta fallas y pide materiales y compras.',
             ['Tareas', 'Mi jornada', 'Tickets', 'Solicitudes de materiales', 'Compras'],
             ['correctivo', 'preventivo', 'predictivo', 'materiales', 'compra']],
-        'auditor' => ['Auditor', 'Consulta todo el sistema en todas las infraestructuras, sin modificar nada: mantenimientos, tickets, inventario, compras, presupuesto, auditoría y reportes.',
-            ['Panel de control', 'Mantenimientos', 'Tickets', 'Presupuesto', 'Reportes', 'Supervisores y operadores'],
-            ['correctivo', 'compra', 'presupuesto']],
     ];
     $orden = array_merge([$miRol], array_values(array_diff(array_keys($roles), [$miRol])));
 @endphp
@@ -127,7 +118,7 @@
         <h2 id="guia-colores" class="text-base font-semibold">Cómo leer los flujogramas</h2>
         <p class="mt-1 text-sm text-slate-600">Cada recuadro es un paso, en orden; la etiqueta de color dice quién lo hace. En el celular los pasos se leen de arriba hacia abajo.</p>
         <p class="mt-2 flex flex-wrap gap-2 text-xs">
-            @foreach(['Administrador' => 'bg-violet-100 text-violet-900', 'Supervisor' => 'bg-sky-100 text-sky-900', 'Supervisor financiero' => 'bg-emerald-100 text-emerald-900', 'Operador' => 'bg-amber-100 text-amber-900', 'Sistema' => 'bg-rose-100 text-rose-900', 'Cualquier persona' => 'bg-orange-100 text-orange-900'] as $actor => $clase)
+            @foreach(['Administrador' => 'bg-violet-100 text-violet-900', 'Supervisor' => 'bg-sky-100 text-sky-900', 'Operador' => 'bg-amber-100 text-amber-900', 'Sistema' => 'bg-rose-100 text-rose-900', 'Cualquier persona' => 'bg-orange-100 text-orange-900'] as $actor => $clase)
                 <span class="rounded-full px-2 py-0.5 font-semibold {{ $clase }}">{{ $actor }}</span>
             @endforeach
         </p>

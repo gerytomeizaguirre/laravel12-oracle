@@ -23,7 +23,7 @@ class AvisosPresupuesto
             .PresupuestoAnual::formato(PresupuestoAnual::centavos($movimiento->monto), $presupuesto->moneda)
             .' · '.($movimiento->infraestructura?->nombre ?? 'Institucional');
         $enviados = 0;
-        $destinatarios = User::query()->where('activo', true)->whereIn('rol', [Rol::Administrador->value, Rol::Auditor->value])->get();
+        $destinatarios = User::query()->where('activo', true)->where('rol', Rol::Administrador->value)->get();
         foreach ($destinatarios as $usuario) {
             if (! $usuario->puedeAcceder()) {
                 continue;

@@ -24,7 +24,7 @@ use Illuminate\Validation\ValidationException;
  * Proyectos de infraestructura (versión reducida).
  *
  * - Infraestructura nueva: los crea el Administrador, que designa al Supervisor; el presupuesto sale del institucional
- *   y lo asigna el Supervisor financiero; los recibe el Administrador y, al cerrar, la infraestructura queda
+ *   y lo asigna el Administrador; los recibe el Administrador y, al cerrar, la infraestructura queda
  *   incorporada con su Supervisor y el saldo vuelve al presupuesto institucional.
  * - Dentro de una existente: los crea y recibe su Supervisor, con el presupuesto anual de esa infraestructura.
  * - Interno, externo o híbrido: cada tarea indica si la hace personal propio o un contratista; los externos e
@@ -49,7 +49,7 @@ class GestionProyectosInfraestructura
                     throw ValidationException::withMessages(['alcance' => 'Un proyecto de infraestructura nueva lo crea el Administrador.']);
                 }
                 $supervisor = User::query()->whereKey((int) ($datos['supervisor_id'] ?? 0))->where('activo', true)->where('rol', Rol::Supervisor->value)
-                    ->where('supervisor_financiero', false)->first() ?? throw ValidationException::withMessages(['supervisor_id' => 'Designa un Supervisor activo (no el financiero).']);
+                    ->first() ?? throw ValidationException::withMessages(['supervisor_id' => 'Designa un Supervisor activo.']);
                 $codigo = mb_strtoupper($this->texto($datos['nueva_codigo'] ?? null, 'nueva_codigo', 2, 30));
                 if (InfraestructuraCritica::query()->where('codigo', $codigo)->exists() || ProyectoInfraestructura::query()->where('nueva_codigo', $codigo)
                     ->whereNotIn('estado', [Estado::Cancelado->value])->exists()) {
@@ -87,8 +87,8 @@ class GestionProyectosInfraestructura
             }
             $anterior = $p->presupuesto_anual_id === $presupuesto->id ? PresupuestoAnual::centavos($p->presupuesto_monto ?? 0) : 0;
             if ($p->esNueva()) {
-                if (! $actor->puedeAcceder() || ! $actor->supervisor_financiero) {
-                    throw ValidationException::withMessages(['monto' => 'El presupuesto de una infraestructura nueva lo asigna el Supervisor financiero.']);
+                if (! $actor->puedeAcceder() || $actor->rolDefinido() !== Rol::Administrador) {
+                    throw ValidationException::withMessages(['monto' => 'El presupuesto de una infraestructura nueva lo asigna el Administrador.']);
                 }
                 if (PresupuestoAnual::centavos($importe) - $anterior > $this->cuentas->sinDistribuir($presupuesto)) {
                     throw ValidationException::withMessages(['monto' => 'Supera el presupuesto institucional sin distribuir.']);

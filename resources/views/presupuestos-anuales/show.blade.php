@@ -51,7 +51,7 @@
     <section class="panel mb-6" aria-labelledby="balances-titulo">
         <h2 id="balances-titulo" class="text-lg font-semibold">Estado por infraestructura</h2>
         <dl class="mt-3 grid gap-2 text-sm text-slate-600 sm:grid-cols-2 lg:grid-cols-4" data-glosario-presupuesto>
-            <div><dt class="font-semibold text-slate-800">Asignado</dt><dd>Lo que el Supervisor financiero le asignó, más o menos las reasignaciones ejecutadas.</dd></div>
+            <div><dt class="font-semibold text-slate-800">Asignado</dt><dd>Lo que el Administrador le asignó, más o menos las reasignaciones ejecutadas.</dd></div>
             <div><dt class="font-semibold text-slate-800">Reservado (compromiso)</dt><dd>Dinero apartado para un trabajo o una compra que todavía no se ha pagado. No es gasto, pero ya no está disponible.</dd></div>
             <div><dt class="font-semibold text-slate-800">Gastado</dt><dd>Egresos reales registrados. Si un gasto paga un compromiso, libera esa reserva: no se cuenta dos veces.</dd></div>
             <div><dt class="font-semibold text-slate-800">Disponible</dt><dd>Asignado + ingresos − reservado − gastado. Es lo que la infraestructura aún puede usar.</dd></div>
