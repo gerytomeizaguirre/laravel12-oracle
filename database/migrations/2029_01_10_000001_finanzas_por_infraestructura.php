@@ -20,8 +20,9 @@ return new class extends Migration
         });
         Schema::create('asignaciones_presupuesto_infraestructura', function (Blueprint $table) {
             $table->id();
-            $table->foreignId('presupuesto_anual_id')->constrained('presupuestos_anuales')->restrictOnDelete();
-            $table->foreignId('infraestructura_id')->constrained('infraestructuras_criticas')->restrictOnDelete();
+            // Nombres explícitos: los implícitos superan los 64 caracteres que admite MySQL.
+            $table->foreignId('presupuesto_anual_id')->constrained('presupuestos_anuales', indexName: 'asig_pres_infra_presupuesto_foreign')->restrictOnDelete();
+            $table->foreignId('infraestructura_id')->constrained('infraestructuras_criticas', indexName: 'asig_pres_infra_infraestructura_foreign')->restrictOnDelete();
             $table->decimal('monto', 15, 2);
             $table->foreignId('asignado_por_id')->constrained('users')->restrictOnDelete();
             $table->decimal('saldo_devuelto', 15, 2)->nullable();
