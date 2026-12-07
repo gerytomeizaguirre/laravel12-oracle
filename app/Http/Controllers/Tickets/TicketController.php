@@ -118,7 +118,7 @@ class TicketController extends Controller
         $infraestructura = $ticket->activo?->infraestructura_id;
         $alcance = app(AlcanceInfraestructura::class);
 
-        return User::query()->where('activo', true)->where('rol', Rol::Operador->value)->orderBy('name')->get(['id', 'name', 'rol', 'infraestructura_base_id'])
+        return User::query()->where('activo', true)->where('rol', Rol::Operador->value)->orderBy('name')->get(['id', 'name', 'rol', 'activo', 'infraestructura_base_id'])
             ->filter(fn (User $u) => $infraestructura !== null && in_array((int) $infraestructura, $alcance->deTrabajo($u), true))->values();
     }
 }

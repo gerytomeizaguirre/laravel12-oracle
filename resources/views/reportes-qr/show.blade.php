@@ -36,6 +36,9 @@
                         @csrf
                         <h2 class="font-semibold">Crear mantenimiento correctivo</h2>
                         <select name="responsable_id" class="campo" aria-label="Operador responsable">@foreach($operadores as $o)<option value="{{ $o->id }}">{{ $o->name }} · {{ $o->rolDefinido()?->etiqueta() }}</option>@endforeach</select>
+                        @if($operadores->isEmpty())<p class="text-sm text-amber-700">No hay operadores asignados a esta infraestructura ni Supervisor en funciones.</p>@endif
+                        @error('responsable_id', 'correctivo')<p class="text-sm text-red-700" role="alert">{{ $message }}</p>@enderror
+                        @error('responsable_id')<p class="text-sm text-red-700" role="alert">{{ $message }}</p>@enderror
                         <x-campo name="fecha_programada" type="date" label="Fecha programada" :value="now(App\Support\Zona::ZONA)->toDateString()" bag="correctivo" />
                         <button class="boton w-full" type="submit">Crear correctivo y asignar</button>
                     </form>
