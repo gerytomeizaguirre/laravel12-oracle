@@ -9,7 +9,6 @@ use App\Http\Controllers\Controller;
 use App\Models\Almacen;
 use App\Models\InfraestructuraCritica;
 use App\Models\Material;
-use App\Models\ReporteDefectoMaterial;
 use App\Models\TrasladoMaterial;
 use App\Models\User;
 use App\Support\Organizacion\AlcanceInfraestructura;
@@ -105,8 +104,6 @@ class MaterialController extends Controller
                     ->where('controla_lotes', $material->controla_lotes)->with('infraestructura:id,codigo')->orderBy('codigo')->get(['id', 'codigo', 'nombre', 'unidad', 'existencia', 'infraestructura_id'])
                     ->filter(fn (Material $m) => mb_strtolower(trim($m->unidad)) === mb_strtolower(trim($material->unidad)))->values()
                 : collect(),
-            'defectos' => ReporteDefectoMaterial::query()->whereIn('lote_material_id', $material->lotes()->select('id'))
-                ->with(['lote:id,lote,estado', 'reportadoPor:id,name', 'decididoPor:id,name', 'tarea:id,descripcion'])->orderByDesc('id')->limit(30)->get(),
         ]);
     }
 

@@ -17,7 +17,6 @@ use App\Models\OrdenCompra;
 use App\Models\PresupuestoAnual;
 use App\Models\Proceso;
 use App\Models\Proveedor;
-use App\Models\ReclamoProveedor;
 use App\Models\SolicitudCompra;
 use App\Models\User;
 use App\Queries\Finanzas\EstadoCuentaInfraestructura;
@@ -360,66 +359,4 @@ class AdquisicionesEtapa2Test extends TestCase
         return OrdenCompra::query()->with('lineas')->latest('id')->firstOrFail();
     }
 
-    public function test_compra_de_100_con_70_conformes_5_defectuosos_25_pendientes_y_reclamo_con_sustitucion(): void
-    {
-        $orden = $this->ordenDeMaterial('100', '2');
-        $id = $orden->lineas[0]->id;
-        $material = Material::query()->where('codigo', 'FIL-01')->firstOrFail();
-        $recibir = fn (array $datos) => $this->como($this->laura)->post(route('ordenes-compra.recibir', $orden), $datos + ['token_envio' => (string) Str::uuid()]);
-
-        // Lo defectuoso exige describirlo y no puede superar lo pendiente junto con lo conforme.
-        $recibir(['cantidades' => [$id => '70'], 'defectuosas' => [$id => '5']])->assertSessionHasErrors('observaciones', null, 'recepcion');
-        $recibir(['cantidades' => [$id => '96'], 'defectuosas' => [$id => '5'], 'observaciones' => 'Filtros con la malla rota'])->assertSessionHasErrors("cantidades.{$id}", null, 'recepcion');
-        $recibir(['cantidades' => [$id => '70'], 'defectuosas' => [$id => '5'], 'observaciones' => 'Filtros con la malla rota'])->assertSessionHasNoErrors();
-        $orden->refresh();
-        $linea = $orden->lineas()->firstOrFail();
-        $this->assertSame([EstadoOrdenCompra::RecibidaParcial, '70.000', '5.000', '25.000'],
-            [$orden->estado, (string) Cantidades::de($linea->cantidad_recibida), (string) Cantidades::de($linea->cantidad_defectuosa), (string) Cantidades::de($linea->pendiente())]);
-        // Lo defectuoso nunca entra al inventario ni al gasto.
-        $this->assertSame('70.000', (string) Cantidades::de($material->fresh()->existencia));
-        $this->assertSame(14000, $this->balanceA()['ejecutado']);
-        $reclamo = ReclamoProveedor::query()->sole();
-        $this->assertSame(['abierto', '5.000', $this->proveedor->id, $orden->id], [$reclamo->estado->value, (string) Cantidades::de($reclamo->cantidad),
-            (int) $reclamo->proveedor_id, (int) $reclamo->orden_compra_id]);
-        $this->como($this->laura)->get(route('ordenes-compra.show', $orden))->assertOk()->assertSee($reclamo->codigo);
-
-        // Flujo del reclamo: envío, sustitución (ingresa al inventario y al gasto) y cierre.
-        $this->como($this->operador)->post(route('reclamos.enviar', $reclamo))->assertForbidden();
-        $this->como($this->ajeno)->post(route('reclamos.enviar', $reclamo))->assertForbidden();
-        $this->como($this->laura)->post(route('reclamos.enviar', $reclamo))->assertSessionHasNoErrors();
-        $this->como($this->laura)->post(route('reclamos.responder', $reclamo), ['respuesta' => 'sustitucion', 'cantidad' => '6'])->assertSessionHasErrors('cantidad');
-        $this->como($this->laura)->post(route('reclamos.responder', $reclamo), ['respuesta' => 'sustitucion', 'cantidad' => '5'])->assertSessionHasNoErrors();
-        $this->assertSame(['sustitucion_recibida', '75.000', '25.000'], [$reclamo->fresh()->estado->value, (string) Cantidades::de($material->fresh()->existencia),
-            (string) Cantidades::de($linea->fresh()->pendiente())]);
-        $this->assertSame(15000, $this->balanceA()['ejecutado']);
-        $this->como($this->laura)->post(route('reclamos.cerrar', $reclamo))->assertSessionHasNoErrors();
-        $this->assertSame('cerrado', $reclamo->fresh()->estado->value);
-
-        // Las 25 pendientes completan la orden y liquidan el compromiso (2 × 100 = 200).
-        $recibir(['cantidades' => [$id => '25'], 'conforme' => '1'])->assertSessionHasNoErrors();
-        $this->assertSame([EstadoOrdenCompra::Recibida, '100.000'], [$orden->fresh()->estado, (string) Cantidades::de($material->fresh()->existencia)]);
-        $this->assertSame(20000, $this->balanceA()['ejecutado']);
-    }
-
-    public function test_reclamo_con_reembolso_lo_confirma_el_supervisor_financiero(): void
-    {
-        $orden = $this->ordenDeMaterial('10', '3');
-        $id = $orden->lineas[0]->id;
-        $this->como($this->laura)->post(route('ordenes-compra.recibir', $orden), ['cantidades' => [$id => '8'], 'defectuosas' => [$id => '2'],
-            'observaciones' => 'Dos filtros deformados', 'token_envio' => (string) Str::uuid()])->assertSessionHasNoErrors();
-        $reclamo = ReclamoProveedor::query()->sole();
-        $this->como($this->laura)->post(route('reclamos.enviar', $reclamo))->assertSessionHasNoErrors();
-        $this->como($this->laura)->post(route('reclamos.responder', $reclamo), ['respuesta' => 'reembolso'])->assertSessionHasErrors('importe');
-        $this->como($this->laura)->post(route('reclamos.responder', $reclamo), ['respuesta' => 'reembolso', 'importe' => '6'])->assertSessionHasNoErrors();
-        $this->assertSame('reembolso_pendiente', $reclamo->fresh()->estado->value);
-        $this->como($this->laura)->post(route('reclamos.cerrar', $reclamo))->assertSessionHasErrors('reclamo');
-        $this->como($this->laura)->post(route('reclamos.confirmar', $reclamo))->assertForbidden();
-        $this->como($this->financiero)->get(route('reclamos.show', $reclamo))->assertOk()->assertSee('data-confirmar-reembolso', false);
-        $this->como($this->financiero)->post(route('reclamos.confirmar', $reclamo))->assertSessionHasNoErrors();
-        $this->como($this->laura)->post(route('reclamos.cerrar', $reclamo))->assertSessionHasNoErrors();
-        $this->assertSame('cerrado', $reclamo->fresh()->estado->value);
-        // Sin sustitución, lo defectuoso no queda pendiente: la orden se cierra incompleta con autorización del Supervisor.
-        $this->assertSame(EstadoOrdenCompra::RecibidaParcial, $orden->fresh()->estado);
-        $this->assertSame('0.000', (string) Cantidades::de($orden->lineas()->firstOrFail()->pendiente()));
-    }
 }

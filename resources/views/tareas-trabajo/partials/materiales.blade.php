@@ -33,19 +33,5 @@
                 <div class="flex justify-end"><button class="boton" type="submit">Enviar solicitud</button></div>
             </form>
         @endif
-        @if(($lotes ?? collect())->isNotEmpty())
-            @php($bagD = $errors->getBag('defecto'))
-            <form method="POST" action="{{ route('defectos-material.store', $tarea) }}" enctype="multipart/form-data" class="mt-6 space-y-3 border-t border-slate-200 pt-4" data-formulario-defecto>
-                @csrf
-                <h3 class="text-sm font-semibold">Reportar material defectuoso</h3>
-                <p class="text-sm text-slate-600">Se bloquea todo el lote: no se entrega más y lo entregado sin usar se devuelve para pedir otro lote.</p>
-                <div><label for="lote-defecto" class="mb-1 block text-sm font-medium">Lote</label>
-                    <select id="lote-defecto" name="lote_material_id" class="campo" required><option value="">Elige el lote</option>@foreach($lotes as $lote)<option value="{{ $lote->id }}">{{ $lote->material?->codigo }} · lote {{ $lote->lote }}</option>@endforeach</select></div>
-                <div><label for="descripcion-defecto" class="mb-1 block text-sm font-medium">Qué falla</label><textarea id="descripcion-defecto" name="descripcion" rows="2" minlength="10" maxlength="1000" required class="campo"></textarea></div>
-                <div><label for="evidencia-defecto" class="mb-1 block text-sm font-medium">Evidencia (foto o PDF, opcional)</label><input id="evidencia-defecto" type="file" name="evidencia" accept=".jpg,.jpeg,.png,.pdf" class="campo"></div>
-                @foreach($bagD->all() as $error)<p class="text-sm text-red-700">{{ $error }}</p>@endforeach
-                <div class="flex justify-end"><button class="boton-secundario" type="submit">Reportar defecto</button></div>
-            </form>
-        @endif
     </section>
 @endif

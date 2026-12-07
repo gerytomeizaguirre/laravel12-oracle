@@ -85,7 +85,7 @@ class OrdenCompraController extends Controller
     {
         Gate::authorize('recibir', $orden);
         try {
-            $recepcion = $compras->recibir($request->user(), $orden, $request->only(['cantidades', 'defectuosas', 'lotes', 'vences', 'conforme', 'observaciones', 'token_envio']));
+            $recepcion = $compras->recibir($request->user(), $orden, $request->only(['cantidades', 'lotes', 'vences', 'conforme', 'observaciones', 'token_envio']));
         } catch (ValidationException $e) {
             throw $e->errorBag('recepcion');
         }

@@ -187,7 +187,7 @@ class FlujoInfraestructuraMantenimientoTest extends TestCase
         // Versión reducida (docs/SIGO_VERSION_REDUCIDA.md §7). Menú del Administrador (sin Finanzas ni proveedores: no ve importes ni fichas, B-23).
         $this->assertSame(['Panel de control', 'Notificaciones', 'Infraestructuras críticas', 'Activos', 'Responsables y sustituciones', 'Préstamos de operadores',
             'Mantenimientos', 'Tickets', 'Riesgo predictivo', 'Tareas por ejecutar', 'Tareas', 'Proyectos de infraestructura', 'Plan de ejecución',
-            'Inventario', 'Solicitudes de materiales', 'Transferencias', 'Compras', 'Reclamos a proveedores', 'Reportes',
+            'Inventario', 'Solicitudes de materiales', 'Transferencias', 'Compras', 'Reportes',
             'Usuarios', 'Monedas', 'Guía de uso'], array_map('html_entity_decode', $textos[1]));
         preg_match_all('/<p class="menu-grupo">(.*?)<\/p>/', $nav[0], $grupos);
         $this->assertSame(['Dashboard', 'Organización', 'Mantenimiento', 'Proyectos', 'Plan de ejecución', 'Materiales', 'Reportes', 'Seguridad y configuración'],

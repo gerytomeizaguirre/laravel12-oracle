@@ -5,7 +5,6 @@ namespace Tests\Feature\Adquisiciones;
 use App\Enums\EstadoOrdenCompra;
 use App\Enums\EstadoSolicitudCompra;
 use App\Enums\TipoMovimientoPresupuesto;
-use App\Models\Area;
 use App\Models\InfraestructuraCritica;
 use App\Models\Mantenimiento;
 use App\Models\Material;
@@ -13,7 +12,6 @@ use App\Models\Moneda;
 use App\Models\MovimientoPresupuesto;
 use App\Models\OrdenCompra;
 use App\Models\PresupuestoAnual;
-use App\Models\Proceso;
 use App\Models\Proveedor;
 use App\Models\SolicitudCompra;
 use App\Models\User;
@@ -24,7 +22,6 @@ use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
-use Tests\Feature\Activos\ContextoActivos;
 use Tests\Feature\Organizacion\ContextoInfraestructura;
 use Tests\TestCase;
 
@@ -34,7 +31,7 @@ use Tests\TestCase;
  */
 class AdquisicionesEtapa1Test extends TestCase
 {
-    use ContextoActivos, ContextoInfraestructura, RefreshDatabase;
+    use ContextoInfraestructura, RefreshDatabase;
 
     private User $admin;
 
@@ -56,14 +53,6 @@ class AdquisicionesEtapa1Test extends TestCase
 
     private Mantenimiento $mantenimiento;
 
-    private Area $areaA;
-
-    private Area $areaB;
-
-    private Proceso $elec;
-
-    private Proceso $hidro;
-
     private Moneda $gtq;
 
     private Proveedor $proveedor;
@@ -76,21 +65,14 @@ class AdquisicionesEtapa1Test extends TestCase
         $this->withoutVite();
         $this->travelTo(CarbonImmutable::create(2026, 3, 2, 9, 0, 0, Zona::ZONA));
         $this->admin = User::factory()->administrador()->create();
-        [$this->areaA, $this->areaB] = [Area::factory()->create(['nombre' => 'Área A']), Area::factory()->create(['nombre' => 'Área B'])];
-        $this->elec = $this->proceso(['codigo' => 'ELEC', 'nombre' => 'Eléctrico', 'area_id' => $this->areaA->id]);
-        $this->hidro = $this->proceso(['codigo' => 'HIDRO', 'nombre' => 'Hidráulica', 'area_id' => $this->areaB->id]);
-        $this->laura = $this->crearSupervisor(['name' => 'Laura', 'area_id' => $this->areaA->id]);
-        $this->carlos = User::factory()->rol('supervisor')->create(['name' => 'Carlos', 'area_id' => $this->areaA->id]);
-        $this->areaA->supervisores()->attach([$this->laura->id, $this->carlos->id]);
+        $this->laura = $this->crearSupervisor(['name' => 'Laura']);
+        // Carlos es Supervisor de otra infraestructura: no decide ni recibe compras de la de Laura.
+        $this->carlos = $this->crearSupervisor(['name' => 'Carlos']);
+        $this->crearInfraestructura($this->carlos);
         $this->infra = $this->crearInfraestructura($this->laura, []);
-        $this->operador = $this->crearOperador($this->infra, ['area_id' => $this->areaA->id]);
+        $this->operador = $this->crearOperador($this->infra);
         $this->auditor = User::factory()->rol('auditor')->create();
-        foreach ([$this->laura, $this->carlos, $this->operador, $this->auditor] as $u) {
-            $this->elec->usuarios()->attach($u, ['activo' => true]);
-        }
-        $this->ajeno = User::factory()->rol('supervisor')->create(['area_id' => $this->areaB->id]);
-        $this->areaB->supervisores()->attach($this->ajeno->id);
-        $this->hidro->usuarios()->attach($this->ajeno, ['activo' => true]);
+        $this->ajeno = $this->crearSupervisor();
         $this->otraInfra = $this->crearInfraestructura($this->ajeno, []);
         $this->financiero = $this->crearSupervisor(['name' => 'Finanzas', 'supervisor_financiero' => true]);
         $this->gtq = new Moneda;
@@ -102,14 +84,14 @@ class AdquisicionesEtapa1Test extends TestCase
         $this->actingAs($this->financiero)->post(route('finanzas.distribuir', PresupuestoAnual::query()->firstOrFail()),
             ['infraestructura_id' => $this->infra->id, 'monto' => '40000'])->assertSessionHasNoErrors();
 
-        $activo = $this->activo($this->elec, $this->tipo([$this->elec]), ['infraestructura_id' => $this->infra->id]);
+        $activo = $this->crearActivo($this->infra);
         $this->mantenimiento = new Mantenimiento;
         $this->mantenimiento->forceFill(['activo_id' => $activo->id, 'tipo' => 'correctivo', 'nombre' => 'Revisión de filtros',
             'periodicidad' => 'unica', 'fecha_programada' => '2026-03-02', 'supervisor_id' => $this->laura->id,
             'responsable_id' => $this->operador->id, 'estado' => 'en_ejecucion', 'creado_por_id' => $this->laura->id])->save();
         $this->assertTrue($this->operador->can('view', $this->mantenimiento));
 
-        $this->proveedor = $this->proveedorHomologado($this->areaA, $this->elec, 'Suministros Eléctricos Demo');
+        $this->proveedor = $this->proveedorRegistrado('Suministros Eléctricos Demo');
         $this->filtro = new Material;
         $this->filtro->forceFill(['codigo' => 'FIL-01', 'nombre' => 'Filtro de combustible', 'unidad' => 'unidades',
             'infraestructura_id' => $this->infra->id,
@@ -118,12 +100,12 @@ class AdquisicionesEtapa1Test extends TestCase
         $this->flushSession();
     }
 
-    private function proveedorHomologado(?Area $area, ?Proceso $proceso, string $razon): Proveedor
+    private function proveedorRegistrado(string $razon): Proveedor
     {
         $p = new Proveedor;
         $p->forceFill(['razon_social' => $razon, 'razon_clave' => mb_strtolower($razon), 'contacto_comercial' => 'Contacto', 'correo' => 'demo@example.test',
             'telefono' => '0000-0000', 'token_envio' => (string) Str::uuid(), 'creado_por_id' => $this->admin->id, 'activo' => true, 'version' => 1,
-            'tipo' => 'empresa', 'activo' => $area !== null])->save();
+            'tipo' => 'empresa'])->save();
         $p->forceFill(['codigo' => 'PRV-'.str_pad((string) $p->id, 6, '0', STR_PAD_LEFT)])->save();
         DB::table('versiones_proveedor')->insert(['proveedor_id' => $p->id, 'version' => 1, 'datos' => '{}', 'registrada_por_id' => $this->admin->id, 'created_at' => now()]);
 
@@ -277,7 +259,7 @@ class AdquisicionesEtapa1Test extends TestCase
     public function test_validaciones_alcance_e_ids_ajenos(): void
     {
         // Un mantenimiento de otra infraestructura no concede acceso al Operador.
-        $activoAjeno = $this->activo($this->hidro, $this->tipo([$this->hidro]), ['infraestructura_id' => $this->otraInfra->id]);
+        $activoAjeno = $this->crearActivo($this->otraInfra);
         $mantenimientoAjeno = new Mantenimiento;
         $mantenimientoAjeno->forceFill(['activo_id' => $activoAjeno->id, 'tipo' => 'correctivo', 'nombre' => 'Trabajo ajeno',
             'periodicidad' => 'unica', 'fecha_programada' => '2026-03-02', 'supervisor_id' => $this->ajeno->id,
@@ -300,14 +282,15 @@ class AdquisicionesEtapa1Test extends TestCase
         $s = $this->aprobada();
         // Lectura: el Supervisor ajeno y otro Operador no la ven; el Auditor sí.
         $this->como($this->ajeno)->get(route('solicitudes-compra.show', $s))->assertForbidden();
-        $otro = User::factory()->rol('operador')->create(['area_id' => $this->areaA->id]);
+        $otro = User::factory()->rol('operador')->create();
         $this->como($otro)->get(route('solicitudes-compra.show', $s))->assertForbidden();
         $this->como($this->auditor)->get(route('solicitudes-compra.show', $s))->assertOk();
         $this->como($this->operador)->get(route('solicitudes-compra.index'))->assertOk()->assertSee($s->codigo);
         $this->como($this->ajeno)->get(route('solicitudes-compra.index'))->assertOk()->assertDontSee($s->codigo);
 
         // Proveedor inactivo y precios inválidos.
-        $otroProveedor = $this->proveedorHomologado(null, null, 'Hidráulica Demo');
+        $otroProveedor = $this->proveedorRegistrado('Hidráulica Demo');
+        $otroProveedor->forceFill(['activo' => false])->save();
         $this->emitir($s, $this->laura, ['proveedor_id' => $otroProveedor->id])->assertSessionHasErrors('proveedor_id');
         $this->emitir($s, $this->laura, ['precios' => [$s->lineas[0]->id => '0', $s->lineas[1]->id => '10']])->assertSessionHasErrors('precios.'.$s->lineas[0]->id);
         $this->emitir($s, $this->laura, ['fecha_entrega' => '2026-02-01'])->assertSessionHasErrors('fecha_entrega');

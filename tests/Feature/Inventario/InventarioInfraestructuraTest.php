@@ -9,7 +9,6 @@ use App\Models\InfraestructuraCritica;
 use App\Models\Mantenimiento;
 use App\Models\Material;
 use App\Models\Moneda;
-use App\Models\ReporteDefectoMaterial;
 use App\Models\SolicitudMaterial;
 use App\Models\TareaTrabajo;
 use App\Models\TrasladoMaterial;
@@ -117,31 +116,6 @@ class InventarioInfraestructuraTest extends TestCase
         $this->actingAs(User::factory()->rol('auditor')->create())->get(route('materiales.index'))->assertOk()->assertSee('Batería 12 V');
     }
 
-    public function test_un_lote_bloqueado_no_sale_en_el_consumo(): void
-    {
-        $material = $this->material(['controla_lotes' => '1']);
-        $this->entrada($material, '5', 'L-ANT');
-        $this->entrada($material, '5', 'L-NUE');
-        $antiguo = $material->lotes()->where('lote', 'L-ANT')->firstOrFail();
-        $antiguo->forceFill(['estado' => 'bloqueado'])->save();
-        $m = $this->correctivo();
-
-        app(RegistrarMovimientoMaterial::class)->consumo($this->operador, $material->fresh(), $m, ['cantidad' => '3', 'token_envio' => (string) Str::uuid()]);
-        $existencias = $material->lotes()->get()->mapWithKeys(fn ($l) => [$l->lote => (string) Cantidades::de($l->existencia)])->all();
-        $this->assertSame(['L-ANT' => '5.000', 'L-NUE' => '2.000'], $existencias);
-
-        $this->expectException(ValidationException::class);
-        app(RegistrarMovimientoMaterial::class)->consumo($this->operador, $material->fresh(), $m, ['cantidad' => '3', 'token_envio' => (string) Str::uuid()]);
-    }
-
-    protected function tareaDe(Mantenimiento $m): TareaTrabajo
-    {
-        $this->actingAs($this->supervisor)->post(route('mantenimientos.tareas.store', $m), ['descripcion' => 'Reemplazar baterías',
-            'responsable_id' => $this->operador->id, 'fecha_prevista' => '2026-03-02'])->assertSessionHasNoErrors();
-
-        return TareaTrabajo::query()->latest('id')->firstOrFail();
-    }
-
     public function test_solicitud_de_materiales_autorizada_parcial_entregada_y_cerrada_con_devolucion(): void
     {
         $bateria = $this->material();
@@ -210,74 +184,6 @@ class InventarioInfraestructuraTest extends TestCase
         $this->actingAs($this->supervisor)->post(route('solicitudes-material.entregar', $dos))->assertSessionHasErrors('entrega');
         $this->assertSame('autorizada', $dos->fresh()->estado->value);
         $this->assertSame('0.000', (string) Cantidades::de($bateria->fresh()->existencia));
-    }
-
-    public function test_defecto_bloquea_el_lote_y_el_supervisor_lo_confirma_o_lo_libera(): void
-    {
-        Storage::fake('privado');
-        $material = $this->material(['controla_lotes' => '1']);
-        $this->entrada($material, '5', 'L-A');
-        $this->entrada($material, '5', 'L-B');
-        $m = $this->correctivo();
-        $tarea = $this->tareaDe($m);
-        $pedir = function (string $cantidad) use ($tarea, $material): SolicitudMaterial {
-            $this->actingAs($this->operador)->post(route('solicitudes-material.store', $tarea), ['lineas' => [['material_id' => $material->id, 'cantidad' => $cantidad]],
-                'token_envio' => (string) Str::uuid()])->assertRedirect();
-            $s = SolicitudMaterial::query()->latest('id')->firstOrFail();
-            $this->actingAs($this->supervisor)->patch(route('solicitudes-material.decidir', $s), ['autorizadas' => [$s->lineas->first()->id => $cantidad]])->assertSessionHasNoErrors();
-            $this->actingAs($this->supervisor)->post(route('solicitudes-material.entregar', $s))->assertSessionHasNoErrors();
-
-            return $s;
-        };
-        $primera = $pedir('4'); // sale del lote L-A (FEFO)
-        $loteA = $material->lotes()->where('lote', 'L-A')->firstOrFail();
-
-        // El operador reporta el defecto desde su tarea, con evidencia: todo el lote queda bloqueado.
-        $this->actingAs($this->operador)->get(route('tareas-trabajo.show', $tarea))->assertOk()->assertSee('data-formulario-defecto', false);
-        $this->actingAs($this->operador)->post(route('defectos-material.store', $tarea), ['lote_material_id' => $loteA->id,
-            'descripcion' => 'Las baterías del lote no retienen carga.', 'evidencia' => UploadedFile::fake()->image('bateria.jpg')])
-            ->assertSessionHasNoErrors();
-        $reporte = ReporteDefectoMaterial::query()->sole();
-        $this->assertSame(['bloqueado', 'abierto'], [$loteA->fresh()->estado->value, $reporte->estado]);
-        Storage::disk('privado')->assertExists($reporte->evidencia_ruta);
-        $this->actingAs($this->operador)->post(route('defectos-material.store', $tarea), ['lote_material_id' => $loteA->id,
-            'descripcion' => 'Segundo reporte del mismo lote.'])->assertSessionHasErrorsIn('defecto', 'lote_material_id');
-
-        // Lo entregado sin usar del lote bloqueado no se registra como consumido: se devuelve.
-        $linea = $primera->lineas->first();
-        $this->actingAs($this->operador)->post(route('solicitudes-material.uso', $primera), ['consumidas' => [$linea->id => '4']])
-            ->assertSessionHasErrors("consumidas.{$linea->id}");
-        $this->actingAs($this->operador)->post(route('solicitudes-material.uso', $primera), ['consumidas' => [$linea->id => '0']])->assertSessionHasNoErrors();
-        $this->assertSame('5.000', (string) Cantidades::de($loteA->fresh()->existencia));
-
-        // En inventario no se entrega: la siguiente solicitud sale del lote L-B.
-        $pedir('2');
-        $this->assertSame(['L-A' => '5.000', 'L-B' => '3.000'], $material->lotes()->get()->mapWithKeys(fn ($l) => [$l->lote => (string) Cantidades::de($l->existencia)])->all());
-
-        // Decide el Supervisor que custodia el material: el de otra infraestructura no puede.
-        $this->actingAs($this->supervisor)->get(route('materiales.show', $material))->assertOk()->assertSee($reporte->codigo)->assertSee('Confirmar defecto');
-        $this->actingAs($this->supervisorOtra)->patch(route('defectos-material.decidir', $reporte), ['decision' => 'confirmar', 'motivo' => 'Revisado'])->assertForbidden();
-        $this->actingAs($this->operador)->patch(route('defectos-material.decidir', $reporte), ['decision' => 'liberar', 'motivo' => 'Revisado'])->assertForbidden();
-        $this->actingAs($this->supervisor)->patch(route('defectos-material.decidir', $reporte), ['decision' => 'confirmar', 'motivo' => 'Prueba de carga fallida'])
-            ->assertSessionHasNoErrors();
-        $this->assertSame(['defectuoso', 'confirmado'], [$loteA->fresh()->estado->value, $reporte->fresh()->estado]);
-        $this->actingAs($this->supervisor)->get(route('defectos-material.evidencia', $reporte))->assertOk();
-        $this->actingAs($this->operadorOtra)->get(route('defectos-material.evidencia', $reporte))->assertForbidden();
-    }
-
-    public function test_el_supervisor_libera_un_lote_bloqueado(): void
-    {
-        $material = $this->material(['controla_lotes' => '1']);
-        $this->entrada($material, '5', 'L-A');
-        $tarea = $this->tareaDe($this->correctivo());
-        $lote = $material->lotes()->firstOrFail();
-        $this->actingAs($this->operador)->post(route('defectos-material.store', $tarea), ['lote_material_id' => $lote->id,
-            'descripcion' => 'Empaque dañado, posible humedad.'])->assertSessionHasNoErrors();
-        $reporte = ReporteDefectoMaterial::query()->sole();
-        $this->actingAs($this->supervisor)->patch(route('defectos-material.decidir', $reporte), ['decision' => 'liberar'])->assertSessionHasErrorsIn('decision'.$reporte->id, 'motivo');
-        $this->actingAs($this->supervisor)->patch(route('defectos-material.decidir', $reporte), ['decision' => 'liberar', 'motivo' => 'El contenido está en buen estado'])
-            ->assertSessionHasNoErrors();
-        $this->assertSame(['disponible', 'liberado'], [$lote->fresh()->estado->value, $reporte->fresh()->estado]);
     }
 
     public function test_transferencia_solicitada_autorizada_parcial_20_a_12_y_rechazo(): void

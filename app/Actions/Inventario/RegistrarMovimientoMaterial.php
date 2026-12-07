@@ -4,7 +4,6 @@ namespace App\Actions\Inventario;
 
 use App\Actions\Notificaciones\NotificarEvento;
 use App\Actions\Seguridad\RegistrarAuditoria;
-use App\Enums\EstadoLote;
 use App\Enums\TipoMovimientoMaterial;
 use App\Models\ConteoInventario;
 use App\Models\LoteMaterial;
@@ -278,9 +277,7 @@ class RegistrarMovimientoMaterial
 
         // Salidas: FEFO. El consumo no usa lotes vencidos.
         $hoy = now(Zona::ZONA)->toDateString();
-        // Versión reducida: un lote bloqueado o defectuoso no se entrega ni se traslada (el ajuste sí puede darlo de baja).
         $lotes = LoteMaterial::query()->where('material_id', $material->id)->where('existencia', '>', 0)
-            ->when($tipo !== TipoMovimientoMaterial::AjusteSalida, fn ($q) => $q->where('estado', EstadoLote::Disponible->value))
             ->when($tipo === TipoMovimientoMaterial::Consumo, fn ($q) => $q->where(fn ($v) => $v->whereNull('vence')->orWhere('vence', '>=', $hoy)))
             ->orderByRaw('vence is null')->orderBy('vence')->orderBy('id')->lockForUpdate()->get();
 

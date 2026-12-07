@@ -95,15 +95,14 @@
             <h2 id="lotes-titulo" class="text-lg font-semibold">Lotes con existencia</h2>
             <p class="ayuda">Las salidas toman primero el lote que vence antes (FEFO). El consumo no usa lotes vencidos.</p>
             <table class="tabla mt-3">
-                <thead class="text-xs uppercase text-slate-500"><tr><th scope="col" class="py-2">Lote</th><th scope="col">Vence</th><th scope="col">Estado</th><th scope="col" class="text-right">Existencia</th></tr></thead>
+                <thead class="text-xs uppercase text-slate-500"><tr><th scope="col" class="py-2">Lote</th><th scope="col">Vence</th><th scope="col" class="text-right">Existencia</th></tr></thead>
                 <tbody class="divide-y divide-slate-100">
                 @forelse($material->lotes as $lote)
                     <tr><td class="py-2 font-mono text-sm">{{ $lote->lote }}</td>
                         <td class="text-sm">{{ $lote->vence?->format('d/m/Y') ?? 'Sin fecha' }}@if($lote->vencido())<span class="ml-2 rounded-full bg-red-100 px-2 py-0.5 text-xs font-semibold text-red-800">Vencido</span>@elseif($lote->porVencer())<span class="ml-2 rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-900">Por vencer</span>@endif</td>
-                        <td><span @class(['etiqueta', 'etiqueta-exito' => $lote->estado === App\Enums\EstadoLote::Disponible, 'etiqueta-aviso' => $lote->estado === App\Enums\EstadoLote::Bloqueado, 'etiqueta-peligro' => $lote->estado === App\Enums\EstadoLote::Defectuoso]) data-estado-lote="{{ $lote->estado->value }}">{{ $lote->estado->etiqueta() }}</span></td>
                         <td class="text-right">{{ $material->cantidadConUnidad($lote->existencia) }}</td></tr>
                 @empty
-                    <tr><td colspan="4" class="py-4 text-center text-slate-500">Sin lotes con existencia.</td></tr>
+                    <tr><td colspan="3" class="py-4 text-center text-slate-500">Sin lotes con existencia.</td></tr>
                 @endforelse
                 </tbody>
             </table>
@@ -123,46 +122,6 @@
                 <div><label for="motivo-transferencia" class="mb-1 block text-sm font-medium">Para qué</label><input id="motivo-transferencia" name="motivo" minlength="10" maxlength="1000" class="campo" required></div>
                 <div class="md:col-span-3 flex justify-end"><button class="boton-secundario" type="submit">Pedir transferencia</button></div>
             </form>
-        </section>
-    @endif
-
-    @if($defectos->isNotEmpty())
-        <section class="panel mb-6" aria-labelledby="defectos-titulo" data-defectos-material>
-            <h2 id="defectos-titulo" class="text-lg font-semibold">Reportes de defecto</h2>
-            <ul class="mt-3 divide-y divide-slate-100 text-sm">
-                @foreach($defectos as $d)
-                    <li class="py-3" data-defecto="{{ $d->estado }}">
-                        <p><span class="font-mono">{{ $d->codigo }}</span> · lote {{ $d->lote?->lote }} · {{ $d->etiquetaEstado() }} · {{ $d->reportadoPor?->name }}, {{ $d->created_at->timezone(App\Support\Zona::ZONA)->format('d/m/Y H:i') }}</p>
-                        <p class="text-slate-600">{{ $d->descripcion }}@if($d->evidencia_ruta) · <a class="enlace" href="{{ route('defectos-material.evidencia', $d) }}">Evidencia</a>@endif</p>
-                        @if($d->motivo_decision)<p class="text-slate-600">Decisión de {{ $d->decididoPor?->name }}: {{ $d->motivo_decision }}</p>@endif
-                        @if($d->estado === App\Models\ReporteDefectoMaterial::CONFIRMADO)
-                            @php($reclamoDefecto = App\Models\ReclamoProveedor::query()->where('reporte_defecto_material_id', $d->id)->first())
-                            @if($reclamoDefecto)<p class="mt-1">Reclamo: <a class="enlace font-mono" href="{{ route('reclamos.show', $reclamoDefecto) }}">{{ $reclamoDefecto->codigo }}</a></p>
-                            @else
-                                @can('gestiona', $material)
-                                    <form method="POST" action="{{ route('reclamos.desde-defecto', $d) }}" class="mt-2 flex flex-wrap items-end gap-2" data-reclamo-desde-defecto>
-                                        @csrf
-                                        <div><label for="cant-rec-{{ $d->id }}" class="sr-only">Cantidad reclamada</label><input id="cant-rec-{{ $d->id }}" name="cantidad" inputmode="decimal" required class="campo w-28" placeholder="Cantidad"></div>
-                                        <div><label for="prov-rec-{{ $d->id }}" class="sr-only">Proveedor</label><select id="prov-rec-{{ $d->id }}" name="proveedor_id" class="campo"><option value="">Proveedor (opcional)</option>@foreach(App\Models\Proveedor::query()->orderBy('razon_social')->get(['id', 'razon_social', 'nombre_comercial']) as $prov)<option value="{{ $prov->id }}">{{ $prov->nombre }}</option>@endforeach</select></div>
-                                        <button class="boton-secundario" type="submit">Abrir reclamo al proveedor</button>
-                                    </form>
-                                @endcan
-                            @endif
-                        @endif
-                        @if($d->estado === App\Models\ReporteDefectoMaterial::ABIERTO)
-                            @can('gestiona', $material)
-                                <form method="POST" action="{{ route('defectos-material.decidir', $d) }}" class="mt-2 flex flex-wrap items-end gap-2">
-                                    @csrf @method('PATCH')
-                                    <div class="grow"><label for="motivo-def-{{ $d->id }}" class="sr-only">Motivo</label><input id="motivo-def-{{ $d->id }}" name="motivo" minlength="5" maxlength="1000" required class="campo" placeholder="Motivo de la decisión"></div>
-                                    <button class="boton-secundario" type="submit" name="decision" value="liberar">Liberar lote</button>
-                                    <button class="boton" type="submit" name="decision" value="confirmar">Confirmar defecto</button>
-                                </form>
-                                @foreach($errors->getBag('decision'.$d->id)->all() as $error)<p class="text-sm text-red-700">{{ $error }}</p>@endforeach
-                            @endcan
-                        @endif
-                    </li>
-                @endforeach
-            </ul>
         </section>
     @endif
 

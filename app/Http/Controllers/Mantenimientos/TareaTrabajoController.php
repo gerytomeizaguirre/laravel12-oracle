@@ -9,7 +9,6 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Mantenimientos\ActualizarTareaTrabajoSolicitud;
 use App\Http\Requests\Mantenimientos\GuardarTareaTrabajoSolicitud;
 use App\Models\EventoMantenimiento;
-use App\Models\LoteMaterial;
 use App\Models\Mantenimiento;
 use App\Models\Material;
 use App\Models\SolicitudMaterial;
@@ -113,9 +112,7 @@ class TareaTrabajoController extends Controller
                 ->orderByDesc('created_at')->orderByDesc('id')->limit(30)->get(),
             // Versión reducida: solicitudes de materiales de la tarea y, para su operador, el inventario del trabajo.
             'solicitudesMaterial' => SolicitudMaterial::query()->where('tarea_trabajo_id', $tarea->id)->withCount('lineas')->orderByDesc('id')->get(),
-            'materialesTrabajo' => $materiales = $this->materialesDelTrabajo($request->user(), $tarea),
-            'lotesTrabajo' => LoteMaterial::query()->whereIn('material_id', $materiales->pluck('id'))->where('estado', 'disponible')
-                ->with('material:id,codigo,nombre')->orderBy('material_id')->orderBy('lote')->get(),
+            'materialesTrabajo' => $this->materialesDelTrabajo($request->user(), $tarea),
         ]);
     }
 

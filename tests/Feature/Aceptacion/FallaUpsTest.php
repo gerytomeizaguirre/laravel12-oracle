@@ -28,7 +28,7 @@ use Tests\TestCase;
 
 /**
  * Escenario de aceptación de la versión reducida (docs/SIGO_VERSION_REDUCIDA.md §9): falla de un UPS en el centro de
- * datos, de punta a punta. La compra completa (pasos 7–9: recepción parcial, defectuosos y pago separado) se verifica
+ * datos, de punta a punta. La compra completa (pasos 7–9: recepción parcial y pago separado) se verifica
  * en AdquisicionesEtapa2Test; aquí la existencia entra por la recepción.
  */
 class FallaUpsTest extends TestCase

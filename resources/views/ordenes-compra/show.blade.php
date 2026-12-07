@@ -30,11 +30,6 @@
 
     <section class="panel overflow-x-auto" aria-labelledby="lineas-titulo">
         <h2 id="lineas-titulo" class="text-lg font-semibold">Líneas</h2>
-        @php($reclamosOrden = App\Models\ReclamoProveedor::query()->where('orden_compra_id', $orden->id)->orderBy('id')->get())
-        @if($reclamosOrden->isNotEmpty())
-            <div class="mt-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm" data-reclamos-orden>Reclamos por material defectuoso:
-                @foreach($reclamosOrden as $rec)<a class="enlace font-mono" href="{{ route('reclamos.show', $rec) }}">{{ $rec->codigo }}</a> ({{ (float) $rec->cantidad }}, {{ mb_strtolower($rec->estado->etiqueta()) }})@if(! $loop->last), @endif @endforeach</div>
-        @endif
         @can('recibir', $orden)<form method="POST" action="{{ route('ordenes-compra.recibir', $orden) }}" novalidate id="form-recepcion">@csrf<input type="hidden" name="token_envio" value="{{ $token }}">@endcan
         <table class="tabla mt-4">
             <thead class="text-xs uppercase text-slate-500"><tr><th scope="col" class="py-2">Descripción</th><th scope="col" class="text-right">Pedido</th><th scope="col" class="text-right">Recibido</th>
@@ -52,8 +47,6 @@
                             <label for="recibir-{{ $l->id }}" class="sr-only">Cantidad recibida de {{ $l->descripcion }}</label>
                             <input id="recibir-{{ $l->id }}" name="cantidades[{{ $l->id }}]" class="campo w-28" inputmode="decimal" value="{{ old('cantidades.'.$l->id, $C::formatearCantidad($l->pendiente())) }}" @error('cantidades.'.$l->id, 'recepcion') aria-invalid="true" aria-describedby="recibir-{{ $l->id }}-error" @enderror>
                             @error('cantidades.'.$l->id, 'recepcion')<p id="recibir-{{ $l->id }}-error" class="error-campo">{{ $message }}</p>@enderror
-                            <label for="defectuoso-{{ $l->id }}" class="mt-2 block text-xs font-medium">Con defectos (no entra al inventario)</label>
-                            <input id="defectuoso-{{ $l->id }}" name="defectuosas[{{ $l->id }}]" class="campo w-28" inputmode="decimal" value="{{ old('defectuosas.'.$l->id, '0') }}">
                             @if($l->material?->controla_lotes)
                                 <div class="mt-2 grid gap-1">
                                     <label for="lote-{{ $l->id }}" class="text-xs font-medium">Lote</label>
@@ -84,7 +77,7 @@
             </div>
             </form>
         @elseif($orden->estado->abierta())
-            <p class="ayuda mt-3">La recepción la registra el Supervisor de la infraestructura (conforme, parcial o con defectos).</p>
+            <p class="ayuda mt-3">La recepción la registra el Supervisor de la infraestructura (conforme o parcial).</p>
         @endif
     </section>
 
