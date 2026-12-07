@@ -105,7 +105,7 @@ trait ContextoActivos
             if ($rol === 'supervisor') {
                 $infraestructura->forceFill(['supervisor_id' => $usuario->id])->save();
             } elseif ($rol === 'operador' && $usuario->infraestructura_base_id === null) {
-                $usuario->forceFill(['infraestructura_base_id' => $infraestructura->id])->save();
+                $usuario->infraestructuras()->sync([$infraestructura->id]);
             }
         }
 

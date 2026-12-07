@@ -8,6 +8,7 @@ use App\Support\Organizacion\AlcanceInfraestructura;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /** Infraestructura crítica con Supervisor titular y activos propios. */
@@ -28,9 +29,10 @@ class InfraestructuraCritica extends Model
         return $this->belongsTo(User::class, 'supervisor_id');
     }
 
-    public function operadores(): HasMany
+    /** Operadores asignados por el Administrador; un operador puede estar en varias infraestructuras. */
+    public function operadores(): BelongsToMany
     {
-        return $this->hasMany(User::class, 'infraestructura_base_id');
+        return $this->belongsToMany(User::class, 'infraestructura_operador', 'infraestructura_id', 'user_id')->withTimestamps();
     }
 
     public function sustituciones(): HasMany

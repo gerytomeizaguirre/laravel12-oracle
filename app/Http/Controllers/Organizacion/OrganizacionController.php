@@ -16,7 +16,7 @@ use Illuminate\View\View;
 
 /**
  * Versión reducida, etapa 1b: organización por infraestructura. El Administrador designa al Supervisor responsable,
- * la infraestructura base de cada operador, el Supervisor financiero y las sustituciones temporales; el Auditor consulta.
+ * las infraestructuras de cada operador, el Supervisor financiero y las sustituciones temporales; el Auditor consulta.
  * Las reglas y la auditoría viven en las acciones (GestionOrganizacion, GestionSustituciones).
  */
 class OrganizacionController extends Controller
@@ -27,13 +27,13 @@ class OrganizacionController extends Controller
         abort_unless($actor->activo && in_array($actor->rol, [Rol::Administrador->value, Rol::Auditor->value], true), 403);
 
         return view('organizacion.index', [
-            'infraestructuras' => InfraestructuraCritica::query()->with(['supervisor:id,name', 'operadores' => fn ($q) => $q->orderBy('name')->select(['id', 'name', 'infraestructura_base_id'])])
+            'infraestructuras' => InfraestructuraCritica::query()->with(['supervisor:id,name', 'operadores' => fn ($q) => $q->orderBy('name')->select(['users.id', 'users.name'])])
                 ->orderBy('codigo')->get(['id', 'codigo', 'nombre', 'estado', 'supervisor_id']),
             'sustituciones' => SustitucionSupervisor::query()->with(['infraestructura:id,codigo,nombre', 'titular:id,name', 'sustituto:id,name'])
                 ->orderByDesc('inicio')->limit(50)->get(),
             'supervisores' => User::query()->where('rol', Rol::Supervisor->value)->where('activo', true)->orderBy('name')->get(['id', 'name', 'email', 'supervisor_financiero']),
-            'operadores' => User::query()->where('rol', Rol::Operador->value)->where('activo', true)->with('infraestructuraBase:id,codigo,nombre')
-                ->orderBy('name')->get(['id', 'name', 'infraestructura_base_id']),
+            'operadores' => User::query()->where('rol', Rol::Operador->value)->where('activo', true)->with('infraestructuras:id,codigo,nombre')
+                ->orderBy('name')->get(['id', 'name']),
             'esAdmin' => $actor->rol === Rol::Administrador->value,
             'alcance' => $alcance,
         ]);
@@ -47,12 +47,12 @@ class OrganizacionController extends Controller
         return back()->with('status', "Responsable de {$infraestructura->codigo} actualizado.");
     }
 
-    public function base(Request $request, User $usuario, GestionOrganizacion $gestion): RedirectResponse
+    public function infraestructurasOperador(Request $request, User $usuario, GestionOrganizacion $gestion): RedirectResponse
     {
-        $datos = $request->validate(['infraestructura_base_id' => ['nullable', 'integer', 'min:1']]);
-        $gestion->asignarBase($request->user(), $usuario, isset($datos['infraestructura_base_id']) ? (int) $datos['infraestructura_base_id'] : null);
+        $datos = $request->validate(['infraestructuras' => ['nullable', 'array', 'max:100'], 'infraestructuras.*' => ['integer', 'min:1']]);
+        $gestion->asignarInfraestructuras($request->user(), $usuario, array_map('intval', $datos['infraestructuras'] ?? []));
 
-        return back()->with('status', "Infraestructura base de {$usuario->name} actualizada.");
+        return back()->with('status', "Infraestructuras de {$usuario->name} actualizadas.");
     }
 
     public function financiero(Request $request, User $usuario, GestionOrganizacion $gestion): RedirectResponse

@@ -8,6 +8,7 @@ use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 
@@ -64,10 +65,11 @@ class User extends Authenticatable
         ];
     }
 
-    /** Versión reducida: infraestructura base del operador (una sola; para trabajar en otra se usa el préstamo). */
-    public function infraestructuraBase(): BelongsTo
+    /** Versión reducida: infraestructuras donde trabaja el operador (puede ser más de una; las asigna el Administrador). */
+    public function infraestructuras(): BelongsToMany
     {
-        return $this->belongsTo(InfraestructuraCritica::class, 'infraestructura_base_id');
+        return $this->belongsToMany(InfraestructuraCritica::class, 'infraestructura_operador', 'user_id', 'infraestructura_id')
+            ->withTimestamps()->orderBy('infraestructuras_criticas.codigo');
     }
 
     /** Supervisor financiero: designación exclusiva sobre un Supervisor activo, nunca titular de una infraestructura. */

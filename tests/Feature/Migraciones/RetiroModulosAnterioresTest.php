@@ -24,7 +24,9 @@ class RetiroModulosAnterioresTest extends TestCase
     {
         parent::setUp();
         Artisan::call('db:wipe', ['--force' => true]);
-        $anteriores = collect(glob(database_path('migrations/*.php')))->reject(fn (string $f) => str_ends_with($f, self::MIGRACION))->values()->all();
+        $anteriores = collect(glob(database_path('migrations/*.php')))
+            // Solo las anteriores a la que se prueba (las posteriores suponen que ya se aplicó).
+            ->filter(fn (string $f) => strcmp(basename($f), self::MIGRACION) < 0)->values()->all();
         $this->assertSame(0, Artisan::call('migrate', ['--path' => $anteriores, '--realpath' => true, '--force' => true]));
         $this->usuario = DB::table('users')->insertGetId(['name' => 'Supervisora', 'email' => 'sup@ejemplo.test', 'password' => 'x',
             'rol' => 'supervisor', 'activo' => true, 'created_at' => now(), 'updated_at' => now()]);
@@ -78,12 +80,11 @@ class RetiroModulosAnterioresTest extends TestCase
         foreach (['tareas_trabajo' => ['proyecto_id', 'actividad_id'], 'movimientos_material' => ['actividad_id'],
             'lecturas_medidor' => ['operacion_id', 'intervencion_mantenimiento_id'], 'alertas_condicion' => ['operacion_id'],
             'eventos_mantenimiento' => ['proyecto_id'], 'movimientos_presupuesto' => ['proyecto_id'], 'registros_tiempo' => ['proyecto_id'],
-            'prestamos_operador' => ['proyecto_id'], 'mantenimientos' => ['catalogo_actividad_id'], 'codigos_qr' => ['recurso_id']] as $tabla => $columnas) {
+            'mantenimientos' => ['catalogo_actividad_id'], 'codigos_qr' => ['recurso_id']] as $tabla => $columnas) {
             foreach ($columnas as $columna) {
                 $this->assertFalse(Schema::hasColumn($tabla, $columna), "{$tabla}.{$columna}");
             }
         }
-        $this->assertTrue(Schema::hasColumn('prestamos_operador', 'proyecto_infraestructura_id'));
         foreach (['areas', 'procesos', 'subareas', 'mantenimientos', 'tareas_trabajo', 'proyectos_infraestructura', 'tickets', 'materiales'] as $tabla) {
             $this->assertTrue(Schema::hasTable($tabla), $tabla);
         }

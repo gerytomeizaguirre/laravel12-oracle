@@ -90,7 +90,7 @@ class DemoInfraestructuraSeeder extends Seeder
         $infraElec = $this->infraestructura('DEMO-INF-ELEC', 'Infraestructura eléctrica', 'Edificio central · sótano', 'alta');
         $infraFrio = $this->infraestructura('DEMO-INF-REFRI', 'Sistema de refrigeración', 'Bloque de laboratorios', 'alta');
         // Versión reducida: el operador trabaja en la infraestructura eléctrica (su base).
-        $this->operador->forceFill(['infraestructura_base_id' => $infraElec->id])->save();
+        $this->operador->infraestructuras()->syncWithoutDetaching([$infraElec->id]);
         $planta = $this->activo('DEMO-PLT-01', 'Planta eléctrica de emergencia', $tPlanta, $infraElec);
         $trafo = $this->activo('DEMO-TRF-01', 'Transformadores', $tTrafo, $infraElec);
         $this->activo('DEMO-TAB-01', 'Tableros eléctricos', $tTablero, $infraElec);
@@ -229,7 +229,7 @@ class DemoInfraestructuraSeeder extends Seeder
             return $m;
         }
         // El responsable es el operador si trabaja en esa infraestructura; si no, su Supervisor en funciones.
-        $responsable = (int) $this->operador->fresh()->infraestructura_base_id === (int) $activo->infraestructura_id ? $this->operador : $this->supervisor;
+        $responsable = $this->operador->infraestructuras()->whereKey($activo->infraestructura_id)->exists() ? $this->operador : $this->supervisor;
         $m = $gestion->crear($this->supervisor, ['activo_id' => $activo->id, 'tipo' => 'preventivo', 'nombre' => $nombre, 'periodicidad' => $periodicidad,
             'fecha_programada' => $inicio->toDateString(), 'responsable_id' => $responsable->id,
             'descripcion' => 'Plan de ejecución demostrativo ('.$periodicidad.').', 'recursos_utilizados' => 'Herramienta básica, EPP, insumos de limpieza']);

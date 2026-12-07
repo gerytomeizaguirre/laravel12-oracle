@@ -36,7 +36,7 @@ class GuardarUsuarioSolicitud extends FormRequest
             'cargo' => ['nullable', 'string', 'max:120'],
             'rol' => ['required', 'string', Rule::enum(Rol::class)],
             'activo' => ['required', 'boolean'],
-            // Versión reducida: sin áreas. La infraestructura base del Operador se asigna en Organización.
+            // Versión reducida: sin áreas. Las infraestructuras del Operador se asignan en Organización.
             'area_id' => ['prohibited'],
             // Nunca se aceptan contraseñas ni datos de control desde el formulario.
             'password' => ['prohibited'],

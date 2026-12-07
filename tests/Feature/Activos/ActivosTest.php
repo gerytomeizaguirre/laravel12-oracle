@@ -211,7 +211,7 @@ class ActivosTest extends TestCase
         $propia = $this->infraestructuraDe($rol === 'supervisor' ? $usuario : null);
         $ajena = $this->infraestructuraDe(null);
         if ($rol === 'operador') {
-            $usuario->forceFill(['infraestructura_base_id' => $propia->id])->save();
+            $usuario->infraestructuras()->sync([$propia->id]);
         }
         $visible = $this->activo($proceso, $tipo, ['nombre' => 'Equipo permitido', 'infraestructura_id' => $propia->id]);
         $oculto = $this->activo($proceso, $tipo, ['nombre' => 'Equipo secreto', 'responsable_id' => $usuario->id, 'infraestructura_id' => $ajena->id]);
@@ -239,7 +239,7 @@ class ActivosTest extends TestCase
 
         // Dejar la infraestructura (otro titular o otra base) retira la visibilidad.
         $rol === 'supervisor' ? $propia->forceFill(['supervisor_id' => User::factory()->rol('supervisor')->create()->id])->save()
-            : $usuario->forceFill(['infraestructura_base_id' => $ajena->id])->save();
+            : $usuario->infraestructuras()->sync([$ajena->id]);
         $this->get(route('activos.show', $visible))->assertForbidden();
         $this->expectException(AuthorizationException::class);
         app(GuardarActivo::class)->ejecutar($usuario->fresh(), $this->datosActivo($proceso, $tipo));

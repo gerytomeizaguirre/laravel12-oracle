@@ -13,7 +13,7 @@ use Illuminate\Validation\ValidationException;
 
 /**
  * Versión reducida, etapa 1: designaciones del Administrador. Supervisor titular de cada infraestructura (uno solo),
- * infraestructura base de cada operador (una sola) y Supervisor financiero (designación exclusiva: quien la tiene no
+ * infraestructuras de cada operador (puede tener varias) y Supervisor financiero (designación exclusiva: quien la tiene no
  * es titular ni sustituto de ninguna infraestructura). Cada cambio queda en la auditoría.
  */
 class GestionOrganizacion
@@ -42,24 +42,26 @@ class GestionOrganizacion
         });
     }
 
-    public function asignarBase(User $actor, User $operador, ?int $infraestructuraId): void
+    /** @param list<int> $infraestructuras infraestructuras donde trabajará el operador (puede quedar sin ninguna). */
+    public function asignarInfraestructuras(User $actor, User $operador, array $infraestructuras): void
     {
         $this->exigirAdministrador($actor);
-        DB::transaction(function () use ($actor, $operador, $infraestructuraId) {
+        DB::transaction(function () use ($actor, $operador, $infraestructuras) {
             $operador = User::query()->lockForUpdate()->findOrFail($operador->id);
             if ($operador->rol !== Rol::Operador->value) {
-                throw ValidationException::withMessages(['infraestructura_base_id' => 'Solo los operadores tienen infraestructura base.']);
+                throw ValidationException::withMessages(['infraestructuras' => 'Solo los operadores se asignan a infraestructuras.']);
             }
-            if ($infraestructuraId !== null && ! InfraestructuraCritica::query()->whereKey($infraestructuraId)->exists()) {
-                throw ValidationException::withMessages(['infraestructura_base_id' => 'Selecciona una infraestructura existente.']);
+            $nuevas = collect($infraestructuras)->map(fn ($id) => (int) $id)->unique()->sort()->values()->all();
+            if (InfraestructuraCritica::query()->whereKey($nuevas)->count() !== count($nuevas)) {
+                throw ValidationException::withMessages(['infraestructuras' => 'Selecciona infraestructuras existentes.']);
             }
-            $anterior = $operador->infraestructura_base_id;
-            if ($anterior === $infraestructuraId) {
+            $anteriores = $operador->infraestructuras()->pluck('infraestructuras_criticas.id')->map(fn ($id) => (int) $id)->sort()->values()->all();
+            if ($anteriores === $nuevas) {
                 return;
             }
-            $operador->forceFill(['infraestructura_base_id' => $infraestructuraId])->save();
-            $this->auditoria->registrarOrganizacionInfraestructura('usuario.infraestructura_base_asignada', 'responsable_infraestructura',
-                $operador->id, $actor, $operador, ['infraestructura_base_id'], ['infraestructura_base_id' => ['antes' => $anterior, 'despues' => $infraestructuraId]]);
+            $operador->infraestructuras()->sync(collect($nuevas)->mapWithKeys(fn (int $id) => [$id => ['asignado_por_id' => $actor->id]])->all());
+            $this->auditoria->registrarOrganizacionInfraestructura('usuario.infraestructuras_asignadas', 'responsable_infraestructura',
+                $operador->id, $actor, $operador, ['infraestructuras'], ['infraestructuras' => ['antes' => $anteriores, 'despues' => $nuevas]]);
         });
     }
 

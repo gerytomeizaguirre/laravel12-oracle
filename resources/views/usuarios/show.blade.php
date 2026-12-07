@@ -66,9 +66,9 @@
                 <h2 id="contacto-titulo" class="text-lg font-semibold">Información de contacto y cuenta</h2>
                 <dl class="mt-5 space-y-3 text-sm">
                     @foreach([
-                        'Infraestructura base' => $usuario->infraestructuraBase
-                            ? $usuario->infraestructuraBase->codigo.' · '.$usuario->infraestructuraBase->nombre
-                            : 'Sin infraestructura base',
+                        'Infraestructuras' => $usuario->infraestructuras->isNotEmpty()
+                            ? $usuario->infraestructuras->map(fn ($i) => $i->codigo.' · '.$i->nombre)->implode(', ')
+                            : 'Sin infraestructuras asignadas',
                         'Teléfono' => $usuario->telefono ?: 'Sin especificar',
                         'Cargo' => $usuario->cargo ?: 'Sin especificar',
                         'Creado por' => $usuario->creadoPor?->name ?? 'Sin dato (cuenta no creada desde esta sección)',

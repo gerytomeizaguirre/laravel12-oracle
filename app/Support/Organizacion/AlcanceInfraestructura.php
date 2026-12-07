@@ -4,10 +4,10 @@ namespace App\Support\Organizacion;
 
 use App\Enums\Rol;
 use App\Models\InfraestructuraCritica;
-use App\Models\PrestamoOperador;
 use App\Models\SustitucionSupervisor;
 use App\Models\User;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Versión reducida, etapa 1 (docs/SIGO_VERSION_REDUCIDA.md §3–§4): alcance de cada cuenta sobre las infraestructuras
@@ -17,7 +17,7 @@ use Carbon\CarbonImmutable;
  *   a cargo como sustituto vigente. Durante una sustitución las facultades pasan al sustituto; el titular conserva la
  *   consulta.
  * - Supervisor financiero: consulta todas (gestiona el presupuesto); nunca es titular ni sustituto.
- * - Operador: su infraestructura base o, durante un préstamo vigente, solo la de destino.
+ * - Operador: las infraestructuras que le asignó el Administrador (puede trabajar en varias).
  * - Administrador y Auditor: consultan todas.
  */
 class AlcanceInfraestructura
@@ -51,24 +51,15 @@ class AlcanceInfraestructura
         return in_array($id, $this->gestionadas($usuario), true);
     }
 
-    /** Préstamo vigente del operador, si lo hay. */
-    public function prestamoVigente(User $operador): ?PrestamoOperador
-    {
-        return PrestamoOperador::query()->vigentes()->where('operador_id', $operador->id)->first();
-    }
-
-    /** @return list<int> infraestructuras donde trabaja hoy el operador: su base, o el destino de un préstamo vigente. */
+    /** @return list<int> infraestructuras donde trabaja el operador: las que le asignó el Administrador. */
     public function deTrabajo(User $operador): array
     {
         if (! $operador->activo || $operador->rol !== Rol::Operador->value) {
             return [];
         }
-        $prestamo = $this->prestamoVigente($operador);
-        if ($prestamo !== null) {
-            return [(int) $prestamo->destino_id];
-        }
 
-        return $operador->infraestructura_base_id === null ? [] : [(int) $operador->infraestructura_base_id];
+        return DB::table('infraestructura_operador')->where('user_id', $operador->id)->orderBy('infraestructura_id')
+            ->pluck('infraestructura_id')->map(fn ($id) => (int) $id)->values()->all();
     }
 
     /**

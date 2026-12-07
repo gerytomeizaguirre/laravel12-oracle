@@ -68,7 +68,7 @@ class UsuarioController extends Controller
     public function show(Request $request, User $usuario, HistorialAuditoriaUsuario $historial): View
     {
         Gate::authorize('view', $usuario);
-        $usuario->loadMissing(['creadoPor:id,name', 'infraestructuraBase:id,codigo,nombre']);
+        $usuario->loadMissing(['creadoPor:id,name', 'infraestructuras:id,codigo,nombre']);
 
         return view('usuarios.show', [
             'usuario' => $usuario,

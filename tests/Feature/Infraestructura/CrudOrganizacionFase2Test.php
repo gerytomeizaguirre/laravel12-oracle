@@ -81,7 +81,7 @@ class CrudOrganizacionFase2Test extends TestCase
         $infra = InfraestructuraCritica::query()->latest('id')->firstOrFail();
         $infra->forceFill(['supervisor_id' => $this->supervisor->id])->save();
         // El operador trabaja en la primera infraestructura creada (su base).
-        $this->operador->infraestructura_base_id ?? $this->operador->forceFill(['infraestructura_base_id' => $infra->id])->save();
+        $this->operador->infraestructuras()->exists() || $this->operador->infraestructuras()->sync([$infra->id]);
 
         return InfraestructuraCritica::query()->latest('id')->firstOrFail();
     }

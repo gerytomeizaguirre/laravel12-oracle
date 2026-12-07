@@ -37,7 +37,7 @@ class OpcionesTareaTrabajo
     }
 
     /**
-     * Operadores que trabajan en las infraestructuras indicadas (base o préstamo vigente) y sus Supervisores en funciones;
+     * Operadores que trabajan en las infraestructuras indicadas (asignados por el Administrador) y sus Supervisores en funciones;
      * cada uno lleva `infraestructuras_trabajo` para acotar el selector en el formulario. El servidor revalida al guardar.
      *
      * @param  list<int>  $infraestructuras

@@ -15,7 +15,7 @@ class ListadoUsuarios
     {
         $consulta = User::query()->select([
             'id', 'name', 'email', 'cargo', 'rol', 'activo', 'contrasena_pendiente', 'created_at',
-        ]);
+        ])->with('infraestructuras:id,codigo,nombre');
 
         if ($filtros['q'] !== null) {
             // Búsqueda parametrizada; los comodines escritos por el usuario se tratan como texto.

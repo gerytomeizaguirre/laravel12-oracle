@@ -3,7 +3,7 @@
     <div class="encabezado-pagina">
         <div><p class="antetitulo">Organización · Infraestructura crítica</p>
             <h1 class="titulo-pagina">Responsables, operadores y sustituciones</h1>
-            <p class="mt-2 max-w-3xl text-sm text-slate-600">Cada infraestructura crítica tiene un único Supervisor responsable y sus operadores. Un operador pertenece a una sola infraestructura; para trabajar en otra se usa el préstamo temporal. El Supervisor financiero no puede ser responsable de ninguna infraestructura.</p></div>
+            <p class="mt-2 max-w-3xl text-sm text-slate-600">Cada infraestructura crítica tiene un único Supervisor responsable y sus operadores. Un operador puede trabajar en varias infraestructuras; se las asigna el Administrador. El Supervisor financiero no puede ser responsable de ninguna infraestructura.</p></div>
     </div>
     <x-avisos />
     @if($errors->any())
@@ -50,22 +50,26 @@
 
     <div class="grid gap-6 xl:grid-cols-2">
         <section class="panel" aria-labelledby="operadores-titulo" data-organizacion-operadores>
-            <h2 id="operadores-titulo" class="text-lg font-semibold">Infraestructura base de los operadores</h2>
+            <h2 id="operadores-titulo" class="text-lg font-semibold">Infraestructuras de cada operador</h2>
+            <p class="mt-1 text-sm text-slate-600">Marca todas las infraestructuras donde trabaja cada operador. El Supervisor de cada una le asigna trabajo.</p>
             @forelse($operadores as $o)
-                <div class="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3 text-sm">
-                    <span class="font-medium">{{ $o->name }}</span>
+                <div class="mt-3 border-t border-slate-100 pt-3 text-sm" data-operador="{{ $o->id }}">
+                    <p class="font-medium">{{ $o->name }}</p>
                     @if($esAdmin)
-                        <form method="POST" action="{{ route('organizacion.base', $o) }}" class="flex items-center gap-2">
+                        <form method="POST" action="{{ route('organizacion.infraestructuras-operador', $o) }}" class="mt-2">
                             @csrf @method('PATCH')
-                            <label class="sr-only" for="base-{{ $o->id }}">Infraestructura base de {{ $o->name }}</label>
-                            <select id="base-{{ $o->id }}" name="infraestructura_base_id" class="campo">
-                                <option value="">Sin infraestructura base</option>
-                                @foreach($infraestructuras as $i)<option value="{{ $i->id }}" @selected($i->id === $o->infraestructura_base_id)>{{ $i->codigo }} · {{ $i->nombre }}</option>@endforeach
-                            </select>
-                            <button class="boton-secundario boton-sm" type="submit">Guardar</button>
+                            <fieldset>
+                                <legend class="sr-only">Infraestructuras de {{ $o->name }}</legend>
+                                <div class="flex flex-wrap gap-x-4 gap-y-1">
+                                    @foreach($infraestructuras as $i)
+                                        <label class="inline-flex items-center gap-2"><input type="checkbox" name="infraestructuras[]" value="{{ $i->id }}" @checked($o->infraestructuras->contains('id', $i->id))> {{ $i->codigo }} · {{ $i->nombre }}</label>
+                                    @endforeach
+                                </div>
+                            </fieldset>
+                            <button class="boton-secundario boton-sm mt-2" type="submit">Guardar</button>
                         </form>
                     @else
-                        <span>{{ $o->infraestructuraBase ? $o->infraestructuraBase->codigo.' · '.$o->infraestructuraBase->nombre : 'Sin infraestructura base' }}</span>
+                        <p class="text-slate-600">{{ $o->infraestructuras->isEmpty() ? 'Sin infraestructuras asignadas' : $o->infraestructuras->map(fn ($i) => $i->codigo.' · '.$i->nombre)->implode(', ') }}</p>
                     @endif
                 </div>
             @empty

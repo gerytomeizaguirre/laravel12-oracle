@@ -112,13 +112,13 @@ class TicketController extends Controller
         return back()->with('status', 'Ticket descartado.');
     }
 
-    /** Operadores que trabajan en la infraestructura del activo (base o préstamo vigente), para el responsable. */
+    /** Operadores que trabajan en la infraestructura del activo (asignados por el Administrador), para el responsable. */
     private function operadoresDe(Ticket $ticket)
     {
         $infraestructura = $ticket->activo?->infraestructura_id;
         $alcance = app(AlcanceInfraestructura::class);
 
-        return User::query()->where('activo', true)->where('rol', Rol::Operador->value)->orderBy('name')->get(['id', 'name', 'rol', 'activo', 'infraestructura_base_id'])
+        return User::query()->where('activo', true)->where('rol', Rol::Operador->value)->orderBy('name')->get(['id', 'name', 'rol', 'activo'])
             ->filter(fn (User $u) => $infraestructura !== null && in_array((int) $infraestructura, $alcance->deTrabajo($u), true))->values();
     }
 }

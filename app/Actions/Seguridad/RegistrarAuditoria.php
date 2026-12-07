@@ -24,11 +24,10 @@ class RegistrarAuditoria
 {
     /** Nombres de campos admitidos por entidad. Nunca se guardan sus valores, salvo VALORES. */
     private const CAMPOS = [
-        // Versión reducida, etapa 1: responsable de infraestructura, base del operador y Supervisor financiero; sustitución
-        // temporal del titular y préstamo temporal de operadores (identificadores, fechas y estados; los motivos no se copian).
-        'responsable_infraestructura' => ['supervisor_id', 'infraestructura_base_id', 'supervisor_financiero'],
+        // Versión reducida, etapa 1: responsable de infraestructura, infraestructuras del operador y Supervisor financiero; sustitución
+        // temporal del titular (identificadores, fechas y estados; los motivos no se copian).
+        'responsable_infraestructura' => ['supervisor_id', 'infraestructuras', 'supervisor_financiero'],
         'sustitucion_supervisor' => ['sustituto_id', 'inicio', 'fin', 'motivo', 'terminada_at'],
-        'prestamo_operador' => ['estado', 'inicio', 'fin', 'prorroga_hasta', 'motivo'],
         // Fase 2: baja y reactivación de una infraestructura crítica (estado y motivo).
         'infraestructura' => ['estado', 'motivo'],
         // Adquisiciones: solicitud y orden de compra (nombres de campo; justificaciones, motivos y precios nunca se copian).
@@ -92,9 +91,8 @@ class RegistrarAuditoria
      * Textos libres (nombre, objetivo, descripción, motivos) nunca se copian a la bitácora.
      */
     private const VALORES = [
-        'responsable_infraestructura' => ['supervisor_id', 'infraestructura_base_id', 'supervisor_financiero', 'usuario_id'],
+        'responsable_infraestructura' => ['supervisor_id', 'infraestructuras', 'supervisor_financiero', 'usuario_id'],
         'sustitucion_supervisor' => ['infraestructura_id', 'titular_id', 'sustituto_id', 'inicio', 'fin', 'terminada_at'],
-        'prestamo_operador' => ['operador_id', 'origen_id', 'destino_id', 'mantenimiento_id', 'proyecto_infraestructura_id', 'estado', 'inicio', 'fin', 'prorroga_hasta'],
         'infraestructura' => ['estado', 'motivo'],
         // Adquisiciones: identificadores y estados; nunca importes (B-23), justificaciones ni motivos.
         'solicitud_compra' => ['codigo', 'infraestructura_id', 'estado', 'version', 'cotizacion_id', 'proveedor_id'],
@@ -219,7 +217,7 @@ class RegistrarAuditoria
 
     /**
      * Versión reducida, etapa 1: organización por infraestructura. $tipo es responsable_infraestructura (entidad: la
-     * infraestructura o la cuenta), sustitucion_supervisor o prestamo_operador; $usuario, la cuenta afectada.
+     * infraestructura o la cuenta) o sustitucion_supervisor; $usuario, la cuenta afectada.
      */
     public function registrarOrganizacionInfraestructura(string $accion, string $tipo, int $entidadId, User $actor, ?User $usuario = null, array $campos = [], array $valores = []): void
     {

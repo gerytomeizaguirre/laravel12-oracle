@@ -18,7 +18,7 @@
                     <span class="rounded-full bg-teal-100 px-3 py-2 text-teal-900">● Cuenta activa</span>
                 </div>
                 <dl class="mt-6 space-y-4 rounded-xl bg-slate-50 p-4 text-left text-sm">
-                    <div><dt class="text-xs uppercase tracking-wide text-slate-500">Infraestructura base</dt><dd class="mt-1 break-words">{{ $usuario->infraestructuraBase ? $usuario->infraestructuraBase->codigo.' · '.$usuario->infraestructuraBase->nombre : 'Sin infraestructura base' }}</dd></div>
+                    <div><dt class="text-xs uppercase tracking-wide text-slate-500">Infraestructuras</dt><dd class="mt-1 break-words">{{ $usuario->infraestructuras->isNotEmpty() ? $usuario->infraestructuras->map(fn ($i) => $i->codigo.' · '.$i->nombre)->implode(', ') : 'Sin infraestructuras asignadas' }}</dd></div>
                     <div><dt class="text-xs uppercase tracking-wide text-slate-500">Cargo</dt><dd class="mt-1 break-words">{{ $usuario->cargo ?: 'Sin especificar' }}</dd></div>
                     <div><dt class="text-xs uppercase tracking-wide text-slate-500">Teléfono</dt><dd class="mt-1 break-words">{{ $usuario->telefono ?: 'Sin especificar' }}</dd></div>
                 </dl>

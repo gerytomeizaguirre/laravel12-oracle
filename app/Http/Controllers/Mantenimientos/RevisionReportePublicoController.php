@@ -49,7 +49,7 @@ class RevisionReportePublicoController extends Controller
             'reporte' => $reporte,
             'otros' => ReportePublico::query()->where('activo_id', $reporte->activo_id)->whereKeyNot($reporte->id)->orderByDesc('id')->limit(20)->get(['id', 'codigo', 'estado', 'created_at']),
             'operadores' => User::query()->where('activo', true)->whereIn('rol', [Rol::Operador->value, Rol::Supervisor->value])
-                ->orderBy('name')->get(['id', 'name', 'rol', 'activo', 'infraestructura_base_id', 'supervisor_financiero'])->filter(fn (User $u) => $u->rolDefinido() === Rol::Operador
+                ->orderBy('name')->get(['id', 'name', 'rol', 'activo', 'supervisor_financiero'])->filter(fn (User $u) => $u->rolDefinido() === Rol::Operador
                     ? in_array($infraestructuraId, $alcance->deTrabajo($u), true)
                     : $alcance->gestiona($u, $infraestructuraId))->values(),
         ]);

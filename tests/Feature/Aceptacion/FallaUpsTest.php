@@ -56,7 +56,7 @@ class FallaUpsTest extends TestCase
         $this->actingAs($admin)->patch(route('organizacion.responsable', $dc), ['supervisor_id' => $supervisor->id])->assertSessionHasNoErrors();
         $this->assertSame($supervisor->id, (int) $dc->fresh()->supervisor_id);
         $operador = User::factory()->rol('operador')->create(['area_id' => $area->id]);
-        $this->actingAs($admin)->patch(route('organizacion.base', $operador), ['infraestructura_base_id' => $dc->id])->assertSessionHasNoErrors();
+        $this->actingAs($admin)->patch(route('organizacion.infraestructuras-operador', $operador), ['infraestructuras' => [$dc->id]])->assertSessionHasNoErrors();
         $operador->refresh();
         $supervisor->refresh();
 

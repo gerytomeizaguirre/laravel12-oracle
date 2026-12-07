@@ -68,8 +68,8 @@ class TicketsReducidoTest extends TestCase
         // Versión reducida: el Supervisor titular de cada infraestructura evalúa sus tickets.
         $dc->forceFill(['supervisor_id' => $this->supervisor->id])->save();
         $planta->forceFill(['supervisor_id' => $this->ajeno->id])->save();
-        $this->operador->forceFill(['infraestructura_base_id' => $dc->id])->save();
-        $this->operadorAjeno->forceFill(['infraestructura_base_id' => $planta->id])->save();
+        $this->operador->infraestructuras()->sync([$dc->id]);
+        $this->operadorAjeno->infraestructuras()->sync([$planta->id]);
         $this->activo = $this->activo($elec, $this->tipo([$elec]), ['codigo' => 'UPS-1', 'nombre' => 'UPS principal', 'infraestructura_id' => $dc->id]);
         $this->activoAjeno = $this->activo($hidro, $this->tipo([$hidro]), ['codigo' => 'BOM-1', 'nombre' => 'Bomba', 'infraestructura_id' => $planta->id]);
     }

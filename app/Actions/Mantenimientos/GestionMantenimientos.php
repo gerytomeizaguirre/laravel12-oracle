@@ -309,7 +309,7 @@ class GestionMantenimientos
     public function operadorApto(int $usuarioId, Activo $activo): User
     {
         $usuario = User::query()->where('activo', true)->find($usuarioId);
-        // Versión reducida: un operador que trabaja en la infraestructura del activo (base o préstamo vigente) o su
+        // Versión reducida: un operador que trabaja en la infraestructura del activo (asignado por el Administrador) o su
         // Supervisor en funciones.
         $alcance = app(AlcanceInfraestructura::class);
         $enInfraestructura = $usuario && $activo->infraestructura_id !== null && match ($usuario->rolDefinido()) {

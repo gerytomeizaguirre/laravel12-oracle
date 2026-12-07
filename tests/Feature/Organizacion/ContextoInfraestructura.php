@@ -29,9 +29,13 @@ trait ContextoInfraestructura
         return User::factory()->rol(Rol::Supervisor->value)->create($datos);
     }
 
-    protected function crearOperador(InfraestructuraCritica $base, array $datos = []): User
+    /** Operador asignado a una infraestructura (y, opcionalmente, a otras más). */
+    protected function crearOperador(InfraestructuraCritica $infraestructura, array $datos = [], InfraestructuraCritica ...$otras): User
     {
-        return User::factory()->rol(Rol::Operador->value)->create($datos + ['infraestructura_base_id' => $base->id]);
+        $operador = User::factory()->rol(Rol::Operador->value)->create($datos);
+        $operador->infraestructuras()->attach(collect([$infraestructura, ...$otras])->pluck('id')->all());
+
+        return $operador;
     }
 
     protected function crearTipoActivo(array $datos = []): TipoActivo

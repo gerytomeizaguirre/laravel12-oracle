@@ -87,9 +87,9 @@ class DemoAmpliacionSeeder extends Seeder
         $infraHidro = $this->infraestructura('DEMO-INF-HIDRO', 'Sistema hidráulico', 'Cisterna principal y casa de bombas', 'alta');
         $infraSeg = $this->infraestructura('DEMO-INF-SEG', 'Seguridad electrónica', 'Garita y perímetro del campus', 'media');
         $infraRed = $this->infraestructura('DEMO-INF-RED', 'Red de datos y servidores', 'Centro de datos · edificio central', 'alta');
-        // Versión reducida: cada operador tiene una infraestructura base.
-        $this->maria->forceFill(['infraestructura_base_id' => $infraHidro->id])->save();
-        $this->jose->forceFill(['infraestructura_base_id' => $infraRed->id])->save();
+        // Versión reducida: cada operador trabaja en las infraestructuras que se le asignan.
+        $this->maria->infraestructuras()->syncWithoutDetaching([$infraHidro->id]);
+        $this->jose->infraestructuras()->syncWithoutDetaching([$infraRed->id]);
         $infraElec = InfraestructuraCritica::query()->where('codigo', 'DEMO-INF-ELEC')->firstOrFail();
         $infraFrio = InfraestructuraCritica::query()->where('codigo', 'DEMO-INF-REFRI')->firstOrFail();
         $ups = $this->activo('DEMO-UPS-01', 'UPS del centro de datos', $tUps, $infraElec);
@@ -309,7 +309,7 @@ class DemoAmpliacionSeeder extends Seeder
         $infraestructura = $activo->infraestructura()->first();
         $supervisor = ($infraestructura ? $alcance->supervisorEnFunciones($infraestructura) : null) ?? $supervisor;
         if (! in_array((int) $activo->infraestructura_id, $alcance->deTrabajo($responsable->fresh()), true)) {
-            $responsable = User::query()->where('rol', 'operador')->where('activo', true)->where('infraestructura_base_id', $activo->infraestructura_id)
+            $responsable = User::query()->where('rol', 'operador')->where('activo', true)->whereHas('infraestructuras', fn ($q) => $q->whereKey($activo->infraestructura_id))
                 ->orderBy('id')->first() ?? $supervisor;
         }
         $m = $gestion->crear($supervisor, ['activo_id' => $activo->id, 'tipo' => $tipo, 'nombre' => $nombre, 'periodicidad' => $periodicidad,

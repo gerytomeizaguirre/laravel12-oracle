@@ -58,7 +58,7 @@ class InfraestructuraController extends Controller
     {
         Gate::authorize('view', $infraestructura);
         $actor = $request->user();
-        $infraestructura->load(['supervisor:id,name', 'operadores:id,name,infraestructura_base_id']);
+        $infraestructura->load(['supervisor:id,name', 'operadores:id,name']);
         $activos = $infraestructura->activos()->visiblePara($actor)->with('tipo:id,nombre')->orderBy('codigo')->get();
 
         return view('infraestructuras.show', [

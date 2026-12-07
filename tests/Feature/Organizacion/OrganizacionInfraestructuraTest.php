@@ -2,14 +2,11 @@
 
 namespace Tests\Feature\Organizacion;
 
+use App\Actions\Mantenimientos\GestionMantenimientos;
 use App\Actions\Organizacion\GestionOrganizacion;
-use App\Actions\Organizacion\GestionPrestamos;
 use App\Actions\Organizacion\GestionSustituciones;
-use App\Enums\EstadoPrestamo;
-use App\Models\Area;
 use App\Models\InfraestructuraCritica;
 use App\Models\Mantenimiento;
-use App\Models\TareaTrabajo;
 use App\Models\User;
 use App\Support\Organizacion\AlcanceInfraestructura;
 use App\Support\Zona;
@@ -18,17 +15,16 @@ use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
-use Tests\Feature\Activos\ContextoActivos;
 use Tests\TestCase;
 
 /**
- * Versión reducida, etapa 1a (docs/SIGO_VERSION_REDUCIDA.md §3–§5): Supervisor titular por infraestructura, base del
- * operador, Supervisor financiero exclusivo, sustitución temporal y préstamo temporal de operadores, con el alcance
- * resultante de cada cuenta.
+ * Versión reducida (docs/SIGO_VERSION_REDUCIDA.md §3–§5): Supervisor titular por infraestructura, infraestructuras de
+ * cada operador (puede trabajar en varias; las asigna el Administrador), Supervisor financiero exclusivo y sustitución
+ * temporal, con el alcance resultante de cada cuenta.
  */
 class OrganizacionInfraestructuraTest extends TestCase
 {
-    use ContextoActivos, RefreshDatabase;
+    use ContextoInfraestructura, RefreshDatabase;
 
     private User $admin;
 
@@ -57,22 +53,21 @@ class OrganizacionInfraestructuraTest extends TestCase
         $this->admin = User::factory()->administrador()->create();
         [$this->laura, $this->carlos, $this->diana] = User::factory()->rol('supervisor')->count(3)->create()->all();
         $this->auditor = User::factory()->rol('auditor')->create();
-        $area = Area::factory()->create();
-        $this->datos = $this->infraestructura('CD-01', $area);
-        $this->energia = $this->infraestructura('ELE-01', $area);
-        $this->pedro = User::factory()->rol('operador')->create(['area_id' => $area->id]);
-        $this->maria = User::factory()->rol('operador')->create(['area_id' => $area->id]);
+        $this->datos = $this->infraestructura('CD-01');
+        $this->energia = $this->infraestructura('ELE-01');
+        $this->pedro = User::factory()->rol('operador')->create();
+        $this->maria = User::factory()->rol('operador')->create();
         $this->alcance = app(AlcanceInfraestructura::class);
         $org = app(GestionOrganizacion::class);
         $org->designarSupervisor($this->admin, $this->datos, $this->laura->id);
         $org->designarSupervisor($this->admin, $this->energia, $this->carlos->id);
-        $org->asignarBase($this->admin, $this->pedro, $this->datos->id);
-        $org->asignarBase($this->admin, $this->maria, $this->energia->id);
+        $org->asignarInfraestructuras($this->admin, $this->pedro, [$this->datos->id]);
+        $org->asignarInfraestructuras($this->admin, $this->maria, [$this->energia->id]);
         $this->pedro->refresh();
         $this->maria->refresh();
     }
 
-    private function infraestructura(string $codigo, Area $area): InfraestructuraCritica
+    private function infraestructura(string $codigo): InfraestructuraCritica
     {
         $i = new InfraestructuraCritica;
         $i->forceFill(['codigo' => $codigo, 'nombre' => 'Infraestructura '.$codigo, 'criticidad' => 'alta', 'estado' => 'operativa'])->save();
@@ -82,8 +77,7 @@ class OrganizacionInfraestructuraTest extends TestCase
 
     private function mantenimientoEn(InfraestructuraCritica $infraestructura, User $supervisor): Mantenimiento
     {
-        $proceso = $this->proceso(['area_id' => $infraestructura->area_id]);
-        $activo = $this->activo($proceso, $this->tipo([$proceso]), ['infraestructura_id' => $infraestructura->id]);
+        $activo = $this->crearActivo($infraestructura);
         $m = new Mantenimiento;
         $m->forceFill(['activo_id' => $activo->id, 'tipo' => 'correctivo', 'nombre' => 'Reparar UPS', 'fecha_programada' => '2027-03-02',
             'supervisor_id' => $supervisor->id, 'creado_por_id' => $supervisor->id, 'estado' => 'programado'])->save();
@@ -116,7 +110,7 @@ class OrganizacionInfraestructuraTest extends TestCase
         $this->laura->forceFill(['activo' => false])->save();
         $this->assertSame([], $this->alcance->gestionadas($this->laura->fresh()));
         $this->assertSame(2, DB::table('eventos_auditoria')->where('accion', 'infraestructura.responsable_designado')->count());
-        $this->assertSame(2, DB::table('eventos_auditoria')->where('accion', 'usuario.infraestructura_base_asignada')->count());
+        $this->assertSame(2, DB::table('eventos_auditoria')->where('accion', 'usuario.infraestructuras_asignadas')->count());
     }
 
     public function test_designaciones_solo_del_administrador_y_con_reglas(): void
@@ -124,7 +118,9 @@ class OrganizacionInfraestructuraTest extends TestCase
         $org = app(GestionOrganizacion::class);
         $this->expectExceptionOnce(fn () => $org->designarSupervisor($this->laura, $this->energia, $this->laura->id), AuthorizationException::class);
         $this->falla(fn () => $org->designarSupervisor($this->admin, $this->energia, $this->pedro->id), 'supervisor_id');
-        $this->falla(fn () => $org->asignarBase($this->admin, $this->laura, $this->datos->id), 'infraestructura_base_id');
+        $this->falla(fn () => $org->asignarInfraestructuras($this->admin, $this->laura, [$this->datos->id]), 'infraestructuras');
+        $this->falla(fn () => $org->asignarInfraestructuras($this->admin, $this->pedro, [999]), 'infraestructuras');
+        $this->expectExceptionOnce(fn () => $org->asignarInfraestructuras($this->laura, $this->pedro, [$this->energia->id]), AuthorizationException::class);
 
         // Supervisor financiero: exclusivo; no puede ser titular ni sustituto, ni designarse como responsable.
         $this->falla(fn () => $org->designarFinanciero($this->admin, $this->laura, true), 'user_id');
@@ -177,60 +173,27 @@ class OrganizacionInfraestructuraTest extends TestCase
         $this->assertSame([$this->datos->id], $this->alcance->gestionadas($this->laura));
     }
 
-    public function test_prestamo_exclusivo_autorizado_por_el_origen_y_que_vence_solo(): void
+
+    public function test_un_operador_trabaja_en_varias_infraestructuras(): void
     {
-        $prestamos = app(GestionPrestamos::class);
-        $mnt = $this->mantenimientoEn($this->energia, $this->carlos);
-        $datos = ['operador_id' => $this->pedro->id, 'destino_id' => $this->energia->id, 'inicio' => '2027-03-02', 'fin' => '2027-03-06',
-            'motivo' => 'Apoyo en la reparación del UPS', 'mantenimiento_id' => $mnt->id];
+        $org = app(GestionOrganizacion::class);
+        $org->asignarInfraestructuras($this->admin, $this->pedro, [$this->datos->id, $this->energia->id]);
+        $this->assertSame([$this->datos->id, $this->energia->id], $this->alcance->deTrabajo($this->pedro->fresh()));
+        $this->assertSame([$this->datos->id, $this->energia->id], $this->alcance->visibles($this->pedro->fresh()));
 
-        $this->expectExceptionOnce(fn () => $prestamos->solicitar($this->laura, $datos), AuthorizationException::class);
-        $this->falla(fn () => $prestamos->solicitar($this->carlos, ['mantenimiento_id' => null] + $datos), 'mantenimiento_id');
-        $this->falla(fn () => $prestamos->solicitar($this->carlos, ['operador_id' => $this->maria->id] + $datos), 'operador_id');
-        $this->falla(fn () => $prestamos->solicitar($this->carlos, ['inicio' => '2027-02-20'] + $datos), 'inicio');
-        $p = $prestamos->solicitar($this->carlos, $datos);
-        $this->assertSame(EstadoPrestamo::Solicitado, $p->estado);
-        $this->assertSame($this->datos->id, (int) $p->origen_id);
-        // Exclusivo: otro préstamo que se solapa se rechaza, aunque sea a otra infraestructura.
-        $this->falla(fn () => $prestamos->solicitar($this->carlos, ['inicio' => '2027-03-05', 'fin' => '2027-03-08'] + $datos), 'operador_id');
+        // El Supervisor de cada infraestructura puede asignarle trabajo en la suya.
+        $gestion = app(GestionMantenimientos::class);
+        $this->assertSame($this->pedro->id, $gestion->operadorApto($this->pedro->id, $this->mantenimientoEn($this->energia, $this->carlos)->activo)->id);
+        $this->assertSame($this->pedro->id, $gestion->operadorApto($this->pedro->id, $this->mantenimientoEn($this->datos, $this->laura)->activo)->id);
 
-        // Solo el origen decide; con tareas pendientes fuera del destino no se autoriza.
-        $this->expectExceptionOnce(fn () => $prestamos->decidir($this->carlos, $p, true), AuthorizationException::class);
-        $tarea = new TareaTrabajo;
-        $tarea->forceFill(['mantenimiento_id' => $this->mantenimientoEn($this->datos, $this->laura)->id, 'descripcion' => 'Revisar rack', 'responsable_id' => $this->pedro->id,
-            'fecha_prevista' => '2027-03-02', 'estado' => 'pendiente', 'creado_por_id' => $this->laura->id])->save();
-        $this->falla(fn () => $prestamos->decidir($this->laura, $p, true), 'decision');
-        $tarea->forceFill(['estado' => 'completada'])->save();
-        $prestamos->decidir($this->laura, $p, true);
-        $this->assertSame(EstadoPrestamo::Autorizado, $p->fresh()->estado);
-
-        $this->assertSame([$this->datos->id], $this->alcance->deTrabajo($this->pedro), 'Antes del inicio sigue en su base.');
-        $this->travelTo(CarbonImmutable::create(2027, 3, 3, 9, 0, 0, Zona::ZONA));
-        $this->assertSame([$this->energia->id], $this->alcance->deTrabajo($this->pedro), 'Durante el préstamo trabaja solo en el destino.');
-
-        // Prórroga: la pide el destino y la autoriza el origen.
-        $this->expectExceptionOnce(fn () => $prestamos->solicitarProrroga($this->laura, $p, '2027-03-10', 'Falta terminar'), AuthorizationException::class);
-        $prestamos->solicitarProrroga($this->carlos, $p, '2027-03-10', 'Falta cambiar las baterías');
-        $this->falla(fn () => $prestamos->solicitarProrroga($this->carlos, $p, '2027-03-12', 'Otra'), 'prorroga_hasta');
-        $prestamos->decidirProrroga($this->laura, $p, true);
-        $this->assertSame('2027-03-10', $p->fresh()->fin->toDateString());
-
-        $this->travelTo(CarbonImmutable::create(2027, 3, 11, 9, 0, 0, Zona::ZONA));
-        $this->assertSame([$this->datos->id], $this->alcance->deTrabajo($this->pedro), 'Al vencer regresa a su base.');
-        $this->assertSame(EstadoPrestamo::Finalizado, $p->fresh()->estadoVisible());
-        $this->assertSame(['prestamo.solicitado', 'prestamo.autorizado', 'prestamo.prorroga_solicitada', 'prestamo.prorroga_autorizada'],
-            DB::table('eventos_auditoria')->where('accion', 'like', 'prestamo.%')->orderBy('id')->pluck('accion')->all());
-    }
-
-    public function test_rechazo_del_prestamo_exige_motivo(): void
-    {
-        $prestamos = app(GestionPrestamos::class);
-        $p = $prestamos->solicitar($this->carlos, ['operador_id' => $this->pedro->id, 'destino_id' => $this->energia->id, 'inicio' => '2027-03-02',
-            'fin' => '2027-03-04', 'motivo' => 'Apoyo en mantenimiento', 'mantenimiento_id' => $this->mantenimientoEn($this->energia, $this->carlos)->id]);
-        $this->falla(fn () => $prestamos->decidir($this->laura, $p, false, ''), 'motivo_decision');
-        $prestamos->decidir($this->laura, $p, false, 'Hay trabajo urgente en el centro de datos.');
-        $this->assertSame(EstadoPrestamo::Rechazado, $p->fresh()->estado);
-        $this->falla(fn () => $prestamos->decidir($this->laura, $p, true), 'decision');
+        // Quitarle una infraestructura le retira el alcance sobre ella; un operador inactivo no trabaja en ninguna.
+        $org->asignarInfraestructuras($this->admin, $this->pedro, [$this->energia->id]);
+        $this->assertSame([$this->energia->id], $this->alcance->deTrabajo($this->pedro->fresh()));
+        $this->falla(fn () => $gestion->operadorApto($this->pedro->id, $this->mantenimientoEn($this->datos, $this->laura)->activo), 'responsable_id');
+        $this->pedro->forceFill(['activo' => false])->save();
+        $this->assertSame([], $this->alcance->deTrabajo($this->pedro->fresh()));
+        $this->assertSame(4, DB::table('eventos_auditoria')->where('accion', 'usuario.infraestructuras_asignadas')->count());
+        $this->assertFalse(\Illuminate\Support\Facades\Schema::hasTable('prestamos_operador'));
     }
 
     private function expectExceptionOnce(callable $accion, string $clase): void
@@ -242,4 +205,5 @@ class OrganizacionInfraestructuraTest extends TestCase
             $this->assertInstanceOf($clase, $e);
         }
     }
+
 }

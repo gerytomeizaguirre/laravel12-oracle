@@ -81,7 +81,7 @@
                             <th scope="col" class="px-5 py-4 font-semibold">Usuario</th>
                             <th scope="col" class="px-5 py-4 font-semibold">Correo electrónico</th>
                             <th scope="col" class="px-5 py-4 font-semibold">Rol</th>
-                            <th scope="col" class="px-5 py-4 font-semibold">Infraestructura base</th>
+                            <th scope="col" class="px-5 py-4 font-semibold">Infraestructuras</th>
                             <th scope="col" class="px-5 py-4 font-semibold">Estado</th>
                             <th scope="col" class="px-5 py-4 font-semibold">Registro</th>
                             <th scope="col" class="px-5 py-4 text-right font-semibold">Acciones</th>
@@ -102,8 +102,8 @@
                                 <td class="break-all px-5 py-4 text-slate-700">{{ $fila->email }}</td>
                                 <td class="px-5 py-4"><x-usuarios.rol :usuario="$fila" /></td>
                                 <td class="px-5 py-4 text-slate-700">
-                                    @if($fila->infraestructuraBase)
-                                        <span title="{{ $fila->infraestructuraBase->codigo }}">{{ $fila->infraestructuraBase->nombre }}</span>
+                                    @if($fila->infraestructuras->isNotEmpty())
+                                        <span>{{ $fila->infraestructuras->pluck('nombre')->implode(', ') }}</span>
                                     @else
                                         <span class="text-slate-400">—</span>
                                     @endif

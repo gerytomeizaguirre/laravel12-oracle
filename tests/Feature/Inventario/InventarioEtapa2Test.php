@@ -73,7 +73,7 @@ class InventarioEtapa2Test extends TestCase
         // Versión reducida: cada Supervisor es titular de una infraestructura con su propio inventario.
         $this->infraA = $this->crearInfraestructura($this->supervisor, []);
         $this->infraB = $this->crearInfraestructura($this->destino, []);
-        $this->operador->forceFill(['infraestructura_base_id' => $this->infraA->id])->save();
+        $this->operador->infraestructuras()->sync([$this->infraA->id]);
         (new Moneda)->forceFill(['codigo' => 'GTQ', 'nombre' => 'Quetzal', 'activo' => true, 'creado_por_id' => $this->admin->id])->save();
     }
 

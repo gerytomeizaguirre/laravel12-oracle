@@ -55,7 +55,7 @@ class ProyectoInfraestructuraController extends Controller
             'proyecto' => $proyecto,
             'presupuestos' => PresupuestoAnual::query()->where('estado', 'abierto')->orderByDesc('anio')->get(['id', 'anio']),
             'proveedores' => Proveedor::query()->orderBy('razon_social')->get(['id', 'razon_social', 'nombre_comercial']),
-            'operadores' => User::query()->where('activo', true)->where('rol', Rol::Operador->value)->orderBy('name')->get(['id', 'name', 'rol', 'infraestructura_base_id', 'activo'])
+            'operadores' => User::query()->where('activo', true)->where('rol', Rol::Operador->value)->orderBy('name')->get(['id', 'name', 'rol', 'activo'])
                 ->filter(fn (User $u) => $proyecto->esNueva() || in_array((int) $proyecto->infraestructura_id, $alcance->deTrabajo($u), true))->values(),
             'esSupervisor' => (int) $proyecto->supervisor_id === $request->user()->id,
             'verImportes' => $request->user()->rolDefinido() !== Rol::Administrador,
