@@ -4,7 +4,6 @@ namespace Tests\Feature\Mantenimiento;
 
 use App\Actions\Mantenimientos\GestionAvisosRiesgo;
 use App\Models\Activo;
-use App\Models\Area;
 use App\Models\AvisoRiesgo;
 use App\Models\InfraestructuraCritica;
 use App\Models\LecturaMedidor;
@@ -15,7 +14,7 @@ use App\Support\Zona;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
-use Tests\Feature\Activos\ContextoActivos;
+use Tests\Feature\Organizacion\ContextoInfraestructura;
 use Tests\TestCase;
 
 /**
@@ -24,7 +23,7 @@ use Tests\TestCase;
  */
 class RiesgoPredictivoTest extends TestCase
 {
-    use ContextoActivos, RefreshDatabase;
+    use ContextoInfraestructura, RefreshDatabase;
 
     private User $supervisor;
 
@@ -40,14 +39,12 @@ class RiesgoPredictivoTest extends TestCase
         $this->withoutVite();
         $this->travelTo(CarbonImmutable::create(2026, 3, 2, 12, 0, 0, 'UTC'));
         $admin = User::factory()->administrador()->create();
-        $area = Area::factory()->create();
-        $proceso = $this->proceso(['area_id' => $area->id]);
-        $this->supervisor = User::factory()->rol('supervisor')->create(['area_id' => $area->id]);
+        $this->supervisor = User::factory()->rol('supervisor')->create();
         $infra = new InfraestructuraCritica;
         $infra->forceFill(['codigo' => 'DC-1', 'nombre' => 'Centro de datos', 'criticidad' => 'alta', 'estado' => 'operativa',
             'supervisor_id' => $this->supervisor->id, 'creado_por_id' => $admin->id])->save();
-        $this->operador = User::factory()->rol('operador')->create(['area_id' => $area->id, 'infraestructura_base_id' => $infra->id]);
-        $this->activo = $this->activo($proceso, $this->tipo([$proceso]), ['codigo' => 'UPS-1', 'infraestructura_id' => $infra->id]);
+        $this->operador = $this->crearOperador($infra);
+        $this->activo = $this->crearActivo($infra, null, ['codigo' => 'UPS-1']);
         $this->variableId = DB::table('variables_medicion')->insertGetId(['codigo' => 'TEMP', 'nombre' => 'Temperatura',
             'unidad' => '°C', 'tipo' => 'condicion', 'decimales' => 1, 'activo' => true, 'created_at' => now(), 'updated_at' => now()]);
     }
@@ -112,5 +109,39 @@ class RiesgoPredictivoTest extends TestCase
         $otro = $this->medidor([-40 => 50, -30 => 55, -20 => 60, -10 => 65, 0 => 70]);
         $this->assertSame('servicio_no_disponible', app(GestionAvisosRiesgo::class)->evaluar($otro)['estado']);
         $this->assertSame(1, AvisoRiesgo::query()->count());
+    }
+
+    /** Mantenimiento predictivo de la ficha del activo: con 4 correctivos finalizados estima la próxima falla (Python real). */
+    public function test_mantenimiento_predictivo_estima_la_proxima_falla_del_activo(): void
+    {
+        $url = route('prediccion.activo', $this->activo);
+        $this->actingAs($this->supervisor)->get($url)->assertOk()->assertSee('data-prediccion="insuficiente"', false);
+        foreach (['2025-09-01', '2025-11-01', '2026-01-01', '2026-03-01'] as $i => $fecha) {
+            (new \App\Models\Mantenimiento)->forceFill(['codigo' => 'MNT-00000'.($i + 1), 'activo_id' => $this->activo->id, 'tipo' => 'correctivo',
+                'nombre' => 'Correctivo '.$i, 'fecha_programada' => $fecha, 'supervisor_id' => $this->supervisor->id, 'creado_por_id' => $this->supervisor->id,
+                'estado' => 'finalizado', 'finalizado_at' => $fecha.' 15:00:00'])->save();
+        }
+        $this->actingAs($this->supervisor)->get($url)->assertOk()->assertSee('data-prediccion="suficiente"', false)->assertSee('Próxima falla estimada');
+        $this->actingAs($this->operador)->get($url)->assertOk();
+        // Sin intérprete la ficha sigue abriendo con «servicio no disponible».
+        config(['prediccion.python' => 'interprete-inexistente-'.uniqid()]);
+        $this->actingAs($this->supervisor)->get($url)->assertOk()->assertSee('data-prediccion="servicio_no_disponible"', false);
+    }
+
+    /** «Evaluar ahora»: el Supervisor de la infraestructura (o el Administrador) lanza la evaluación sin esperar a las 06:00. */
+    public function test_evaluar_ahora_desde_la_pantalla(): void
+    {
+        $this->medidor([-40 => 50, -30 => 55, -20 => 60, -10 => 65, 0 => 70]);
+        $this->actingAs($this->operador)->get(route('avisos-riesgo.index'))->assertOk()->assertDontSee('data-evaluar-riesgo', false);
+        $this->actingAs($this->operador)->post(route('avisos-riesgo.evaluar'))->assertForbidden();
+        $this->assertSame(0, AvisoRiesgo::query()->count());
+
+        $this->actingAs($this->supervisor)->get(route('avisos-riesgo.index'))->assertOk()->assertSee('data-evaluar-riesgo', false);
+        $this->actingAs($this->supervisor)->from(route('avisos-riesgo.index'))->post(route('avisos-riesgo.evaluar'))
+            ->assertRedirect(route('avisos-riesgo.index'))->assertSessionHas('status', 'Se evaluó 1 medidor. Los avisos abiertos aparecen en esta lista.');
+        $this->assertSame(AvisoRiesgo::ABIERTO, AvisoRiesgo::query()->sole()->estado);
+
+        // Un Supervisor sin infraestructura a cargo no evalúa.
+        $this->actingAs(User::factory()->rol('supervisor')->create())->post(route('avisos-riesgo.evaluar'))->assertForbidden();
     }
 }

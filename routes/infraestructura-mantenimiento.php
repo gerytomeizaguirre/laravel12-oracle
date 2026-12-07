@@ -80,5 +80,6 @@ Route::patch('/reportes-qr/{reporte}/verificacion', [RevisionReportePublicoContr
 
 // Versión reducida, etapa 8: avisos de riesgo predictivo.
 Route::get('/avisos-riesgo', [AvisoRiesgoController::class, 'index'])->name('avisos-riesgo.index');
+Route::post('/avisos-riesgo/evaluar', [AvisoRiesgoController::class, 'evaluar'])->middleware('throttle:6,1')->name('avisos-riesgo.evaluar');
 Route::post('/avisos-riesgo/{aviso}/programar', [AvisoRiesgoController::class, 'programar'])->whereNumber('aviso')->name('avisos-riesgo.programar');
 Route::post('/avisos-riesgo/{aviso}/descartar', [AvisoRiesgoController::class, 'descartar'])->whereNumber('aviso')->name('avisos-riesgo.descartar');

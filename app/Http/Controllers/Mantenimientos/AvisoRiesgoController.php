@@ -25,6 +25,15 @@ class AvisoRiesgoController extends Controller
             ->orderByRaw("case estado when 'abierto' then 0 else 1 end")->orderBy('fecha_estimada')->paginate(25)]);
     }
 
+    public function evaluar(Request $request): RedirectResponse
+    {
+        $evaluados = $this->gestion->evaluarAlcance($request->user());
+
+        return back()->with('status', $evaluados === 0
+            ? 'No hay medidores con umbral para evaluar. Registra un medidor con umbral máximo o mínimo en el activo.'
+            : ($evaluados === 1 ? 'Se evaluó 1 medidor.' : "Se evaluaron {$evaluados} medidores.").' Los avisos abiertos aparecen en esta lista.');
+    }
+
     public function programar(Request $request, AvisoRiesgo $aviso): RedirectResponse
     {
         $v = $request->validate(['fecha_programada' => ['required', 'date_format:Y-m-d'], 'responsable_id' => ['nullable', 'integer']]);

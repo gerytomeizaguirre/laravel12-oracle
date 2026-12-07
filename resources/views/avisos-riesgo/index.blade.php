@@ -3,6 +3,13 @@
     <p class="mb-6 mt-1 text-sm text-slate-600">Un proceso en Python aplica regresión lineal a las lecturas de cada medidor. Si estima que se alcanzará su umbral, abre un aviso con la fecha estimada y el nivel de confianza. La predicción nunca crea mantenimientos: el Supervisor decide.</p>
     <x-avisos />
     <x-errores-lista />
+    @php($puedeEvaluar = auth()->user()->rolDefinido() === App\Enums\Rol::Administrador || app(App\Support\Organizacion\AlcanceInfraestructura::class)->gestionadas(auth()->user()) !== [])
+    @if($puedeEvaluar)
+        <form method="POST" action="{{ route('avisos-riesgo.evaluar') }}" class="mb-4 flex flex-wrap items-center gap-3" data-evaluar-riesgo>@csrf
+            <button class="boton" type="submit">Evaluar ahora</button>
+            <span class="text-sm text-slate-600">La evaluación también corre sola todos los días a las 06:00.</span>
+        </form>
+    @endif
     <ul class="space-y-3">
         @forelse($avisos as $a)
             <li class="panel" data-aviso-riesgo="{{ $a->estado }}">

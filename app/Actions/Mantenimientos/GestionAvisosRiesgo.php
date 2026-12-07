@@ -2,11 +2,14 @@
 
 namespace App\Actions\Mantenimientos;
 
+use App\Enums\Rol;
 use App\Models\AvisoRiesgo;
 use App\Models\Mantenimiento;
 use App\Models\Medidor;
 use App\Models\User;
 use App\Support\Mantenimientos\PrediccionLecturas;
+use App\Support\Organizacion\AlcanceInfraestructura;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
@@ -49,6 +52,29 @@ class GestionAvisosRiesgo
             ->orderBy('id')->each(fn (Medidor $m) => $this->evaluar($m));
 
         return AvisoRiesgo::query()->where('estado', AvisoRiesgo::ABIERTO)->count();
+    }
+
+    /**
+     * «Evaluar ahora» desde la pantalla: los medidores con umbral de las infraestructuras que la cuenta gestiona (el
+     * Administrador, todas). Devuelve cuántos medidores se evaluaron. La evaluación diaria programada usa evaluarTodos().
+     */
+    public function evaluarAlcance(User $actor): int
+    {
+        $todas = $actor->puedeAcceder() && $actor->rolDefinido() === Rol::Administrador;
+        $propias = app(AlcanceInfraestructura::class)->gestionadas($actor);
+        if (! $todas && $propias === []) {
+            throw new AuthorizationException('Solo el Supervisor de la infraestructura o el Administrador evalúan el riesgo.');
+        }
+        $evaluados = 0;
+        Medidor::query()->where('activo', true)->whereNull('retirado_at')
+            ->where(fn ($q) => $q->whereNotNull('umbral_maximo')->orWhereNotNull('umbral_minimo'))
+            ->when(! $todas, fn ($q) => $q->whereHas('activoMedido', fn ($a) => $a->whereIn('infraestructura_id', $propias)))
+            ->orderBy('id')->each(function (Medidor $m) use (&$evaluados) {
+                $this->evaluar($m);
+                $evaluados++;
+            });
+
+        return $evaluados;
     }
 
     /** El Supervisor del activo programa un mantenimiento predictivo a partir del aviso. */
