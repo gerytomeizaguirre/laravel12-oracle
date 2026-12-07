@@ -111,6 +111,16 @@
                                 @foreach($reporte->tipos() as $valor => $texto)<option value="{{ $valor }}" @selected($filtros->tipo === $valor)>{{ $texto }}</option>@endforeach
                             </select></div>
                     @endif
+                    @php($hoyReporte = \Carbon\CarbonImmutable::now(App\Support\Zona::ZONA))
+                    @php($periodosRapidos = [ 'Este mes' => [$hoyReporte->startOfMonth(), $hoyReporte->endOfMonth()], 'Últimos 3 meses' => [$hoyReporte->subMonths(2)->startOfMonth(), $hoyReporte->endOfMonth()], 'Este año' => [$hoyReporte->startOfYear(), $hoyReporte->endOfYear()], ])
+                    @php($enlacePeriodo = fn ($d, $h) => route('reportes.index', array_merge($filtros->consulta(), ['reporte' => $reporte->clave(), 'desde' => $d->toDateString(), 'hasta' => $h->toDateString()])))
+                    <div class="flex flex-wrap items-center gap-2 md:col-span-2 lg:col-span-4" data-periodos-rapidos>
+                        <span class="text-sm font-medium text-slate-700">Período rápido:</span>
+                        @foreach($periodosRapidos as $texto => $rango)
+                            @php($elegido = $filtros->desde === $rango[0]->toDateString() && $filtros->hasta === $rango[1]->toDateString())
+                            <a href="{{ $enlacePeriodo($rango[0], $rango[1]) }}" class="rounded-full border px-3 py-1 text-sm {{ $elegido ? 'border-blue-600 bg-blue-50 font-semibold text-blue-800' : 'border-slate-300 text-slate-700 hover:border-blue-400' }}" @if($elegido) aria-current="true" @endif>{{ $texto }}</a>
+                        @endforeach
+                    </div>
                     <div class="flex flex-wrap items-end gap-2 md:col-span-2 lg:col-span-4">
                         <button type="submit" class="boton">Aplicar filtros</button>
                         <a href="{{ route('reportes.index', ['reporte' => $reporte->clave()]) }}" class="rounded-lg px-5 py-2 text-blue-700 underline focus-visible:outline-2 focus-visible:outline-blue-700">Limpiar filtros</a>
@@ -139,8 +149,12 @@
 
                 @if($paginas->total() === 0)
                     <div class="rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-center">
-                        <p class="font-medium">No hay registros para los filtros seleccionados</p>
-                        <p class="mt-1 text-sm text-slate-500">Solo se incluyen registros de tu alcance; un resultado vacío no equivale a cero histórico fuera de él.</p>
+                        <p class="font-medium" data-reporte-vacio>No hay registros entre el {{ \Carbon\Carbon::parse($filtros->desde)->format('d/m/Y') }} y el {{ \Carbon\Carbon::parse($filtros->hasta)->format('d/m/Y') }}</p>
+                        <p class="mt-1 text-sm text-slate-600">Puede que los datos sean de otro período o de otra infraestructura. Amplía el período:</p>
+                        <p class="mt-3 flex flex-wrap justify-center gap-2">
+                            @foreach(['Últimos 3 meses', 'Este año'] as $texto)<a class="boton-secundario boton-sm" href="{{ $enlacePeriodo($periodosRapidos[$texto][0], $periodosRapidos[$texto][1]) }}">{{ $texto }}</a>@endforeach
+                        </p>
+                        <p class="mt-3 text-xs text-slate-500">Solo se incluyen registros de tu alcance.</p>
                     </div>
                 @else
                     <div class="relative max-w-full overflow-x-auto rounded-2xl border border-slate-200 bg-white" role="region" aria-labelledby="tabla-titulo" tabindex="0">

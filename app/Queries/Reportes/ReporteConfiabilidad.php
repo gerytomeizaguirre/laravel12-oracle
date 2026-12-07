@@ -34,7 +34,7 @@ class ReporteConfiabilidad extends ReporteConsulta
 
     public function titulo(): string
     {
-        return 'Confiabilidad por activo (MTTR y MTBF)';
+        return 'Confiabilidad de los activos (reparación y fallas)';
     }
 
     public function descripcion(): string
@@ -63,17 +63,17 @@ class ReporteConfiabilidad extends ReporteConsulta
         return [
             new Columna('codigo', 'Activo', 'codigo', 14), new Columna('nombre', 'Nombre', 'texto', 24), new Columna('infraestructura', 'Infraestructura', 'texto', 18),
             new Columna('correctivos', 'Correctivos finalizados', 'entero', 12), new Columna('horas_reparacion', 'Horas-persona de reparación', 'cantidad', 12),
-            new Columna('mttr', 'MTTR (h-persona)', 'cantidad', 11), new Columna('duracion_media', 'Duración media (h)', 'cantidad', 11),
+            new Columna('mttr', 'Tiempo medio de reparación (h-persona)', 'cantidad', 11), new Columna('duracion_media', 'Duración media (h)', 'cantidad', 11),
             new Columna('fallas', 'Fallas', 'entero', 8), new Columna('horas_fuera', 'Horas fuera de servicio', 'cantidad', 12),
-            new Columna('mtbf', 'MTBF (h)', 'cantidad', 11),
+            new Columna('mtbf', 'Tiempo medio entre fallas (h)', 'cantidad', 11),
         ];
     }
 
     public function notas(): array
     {
         return [
-            'MTTR: horas-persona del cronómetro en correctivos finalizados ÷ correctivos. Sin tiempo registrado queda vacío.',
-            'MTBF: horas en servicio ÷ fallas no programadas. Sin fallas en el período queda vacío.',
+            'Tiempo medio de reparación (MTTR): horas-persona del cronómetro en correctivos finalizados ÷ correctivos. Sin tiempo registrado queda vacío.',
+            'Tiempo medio entre fallas (MTBF): horas en servicio ÷ fallas no programadas. Sin fallas en el período queda vacío.',
         ];
     }
 
