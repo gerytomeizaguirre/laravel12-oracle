@@ -1,17 +1,15 @@
 <x-layouts.cuenta :title="'Reportar falla · '.$infraestructura->nombre" seccion="Infraestructuras críticas">
     <div class="mb-6"><p class="antetitulo"><a class="enlace" href="{{ route('infraestructuras.show', $infraestructura) }}">{{ $infraestructura->codigo }} · {{ $infraestructura->nombre }}</a></p>
         <h1 class="titulo-pagina">Reportar falla</h1>
-        <p class="subtitulo">Describe lo que observaste. SIGO registrará un ticket de falla para el Supervisor del área, que lo revisará y decidirá si genera un mantenimiento correctivo.</p></div>
+        <p class="subtitulo">Describe lo que observaste. SIGO registrará un ticket para el Supervisor de esta infraestructura.</p></div>
     <x-avisos />
-    @foreach(['infraestructura_id', 'acceso', 'subarea_id'] as $clave)
+    @foreach(['infraestructura_id', 'acceso'] as $clave)
         @error($clave)<p role="alert" class="alerta alerta-error">{{ $message }}</p>@enderror
     @endforeach
     <form method="POST" action="{{ route('infraestructuras.falla.store', $infraestructura) }}" class="panel max-w-3xl space-y-5" data-envio-unico data-reportar-falla-form novalidate>
         @csrf <input type="hidden" name="token_envio" value="{{ old('token_envio', $token) }}">
-        <dl class="grid gap-3 rounded-xl bg-slate-50 p-4 text-sm sm:grid-cols-3">
+        <dl class="grid gap-3 rounded-xl bg-slate-50 p-4 text-sm">
             <div><dt class="text-xs font-semibold uppercase text-slate-500">Infraestructura</dt><dd class="mt-1">{{ $infraestructura->nombre }}</dd></div>
-            <div><dt class="text-xs font-semibold uppercase text-slate-500">Área</dt><dd class="mt-1">{{ $infraestructura->area?->nombre }}</dd></div>
-            <div><dt class="text-xs font-semibold uppercase text-slate-500">Subárea</dt><dd class="mt-1">{{ $infraestructura->subarea?->nombre ?? 'Sin subárea' }}</dd></div>
         </dl>
         <x-campo name="titulo" label="Título breve" maxlength="150" required placeholder="Ej. Breaker principal se dispara" />
         <div>

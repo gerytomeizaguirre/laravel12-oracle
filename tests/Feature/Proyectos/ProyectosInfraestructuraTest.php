@@ -56,7 +56,7 @@ class ProyectosInfraestructuraTest extends TestCase
         $this->financiero = User::factory()->rol('supervisor')->create();
         $this->financiero->forceFill(['supervisor_financiero' => true])->save();
         $this->dc = new InfraestructuraCritica;
-        $this->dc->forceFill(['codigo' => 'DC-1', 'nombre' => 'Centro de datos', 'area_id' => $this->area->id, 'criticidad' => 'alta', 'estado' => 'operativa',
+        $this->dc->forceFill(['codigo' => 'DC-1', 'nombre' => 'Centro de datos', 'criticidad' => 'alta', 'estado' => 'operativa',
             'supervisor_id' => $this->supervisor->id, 'creado_por_id' => $this->admin->id])->save();
         $this->operador = User::factory()->rol('operador')->create(['area_id' => $this->area->id, 'infraestructura_base_id' => $this->dc->id]);
         $moneda = (new Moneda)->forceFill(['codigo' => 'HNL', 'nombre' => 'Lempira', 'activo' => true, 'creado_por_id' => $this->admin->id]);

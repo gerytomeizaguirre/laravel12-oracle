@@ -4,8 +4,7 @@ namespace App\Queries\Activos;
 
 use App\Enums\EstadoTecnico;
 use App\Models\Activo;
-use App\Models\Proceso;
-use App\Models\Subarea;
+use App\Models\InfraestructuraCritica;
 use App\Models\TipoActivo;
 use App\Models\User;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
@@ -22,27 +21,26 @@ class ListadoActivos
         'activo.activado' => 'Activo habilitado', 'activo.desactivado' => 'Activo desactivado',
         'tipo_activo.creado' => 'Tipo registrado', 'tipo_activo.actualizado' => 'Tipo actualizado',
         'tipo_activo.activado' => 'Tipo activado', 'tipo_activo.desactivado' => 'Tipo desactivado',
-        'tipo_activo.aplicado' => 'Habilitado para un proceso', 'tipo_activo.retirado' => 'Retirado de un proceso',
     ];
 
     public const CAMPOS = [
-        'codigo' => 'código', 'nombre' => 'nombre', 'tipo_activo_id' => 'tipo', 'proceso_id' => 'proceso',
-        'subarea_id' => 'subárea', 'ubicacion' => 'ubicación', 'marca' => 'marca', 'modelo' => 'modelo',
+        'codigo' => 'código', 'nombre' => 'nombre', 'tipo_activo_id' => 'tipo', 'infraestructura_id' => 'infraestructura',
+        'ubicacion' => 'ubicación', 'marca' => 'marca', 'modelo' => 'modelo',
         'numero_serie' => 'número de serie', 'descripcion' => 'descripción', 'especificaciones' => 'especificaciones',
         'estado_tecnico' => 'estado técnico', 'activo' => 'estado administrativo', 'fecha_puesta_servicio' => 'puesta en servicio',
-        'responsable_id' => 'responsable', 'aplicabilidad' => 'aplicabilidad',
+        'responsable_id' => 'responsable',
     ];
 
     public function consulta(User $actor, array $filtros): Builder
     {
         $consulta = Activo::query()->visiblePara($actor)
-            ->with(['tipo:id,codigo,nombre', 'proceso:id,codigo,nombre,activo', 'subarea:id,proceso_id,codigo,nombre,activo']);
+            ->with(['tipo:id,codigo,nombre', 'infraestructura:id,codigo,nombre,estado']);
         if ($q = trim($filtros['q'] ?? '')) {
             $consulta->where(fn (Builder $b) => $b->whereLike('activos.codigo', '%'.$q.'%')->orWhereLike('activos.nombre', '%'.$q.'%')
                 ->orWhereLike('activos.numero_serie', '%'.$q.'%')->orWhereLike('activos.marca', '%'.$q.'%')
                 ->orWhereLike('activos.modelo', '%'.$q.'%'));
         }
-        foreach (['proceso_id', 'subarea_id', 'tipo_activo_id', 'estado_tecnico'] as $campo) {
+        foreach (['infraestructura_id', 'tipo_activo_id', 'estado_tecnico'] as $campo) {
             if (($valor = $filtros[$campo] ?? null) !== null) {
                 $consulta->where('activos.'.$campo, $valor);
             }
@@ -75,15 +73,12 @@ class ListadoActivos
         return $contadores;
     }
 
-    /** Opciones de filtro: solo procesos visibles, sus subáreas y los tipos presentes en activos visibles. */
+    /** Opciones de filtro dentro del alcance de infraestructura del usuario. */
     public function opcionesFiltro(User $actor): array
     {
-        $procesos = Proceso::query()->visiblePara($actor)->orderBy('codigo')->get(['id', 'codigo', 'nombre', 'activo']);
-
         return [
-            'procesos' => $procesos,
-            'subareas' => Subarea::query()->whereIn('proceso_id', $procesos->pluck('id'))->orderBy('codigo')
-                ->get(['id', 'proceso_id', 'codigo', 'nombre', 'activo']),
+            'infraestructuras' => InfraestructuraCritica::query()->visiblePara($actor)->orderBy('codigo')
+                ->get(['id', 'codigo', 'nombre', 'estado']),
             'tipos' => TipoActivo::query()->whereHas('activos', fn (Builder $q) => $q->visiblePara($actor))
                 ->orderBy('nombre')->get(['id', 'codigo', 'nombre']),
         ];

@@ -96,8 +96,7 @@ class FlujoInfraestructuraMantenimientoTest extends TestCase
             ->assertOk()->assertSee('Registrar infraestructura');
 
         $this->actingAs($this->admin)->post(route('infraestructuras.store'), [
-            'codigo' => 'INF-PRUEBA', 'nombre' => 'Infraestructura de prueba',
-            'area_id' => $this->areaA->id, 'criticidad' => 'alta', 'estado' => 'operativa',
+            'codigo' => 'INF-PRUEBA', 'nombre' => 'Infraestructura de prueba', 'criticidad' => 'alta', 'estado' => 'operativa',
         ])->assertRedirect()->assertSessionHasNoErrors();
 
         $infraestructura = InfraestructuraCritica::query()->where('codigo', 'INF-PRUEBA')->firstOrFail();
@@ -131,7 +130,7 @@ class FlujoInfraestructuraMantenimientoTest extends TestCase
     private function infraestructura(array $datos = []): InfraestructuraCritica
     {
         $this->actingAs($this->admin)->post(route('infraestructuras.store'), $datos + [
-            'codigo' => 'inf-elec-01', 'nombre' => 'Infraestructura eléctrica', 'area_id' => $this->areaA->id, 'ubicacion' => 'Edificio central',
+            'codigo' => 'inf-elec-01', 'nombre' => 'Infraestructura eléctrica', 'ubicacion' => 'Edificio central',
             'criticidad' => 'alta', 'estado' => 'operativa', 'descripcion' => 'Respaldo eléctrico del campus',
         ])->assertSessionHasNoErrors();
         $infra = InfraestructuraCritica::query()->latest('id')->firstOrFail();
@@ -304,7 +303,7 @@ class FlujoInfraestructuraMantenimientoTest extends TestCase
         // Un activo del proceso ELEC (área A) no puede quedar en una infraestructura del área B.
         $this->actingAs($this->admin)->post(route('activos.store'), $this->datosActivo($this->elec, $this->tipo, ['codigo' => 'X-1', 'infraestructura_id' => $infraB->id]))
             ->assertSessionHasErrors('infraestructura_id');
-        $this->actingAs($this->supervisor)->post(route('infraestructuras.store'), ['codigo' => 'NO', 'nombre' => 'x', 'area_id' => $this->areaA->id, 'criticidad' => 'alta', 'estado' => 'operativa'])
+        $this->actingAs($this->supervisor)->post(route('infraestructuras.store'), ['codigo' => 'NO', 'nombre' => 'x', 'criticidad' => 'alta', 'estado' => 'operativa'])
             ->assertForbidden();
 
         $infra = $this->infraestructura();

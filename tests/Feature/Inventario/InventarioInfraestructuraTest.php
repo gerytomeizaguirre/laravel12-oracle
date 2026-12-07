@@ -73,7 +73,7 @@ class InventarioInfraestructuraTest extends TestCase
     protected function infra(string $codigo, Area $area, User $supervisor): InfraestructuraCritica
     {
         $infra = new InfraestructuraCritica;
-        $infra->forceFill(['codigo' => $codigo, 'nombre' => 'Infraestructura '.$codigo, 'area_id' => $area->id, 'criticidad' => 'alta',
+        $infra->forceFill(['codigo' => $codigo, 'nombre' => 'Infraestructura '.$codigo, 'criticidad' => 'alta',
             'estado' => 'operativa', 'supervisor_id' => $supervisor->id, 'creado_por_id' => $this->admin->id])->save();
 
         return $infra;

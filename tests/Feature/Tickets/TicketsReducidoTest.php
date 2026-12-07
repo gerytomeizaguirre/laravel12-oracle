@@ -77,7 +77,7 @@ class TicketsReducidoTest extends TestCase
     private function infra(string $codigo, Area $area): InfraestructuraCritica
     {
         $infra = new InfraestructuraCritica;
-        $infra->forceFill(['codigo' => $codigo, 'nombre' => 'Infraestructura '.$codigo, 'area_id' => $area->id, 'criticidad' => 'alta',
+        $infra->forceFill(['codigo' => $codigo, 'nombre' => 'Infraestructura '.$codigo, 'criticidad' => 'alta',
             'estado' => 'operativa', 'creado_por_id' => $this->admin->id])->save();
 
         return $infra;

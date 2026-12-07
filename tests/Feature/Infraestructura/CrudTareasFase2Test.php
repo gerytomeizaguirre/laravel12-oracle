@@ -81,7 +81,7 @@ class CrudTareasFase2Test extends TestCase
     private function infra(Area $area, string $codigo): InfraestructuraCritica
     {
         $infra = new InfraestructuraCritica;
-        $infra->forceFill(['codigo' => $codigo, 'nombre' => 'Planta '.$codigo, 'area_id' => $area->id, 'criticidad' => 'alta', 'estado' => 'operativa',
+        $infra->forceFill(['codigo' => $codigo, 'nombre' => 'Planta '.$codigo, 'criticidad' => 'alta', 'estado' => 'operativa',
             'creado_por_id' => $this->admin->id])->save();
 
         return $infra;

@@ -11,6 +11,7 @@ use App\Models\ReportePublico;
 use App\Models\Ticket;
 use App\Models\User;
 use App\Support\ArchivosPrivados;
+use App\Support\Organizacion\AlcanceInfraestructura;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -40,15 +41,17 @@ class RevisionReportePublicoController extends Controller
     public function show(Request $request, ReportePublico $reporte): View
     {
         Gate::authorize('view', $reporte);
-        // Fase 1 (D): area_id es necesario para la Policy «atender» (gestionaActivo); sin él la ficha ocultaba las acciones.
-        $reporte->load(['activo.proceso:id,codigo,nombre,area_id', 'mantenimiento.responsable:id,name', 'revisadoPor:id,name']);
-        $procesoId = (int) $reporte->activo->proceso_id;
+        $reporte->load(['activo.infraestructura:id,codigo,nombre', 'mantenimiento.responsable:id,name', 'revisadoPor:id,name']);
+        $infraestructuraId = (int) $reporte->activo->infraestructura_id;
+        $alcance = app(AlcanceInfraestructura::class);
 
         return view('reportes-qr.show', [
             'reporte' => $reporte,
             'otros' => ReportePublico::query()->where('activo_id', $reporte->activo_id)->whereKeyNot($reporte->id)->orderByDesc('id')->limit(20)->get(['id', 'codigo', 'estado', 'created_at']),
             'operadores' => User::query()->where('activo', true)->whereIn('rol', [Rol::Operador->value, Rol::Supervisor->value])
-                ->whereHas('procesos', fn ($q) => $q->where('procesos.id', $procesoId)->where('proceso_usuario.activo', true))->orderBy('name')->get(['id', 'name', 'rol']),
+                ->orderBy('name')->get(['id', 'name', 'rol'])->filter(fn (User $u) => $u->rolDefinido() === Rol::Operador
+                    ? in_array($infraestructuraId, $alcance->deTrabajo($u), true)
+                    : $alcance->gestiona($u, $infraestructuraId))->values(),
         ]);
     }
 

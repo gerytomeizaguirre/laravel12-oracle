@@ -27,9 +27,9 @@ class ActivoController extends Controller
     /** Infraestructuras elegibles: las vigentes y, al editar, la actual aunque esté dada de baja. */
     private function infraestructuras(Request $request, ?int $actual = null)
     {
-        return InfraestructuraCritica::query()->visiblePara($request->user())->with('area:id,nombre')
+        return InfraestructuraCritica::query()->visiblePara($request->user())
             ->where(fn ($q) => $q->where('estado', '!=', EstadoInfraestructura::DadaDeBaja->value)->when($actual, fn ($w) => $w->orWhere('id', $actual)))
-            ->orderBy('codigo')->get(['id', 'codigo', 'nombre', 'area_id', 'subarea_id', 'ubicacion', 'criticidad']);
+            ->orderBy('codigo')->get(['id', 'codigo', 'nombre', 'ubicacion', 'criticidad']);
     }
 
     public function index(ListarActivosSolicitud $request, ListadoActivos $listado): View
@@ -72,8 +72,8 @@ class ActivoController extends Controller
     public function show(Request $request, Activo $activo, ListadoActivos $listado): View
     {
         Gate::authorize('view', $activo);
-        $activo->load(['tipo:id,codigo,nombre,activo', 'proceso:id,codigo,nombre,activo,area_id', 'proceso.area:id,nombre', 'subarea:id,proceso_id,codigo,nombre,activo',
-            'responsable:id,name,activo,rol,supervisor_financiero,infraestructura_base_id', 'infraestructura.area', 'infraestructura.subarea']);
+        $activo->load(['tipo:id,codigo,nombre,activo', 'responsable:id,name,activo,rol,supervisor_financiero,infraestructura_base_id',
+            'infraestructura:id,codigo,nombre,ubicacion,estado']);
 
         return view('activos.show', [
             'activo' => $activo,

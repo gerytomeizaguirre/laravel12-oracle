@@ -103,7 +103,7 @@ class TareaTrabajoController extends Controller
     {
         Gate::authorize('view', $tarea);
         $tarea->load(['responsable:id,name', 'operadores:id,name', 'creadoPor:id,name', 'eliminadoPor:id,name',
-            'mantenimiento' => fn ($q) => $q->withTrashed()->with('activo:id,codigo,nombre,proceso_id,infraestructura_id'), 'proyectoInfraestructura:id,codigo,nombre,estado,supervisor_id']);
+            'mantenimiento' => fn ($q) => $q->withTrashed()->with('activo:id,codigo,nombre,infraestructura_id'), 'proyectoInfraestructura:id,codigo,nombre,estado,supervisor_id']);
         $infraestructura = $this->opciones->infraestructuraDe($tarea);
 
         return view('tareas-trabajo.show', [

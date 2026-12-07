@@ -32,9 +32,9 @@ class GestionMantenimientos
         Gate::forUser($actor)->authorize('create', Mantenimiento::class);
 
         return DB::transaction(function () use ($actor, $datos) {
-            $activo = Activo::query()->with('proceso')->lockForUpdate()->find($datos['activo_id']);
+            $activo = Activo::query()->lockForUpdate()->find($datos['activo_id']);
             if (! $activo || ! Gate::forUser($actor)->allows('gestionaActivo', [Mantenimiento::class, $activo])) {
-                throw ValidationException::withMessages(['activo_id' => 'Selecciona un activo habilitado de un proceso asignado de tus áreas.']);
+                throw ValidationException::withMessages(['activo_id' => 'Selecciona un activo habilitado de una infraestructura a tu cargo.']);
             }
             $responsable = isset($datos['responsable_id']) ? $this->operadorApto((int) $datos['responsable_id'], $activo) : null;
             $tipo = TipoMantenimiento::from($datos['tipo']);
@@ -72,7 +72,7 @@ class GestionMantenimientos
         Gate::forUser($actor)->authorize('update', $mantenimiento);
 
         return DB::transaction(function () use ($actor, $mantenimiento, $responsableId) {
-            $actual = Mantenimiento::query()->with('activo.proceso')->lockForUpdate()->findOrFail($mantenimiento->id);
+            $actual = Mantenimiento::query()->with('activo.infraestructura')->lockForUpdate()->findOrFail($mantenimiento->id);
             if ($actual->estado->cerrado()) {
                 throw ValidationException::withMessages(['responsable_id' => 'El mantenimiento ya está cerrado.']);
             }
@@ -94,7 +94,7 @@ class GestionMantenimientos
     public function actualizar(User $actor, Mantenimiento $mantenimiento, array $datos): Mantenimiento
     {
         return DB::transaction(function () use ($actor, $mantenimiento, $datos) {
-            $actual = Mantenimiento::query()->with('activo.proceso')->lockForUpdate()->findOrFail($mantenimiento->id);
+            $actual = Mantenimiento::query()->with('activo.infraestructura')->lockForUpdate()->findOrFail($mantenimiento->id);
             Gate::forUser($actor)->authorize('editar', $actual);
             $periodicidad = $actual->tipo === TipoMantenimiento::Preventivo
                 ? PeriodicidadMantenimiento::from($datos['periodicidad'] ?? $actual->periodicidad->value) : PeriodicidadMantenimiento::Unica;

@@ -10,8 +10,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /**
- * Equipo o instalación individual. Pertenece a un proceso y, opcionalmente, a una subárea del mismo
- * proceso. `activo` es la habilitación administrativa; `estado_tecnico` su condición operativa.
+ * Equipo individual de una infraestructura crítica. `activo` es la habilitación
+ * administrativa; `estado_tecnico` describe su condición operativa.
  */
 class Activo extends Model
 {
@@ -35,22 +35,12 @@ class Activo extends Model
         return $this->belongsTo(TipoActivo::class, 'tipo_activo_id');
     }
 
-    public function proceso(): BelongsTo
-    {
-        return $this->belongsTo(Proceso::class);
-    }
-
-    public function subarea(): BelongsTo
-    {
-        return $this->belongsTo(Subarea::class);
-    }
-
     public function responsable(): BelongsTo
     {
         return $this->belongsTo(User::class, 'responsable_id');
     }
 
-    /** Infraestructura crítica que contiene el activo (Área → Subárea → Infraestructura → Activo). */
+    /** Infraestructura crítica que contiene el activo. */
     public function infraestructura(): BelongsTo
     {
         return $this->belongsTo(InfraestructuraCritica::class, 'infraestructura_id');
@@ -84,17 +74,15 @@ class Activo extends Model
     }
 
     /**
-     * Contrato para trabajos futuros (correctivos, órdenes, tickets): activos habilitados de procesos y
-     * subáreas seleccionables. No filtra por estado técnico: un equipo averiado sigue siendo seleccionable.
+     * Activos habilitados de una infraestructura visible. El estado técnico no excluye
+     * equipos averiados: pueden necesitar un mantenimiento correctivo.
      */
-    public function scopeSeleccionablesPara(Builder $consulta, User $actor, Proceso $proceso, ?Subarea $subarea = null): void
+    public function scopeSeleccionablesPara(Builder $consulta, User $actor, ?InfraestructuraCritica $infraestructura = null): void
     {
-        $consulta->where('activos.activo', true)->where('activos.proceso_id', $proceso->id)
-            ->whereHas('proceso', fn (Builder $q) => $q->seleccionablesPara($actor))
-            ->where(fn (Builder $q) => $q->whereNull('activos.subarea_id')
-                ->orWhereHas('subarea', fn (Builder $s) => $s->where('subareas.activo', true)));
-        if ($subarea) {
-            $consulta->where('activos.subarea_id', $subarea->id);
+        $consulta->where('activos.activo', true)->visiblePara($actor)
+            ->whereHas('infraestructura', fn (Builder $q) => $q->where('estado', '!=', 'dada_de_baja'));
+        if ($infraestructura) {
+            $consulta->where('activos.infraestructura_id', $infraestructura->id);
         }
     }
 }

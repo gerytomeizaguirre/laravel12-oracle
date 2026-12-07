@@ -1,6 +1,6 @@
 <x-layouts.cuenta title="Infraestructura crítica" seccion="Organización">
     <div class="mb-7 flex flex-wrap items-end justify-between gap-4">
-        <div><p class="antetitulo">Organización · Área → Subárea → Infraestructura → Activos</p>
+        <div><p class="antetitulo">Organización · Infraestructuras → Activos</p>
             <h1 class="titulo-pagina">Infraestructura crítica</h1>
             <p class="mt-2 text-sm text-slate-600">Sistemas e instalaciones críticas que agrupan los activos individuales.</p>
         </div>
@@ -14,14 +14,14 @@
     <div class="panel overflow-x-auto p-0 sm:p-0">
         <table class="tabla min-w-[820px]">
             <thead class="bg-slate-50 text-xs uppercase text-slate-500"><tr>
-                <th class="px-4 py-3">Código</th><th class="px-4 py-3">Nombre</th><th class="px-4 py-3">Área / subárea</th>
+                <th class="px-4 py-3">Código</th><th class="px-4 py-3">Nombre</th><th class="px-4 py-3">Ubicación</th>
                 <th class="px-4 py-3">Criticidad</th><th class="px-4 py-3">Estado</th><th class="px-4 py-3 text-right">Activos</th><th class="px-4 py-3 text-right">Acciones</th></tr></thead>
             <tbody class="divide-y divide-slate-100">
             @forelse($infraestructuras as $i)
                 <tr>
                     <td class="px-4 py-3 font-mono"><a class="enlace" href="{{ route('infraestructuras.show', $i) }}">{{ $i->codigo }}</a></td>
                     <td class="px-4 py-3">{{ $i->nombre }}<div class="text-xs text-slate-500">{{ $i->ubicacion }}</div></td>
-                    <td class="px-4 py-3">{{ $i->area?->nombre }}{{ $i->subarea ? ' / '.$i->subarea->nombre : '' }}</td>
+                    <td class="px-4 py-3">{{ $i->ubicacion ?? 'Sin ubicación registrada' }}</td>
                     <td class="px-4 py-3"><x-infraestructuras.criticidad :valor="$i->criticidad" /></td>
                     <td class="px-4 py-3">{{ $i->estado->etiqueta() }}</td>
                     <td class="px-4 py-3 text-right">{{ $i->activos_count }}</td>

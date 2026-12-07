@@ -2,7 +2,7 @@
     <div class="mb-7 flex flex-wrap items-end justify-between gap-4">
         <div><p class="antetitulo">Organización · Activos y equipos</p>
             <h1 class="titulo-pagina">Inventario de activos</h1>
-            <p class="mt-2 text-sm text-slate-600">Equipos e instalaciones individuales de los procesos a los que tienes acceso.</p>
+            <p class="mt-2 text-sm text-slate-600">Equipos e instalaciones de las infraestructuras que puedes consultar.</p>
         </div>
         @can('create', App\Models\Activo::class)<a class="boton" href="{{ route('activos.create') }}">+ Registrar activo</a>@endcan
     </div>
@@ -19,20 +19,11 @@
     <form method="GET" action="{{ route('activos.index') }}" role="search" aria-label="Filtrar activos" class="panel mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <x-campo name="q" type="search" label="Buscar por código, nombre, serie, marca o modelo" :value="$filtros['q'] ?? ''" maxlength="100" class="sm:col-span-2" />
         <div>
-            <label for="filtro-proceso" class="mb-2 block text-sm font-medium">Proceso</label>
-            <select name="proceso_id" id="filtro-proceso" class="campo" data-filtra-subareas="filtro-subarea">
+            <label for="filtro-infraestructura" class="mb-2 block text-sm font-medium">Infraestructura</label>
+            <select name="infraestructura_id" id="filtro-infraestructura" class="campo">
                 <option value="">Todos los de tu alcance</option>
-                @foreach($procesos as $proceso)
-                    <option value="{{ $proceso->id }}" @selected((string) ($filtros['proceso_id'] ?? '') === (string) $proceso->id)>{{ $proceso->codigo }} · {{ $proceso->nombre }}{{ $proceso->activo ? '' : ' (inactivo)' }}</option>
-                @endforeach
-            </select>
-        </div>
-        <div>
-            <label for="filtro-subarea" class="mb-2 block text-sm font-medium">Subárea</label>
-            <select name="subarea_id" id="filtro-subarea" class="campo">
-                <option value="">Todas</option>
-                @foreach($subareas as $subarea)
-                    <option value="{{ $subarea->id }}" data-proceso="{{ $subarea->proceso_id }}" @selected((string) ($filtros['subarea_id'] ?? '') === (string) $subarea->id)>{{ $subarea->codigo }} · {{ $subarea->nombre }}</option>
+                @foreach($infraestructuras as $infraestructura)
+                    <option value="{{ $infraestructura->id }}" @selected((string) ($filtros['infraestructura_id'] ?? '') === (string) $infraestructura->id)>{{ $infraestructura->codigo }} · {{ $infraestructura->nombre }}</option>
                 @endforeach
             </select>
         </div>
@@ -85,7 +76,7 @@
     @else
         <div class="overflow-x-auto rounded-2xl border border-slate-200 bg-white" tabindex="0" role="region" aria-label="Listado de activos">
             <table class="tabla">
-                <thead class="bg-blue-50 text-xs uppercase text-slate-600"><tr><th class="p-4" scope="col">Código / activo</th><th class="p-4" scope="col">Tipo</th><th class="p-4" scope="col">Proceso / subárea</th><th class="p-4" scope="col">Ubicación</th><th class="p-4" scope="col">Estado técnico</th><th class="p-4" scope="col">Catálogo</th><th class="p-4" scope="col">Acciones</th></tr></thead>
+                <thead class="bg-blue-50 text-xs uppercase text-slate-600"><tr><th class="p-4" scope="col">Código / activo</th><th class="p-4" scope="col">Tipo</th><th class="p-4" scope="col">Infraestructura</th><th class="p-4" scope="col">Ubicación</th><th class="p-4" scope="col">Estado técnico</th><th class="p-4" scope="col">Catálogo</th><th class="p-4" scope="col">Acciones</th></tr></thead>
                 <tbody class="divide-y divide-slate-100">
                     @foreach($activos as $activo)
                         <tr>
@@ -93,10 +84,10 @@
                                 @if(in_array($activo->id, $sinPlan, true))<span class="mt-1 inline-block rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-900" data-sin-plan-fila>Sin plan preventivo</span>@endif
                                 @if($activo->marca || $activo->modelo)<span class="mt-1 block text-xs text-slate-500">{{ collect([$activo->marca, $activo->modelo])->filter()->implode(' · ') }}</span>@endif</td>
                             <td class="p-4">{{ $activo->tipo->nombre }}</td>
-                            <td class="p-4">{{ $activo->proceso->codigo }} · {{ $activo->proceso->nombre }}<span class="block text-xs text-slate-500">{{ $activo->subarea ? 'Subárea: '.$activo->subarea->nombre : 'Sin subárea' }}</span></td>
+                            <td class="p-4">{{ $activo->infraestructura?->codigo }} · {{ $activo->infraestructura?->nombre }}</td>
                             <td class="max-w-[12rem] break-words p-4">{{ $activo->ubicacion ?? 'Sin registrar' }}</td>
                             <td class="p-4">@include('activos.partials.estado-tecnico')</td>
-                            <td class="p-4">@include('procesos.partials.estado', ['ficha' => $activo])</td>
+                            <td class="p-4">{{ $activo->activo ? 'Habilitado' : 'Inactivo' }}</td>
                             <td class="p-4"><div class="flex flex-nowrap gap-2" data-acciones-activo>
                                 <x-boton-icono icono="ver" :etiqueta="'Ver ficha de '.$activo->nombre" :href="route('activos.show', $activo)" />
                                 @can('update', $activo)<x-boton-icono icono="editar" :etiqueta="'Editar '.$activo->nombre" :href="route('activos.edit', $activo)" />

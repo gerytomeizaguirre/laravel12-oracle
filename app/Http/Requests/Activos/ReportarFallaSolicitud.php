@@ -4,7 +4,7 @@ namespace App\Http\Requests\Activos;
 
 use Illuminate\Foundation\Http\FormRequest;
 
-/** Fase 2: falla reportada desde una infraestructura crítica. Proceso, activo e infraestructura se revalidan al guardar. */
+/** Falla reportada desde una infraestructura crítica; el activo se revalida al guardar. */
 class ReportarFallaSolicitud extends FormRequest
 {
     public function authorize(): bool
@@ -14,7 +14,7 @@ class ReportarFallaSolicitud extends FormRequest
 
     protected function prepareForValidation(): void
     {
-        foreach (['activo_id', 'proceso_id'] as $campo) {
+        foreach (['activo_id'] as $campo) {
             if ($this->input($campo) === '') {
                 $this->merge([$campo => null]);
             }
@@ -32,7 +32,7 @@ class ReportarFallaSolicitud extends FormRequest
             'titulo' => ['required', 'string', 'min:3', 'max:150'],
             'descripcion' => ['required', 'string', 'min:10', 'max:5000'],
             'activo_id' => ['nullable', 'integer', 'min:1'],
-            'proceso_id' => ['nullable', 'integer', 'min:1'],
+            'proceso_id' => ['prohibited'],
             'token_envio' => ['required', 'uuid'],
         ];
     }

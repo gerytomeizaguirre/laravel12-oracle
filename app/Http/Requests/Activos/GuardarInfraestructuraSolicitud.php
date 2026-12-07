@@ -21,8 +21,8 @@ class GuardarInfraestructuraSolicitud extends FormRequest
         return [
             'codigo' => $editando ? ['prohibited'] : ['required', 'string', 'min:2', 'max:30', 'regex:/^[A-Z0-9][A-Z0-9_-]*$/', Rule::unique('infraestructuras_criticas', 'codigo')],
             'nombre' => ['required', 'string', 'max:150'],
-            'area_id' => ['required', 'integer', Rule::exists('areas', 'id')->where('activo', true)],
-            'subarea_id' => ['nullable', 'integer', Rule::exists('subareas', 'id')],
+            'area_id' => ['prohibited'],
+            'subarea_id' => ['prohibited'],
             'ubicacion' => ['nullable', 'string', 'max:200'],
             'descripcion' => ['nullable', 'string', 'max:2000'],
             'criticidad' => ['required', Rule::enum(Criticidad::class)],

@@ -82,7 +82,7 @@ class AdquisicionesEtapa1Test extends TestCase
         $this->laura = $this->crearSupervisor(['name' => 'Laura', 'area_id' => $this->areaA->id]);
         $this->carlos = User::factory()->rol('supervisor')->create(['name' => 'Carlos', 'area_id' => $this->areaA->id]);
         $this->areaA->supervisores()->attach([$this->laura->id, $this->carlos->id]);
-        $this->infra = $this->crearInfraestructura($this->laura, ['area_id' => $this->areaA->id]);
+        $this->infra = $this->crearInfraestructura($this->laura, []);
         $this->operador = $this->crearOperador($this->infra, ['area_id' => $this->areaA->id]);
         $this->auditor = User::factory()->rol('auditor')->create();
         foreach ([$this->laura, $this->carlos, $this->operador, $this->auditor] as $u) {
@@ -91,7 +91,7 @@ class AdquisicionesEtapa1Test extends TestCase
         $this->ajeno = User::factory()->rol('supervisor')->create(['area_id' => $this->areaB->id]);
         $this->areaB->supervisores()->attach($this->ajeno->id);
         $this->hidro->usuarios()->attach($this->ajeno, ['activo' => true]);
-        $this->otraInfra = $this->crearInfraestructura($this->ajeno, ['area_id' => $this->areaB->id]);
+        $this->otraInfra = $this->crearInfraestructura($this->ajeno, []);
         $this->financiero = $this->crearSupervisor(['name' => 'Finanzas', 'supervisor_financiero' => true]);
         $this->gtq = new Moneda;
         $this->gtq->forceFill(['codigo' => 'GTQ', 'nombre' => 'Quetzal', 'activo' => true, 'creado_por_id' => $this->admin->id])->save();

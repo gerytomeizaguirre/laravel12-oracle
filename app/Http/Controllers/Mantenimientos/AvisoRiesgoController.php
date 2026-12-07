@@ -21,7 +21,7 @@ class AvisoRiesgoController extends Controller
         Gate::authorize('viewAny', Mantenimiento::class);
 
         return view('avisos-riesgo.index', ['avisos' => AvisoRiesgo::query()->visiblePara($request->user())
-            ->with(['activo:id,codigo,nombre,activo,proceso_id,infraestructura_id', 'activo.proceso', 'medidor:id,nombre', 'mantenimiento:id,codigo'])
+            ->with(['activo:id,codigo,nombre,activo,infraestructura_id', 'activo.infraestructura:id,codigo,nombre', 'medidor:id,nombre', 'mantenimiento:id,codigo'])
             ->orderByRaw("case estado when 'abierto' then 0 else 1 end")->orderBy('fecha_estimada')->paginate(25)]);
     }
 

@@ -46,7 +46,7 @@ class PantallasOrganizacionTest extends TestCase
         $this->pedro = User::factory()->rol('operador')->create(['area_id' => $area->id]);
         foreach (['CD-01' => 'datos', 'ELE-01' => 'energia'] as $codigo => $prop) {
             $i = new InfraestructuraCritica;
-            $i->forceFill(['codigo' => $codigo, 'nombre' => 'Infra '.$codigo, 'area_id' => $area->id, 'criticidad' => 'alta', 'estado' => 'operativa'])->save();
+            $i->forceFill(['codigo' => $codigo, 'nombre' => 'Infra '.$codigo, 'criticidad' => 'alta', 'estado' => 'operativa'])->save();
             $this->{$prop} = $i;
         }
     }

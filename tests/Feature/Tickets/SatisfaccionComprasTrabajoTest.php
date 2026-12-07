@@ -56,7 +56,7 @@ class SatisfaccionComprasTrabajoTest extends TestCase
         $this->laura = User::factory()->rol('supervisor')->create(['name' => 'Laura Gómez', 'area_id' => $area->id]);
         $area->supervisores()->attach($this->laura->id);
         $area->aprobadores()->attach($this->laura->id, ['activo' => true, 'designado_por_id' => $this->admin->id]);
-        $this->infraestructura = $this->crearInfraestructura($this->laura, ['area_id' => $area->id]);
+        $this->infraestructura = $this->crearInfraestructura($this->laura, []);
         $this->pedro = $this->crearOperador($this->infraestructura, ['name' => 'Pedro Ruiz', 'area_id' => $area->id]);
         $this->sara = $this->crearOperador($this->infraestructura, ['name' => 'Sara Solicitante', 'area_id' => $area->id]);
         foreach ([$this->laura, $this->pedro, $this->sara] as $u) {
@@ -92,7 +92,7 @@ class SatisfaccionComprasTrabajoTest extends TestCase
         $this->actingAs($this->laura)->get(route('solicitudes-compra.show', $s))->assertOk()->assertSee('data-origen-solicitud', false)->assertSee('ticket '.$t->codigo);
 
         // Origen de otro proceso o ajeno: rechazado.
-        $ajeno = $this->crearOperador($this->crearInfraestructura($this->ajeno, ['area_id' => $this->ajeno->area_id]));
+        $ajeno = $this->crearOperador($this->crearInfraestructura($this->ajeno, []));
         $this->actingAs($ajeno)->post(route('solicitudes-compra.store'), ['justificacion' => 'Intento con un ticket ajeno.',
             'lineas' => $lineas, 'origen_tipo' => 'ticket', 'origen_id' => $t->id, 'token_envio' => (string) Str::uuid()])->assertSessionHasErrors('origen_id');
         $this->actingAs($ajeno)->get(route('solicitudes-compra.create', ['ticket' => $t->id]))->assertNotFound();

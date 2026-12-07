@@ -75,7 +75,7 @@ class ReporteTiempo extends ReporteConsulta
 
     protected function transformar(User $actor, Collection $modelos): array
     {
-        $modelos->load(['usuario:id,name', 'tarea:id,descripcion,proyecto_infraestructura_id', 'mantenimiento:id,codigo,tipo,activo_id', 'mantenimiento.activo:id,codigo,proceso_id',
+        $modelos->load(['usuario:id,name', 'tarea:id,descripcion,proyecto_infraestructura_id', 'mantenimiento:id,codigo,tipo,activo_id', 'mantenimiento.activo:id,codigo,infraestructura_id',
             'mantenimiento.activo.infraestructura:id,nombre',
             'tarea.proyectoInfraestructura:id,codigo,infraestructura_id', 'tarea.proyectoInfraestructura.infraestructura:id,nombre']);
 

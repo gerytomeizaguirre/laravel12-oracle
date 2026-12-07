@@ -60,7 +60,7 @@ class InterfazFase2Test extends TestCase
             $proceso->usuarios()->attach($u, ['activo' => true]);
         }
         $infra = new InfraestructuraCritica;
-        $infra->forceFill(['codigo' => 'INF-'.$sufijo, 'nombre' => 'Planta '.$sufijo, 'area_id' => $area->id, 'criticidad' => $criticidad,
+        $infra->forceFill(['codigo' => 'INF-'.$sufijo, 'nombre' => 'Planta '.$sufijo, 'criticidad' => $criticidad,
             'estado' => 'operativa', 'creado_por_id' => $this->admin->id])->save();
 
         return [$sup, $op, $op2, $this->activo($proceso, $tipo, ['codigo' => 'ACT-'.$sufijo, 'infraestructura_id' => $infra->id])];

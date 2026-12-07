@@ -8,7 +8,7 @@
             <p class="mt-1 text-sm text-slate-600">{{ $activo->tipo->nombre }}{{ $activo->tipo->activo ? '' : ' (tipo inactivo)' }}</p>
             <div class="mt-3 flex flex-wrap items-center gap-2" aria-label="Estado del activo">
                 @include('activos.partials.estado-tecnico')
-                @include('procesos.partials.estado', ['ficha' => $activo])
+                <span class="rounded-full px-2 py-1 text-xs {{ $activo->activo ? 'bg-green-100 text-green-900' : 'bg-slate-100 text-slate-700' }}">{{ $activo->activo ? 'Habilitado' : 'Inactivo' }}</span>
             </div>
         </div>
         @can('update', $activo)
@@ -37,8 +37,8 @@
     @unless($activo->activo)
         <p class="mb-5 rounded-xl bg-slate-100 p-4 text-sm text-slate-800">Activo inactivo en el catálogo: no estará disponible para nuevos trabajos. Su ficha e historial se conservan.</p>
     @endunless
-    @if(! $activo->proceso->activo || ($activo->subarea && ! $activo->subarea->activo))
-        <p class="alerta alerta-aviso">{{ ! $activo->proceso->activo ? 'Su proceso está inactivo' : 'Su subárea está inactiva' }}: el activo no se ofrecerá para nuevos trabajos mientras no se reactive.</p>
+    @if($activo->infraestructura?->estado === \App\Enums\EstadoInfraestructura::DadaDeBaja)
+        <p class="alerta alerta-aviso">La infraestructura está dada de baja. El activo se conserva para consulta histórica.</p>
     @endif
     @if($activo->estado_tecnico === \App\Enums\EstadoTecnico::Averiado && $activo->activo)
         <p class="alerta alerta-error">Equipo averiado: sigue habilitado en el catálogo para que pueda registrarse un mantenimiento correctivo cuando ese módulo esté disponible.</p>
@@ -53,15 +53,10 @@
 
     <div class="grid gap-6 lg:grid-cols-2">
         <section class="panel" aria-labelledby="organizacion-titulo">
-            <h2 id="organizacion-titulo" class="text-lg font-semibold">Ubicación organizacional</h2>
+            <h2 id="organizacion-titulo" class="text-lg font-semibold">Infraestructura y ubicación</h2>
             <dl class="mt-4 grid gap-4 sm:grid-cols-2 text-sm">
-                <div><dt class="text-xs font-semibold uppercase text-slate-500">Área</dt><dd class="mt-1">{{ $activo->infraestructura?->area?->nombre ?? $activo->proceso?->area?->nombre ?? 'Sin área registrada' }}</dd></div>
-                <div><dt class="text-xs font-semibold uppercase text-slate-500">Proceso de trabajo</dt><dd class="mt-1">
-                    {{ $activo->proceso->codigo }} · {{ $activo->proceso->nombre }}
-                    {{ $activo->proceso->activo ? '' : '(inactivo)' }}</dd></div>
                 <div><dt class="text-xs font-semibold uppercase text-slate-500">Infraestructura crítica</dt><dd class="mt-1">
                     @if($activo->infraestructura)<a class="enlace" href="{{ route('infraestructuras.show', $activo->infraestructura) }}">{{ $activo->infraestructura->codigo }} · {{ $activo->infraestructura->nombre }}</a>@else Sin infraestructura asignada @endif</dd></div>
-                <div><dt class="text-xs font-semibold uppercase text-slate-500">Subárea</dt><dd class="mt-1">{{ $activo->subarea ? $activo->subarea->codigo.' · '.$activo->subarea->nombre.($activo->subarea->activo ? '' : ' (inactiva)') : 'Sin subárea' }}</dd></div>
                 <div><dt class="text-xs font-semibold uppercase text-slate-500">Criticidad</dt><dd class="mt-1">@if($activo->infraestructura?->criticidad)<x-infraestructuras.criticidad :valor="$activo->infraestructura->criticidad" /> <span class="text-xs text-slate-500">(de la infraestructura)</span>@else Sin infraestructura @endif</dd></div>
                 <div><dt class="text-xs font-semibold uppercase text-slate-500">Ubicación física</dt><dd class="mt-1 break-words">{{ $activo->ubicacion ?? 'Sin registrar' }}</dd></div>
                 <div><dt class="text-xs font-semibold uppercase text-slate-500">Responsable</dt><dd class="mt-1">{{ $activo->responsable?->name ?? $activo->responsable_nombre ?? 'Sin responsable' }}{{ $activo->responsable && ! $activo->responsable->activo ? ' (cuenta inactiva)' : '' }}</dd></div>

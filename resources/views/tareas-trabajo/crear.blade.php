@@ -22,7 +22,7 @@
                     <option value="">Selecciona el responsable</option>
                     @foreach($responsables as $r)<option value="{{ $r->id }}" data-procesos="{{ implode(',', $r->infraestructuras_trabajo ?? []) }}" @selected((string) old('responsable_id') === (string) $r->id)>{{ $r->name }} · {{ $r->rolDefinido()?->etiqueta() }}</option>@endforeach
                 </select>
-                <p class="ayuda">Solo personas con acceso al proceso del trabajo elegido.</p>
+                <p class="ayuda">Solo personas que trabajan en la infraestructura del trabajo elegido.</p>
                 @error('responsable_id')<p id="responsable_id-error" class="error-campo">{{ $message }}</p>@enderror
             </div>
             <x-campo name="fecha_prevista" type="date" label="Fecha prevista" required />

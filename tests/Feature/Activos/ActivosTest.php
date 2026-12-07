@@ -7,7 +7,6 @@ use App\Actions\Activos\GuardarActivo;
 use App\Actions\Seguridad\RegistrarAuditoria;
 use App\Enums\EstadoTecnico;
 use App\Models\Activo;
-use App\Models\Area;
 use App\Models\InfraestructuraCritica;
 use App\Models\User;
 use Illuminate\Auth\Access\AuthorizationException;
@@ -250,8 +249,7 @@ class ActivosTest extends TestCase
     private function infraestructuraDe(?User $titular): InfraestructuraCritica
     {
         $infraestructura = new InfraestructuraCritica;
-        $infraestructura->forceFill(['codigo' => 'INF-'.fake()->unique()->numerify('####'), 'nombre' => 'Infraestructura de prueba',
-            'area_id' => Area::factory()->create()->id, 'criticidad' => 'alta', 'estado' => 'operativa', 'supervisor_id' => $titular?->id])->save();
+        $infraestructura->forceFill(['codigo' => 'INF-'.fake()->unique()->numerify('####'), 'nombre' => 'Infraestructura de prueba', 'criticidad' => 'alta', 'estado' => 'operativa', 'supervisor_id' => $titular?->id])->save();
 
         return $infraestructura;
     }

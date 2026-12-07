@@ -70,8 +70,8 @@ class InventarioConsumoEtapa1Test extends TestCase
         $this->areaB->supervisores()->attach($this->ajeno->id);
         $this->hidro->usuarios()->attach($this->ajeno, ['activo' => true]);
         // Versión reducida: cada Supervisor es titular de una infraestructura; el Operador trabaja en la del supervisor.
-        $this->infraA = $this->crearInfraestructura($this->supervisor, ['area_id' => $this->areaA->id]);
-        $this->infraB = $this->crearInfraestructura($this->ajeno, ['area_id' => $this->areaB->id]);
+        $this->infraA = $this->crearInfraestructura($this->supervisor, []);
+        $this->infraB = $this->crearInfraestructura($this->ajeno, []);
         $this->operador->forceFill(['infraestructura_base_id' => $this->infraA->id])->save();
         (new Moneda)->forceFill(['codigo' => 'GTQ', 'nombre' => 'Quetzal', 'activo' => true, 'creado_por_id' => $this->admin->id])->save();
     }

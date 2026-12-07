@@ -83,7 +83,7 @@ class AdquisicionesEtapa2Test extends TestCase
         $this->laura = $this->crearSupervisor(['name' => 'Laura', 'area_id' => $this->areaA->id]);
         $this->carlos = User::factory()->rol('supervisor')->create(['name' => 'Carlos', 'area_id' => $this->areaA->id]);
         $this->areaA->supervisores()->attach([$this->laura->id, $this->carlos->id]);
-        $this->infra = $this->crearInfraestructura($this->laura, ['area_id' => $this->areaA->id]);
+        $this->infra = $this->crearInfraestructura($this->laura, []);
         $this->operador = $this->crearOperador($this->infra, ['area_id' => $this->areaA->id]);
         $this->auditor = User::factory()->rol('auditor')->create();
         foreach ([$this->laura, $this->carlos, $this->operador, $this->auditor] as $u) {

@@ -51,7 +51,7 @@ class FallaUpsTest extends TestCase
 
         // 1. El Administrador registra el centro de datos y designa al Supervisor.
         $dc = new InfraestructuraCritica;
-        $dc->forceFill(['codigo' => 'DC-1', 'nombre' => 'Centro de datos', 'area_id' => $area->id, 'criticidad' => 'alta', 'estado' => 'operativa',
+        $dc->forceFill(['codigo' => 'DC-1', 'nombre' => 'Centro de datos', 'criticidad' => 'alta', 'estado' => 'operativa',
             'creado_por_id' => $admin->id])->save();
         $this->actingAs($admin)->patch(route('organizacion.responsable', $dc), ['supervisor_id' => $supervisor->id])->assertSessionHasNoErrors();
         $this->assertSame($supervisor->id, (int) $dc->fresh()->supervisor_id);

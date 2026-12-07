@@ -85,7 +85,7 @@ class GestionDocumentosActivo
         }
 
         return DB::transaction(function () use ($actor, $documento, $motivo) {
-            $documento = DocumentoActivo::query()->with('activo.proceso')->lockForUpdate()->findOrFail($documento->id);
+            $documento = DocumentoActivo::query()->with('activo.infraestructura')->lockForUpdate()->findOrFail($documento->id);
             Gate::forUser($actor)->authorize('gestionarDocumentos', $documento->activo);
             if ($documento->retirado_at !== null) {
                 throw ValidationException::withMessages(['motivo_retiro' => 'El documento ya fue retirado.']);

@@ -74,7 +74,7 @@ class CrudOrganizacionFase2Test extends TestCase
     private function infraestructura(array $datos = []): InfraestructuraCritica
     {
         $this->actingAs($this->admin)->post(route('infraestructuras.store'), $datos + [
-            'codigo' => 'INF-'.Str::upper(Str::random(5)), 'nombre' => 'Subestación norte', 'area_id' => $this->areaA->id,
+            'codigo' => 'INF-'.Str::upper(Str::random(5)), 'nombre' => 'Subestación norte',
             'criticidad' => 'alta', 'estado' => 'operativa',
         ])->assertSessionHasNoErrors();
         // Versión reducida: el Supervisor del área de prueba es el titular de la infraestructura.
@@ -144,7 +144,7 @@ class CrudOrganizacionFase2Test extends TestCase
             ->assertSessionHasErrors(['infraestructura_id' => 'La infraestructura está dada de baja y no admite activos nuevos.']);
         $this->actingAs($this->admin)->get(route('activos.create'))->assertOk()->assertDontSee('Subestación norte');
         // El formulario no ofrece «Dada de baja» como estado editable.
-        $this->actingAs($this->admin)->post(route('infraestructuras.store'), ['codigo' => 'INF-X', 'nombre' => 'X', 'area_id' => $this->areaA->id,
+        $this->actingAs($this->admin)->post(route('infraestructuras.store'), ['codigo' => 'INF-X', 'nombre' => 'X',
             'criticidad' => 'alta', 'estado' => 'dada_de_baja'])->assertSessionHasErrors('estado');
 
         $this->actingAs($this->admin)->patch(route('infraestructuras.reactivar', $infra), ['motivo' => 'Se reincorpora tras la rehabilitación.'])

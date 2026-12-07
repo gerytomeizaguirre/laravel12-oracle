@@ -31,8 +31,7 @@ class PlanPanelGuiaTest extends TestCase
         $otro = User::factory()->rol('supervisor')->create(['area_id' => $area->id]);
         $financiero = User::factory()->rol('supervisor')->create();
         $financiero->forceFill(['supervisor_financiero' => true])->save();
-        $infra = fn (string $codigo, User $s) => tap(new InfraestructuraCritica, fn ($i) => $i->forceFill(['codigo' => $codigo, 'nombre' => 'Infra '.$codigo,
-            'area_id' => $area->id, 'criticidad' => 'alta', 'estado' => 'operativa', 'supervisor_id' => $s->id, 'creado_por_id' => $admin->id])->save());
+        $infra = fn (string $codigo, User $s) => tap(new InfraestructuraCritica, fn ($i) => $i->forceFill(['codigo' => $codigo, 'nombre' => 'Infra '.$codigo, 'criticidad' => 'alta', 'estado' => 'operativa', 'supervisor_id' => $s->id, 'creado_por_id' => $admin->id])->save());
         $dc = $infra('DC-1', $supervisor);
         $infra('PL-1', $otro);
         $activo = $this->activo($proceso, $this->tipo([$proceso]), ['codigo' => 'UPS-1', 'infraestructura_id' => $dc->id]);

@@ -48,17 +48,16 @@ class DemoCoberturaSeeder extends Seeder
         ] as [$codigo, $nombre, $area, $proceso, $codigoTipo, $nombreTipo, $codigoActivo]) {
             $infra = InfraestructuraCritica::query()->where('codigo', $codigo)->first() ?? tap(new InfraestructuraCritica, fn ($i) => $i->forceFill([
                 'codigo' => $codigo,
-                'nombre' => $nombre.' (demo)', 'area_id' => $area->id, 'ubicacion' => 'Zona académica de demostración',
+                'nombre' => $nombre.' (demo)', 'ubicacion' => 'Zona académica de demostración',
                 'descripcion' => 'Infraestructura ficticia para SIGO', 'criticidad' => 'media', 'estado' => 'operativa', 'creado_por_id' => $admin->id,
                 // Versión reducida: cada infraestructura tiene un Supervisor titular.
                 'supervisor_id' => $area->is($areaC) ? $supervisor->id : $carlos->id,
             ])->save());
             $tipo = TipoActivo::query()->where('codigo', $codigoTipo)->first()
                 ?? tap(new TipoActivo, fn ($t) => $t->forceFill(['codigo' => $codigoTipo, 'nombre' => $nombreTipo.' (demo)', 'activo' => true])->save());
-            $tipo->procesos()->syncWithoutDetaching([$proceso->id => ['activo' => true]]);
             Activo::query()->where('codigo', $codigoActivo)->first() ?? tap(new Activo, fn ($a) => $a->forceFill([
                 'codigo' => $codigoActivo,
-                'nombre' => $nombreTipo.' de demostración', 'proceso_id' => $proceso->id, 'tipo_activo_id' => $tipo->id,
+                'nombre' => $nombreTipo.' de demostración', 'tipo_activo_id' => $tipo->id,
                 'infraestructura_id' => $infra->id, 'ubicacion' => $infra->ubicacion, 'estado_tecnico' => 'operativo',
                 'activo' => true, 'descripcion' => 'Equipo ficticio de infraestructura crítica',
             ])->save());

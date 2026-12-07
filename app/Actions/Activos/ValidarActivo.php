@@ -11,8 +11,8 @@ use Illuminate\Support\Facades\Date;
 use Illuminate\Validation\Rule;
 
 /**
- * Reglas de forma compartidas por el Form Request y la acción. La coherencia proceso–subárea–tipo
- * se comprueba después, en la acción, con las filas bloqueadas.
+ * Reglas compartidas por el Form Request y la acción. La vigencia de las
+ * referencias se comprueba en la acción con las filas bloqueadas.
  */
 class ValidarActivo
 {
@@ -56,9 +56,9 @@ class ValidarActivo
             'activo' => $actual ? ['prohibited'] : ['required', 'boolean'],
             'nombre' => ['required', 'string', 'max:150'],
             'tipo_activo_id' => ['required', 'integer', 'min:1'],
-            'proceso_id' => ['required', 'integer', 'min:1'],
-            'subarea_id' => ['nullable', 'integer', 'min:1'],
-            'infraestructura_id' => ['nullable', 'integer', 'min:1'],
+            'proceso_id' => ['prohibited'],
+            'subarea_id' => ['prohibited'],
+            'infraestructura_id' => ['required', 'integer', 'min:1'],
             'ubicacion' => ['nullable', 'string', 'max:200'],
             'marca' => ['nullable', 'string', 'max:100'],
             'modelo' => ['nullable', 'string', 'max:100'],

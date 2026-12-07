@@ -91,7 +91,7 @@ class MiJornadaController extends Controller
             ->where('inicio', '<', now(Zona::ZONA)->setDateFrom($hasta)->addDay()->startOfDay()->utc())
             ->when($filtros['usuario_id'] ?? null, fn (Builder $q, $u) => $q->where('user_id', (int) $u));
         $registros = $base()->when(($filtros['estado'] ?? 'vigentes') === 'anulados', fn (Builder $q) => $q->whereNotNull('anulado_at'), fn (Builder $q) => $q->vigentes())
-            ->with(['usuario:id,name', 'tarea:id,descripcion', 'mantenimiento:id,codigo,nombre,activo_id', 'mantenimiento.activo:id,codigo,proceso_id', 'mantenimiento.activo.proceso:id,area_id',
+            ->with(['usuario:id,name', 'tarea:id,descripcion', 'mantenimiento:id,codigo,nombre,activo_id', 'mantenimiento.activo:id,codigo,infraestructura_id', 'mantenimiento.activo.infraestructura:id,codigo,nombre',
                 'tarea.proyectoInfraestructura:id,codigo', 'anuladoPor:id,name'])
             ->latest('inicio')->paginate(30)->withQueryString();
 

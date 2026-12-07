@@ -27,12 +27,10 @@ class FallaInfraestructuraController extends Controller
     public function create(Request $request, InfraestructuraCritica $infraestructura): View
     {
         Gate::authorize('reportarFalla', $infraestructura);
-        $procesos = $this->contexto->procesos($request->user(), $infraestructura);
 
         return view('infraestructuras.reportar-falla', [
-            'infraestructura' => $infraestructura->load(['area:id,nombre', 'subarea:id,nombre']),
-            'procesos' => $procesos,
-            'activos' => $this->contexto->activos($request->user(), $infraestructura, $procesos),
+            'infraestructura' => $infraestructura,
+            'activos' => $this->contexto->activos($request->user(), $infraestructura),
             'token' => (string) Str::uuid(),
         ]);
     }
@@ -41,8 +39,7 @@ class FallaInfraestructuraController extends Controller
     {
         $actor = $request->user();
         $v = $request->validated();
-        $procesos = $this->contexto->procesos($actor, $infraestructura);
-        $activo = $v['activo_id'] !== null ? $this->contexto->activos($actor, $infraestructura, $procesos)->firstWhere('id', (int) $v['activo_id']) : null;
+        $activo = $v['activo_id'] !== null ? $this->contexto->activos($actor, $infraestructura)->firstWhere('id', (int) $v['activo_id']) : null;
         if ($activo === null) {
             throw ValidationException::withMessages(['activo_id' => 'Selecciona el activo de esta infraestructura que presenta la falla.']);
         }

@@ -10,7 +10,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
-/** Área → Subárea (opcional) → Infraestructura crítica → Activos. */
+/** Infraestructura crítica con Supervisor titular y activos propios. */
 class InfraestructuraCritica extends Model
 {
     protected $table = 'infraestructuras_criticas';
@@ -20,16 +20,6 @@ class InfraestructuraCritica extends Model
     protected function casts(): array
     {
         return ['criticidad' => Criticidad::class, 'estado' => EstadoInfraestructura::class];
-    }
-
-    public function area(): BelongsTo
-    {
-        return $this->belongsTo(Area::class);
-    }
-
-    public function subarea(): BelongsTo
-    {
-        return $this->belongsTo(Subarea::class);
     }
 
     /** Supervisor titular (versión reducida): responsable único de la infraestructura. */
@@ -54,8 +44,8 @@ class InfraestructuraCritica extends Model
     }
 
     /**
-     * Administrador y Auditor: todas. Supervisor: áreas a cargo. Operador: las que contienen activos de sus procesos
-     * asignados. Conocer el ID no da acceso.
+     * El alcance se determina por la responsabilidad o el trabajo en la
+     * infraestructura. Conocer un ID no concede acceso.
      */
     public function scopeVisiblePara(Builder $consulta, User $actor): Builder
     {

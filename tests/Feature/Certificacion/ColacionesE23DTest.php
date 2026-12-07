@@ -31,7 +31,7 @@ class ColacionesE23DTest extends TestCase
             $this->gestorContractual = User::factory()->rol('supervisor')->create();
             $infraestructura = new InfraestructuraCritica;
             $infraestructura->forceFill(['codigo' => 'COL-INF', 'nombre' => 'Infraestructura de colaciones', 'criticidad' => 'alta', 'estado' => 'operativa',
-                'supervisor_id' => $this->gestorContractual->id, 'area_id' => Area::factory()->create()->id])->save();
+                'supervisor_id' => $this->gestorContractual->id])->save();
         }
 
         return app(GestionProveedores::class)->crear($this->gestorContractual, [

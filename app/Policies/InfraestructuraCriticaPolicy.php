@@ -6,7 +6,6 @@ use App\Enums\EstadoInfraestructura;
 use App\Models\InfraestructuraCritica;
 use App\Models\Ticket;
 use App\Models\User;
-use App\Queries\Activos\ContextoFallaInfraestructura;
 
 /** Consulta: alcance de InfraestructuraCritica::visiblePara. Registro y edición: administración de activos. */
 class InfraestructuraCriticaPolicy
@@ -37,11 +36,11 @@ class InfraestructuraCriticaPolicy
         return $this->update($actor, $infraestructura);
     }
 
-    /** Fase 2: reportar una falla genera un ticket M7; exige poder registrar tickets en un proceso de la infraestructura. */
+    /** Reportar una falla genera un ticket de la infraestructura: quien la ve y registra tickets, si está vigente. */
     public function reportarFalla(User $actor, InfraestructuraCritica $infraestructura): bool
     {
         return $this->view($actor, $infraestructura) && $actor->can('create', Ticket::class)
-            && app(ContextoFallaInfraestructura::class)->procesos($actor, $infraestructura)->isNotEmpty();
+            && $infraestructura->estado !== EstadoInfraestructura::DadaDeBaja;
     }
 
     public function reactivar(User $actor, InfraestructuraCritica $infraestructura): bool

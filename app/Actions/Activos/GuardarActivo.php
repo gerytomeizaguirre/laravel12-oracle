@@ -6,8 +6,6 @@ use App\Actions\Seguridad\RegistrarAuditoria;
 use App\Enums\EstadoInfraestructura;
 use App\Models\Activo;
 use App\Models\InfraestructuraCritica;
-use App\Models\Proceso;
-use App\Models\Subarea;
 use App\Models\TipoActivo;
 use App\Models\User;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -19,11 +17,8 @@ use Illuminate\Validation\ValidationException;
 /**
  * Alta/edición atómica de un activo individual.
  *
- * Bloqueos (orden global de M3): activo → proceso(s) por id → [reglas, órdenes y recursos que lo referencian]
- * → subárea → tipo → relación proceso–tipo → responsable. CambiarAplicabilidad usa el mismo orden (proceso → tipo → relación), así que crear un
- * activo y retirar la aplicabilidad de su combinación se serializan en la fila del proceso. Las
- * reglas de vigencia se aplican solo a lo que cambia: una referencia que ya tenía el activo puede
- * conservarse aunque luego se haya desactivado (historia), pero nunca asignarse de nuevo.
+ * Bloquea el activo, la infraestructura y el tipo antes de comprobar su vigencia.
+ * Las referencias históricas pueden conservarse al editar, pero no asignarse de nuevo.
  */
 class GuardarActivo
 {
@@ -48,33 +43,9 @@ class GuardarActivo
         $normalizados = ValidarActivo::normalizar($datos);
         $v = Validator::make($normalizados, ValidarActivo::reglasActivo($actual, $normalizados), ValidarActivo::mensajes())->validate();
 
-        $procesoId = (int) $v['proceso_id'];
-        $subareaId = isset($v['subarea_id']) ? (int) $v['subarea_id'] : null;
         $tipoId = (int) $v['tipo_activo_id'];
-        // Comparaciones con (int): no depender de cómo devuelve enteros el driver (SQLite/MySQL).
-        $mismoProceso = $actual && (int) $actual->proceso_id === $procesoId;
-
-        $ids = collect([$procesoId, $actual?->proceso_id])->filter()->unique()->sort()->values();
-        $procesos = Proceso::query()->whereKey($ids->all())->orderBy('id')->lockForUpdate()->get()->keyBy('id');
-        $proceso = $procesos->get($procesoId);
-        if (! $proceso || (! $mismoProceso && ! $proceso->activo)) {
-            throw ValidationException::withMessages(['proceso_id' => 'Selecciona un proceso activo.']);
-        }
-
-        if ($subareaId !== null) {
-            $subarea = Subarea::query()->lockForUpdate()->find($subareaId);
-            // Una subárea de otro proceso se rechaza siempre, también si el ID se manipuló.
-            if (! $subarea || (int) $subarea->proceso_id !== (int) $proceso->id) {
-                throw ValidationException::withMessages(['subarea_id' => 'La subárea seleccionada no pertenece al proceso elegido.']);
-            }
-            $conserva = $mismoProceso && (int) $actual->subarea_id === $subareaId;
-            if (! $conserva && (! $subarea->activo || ! $proceso->activo)) {
-                throw ValidationException::withMessages(['subarea_id' => 'Selecciona una subárea activa de un proceso activo, o deja el activo sin subárea.']);
-            }
-        }
-
         $tipo = TipoActivo::query()->lockForUpdate()->find($tipoId);
-        $conservaTipo = $mismoProceso && (int) $actual->tipo_activo_id === $tipoId;
+        $conservaTipo = $actual && (int) $actual->tipo_activo_id === $tipoId;
         if (! $tipo) {
             throw ValidationException::withMessages(['tipo_activo_id' => 'Selecciona un tipo de activo válido.']);
         }
@@ -82,49 +53,25 @@ class GuardarActivo
             if (! $tipo->activo) {
                 throw ValidationException::withMessages(['tipo_activo_id' => 'Selecciona un tipo de activo activo.']);
             }
-            // Lectura con bloqueo: con REPEATABLE READ una lectura normal podría usar la instantánea tomada
-            // antes de esperar el bloqueo del proceso y no ver un retiro recién confirmado.
-            $aplicable = (bool) DB::table('proceso_tipo_activo')->where('proceso_id', $proceso->id)
-                ->where('tipo_activo_id', $tipo->id)->lockForUpdate()->value('activo');
-            if (! $aplicable) {
-                throw ValidationException::withMessages(['tipo_activo_id' => "El tipo {$tipo->codigo} no está habilitado para el proceso {$proceso->codigo}. El administrador puede habilitarlo desde la ficha del tipo."]);
-            }
         }
 
         if (isset($v['responsable_id'])) {
             User::query()->whereKey($v['responsable_id'])->lockForUpdate()->first();
         }
 
-        // Infraestructura crítica: debe pertenecer al área del proceso y, si tiene subárea, coincidir con ella.
-        // Fase 1 (Organización → Área → Subárea → Infraestructura → Activo): es obligatoria para los activos nuevos de un
-        // proceso con área y no se retira de un activo que ya la tiene. Los históricos sin infraestructura (o de procesos
-        // sin área, que no admiten infraestructura) conservan su vínculo; el proceso sigue siendo el control de acceso.
-        $infraestructuraId = isset($v['infraestructura_id']) ? (int) $v['infraestructura_id'] : null;
-        if ($infraestructuraId === null && (($actual === null && $proceso->area_id !== null) || $actual?->infraestructura_id !== null)) {
-            throw ValidationException::withMessages(['infraestructura_id' => 'Selecciona la infraestructura crítica a la que pertenece el activo.']);
+        $infraestructuraId = (int) $v['infraestructura_id'];
+        $infraestructura = InfraestructuraCritica::query()->visiblePara($actor)->lockForUpdate()->find($infraestructuraId);
+        if (! $infraestructura) {
+            throw ValidationException::withMessages(['infraestructura_id' => 'Selecciona una infraestructura autorizada.']);
         }
-        if ($infraestructuraId !== null) {
-            $infraestructura = InfraestructuraCritica::query()->lockForUpdate()->find($infraestructuraId);
-            if (! $infraestructura || $proceso->area_id === null || (int) $infraestructura->area_id !== (int) $proceso->area_id) {
-                throw ValidationException::withMessages(['infraestructura_id' => 'La infraestructura seleccionada no pertenece al área del proceso elegido.']);
-            }
-            if ($infraestructura->estado === EstadoInfraestructura::DadaDeBaja && (int) $actual?->infraestructura_id !== $infraestructura->id) {
-                throw ValidationException::withMessages(['infraestructura_id' => 'La infraestructura está dada de baja y no admite activos nuevos.']);
-            }
-            if ($infraestructura->subarea_id !== null) {
-                $subInfra = Subarea::query()->find($infraestructura->subarea_id);
-                if (($subareaId !== null && $subareaId !== (int) $infraestructura->subarea_id)
-                    || ! $subInfra || (int) $subInfra->proceso_id !== (int) $proceso->id) {
-                    throw ValidationException::withMessages(['infraestructura_id' => 'La infraestructura pertenece a otra subárea o a otro proceso.']);
-                }
-                $subareaId = (int) $infraestructura->subarea_id;
-            }
+        if ($infraestructura->estado === EstadoInfraestructura::DadaDeBaja && (int) $actual?->infraestructura_id !== $infraestructuraId) {
+            throw ValidationException::withMessages(['infraestructura_id' => 'La infraestructura está dada de baja y no admite activos nuevos.']);
         }
 
         $activo = $actual ?? new Activo;
         $antes = $activo->getAttributes();
         $activo->forceFill([
-            'nombre' => $v['nombre'], 'tipo_activo_id' => $tipo->id, 'proceso_id' => $proceso->id, 'subarea_id' => $subareaId,
+            'nombre' => $v['nombre'], 'tipo_activo_id' => $tipo->id,
             'infraestructura_id' => $infraestructuraId,
             'ubicacion' => $v['ubicacion'] ?? null, 'marca' => $v['marca'] ?? null, 'modelo' => $v['modelo'] ?? null,
             'numero_serie' => $v['numero_serie'] ?? null, 'descripcion' => $v['descripcion'] ?? null,
@@ -141,7 +88,7 @@ class GuardarActivo
 
         if ($cambios !== []) {
             $valores = [];
-            foreach (array_intersect($cambios, ['codigo', 'activo', 'tipo_activo_id', 'proceso_id', 'subarea_id', 'estado_tecnico', 'fecha_puesta_servicio', 'responsable_id']) as $campo) {
+            foreach (array_intersect($cambios, ['codigo', 'activo', 'tipo_activo_id', 'infraestructura_id', 'estado_tecnico', 'fecha_puesta_servicio', 'responsable_id']) as $campo) {
                 $despues = $activo->getAttributes()[$campo] ?? null;
                 $valores[$campo] = ['antes' => $antes[$campo] ?? null, 'despues' => $despues];
             }

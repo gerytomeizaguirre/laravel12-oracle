@@ -23,14 +23,14 @@ class InformeActivo
     /** @return array<string, mixed> */
     public function datos(User $actor, Activo $activo): array
     {
-        $activo->loadMissing(['tipo:id,codigo,nombre', 'proceso:id,codigo,nombre,area_id', 'proceso.area:id,nombre', 'subarea:id,codigo,nombre',
+        $activo->loadMissing(['tipo:id,codigo,nombre',
             'responsable:id,name', 'infraestructura:id,codigo,nombre']);
         $hasta = CarbonImmutable::now(Zona::ZONA);
         $desde = $hasta->subYear()->addDay();
         [$inicioUtc, $finUtc] = [$desde->startOfDay()->utc(), $hasta->addDay()->startOfDay()->utc()];
 
         $confiabilidad = collect(app(CatalogoReportes::class)->obtener('confiabilidad')?->filas($actor,
-            new FiltrosReporte('periodo', $desde->toDateString(), $hasta->toDateString(), null, $activo->proceso), 0, 500) ?? [])
+            new FiltrosReporte('periodo', $desde->toDateString(), $hasta->toDateString(), $activo->infraestructura), 0, 500) ?? [])
             ->firstWhere('codigo', $activo->codigo);
 
         return [

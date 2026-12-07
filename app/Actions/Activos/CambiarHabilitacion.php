@@ -3,9 +3,9 @@
 namespace App\Actions\Activos;
 
 use App\Actions\Seguridad\RegistrarAuditoria;
+use App\Enums\EstadoInfraestructura;
 use App\Models\Activo;
-use App\Models\Proceso;
-use App\Models\Subarea;
+use App\Models\InfraestructuraCritica;
 use App\Models\TipoActivo;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
@@ -14,7 +14,7 @@ use Illuminate\Validation\ValidationException;
 
 /**
  * Activa o desactiva administrativamente un tipo o un activo. Nunca borra: los activos conservan su
- * tipo, proceso y subárea. No modifica el estado técnico (un equipo averiado puede seguir activo).
+ * tipo e infraestructura. No modifica el estado técnico.
  */
 class CambiarHabilitacion
 {
@@ -26,10 +26,9 @@ class CambiarHabilitacion
             Gate::forUser($actor)->authorize('update', $ficha);
             $ficha = $ficha->newQuery()->lockForUpdate()->findOrFail($ficha->id);
             if ($activo && $ficha instanceof Activo) {
-                $proceso = Proceso::query()->lockForUpdate()->findOrFail($ficha->proceso_id);
-                $subarea = $ficha->subarea_id ? Subarea::query()->lockForUpdate()->findOrFail($ficha->subarea_id) : null;
-                if (! $proceso->activo || ($subarea && ! $subarea->activo)) {
-                    throw ValidationException::withMessages(['estado' => 'Activa primero el proceso y la subárea del activo, o cámbialo a uno vigente desde Editar.']);
+                $infraestructura = InfraestructuraCritica::query()->lockForUpdate()->findOrFail($ficha->infraestructura_id);
+                if ($infraestructura->estado === EstadoInfraestructura::DadaDeBaja) {
+                    throw ValidationException::withMessages(['estado' => 'Reactiva primero la infraestructura del activo.']);
                 }
             }
             if ($ficha->activo === $activo) {

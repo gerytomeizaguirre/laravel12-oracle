@@ -319,7 +319,6 @@ class DemoAmpliacionSeeder extends Seeder
     {
         $tipo = TipoActivo::query()->where('codigo', $codigo)->first()
             ?? tap(new TipoActivo, fn ($t) => $t->forceFill(['codigo' => $codigo, 'nombre' => $nombre, 'activo' => true])->save());
-        $tipo->procesos()->syncWithoutDetaching([$proceso->id => ['activo' => true]]);
 
         return $tipo;
     }
@@ -327,7 +326,7 @@ class DemoAmpliacionSeeder extends Seeder
     private function infraestructura(string $codigo, string $nombre, Area $area, string $ubicacion, string $criticidad): InfraestructuraCritica
     {
         return InfraestructuraCritica::query()->where('codigo', $codigo)->first()
-            ?? tap(new InfraestructuraCritica, fn ($i) => $i->forceFill(['codigo' => $codigo, 'nombre' => $nombre, 'area_id' => $area->id,
+            ?? tap(new InfraestructuraCritica, fn ($i) => $i->forceFill(['codigo' => $codigo, 'nombre' => $nombre,
                 'ubicacion' => $ubicacion, 'descripcion' => 'Infraestructura demostrativa', 'criticidad' => $criticidad, 'estado' => 'operativa',
                 'creado_por_id' => $this->admin->id, 'supervisor_id' => $this->carlos->id])->save());
     }
@@ -335,7 +334,7 @@ class DemoAmpliacionSeeder extends Seeder
     private function activo(string $codigo, string $nombre, Proceso $proceso, TipoActivo $tipo, InfraestructuraCritica $infra): Activo
     {
         return Activo::query()->where('codigo', $codigo)->first()
-            ?? tap(new Activo, fn ($a) => $a->forceFill(['codigo' => $codigo, 'nombre' => $nombre, 'proceso_id' => $proceso->id, 'tipo_activo_id' => $tipo->id,
+            ?? tap(new Activo, fn ($a) => $a->forceFill(['codigo' => $codigo, 'nombre' => $nombre, 'tipo_activo_id' => $tipo->id,
                 'infraestructura_id' => $infra->id, 'ubicacion' => $infra->ubicacion, 'estado_tecnico' => 'operativo', 'activo' => true,
                 'descripcion' => 'Activo demostrativo'])->save());
     }

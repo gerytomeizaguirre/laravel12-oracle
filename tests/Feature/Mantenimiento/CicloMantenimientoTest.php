@@ -63,7 +63,7 @@ class CicloMantenimientoTest extends TestCase
         $elec->usuarios()->attach($this->operador, ['activo' => true]);
         $hidro->usuarios()->attach($this->ajeno, ['activo' => true]);
         $infra = new InfraestructuraCritica;
-        $infra->forceFill(['codigo' => 'DC-1', 'nombre' => 'Centro de datos', 'area_id' => $area->id, 'criticidad' => 'alta', 'estado' => 'operativa',
+        $infra->forceFill(['codigo' => 'DC-1', 'nombre' => 'Centro de datos', 'criticidad' => 'alta', 'estado' => 'operativa',
             'creado_por_id' => $admin->id])->save();
         $this->activo = $this->activo($elec, $this->tipo([$elec]), ['codigo' => 'UPS-1', 'infraestructura_id' => $infra->id]);
     }

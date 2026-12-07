@@ -10,22 +10,6 @@
             <div><p class="mb-2 text-sm font-medium">Código</p><p class="font-mono">{{ $infraestructura->codigo }}</p></div>
         @endif
         <x-campo name="nombre" label="Nombre" :value="$infraestructura->nombre" maxlength="150" required />
-        <div>
-            <label for="area_id" class="mb-2 block text-sm font-medium">Área</label>
-            <select id="area_id" name="area_id" class="campo" required data-filtra-subareas-area="subarea_id" @error('area_id') aria-invalid="true" aria-describedby="area_id-error" @enderror>
-                <option value="">Selecciona un área</option>
-                @foreach($areas as $area)<option value="{{ $area->id }}" @selected((string) old('area_id', $infraestructura->area_id) === (string) $area->id)>{{ $area->nombre }}</option>@endforeach
-            </select>
-            @error('area_id')<p id="area_id-error" class="mt-2 text-sm text-red-700">{{ $message }}</p>@enderror
-        </div>
-        <div>
-            <label for="subarea_id" class="mb-2 block text-sm font-medium">Subárea (opcional)</label>
-            <select id="subarea_id" name="subarea_id" class="campo" @error('subarea_id') aria-invalid="true" aria-describedby="subarea_id-error" @enderror>
-                <option value="">Sin subárea</option>
-                @foreach($subareas as $s)<option value="{{ $s->id }}" data-area="{{ $s->proceso?->area_id }}" @selected((string) old('subarea_id', $infraestructura->subarea_id) === (string) $s->id)>{{ $s->nombre }} ({{ $s->proceso?->nombre }})</option>@endforeach
-            </select>
-            @error('subarea_id')<p id="subarea_id-error" class="mt-2 text-sm text-red-700">{{ $message }}</p>@enderror
-        </div>
         <x-campo name="ubicacion" label="Ubicación" :value="$infraestructura->ubicacion" maxlength="200" />
         <div class="grid grid-cols-2 gap-4">
             <div>

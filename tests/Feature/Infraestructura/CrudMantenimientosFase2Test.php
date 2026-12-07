@@ -49,7 +49,7 @@ class CrudMantenimientosFase2Test extends TestCase
         $elec->usuarios()->attach($this->operador, ['activo' => true]);
         $hidro->usuarios()->attach($this->ajeno, ['activo' => true]);
         $infra = new InfraestructuraCritica;
-        $infra->forceFill(['codigo' => 'INF-1', 'nombre' => 'Planta', 'area_id' => $area->id, 'criticidad' => 'alta', 'estado' => 'operativa',
+        $infra->forceFill(['codigo' => 'INF-1', 'nombre' => 'Planta', 'criticidad' => 'alta', 'estado' => 'operativa',
             'creado_por_id' => $this->admin->id])->save();
         $this->activo = $this->activo($elec, $tipo, ['codigo' => 'PLT-1', 'infraestructura_id' => $infra->id]);
     }

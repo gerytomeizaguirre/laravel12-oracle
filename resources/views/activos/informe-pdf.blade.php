@@ -34,8 +34,7 @@
     <h2>Ficha técnica</h2>
     <table class="ficha">
         <tr><td class="et">Tipo</td><td>{{ $activo->tipo?->nombre }}</td><td class="et">Estado técnico</td><td>{{ $activo->estado_tecnico?->etiqueta() ?? $activo->estado_tecnico }}</td></tr>
-        <tr><td class="et">Proceso</td><td>{{ $activo->proceso?->nombre }}</td><td class="et">Área</td><td>{{ $activo->proceso?->area?->nombre }}</td></tr>
-        <tr><td class="et">Subárea</td><td>{{ $activo->subarea?->nombre ?? '—' }}</td><td class="et">Ubicación</td><td>{{ $activo->ubicacion ?? '—' }}</td></tr>
+        <tr><td class="et">Infraestructura</td><td>{{ $activo->infraestructura?->nombre }}</td><td class="et">Ubicación</td><td>{{ $activo->ubicacion ?? '—' }}</td></tr>
         <tr><td class="et">Marca / modelo</td><td>{{ trim(($activo->marca ?? '').' '.($activo->modelo ?? '')) ?: '—' }}</td><td class="et">N.º de serie</td><td>{{ $activo->numero_serie ?? '—' }}</td></tr>
         <tr><td class="et">Responsable</td><td>{{ $activo->responsable?->name ?? '—' }}</td><td class="et">Infraestructura</td><td>{{ $activo->infraestructura ? $activo->infraestructura->codigo.' · '.$activo->infraestructura->nombre : '—' }}</td></tr>
         <tr><td class="et">Habilitado</td><td>{{ $activo->activo ? 'Sí' : 'No' }}</td><td class="et">Plan preventivo</td><td>{{ $sinPlan ? 'Sin plan preventivo' : 'Cubierto' }}</td></tr>

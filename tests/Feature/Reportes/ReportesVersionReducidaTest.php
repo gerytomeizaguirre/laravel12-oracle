@@ -133,7 +133,7 @@ class ReportesVersionReducidaTest extends TestCase
             $this->actingAs($this->admin)->get(route('reportes.index', $base + $q))->assertSessionHasErrors('filtros');
         }
         // Un Supervisor no amplía su alcance con una infraestructura ajena.
-        $ajena = $this->crearInfraestructura(null, ['area_id' => $this->otra->id]);
+        $ajena = $this->crearInfraestructura(null, []);
         $this->actingAs($this->supervisor)->get(route('reportes.index', $base + $this->consulta(['infraestructura' => $ajena->id])))->assertSessionHasErrors('filtros');
         $this->actingAs($this->supervisor)->get($this->exportar('xlsx', ['infraestructura' => $ajena->id]))->assertSessionHasErrors('filtros');
     }

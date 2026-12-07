@@ -52,7 +52,7 @@ class MantenimientoController extends Controller
                 ->orWhereHas('activo', fn ($a) => $a->where('nombre', 'like', '%'.$v.'%')->orWhere('codigo', 'like', '%'.$v.'%'))));
 
         return view('mantenimientos.index', [
-            'mantenimientos' => $consulta->with(['activo:id,codigo,nombre,infraestructura_id,proceso_id,activo', 'activo.proceso:id,area_id,activo', 'activo.infraestructura:id,codigo,nombre', 'responsable:id,name'])
+            'mantenimientos' => $consulta->with(['activo:id,codigo,nombre,infraestructura_id,activo', 'activo.infraestructura:id,codigo,nombre', 'responsable:id,name'])
                 ->withCount(['tareas', 'tareas as tareas_completadas_count' => fn ($q) => $q->where('estado', EstadoTareaTrabajo::Completada->value)])
                 ->orderByRaw("case estado when 'en_ejecucion' then 0 when 'programado' then 1 else 2 end")->orderBy('fecha_programada')
                 ->paginate(20)->withQueryString(),
@@ -69,7 +69,7 @@ class MantenimientoController extends Controller
         if ($tipo === null) {
             return view('mantenimientos.elegir-tipo', ['activo' => (int) $request->query('activo') ?: null]);
         }
-        $activos = Activo::query()->where('activo', true)->visiblePara($actor)->with(['proceso:id,area_id,codigo', 'infraestructura:id,nombre'])
+        $activos = Activo::query()->where('activo', true)->visiblePara($actor)->with('infraestructura:id,nombre')
             ->orderBy('codigo')->get()->filter(fn ($a) => $actor->can('gestionaActivo', [Mantenimiento::class, $a]))->values();
 
         return view('mantenimientos.formulario', [
@@ -106,7 +106,7 @@ class MantenimientoController extends Controller
     {
         Gate::authorize('view', $mantenimiento);
         $actor = $request->user();
-        $mantenimiento->load(['activo.infraestructura:id,codigo,nombre', 'activo.proceso:id,codigo,nombre,area_id', 'activo.proceso.area:id,nombre',
+        $mantenimiento->load(['activo.infraestructura:id,codigo,nombre',
             'supervisor:id,name', 'responsable:id,name', 'eliminadoPor:id,name', 'eventos.usuario:id,name',
             'reportePublico:id,codigo,estado']);
         $tareas = $mantenimiento->tareas()->withTrashed()->with(['responsable:id,name', 'operadores:id,name'])->orderBy('fecha_prevista')->orderBy('id')->get();

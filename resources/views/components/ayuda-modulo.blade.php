@@ -16,7 +16,7 @@
             'Registrar el mantenimiento, su responsable, fecha y, si aplica, el plan del catálogo.',
             'Agregar las tareas que debe cumplir el responsable; la columna «Tareas» muestra cuántas lleva.',
             'Completar el permiso de trabajo cuando el activo lo exige y seguir el plazo SLA de los correctivos.']],
-        'activos.index' => ['Activos', 'Equipos individuales con su tipo, proceso, ubicación y estado técnico.', [
+        'activos.index' => ['Activos', 'Equipos individuales con su tipo, infraestructura, ubicación y estado técnico.', [
             'Alta de activos dentro de una infraestructura, con su tipo.',
             'Consultar su historial técnico, documentos y QR.']],
         'tipos-activo.index' => ['Tipos de activo', 'Clasificación de los equipos y en qué procesos puede usarse cada tipo.', [

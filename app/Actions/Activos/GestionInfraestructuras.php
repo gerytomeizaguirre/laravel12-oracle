@@ -5,7 +5,6 @@ namespace App\Actions\Activos;
 use App\Actions\Seguridad\RegistrarAuditoria;
 use App\Enums\EstadoInfraestructura;
 use App\Enums\EstadoMantenimiento;
-use App\Models\Area;
 use App\Models\InfraestructuraCritica;
 use App\Models\Mantenimiento;
 use App\Models\User;
@@ -49,9 +48,6 @@ class GestionInfraestructuras
         return DB::transaction(function () use ($actor, $infraestructura, $motivo) {
             $actual = InfraestructuraCritica::query()->lockForUpdate()->findOrFail($infraestructura->id);
             Gate::forUser($actor)->authorize('reactivar', $actual);
-            if (! Area::query()->whereKey($actual->area_id)->where('activo', true)->exists()) {
-                throw ValidationException::withMessages(['motivo' => 'Activa primero el área de la infraestructura.']);
-            }
             $actual->forceFill(['estado' => EstadoInfraestructura::Operativa])->save();
             $this->auditoria->registrarInfraestructura('infraestructura.reactivada', $actual, $actor, ['estado', 'motivo'],
                 ['estado' => ['antes' => EstadoInfraestructura::DadaDeBaja->value, 'despues' => EstadoInfraestructura::Operativa->value], 'motivo' => $motivo]);

@@ -56,7 +56,7 @@ class DemoAgendaSeeder extends Seeder
         $ejecutores = User::query()->where('activo', true)->where('email', 'like', '%@demo.sigo')
             ->whereIn('rol', ['operador', 'supervisor'])->orderBy('id')->get();
         $supervisores = $ejecutores->where('rol', 'supervisor')->values();
-        $activos = Activo::query()->with('proceso')->where('activo', true)->orderBy('id')->get();
+        $activos = Activo::query()->where('activo', true)->orderBy('id')->get();
 
         foreach ($ejecutores as $indice => $ejecutor) {
             // Un activo de una infraestructura donde trabaja el ejecutor (la suya si es Supervisor) que gestione algún Supervisor.

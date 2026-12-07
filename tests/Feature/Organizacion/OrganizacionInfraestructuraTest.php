@@ -75,7 +75,7 @@ class OrganizacionInfraestructuraTest extends TestCase
     private function infraestructura(string $codigo, Area $area): InfraestructuraCritica
     {
         $i = new InfraestructuraCritica;
-        $i->forceFill(['codigo' => $codigo, 'nombre' => 'Infraestructura '.$codigo, 'area_id' => $area->id, 'criticidad' => 'alta', 'estado' => 'operativa'])->save();
+        $i->forceFill(['codigo' => $codigo, 'nombre' => 'Infraestructura '.$codigo, 'criticidad' => 'alta', 'estado' => 'operativa'])->save();
 
         return $i;
     }

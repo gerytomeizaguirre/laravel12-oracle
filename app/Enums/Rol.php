@@ -34,7 +34,7 @@ enum Rol: string
         'mantenimiento.gestionar' => 'Crear, editar, activar y desactivar planes preventivos (solo Supervisor: procesos asignados de sus áreas a cargo; B-30)',
         'tickets.consultar' => 'Consultar tickets del alcance autorizado',
         'tickets.registrar' => 'Reportar fallas o solicitudes en procesos autorizados',
-        'tickets.gestionar' => 'Clasificar y asignar tickets del área y proceso autorizados (solo Supervisor; B-22)',
+        'tickets.gestionar' => 'Clasificar y asignar tickets de sus infraestructuras (solo Supervisor; B-22)',
         'proyectos.consultar' => 'Consultar proyectos del alcance autorizado (Operador: solo los que coordina)',
         'proyectos.gestionar' => 'Registrar proyectos, editar su alcance y planificarlos mientras la orden central está en borrador (solo Supervisor: en sus áreas a cargo; B-30)',
         'proveedores.consultar' => 'Consultar el catálogo institucional de proveedores',

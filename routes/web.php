@@ -122,8 +122,6 @@ Route::middleware('cuenta.privada')->group(function () {
                 Route::put('/{tipo}', 'update')->name('update');
                 Route::patch('/{tipo}/activar', 'activar')->name('activar');
                 Route::patch('/{tipo}/desactivar', 'desactivar')->name('desactivar');
-                Route::post('/{tipo}/procesos', 'aplicar')->name('procesos.aplicar');
-                Route::patch('/{tipo}/procesos/{proceso}/retirar', 'retirar')->name('procesos.retirar');
             });
 
         Route::middleware('can:viewAny,'.Activo::class)->prefix('activos')->name('activos.')

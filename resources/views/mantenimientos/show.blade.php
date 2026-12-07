@@ -55,7 +55,6 @@
             <dl class="mt-4 grid gap-4 text-sm sm:grid-cols-3">
                 <div><dt class="text-xs font-semibold uppercase text-slate-500">Activo</dt><dd class="mt-1"><a class="enlace" href="{{ route('activos.show', $m->activo) }}">{{ $m->activo->codigo }} · {{ $m->activo->nombre }}</a></dd></div>
                 <div><dt class="text-xs font-semibold uppercase text-slate-500">Infraestructura</dt><dd class="mt-1">{{ $m->activo->infraestructura?->nombre ?? '—' }}</dd></div>
-                <div><dt class="text-xs font-semibold uppercase text-slate-500">Área</dt><dd class="mt-1">{{ $m->activo->proceso?->area?->nombre ?? '—' }}</dd></div>
                 <div><dt class="text-xs font-semibold uppercase text-slate-500">Supervisor</dt><dd class="mt-1">{{ $m->supervisor?->name }}</dd></div>
                 <div><dt class="text-xs font-semibold uppercase text-slate-500">Responsable</dt><dd class="mt-1" data-responsable>{{ $m->responsable?->name ?? 'Sin asignar' }}</dd></div>
                 <div><dt class="text-xs font-semibold uppercase text-slate-500">Fecha programada</dt><dd class="mt-1">{{ $m->fecha_programada->format('d/m/Y') }}</dd></div>

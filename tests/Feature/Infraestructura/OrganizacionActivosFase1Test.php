@@ -57,7 +57,7 @@ class OrganizacionActivosFase1Test extends TestCase
     private function crearInfra(array $datos = []): InfraestructuraCritica
     {
         $this->actingAs($this->admin)->post(route('infraestructuras.store'), $datos + [
-            'codigo' => 'INF-01', 'nombre' => 'Subestación norte', 'area_id' => $this->areaA->id, 'criticidad' => 'alta', 'estado' => 'operativa',
+            'codigo' => 'INF-01', 'nombre' => 'Subestación norte', 'criticidad' => 'alta', 'estado' => 'operativa',
         ])->assertSessionHasNoErrors();
 
         return InfraestructuraCritica::query()->latest('id')->firstOrFail();
@@ -68,35 +68,34 @@ class OrganizacionActivosFase1Test extends TestCase
         // Causa del HTTP 500: create() asignaba «estado» masivamente a un modelo sin atributos asignables.
         $this->actingAs($this->admin)->get(route('infraestructuras.create'))->assertOk()->assertSee('Registrar infraestructura crítica');
         $this->actingAs($this->admin)->post(route('infraestructuras.store'), [
-            'codigo' => 'inf-sur', 'nombre' => 'Subestación sur', 'area_id' => $this->areaA->id, 'subarea_id' => $this->tableros->id,
+            'codigo' => 'inf-sur', 'nombre' => 'Subestación sur',
             'criticidad' => 'media', 'estado' => 'operativa', 'ubicacion' => 'Edificio B',
         ])->assertRedirect()->assertSessionHas('status', 'Infraestructura registrada. Ahora puedes registrar sus activos.');
         $infra = InfraestructuraCritica::query()->where('codigo', 'INF-SUR')->firstOrFail();
         $this->assertSame([$this->areaA->id, $this->tableros->id, $this->admin->id], [$infra->area_id, $infra->subarea_id, $infra->creado_por_id]);
 
         // Código único y validaciones legibles.
-        $this->actingAs($this->admin)->post(route('infraestructuras.store'), ['codigo' => 'INF-SUR', 'nombre' => 'x', 'area_id' => $this->areaA->id,
+        $this->actingAs($this->admin)->post(route('infraestructuras.store'), ['codigo' => 'INF-SUR', 'nombre' => 'x',
             'criticidad' => 'alta', 'estado' => 'operativa'])->assertSessionHasErrors('codigo');
-        $this->actingAs($this->admin)->post(route('infraestructuras.store'), ['codigo' => 'NUEVA', 'nombre' => '', 'area_id' => '',
+        $this->actingAs($this->admin)->post(route('infraestructuras.store'), ['codigo' => 'NUEVA', 'nombre' => '',
             'criticidad' => 'x', 'estado' => 'x'])->assertSessionHasErrors(['nombre', 'area_id', 'criticidad', 'estado']);
     }
 
     public function test_a4_subarea_coherente_con_el_area_y_estable_con_activos(): void
     {
-        $this->actingAs($this->admin)->post(route('infraestructuras.store'), ['codigo' => 'INF-X', 'nombre' => 'Incoherente', 'area_id' => $this->areaB->id,
-            'subarea_id' => $this->tableros->id, 'criticidad' => 'alta', 'estado' => 'operativa'])->assertSessionHasErrors('subarea_id');
+        $this->actingAs($this->admin)->post(route('infraestructuras.store'), ['codigo' => 'INF-X', 'nombre' => 'Incoherente', 'criticidad' => 'alta', 'estado' => 'operativa'])->assertSessionHasErrors('subarea_id');
         $this->assertFalse(InfraestructuraCritica::query()->where('codigo', 'INF-X')->exists());
 
         $infra = $this->crearInfra();
-        $datos = ['nombre' => 'Subestación norte', 'area_id' => $this->areaA->id, 'criticidad' => 'alta', 'estado' => 'operativa'];
-        $this->actingAs($this->admin)->put(route('infraestructuras.update', $infra), $datos + ['subarea_id' => $this->tableros->id])
+        $datos = ['nombre' => 'Subestación norte', 'criticidad' => 'alta', 'estado' => 'operativa'];
+        $this->actingAs($this->admin)->put(route('infraestructuras.update', $infra), $datos + [])
             ->assertSessionHasNoErrors()->assertSessionHas('status');
         $this->assertSame($this->tableros->id, $infra->fresh()->subarea_id);
 
         $this->actingAs($this->admin)->post(route('activos.store'), $this->datosActivo($this->elec, $this->tipo, ['codigo' => 'PLT-1', 'infraestructura_id' => $infra->id]))
             ->assertSessionHasNoErrors();
-        $this->actingAs($this->admin)->put(route('infraestructuras.update', $infra), $datos + ['subarea_id' => ''])->assertSessionHasErrors('subarea_id');
-        $this->actingAs($this->admin)->put(route('infraestructuras.update', $infra), ['area_id' => $this->areaB->id] + $datos)->assertSessionHasErrors('area_id');
+        $this->actingAs($this->admin)->put(route('infraestructuras.update', $infra), $datos + [])->assertSessionHasErrors('subarea_id');
+        $this->actingAs($this->admin)->put(route('infraestructuras.update', $infra), [] + $datos)->assertSessionHasErrors('area_id');
         $this->assertSame([$this->areaA->id, $this->tableros->id], [$infra->fresh()->area_id, $infra->fresh()->subarea_id]);
     }
 
@@ -106,7 +105,7 @@ class OrganizacionActivosFase1Test extends TestCase
         // Versión reducida: el Supervisor consulta la infraestructura de la que es titular.
         $infra->forceFill(['supervisor_id' => $this->supervisor->id])->save();
         $this->actingAs($this->supervisor)->get(route('infraestructuras.create'))->assertForbidden();
-        $this->actingAs($this->supervisor)->put(route('infraestructuras.update', $infra), ['nombre' => 'x', 'area_id' => $this->areaA->id,
+        $this->actingAs($this->supervisor)->put(route('infraestructuras.update', $infra), ['nombre' => 'x',
             'criticidad' => 'alta', 'estado' => 'operativa'])->assertForbidden();
         $this->actingAs($this->supervisor)->get(route('infraestructuras.show', $infra))->assertOk();
         $ajeno = User::factory()->rol('supervisor')->create(['area_id' => $this->areaB->id]);

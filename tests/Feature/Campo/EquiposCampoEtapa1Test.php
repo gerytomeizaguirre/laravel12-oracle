@@ -73,7 +73,7 @@ class EquiposCampoEtapa1Test extends TestCase
         $hidro->usuarios()->attach($this->ajeno, ['activo' => true]);
         // Versión reducida: Laura es la Supervisora titular de la infraestructura del generador.
         $infraestructura = new InfraestructuraCritica;
-        $infraestructura->forceFill(['codigo' => 'INF-GEN', 'nombre' => 'Casa de máquinas', 'area_id' => $this->areaA->id, 'criticidad' => 'alta',
+        $infraestructura->forceFill(['codigo' => 'INF-GEN', 'nombre' => 'Casa de máquinas', 'criticidad' => 'alta',
             'estado' => 'operativa', 'supervisor_id' => $this->supervisor->id])->save();
         $this->activo = $this->activo($this->elec, $this->tipo([$this->elec]), ['codigo' => 'GEN-01', 'nombre' => 'Generador', 'ubicacion' => 'Casa de máquinas',
             'infraestructura_id' => $infraestructura->id]);

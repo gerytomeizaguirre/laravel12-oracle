@@ -53,7 +53,7 @@ class AccesoPorInfraestructuraTest extends TestCase
         $tipo = $this->tipo([$proceso]);
         foreach (['CD-01' => 'datos', 'ELE-01' => 'energia'] as $codigo => $prop) {
             $i = new InfraestructuraCritica;
-            $i->forceFill(['codigo' => $codigo, 'nombre' => 'Infra '.$codigo, 'area_id' => $area->id, 'criticidad' => 'alta', 'estado' => 'operativa'])->save();
+            $i->forceFill(['codigo' => $codigo, 'nombre' => 'Infra '.$codigo, 'criticidad' => 'alta', 'estado' => 'operativa'])->save();
             $this->{$prop} = $i;
         }
         $this->ups = $this->activo($proceso, $tipo, ['codigo' => 'UPS-01', 'nombre' => 'UPS principal', 'infraestructura_id' => $this->datos->id]);

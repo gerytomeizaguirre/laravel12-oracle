@@ -44,7 +44,7 @@ class RiesgoPredictivoTest extends TestCase
         $proceso = $this->proceso(['area_id' => $area->id]);
         $this->supervisor = User::factory()->rol('supervisor')->create(['area_id' => $area->id]);
         $infra = new InfraestructuraCritica;
-        $infra->forceFill(['codigo' => 'DC-1', 'nombre' => 'Centro de datos', 'area_id' => $area->id, 'criticidad' => 'alta', 'estado' => 'operativa',
+        $infra->forceFill(['codigo' => 'DC-1', 'nombre' => 'Centro de datos', 'criticidad' => 'alta', 'estado' => 'operativa',
             'supervisor_id' => $this->supervisor->id, 'creado_por_id' => $admin->id])->save();
         $this->operador = User::factory()->rol('operador')->create(['area_id' => $area->id, 'infraestructura_base_id' => $infra->id]);
         $this->activo = $this->activo($proceso, $this->tipo([$proceso]), ['codigo' => 'UPS-1', 'infraestructura_id' => $infra->id]);

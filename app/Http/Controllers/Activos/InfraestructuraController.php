@@ -7,10 +7,8 @@ use App\Enums\Criticidad;
 use App\Enums\EstadoInfraestructura;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Activos\GuardarInfraestructuraSolicitud;
-use App\Models\Area;
 use App\Models\InfraestructuraCritica;
 use App\Models\Mantenimiento;
-use App\Models\Subarea;
 use App\Models\Ticket;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -19,7 +17,7 @@ use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
-/** Infraestructura crítica: Área → Subárea → Infraestructura → Activos. Integrada en la opción «Activos». */
+/** Infraestructura crítica con activos propios. */
 class InfraestructuraController extends Controller
 {
     public function index(Request $request): View
@@ -30,7 +28,7 @@ class InfraestructuraController extends Controller
         return view('infraestructuras.index', [
             'infraestructuras' => InfraestructuraCritica::query()->visiblePara($request->user())
                 ->when($buscar !== '', fn ($q) => $q->where(fn ($w) => $w->where('codigo', 'like', '%'.$buscar.'%')->orWhere('nombre', 'like', '%'.$buscar.'%')))
-                ->with(['area:id,nombre', 'subarea:id,nombre'])->withCount('activos')->orderBy('codigo')->paginate(20)->withQueryString(),
+                ->withCount('activos')->orderBy('codigo')->paginate(20)->withQueryString(),
             'buscar' => $buscar,
         ]);
     }
@@ -38,12 +36,9 @@ class InfraestructuraController extends Controller
     public function create(Request $request): View
     {
         Gate::authorize('create', InfraestructuraCritica::class);
-        // Desde la ficha de un área se precarga esa área (solo si está activa).
-        $opciones = $this->opciones();
-        $area = $opciones['areas']->firstWhere('id', (int) $request->query('area'));
 
         return view('infraestructuras.formulario', ['infraestructura' => (new InfraestructuraCritica)->forceFill([
-            'estado' => EstadoInfraestructura::Operativa, 'area_id' => $area?->id]), ...$opciones]);
+            'estado' => EstadoInfraestructura::Operativa])]);
     }
 
     public function store(GuardarInfraestructuraSolicitud $request): RedirectResponse
@@ -63,8 +58,8 @@ class InfraestructuraController extends Controller
     {
         Gate::authorize('view', $infraestructura);
         $actor = $request->user();
-        $infraestructura->load(['area:id,nombre', 'subarea:id,nombre', 'supervisor:id,name', 'operadores:id,name,infraestructura_base_id']);
-        $activos = $infraestructura->activos()->visiblePara($actor)->with(['tipo:id,nombre', 'proceso:id,codigo,nombre'])->orderBy('codigo')->get();
+        $infraestructura->load(['supervisor:id,name', 'operadores:id,name,infraestructura_base_id']);
+        $activos = $infraestructura->activos()->visiblePara($actor)->with('tipo:id,nombre')->orderBy('codigo')->get();
 
         return view('infraestructuras.show', [
             'infraestructura' => $infraestructura,
@@ -80,7 +75,7 @@ class InfraestructuraController extends Controller
     {
         Gate::authorize('update', $infraestructura);
 
-        return view('infraestructuras.formulario', ['infraestructura' => $infraestructura, ...$this->opciones()]);
+        return view('infraestructuras.formulario', ['infraestructura' => $infraestructura]);
     }
 
     public function update(GuardarInfraestructuraSolicitud $request, InfraestructuraCritica $infraestructura): RedirectResponse
@@ -89,15 +84,6 @@ class InfraestructuraController extends Controller
         DB::transaction(function () use ($request, $infraestructura) {
             $actual = InfraestructuraCritica::query()->lockForUpdate()->findOrFail($infraestructura->id);
             $v = $request->validated();
-            // El área no cambia si ya contiene activos (rompería la coherencia Área → Infraestructura → Activo).
-            if ((int) $v['area_id'] !== (int) $actual->area_id && $actual->activos()->exists()) {
-                throw ValidationException::withMessages(['area_id' => 'No se cambia el área de una infraestructura que ya contiene activos.']);
-            }
-            if (($v['subarea_id'] ?? null) !== null ? (int) $v['subarea_id'] !== (int) $actual->subarea_id : $actual->subarea_id !== null) {
-                if ($actual->activos()->exists()) {
-                    throw ValidationException::withMessages(['subarea_id' => 'No se cambia la subárea de una infraestructura que ya contiene activos.']);
-                }
-            }
             $this->llenar($actual, $v)->save();
         });
 
@@ -134,24 +120,8 @@ class InfraestructuraController extends Controller
 
     private function llenar(InfraestructuraCritica $infra, array $v): InfraestructuraCritica
     {
-        $subareaId = $v['subarea_id'] ?? null;
-        if ($subareaId !== null) {
-            $subarea = Subarea::query()->with('proceso:id,area_id')->find($subareaId);
-            if (! $subarea || (int) $subarea->proceso?->area_id !== (int) $v['area_id']) {
-                throw ValidationException::withMessages(['subarea_id' => 'La subárea no pertenece al área seleccionada.']);
-            }
-        }
-
-        return $infra->forceFill(['nombre' => $v['nombre'], 'area_id' => $v['area_id'], 'subarea_id' => $subareaId,
+        return $infra->forceFill(['nombre' => $v['nombre'],
             'ubicacion' => $v['ubicacion'] ?? null, 'descripcion' => $v['descripcion'] ?? null,
             'criticidad' => Criticidad::from($v['criticidad']), 'estado' => EstadoInfraestructura::from($v['estado'])]);
-    }
-
-    private function opciones(): array
-    {
-        return [
-            'areas' => Area::query()->where('activo', true)->orderBy('nombre')->get(['id', 'nombre']),
-            'subareas' => Subarea::query()->where('subareas.activo', true)->with('proceso:id,area_id,nombre')->orderBy('nombre')->get(['id', 'proceso_id', 'codigo', 'nombre']),
-        ];
     }
 }
