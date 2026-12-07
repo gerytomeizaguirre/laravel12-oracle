@@ -52,7 +52,19 @@ class SolicitudCompraController extends Controller
 
         // Versión reducida: la compra se pide desde un trabajo (ticket o mantenimiento), que fija la infraestructura.
         $origen = $this->origenSolicitado($request);
-        abort_if($origen === null, 404);
+        if ($origen === null) {
+            // Sin origen: se elige el mantenimiento o ticket abierto de una infraestructura donde trabaja el operador.
+            $deTrabajo = app(AlcanceInfraestructura::class)->deTrabajo($request->user());
+
+            return view('solicitudes-compra.elegir-origen', [
+                'mantenimientos' => Mantenimiento::query()->visiblePara($request->user())
+                    ->whereHas('activo', fn ($a) => $a->whereIn('infraestructura_id', $deTrabajo))
+                    ->whereNotIn('estado', ['finalizado', 'cancelado'])->with('activo:id,codigo,nombre')
+                    ->orderBy('fecha_programada')->limit(50)->get(['id', 'codigo', 'nombre', 'estado', 'fecha_programada', 'activo_id']),
+                'tickets' => Ticket::query()->visiblePara($request->user())->whereIn('infraestructura_id', $deTrabajo)
+                    ->whereNotIn('estado', ['resuelto', 'cerrado', 'descartado'])->orderByDesc('id')->limit(50)->get(['id', 'codigo', 'titulo', 'estado']),
+            ]);
+        }
         $solicitud = (new SolicitudCompra)->forceFill(['infraestructura_id' => $origen['infraestructura_id'], 'justificacion' => $origen['justificacion']]);
 
         return view('solicitudes-compra.formulario', $this->datosFormulario($solicitud) + ['origen' => $origen]);

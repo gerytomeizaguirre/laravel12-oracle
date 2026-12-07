@@ -31,7 +31,9 @@ class MantenimientoPolicy
 
     public function create(User $actor): bool
     {
-        return ($actor->tienePermiso('mantenimiento.gestionar') && $actor->rolDefinido() === Rol::Supervisor)
+        // El Supervisor necesita una infraestructura a cargo (el financiero y el Supervisor sin infraestructura no programan).
+        return ($actor->tienePermiso('mantenimiento.gestionar') && $actor->rolDefinido() === Rol::Supervisor
+                && app(AlcanceInfraestructura::class)->gestionadas($actor) !== [])
             || RevisionAsesor::administrador($actor, 'mantenimientos');
     }
 

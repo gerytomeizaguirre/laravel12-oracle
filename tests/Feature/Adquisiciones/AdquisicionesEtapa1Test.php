@@ -359,11 +359,21 @@ class AdquisicionesEtapa1Test extends TestCase
         $this->assertSame(1, MovimientoPresupuesto::query()->where('tipo', TipoMovimientoPresupuesto::Compromiso)->count());
     }
 
+    public function test_nueva_solicitud_sin_origen_permite_elegir_el_trabajo(): void
+    {
+        $this->como($this->operador)->get(route('solicitudes-compra.create'))->assertOk()
+            ->assertSee('data-elegir-origen', false)->assertSee($this->mantenimiento->codigo)
+            ->assertSee(route('solicitudes-compra.create', ['mantenimiento' => $this->mantenimiento->id]), false);
+        $this->como($this->operador)->get(route('solicitudes-compra.create', ['mantenimiento' => $this->mantenimiento->id]))->assertOk()
+            ->assertSee('Para el mantenimiento '.$this->mantenimiento->codigo, false);
+        $this->como($this->laura)->get(route('solicitudes-compra.create'))->assertForbidden();
+    }
+
     public function test_menu_muestra_compras_en_adquisiciones(): void
     {
         $this->como($this->operador)->get(route('solicitudes-compra.index'))->assertOk()
             ->assertSeeInOrder(['Adquisiciones', 'Compras', 'Nueva solicitud']);
-        $this->como($this->operador)->get(route('solicitudes-compra.create'))->assertNotFound();
+        $this->como($this->operador)->get(route('solicitudes-compra.create'))->assertOk()->assertSee('data-elegir-origen', false);
         $this->como($this->operador)->get(route('solicitudes-compra.create', ['mantenimiento' => $this->mantenimiento->id]))
             ->assertOk()->assertSee('FIL-01');
     }
