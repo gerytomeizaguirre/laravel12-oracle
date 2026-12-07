@@ -23,21 +23,16 @@ class InfraestructuraCritica extends Model
         return ['criticidad' => Criticidad::class, 'estado' => EstadoInfraestructura::class];
     }
 
-    /** Supervisor titular (versión reducida): responsable único de la infraestructura. */
-    public function supervisor(): BelongsTo
+    /** Supervisores de la infraestructura (pueden ser varios, con las mismas facultades); los asigna el Administrador. */
+    public function supervisores(): BelongsToMany
     {
-        return $this->belongsTo(User::class, 'supervisor_id');
+        return $this->belongsToMany(User::class, 'infraestructura_supervisor', 'infraestructura_id', 'user_id')->withTimestamps()->orderBy('users.name');
     }
 
     /** Operadores asignados por el Administrador; un operador puede estar en varias infraestructuras. */
     public function operadores(): BelongsToMany
     {
         return $this->belongsToMany(User::class, 'infraestructura_operador', 'infraestructura_id', 'user_id')->withTimestamps();
-    }
-
-    public function sustituciones(): HasMany
-    {
-        return $this->hasMany(SustitucionSupervisor::class, 'infraestructura_id');
     }
 
     public function activos(): HasMany

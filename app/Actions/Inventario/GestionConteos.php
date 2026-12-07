@@ -140,10 +140,8 @@ class GestionConteos
             $conteo->forceFill(['estado' => EstadoConteo::Presentado, 'presentado_por_id' => $actor->id, 'presentado_at' => now(),
                 'motivo' => null, 'version' => $conteo->version + 1])->save();
             $this->auditoria->registrarInventario('conteo.presentado', $conteo, $actor, ['estado'], ['estado' => ['antes' => 'abierto', 'despues' => 'presentado']]);
-            $infraestructura = InfraestructuraCritica::query()->find($conteo->infraestructura_id);
-            $supervisor = $infraestructura ? app(AlcanceInfraestructura::class)->supervisorEnFunciones($infraestructura) : null;
             $this->avisos->despuesDelCommit('conteo.presentado', 'conteo_inventario', (int) $conteo->id, 'presentado:'.$conteo->version,
-                $supervisor && $supervisor->id !== $actor->id ? [$supervisor->id] : [], $actor,
+                app(AlcanceInfraestructura::class)->idsSupervisores($conteo->infraestructura_id, $actor), $actor,
                 "Conteo {$conteo->codigo} por aprobar", 'Revisa las diferencias del conteo físico y apruébalo o devuélvelo.');
 
             return $conteo;

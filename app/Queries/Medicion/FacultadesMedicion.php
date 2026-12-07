@@ -55,9 +55,6 @@ class FacultadesMedicion
     /** @return list<int> Supervisor en funciones de la infraestructura del activo (destinatario de avisos), sin el actor. */
     public function idsSupervisores(Activo $activo, ?User $excluido = null): array
     {
-        $infraestructura = $activo->infraestructura_id === null ? null : InfraestructuraCritica::query()->find($activo->infraestructura_id);
-        $supervisor = $infraestructura === null ? null : $this->alcance->supervisorEnFunciones($infraestructura);
-
-        return $supervisor !== null && $supervisor->activo && $supervisor->id !== $excluido?->id ? [(int) $supervisor->id] : [];
+        return $this->alcance->idsSupervisores($activo->infraestructura_id, $excluido);
     }
 }

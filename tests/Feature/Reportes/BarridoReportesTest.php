@@ -122,7 +122,7 @@ class BarridoReportesTest extends TestCase
     private function datosParaInformes(): void
     {
         $supervisor = User::query()->where('email', 'supervisor@demo.sigo')->firstOrFail();
-        $infraestructura = InfraestructuraCritica::query()->where('supervisor_id', $supervisor->id)->orderBy('id')->firstOrFail();
+        $infraestructura = InfraestructuraCritica::query()->whereHas('supervisores', fn ($q) => $q->whereKey($supervisor->id))->orderBy('id')->firstOrFail();
         $material = new Material;
         $material->forceFill(['codigo' => 'BAR-01', 'nombre' => 'Batería de respaldo', 'unidad' => 'unidades', 'infraestructura_id' => $infraestructura->id,
             'moneda_id' => Moneda::query()->orderBy('id')->firstOrFail()->id, 'existencia' => '0.000', 'activo' => true, 'version' => 1,

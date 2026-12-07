@@ -285,7 +285,8 @@ class DemoAmpliacionSeeder extends Seeder
         return InfraestructuraCritica::query()->where('codigo', $codigo)->first()
             ?? tap(new InfraestructuraCritica, fn ($i) => $i->forceFill(['codigo' => $codigo, 'nombre' => $nombre,
                 'ubicacion' => $ubicacion, 'descripcion' => 'Infraestructura demostrativa', 'criticidad' => $criticidad, 'estado' => 'operativa',
-                'creado_por_id' => $this->admin->id, 'supervisor_id' => $this->carlos->id])->save());
+                'creado_por_id' => $this->admin->id])->save()
+                && $i->supervisores()->attach($this->carlos->id));
     }
 
     private function activo(string $codigo, string $nombre, TipoActivo $tipo, InfraestructuraCritica $infra): Activo
@@ -307,7 +308,7 @@ class DemoAmpliacionSeeder extends Seeder
         // operador indicado si trabaja allí, otro operador de esa infraestructura o, si no hay, el propio Supervisor.
         $alcance = app(AlcanceInfraestructura::class);
         $infraestructura = $activo->infraestructura()->first();
-        $supervisor = ($infraestructura ? $alcance->supervisorEnFunciones($infraestructura) : null) ?? $supervisor;
+        $supervisor = ($infraestructura ? $infraestructura->supervisores()->where('activo', true)->first() : null) ?? $supervisor;
         if (! in_array((int) $activo->infraestructura_id, $alcance->deTrabajo($responsable->fresh()), true)) {
             $responsable = User::query()->where('rol', 'operador')->where('activo', true)->whereHas('infraestructuras', fn ($q) => $q->whereKey($activo->infraestructura_id))
                 ->orderBy('id')->first() ?? $supervisor;

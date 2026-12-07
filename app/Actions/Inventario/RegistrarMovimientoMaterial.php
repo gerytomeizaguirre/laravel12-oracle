@@ -219,8 +219,7 @@ class RegistrarMovimientoMaterial
 
                 if ($estabaSobreReorden && $material->bajoReorden()) {
                     $this->avisos->despuesDelCommit('material.reorden', 'material', (int) $material->id, 'reorden:'.$movimiento->id,
-                        ($supervisor = $material->infraestructura ? app(AlcanceInfraestructura::class)->supervisorEnFunciones($material->infraestructura) : null)
-                            ? [$supervisor->id] : [], $actor,
+                        app(AlcanceInfraestructura::class)->idsSupervisores($material->infraestructura_id), $actor,
                         "Reponer {$material->codigo}",
                         "{$material->nombre}: quedan {$material->cantidadConUnidad($resultante)} (punto de reorden {$material->cantidadConUnidad($material->punto_reorden)}).");
                 }

@@ -59,16 +59,16 @@
         ]],
         'organizacion' => ['Puesta en marcha', [
             ['Administrador', 'Crea los usuarios', 'Con su rol (Usuarios); cada persona recibe una invitación.'],
-            ['Administrador', 'Crea las infraestructuras', 'Y designa a su Supervisor responsable (Infraestructuras críticas).'],
-            ['Administrador', 'Asigna operadores', 'Un operador puede trabajar en varias infraestructuras (Responsables y sustituciones).'],
+            ['Administrador', 'Crea las infraestructuras', 'Y les asigna uno o varios Supervisores (Supervisores y operadores).'],
+            ['Administrador', 'Asigna operadores', 'Un operador puede trabajar en varias infraestructuras (Supervisores y operadores).'],
             ['Administrador', 'Registra los activos', 'Con su tipo e infraestructura; genera el QR para reportar fallas.'],
             ['Supervisor financiero', 'Carga el presupuesto', 'Y lo distribuye entre las infraestructuras.'],
-        ], 'Si un Supervisor se ausenta, el Administrador designa un sustituto con fechas y motivo; al vencer, el cargo vuelve solo al titular.'],
+        ], 'Una infraestructura puede tener varios Supervisores; todos tienen las mismas facultades sobre ella.'],
     ];
 
     $roles = [
-        'administrador' => ['Administrador', 'Organiza el sistema: usuarios, infraestructuras y sus responsables, operadores, activos, sustituciones y proyectos de infraestructura nueva. No ve importes.',
-            ['Usuarios', 'Infraestructuras críticas', 'Activos', 'Responsables y sustituciones', 'Proyectos de infraestructura', 'Reportes'],
+        'administrador' => ['Administrador', 'Organiza el sistema: usuarios, infraestructuras y sus Supervisores, operadores, activos y proyectos de infraestructura nueva. No ve importes.',
+            ['Usuarios', 'Infraestructuras críticas', 'Activos', 'Supervisores y operadores', 'Proyectos de infraestructura', 'Reportes'],
             ['organizacion', 'proyecto', 'correctivo']],
         'supervisor' => ['Supervisor de infraestructura', 'Responde por su infraestructura: planifica y aprueba los mantenimientos, atiende los tickets y reportes por QR, autoriza materiales y compras, revisa la calidad y cierra.',
             ['Panel de control', 'Mantenimientos', 'Tickets', 'Riesgo predictivo', 'Tareas', 'Inventario', 'Solicitudes de materiales', 'Compras', 'Presupuesto', 'Reportes'],
@@ -80,7 +80,7 @@
             ['Tareas', 'Mi jornada', 'Tickets', 'Solicitudes de materiales', 'Compras'],
             ['correctivo', 'preventivo', 'predictivo', 'materiales', 'compra']],
         'auditor' => ['Auditor', 'Consulta todo el sistema en todas las infraestructuras, sin modificar nada: mantenimientos, tickets, inventario, compras, presupuesto, auditoría y reportes.',
-            ['Panel de control', 'Mantenimientos', 'Tickets', 'Presupuesto', 'Reportes', 'Responsables y sustituciones'],
+            ['Panel de control', 'Mantenimientos', 'Tickets', 'Presupuesto', 'Reportes', 'Supervisores y operadores'],
             ['correctivo', 'compra', 'presupuesto']],
     ];
     $orden = array_merge([$miRol], array_values(array_diff(array_keys($roles), [$miRol])));

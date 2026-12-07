@@ -20,15 +20,13 @@
     @if($deBaja)
         <p class="alerta alerta-aviso" role="status">Esta infraestructura está dada de baja: se conserva con sus activos, mantenimientos y reportes, pero no admite activos nuevos ni cambios.</p>
     @endif
-    @php($enFunciones = app(App\Support\Organizacion\AlcanceInfraestructura::class)->supervisorEnFunciones($infraestructura))
     <section class="panel mb-6" aria-labelledby="organizacion-titulo" data-organizacion-infraestructura>
         <h2 id="organizacion-titulo" class="text-lg font-semibold">Organización</h2>
         <dl class="mt-3 grid gap-4 text-sm sm:grid-cols-3">
-            <div><dt class="text-slate-500">Supervisor responsable</dt><dd class="font-medium">{{ $infraestructura->supervisor?->name ?? 'Sin responsable designado' }}</dd></div>
-            <div><dt class="text-slate-500">En funciones hoy</dt><dd class="font-medium">{{ $enFunciones?->name ?? '—' }}@if($enFunciones && $enFunciones->id !== $infraestructura->supervisor_id) <span class="etiqueta etiqueta-aviso">Sustituto</span>@endif</dd></div>
+            <div><dt class="text-slate-500">Supervisores</dt><dd class="font-medium">{{ $infraestructura->supervisores->pluck('name')->join(', ') ?: 'Sin Supervisor asignado' }}</dd></div>
             <div><dt class="text-slate-500">Operadores</dt><dd class="font-medium">{{ $infraestructura->operadores->pluck('name')->join(', ') ?: 'Sin operadores asignados' }}</dd></div>
         </dl>
-        @if(in_array(auth()->user()->rol, ['administrador', 'auditor'], true))<p class="mt-3 text-sm"><a class="enlace" href="{{ route('organizacion.index') }}">Gestionar la organización</a></p>@endif
+        @if(auth()->user()->rol === 'administrador')<p class="mt-3 text-sm"><a class="enlace" href="{{ route('organizacion.index') }}">Asignar supervisores y operadores</a></p>@endif
     </section>
 
     <section class="panel mb-6" aria-labelledby="ubicacion-titulo">

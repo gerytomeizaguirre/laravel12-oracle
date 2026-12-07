@@ -3,48 +3,44 @@
 namespace App\Http\Controllers\Organizacion;
 
 use App\Actions\Organizacion\GestionOrganizacion;
-use App\Actions\Organizacion\GestionSustituciones;
 use App\Enums\Rol;
 use App\Http\Controllers\Controller;
 use App\Models\InfraestructuraCritica;
-use App\Models\SustitucionSupervisor;
 use App\Models\User;
-use App\Support\Organizacion\AlcanceInfraestructura;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
 
 /**
- * Versión reducida, etapa 1b: organización por infraestructura. El Administrador designa al Supervisor responsable,
- * las infraestructuras de cada operador, el Supervisor financiero y las sustituciones temporales; el Auditor consulta.
- * Las reglas y la auditoría viven en las acciones (GestionOrganizacion, GestionSustituciones).
+ * Organización por infraestructura (ajuste del asesor): el Administrador asigna los Supervisores de cada
+ * infraestructura (pueden ser varios) y las infraestructuras de cada operador. Las reglas y la auditoría viven en
+ * GestionOrganizacion.
  */
 class OrganizacionController extends Controller
 {
-    public function index(Request $request, AlcanceInfraestructura $alcance): View
+    public function index(Request $request): View
     {
         $actor = $request->user();
-        abort_unless($actor->activo && in_array($actor->rol, [Rol::Administrador->value, Rol::Auditor->value], true), 403);
+        abort_unless($actor->activo && $actor->rol === Rol::Administrador->value, 403);
 
         return view('organizacion.index', [
-            'infraestructuras' => InfraestructuraCritica::query()->with(['supervisor:id,name', 'operadores' => fn ($q) => $q->orderBy('name')->select(['users.id', 'users.name'])])
-                ->orderBy('codigo')->get(['id', 'codigo', 'nombre', 'estado', 'supervisor_id']),
-            'sustituciones' => SustitucionSupervisor::query()->with(['infraestructura:id,codigo,nombre', 'titular:id,name', 'sustituto:id,name'])
-                ->orderByDesc('inicio')->limit(50)->get(),
-            'supervisores' => User::query()->where('rol', Rol::Supervisor->value)->where('activo', true)->orderBy('name')->get(['id', 'name', 'email', 'supervisor_financiero']),
+            'infraestructuras' => InfraestructuraCritica::query()->with([
+                'supervisores' => fn ($q) => $q->select(['users.id', 'users.name']),
+                'operadores' => fn ($q) => $q->orderBy('name')->select(['users.id', 'users.name']),
+            ])->orderBy('codigo')->get(['id', 'codigo', 'nombre', 'estado']),
+            'supervisores' => User::query()->where('rol', Rol::Supervisor->value)->where('activo', true)->orderBy('name')->get(['id', 'name']),
             'operadores' => User::query()->where('rol', Rol::Operador->value)->where('activo', true)->with('infraestructuras:id,codigo,nombre')
                 ->orderBy('name')->get(['id', 'name']),
-            'esAdmin' => $actor->rol === Rol::Administrador->value,
-            'alcance' => $alcance,
+            'esAdmin' => true,
         ]);
     }
 
-    public function responsable(Request $request, InfraestructuraCritica $infraestructura, GestionOrganizacion $gestion): RedirectResponse
+    public function supervisores(Request $request, InfraestructuraCritica $infraestructura, GestionOrganizacion $gestion): RedirectResponse
     {
-        $datos = $request->validate(['supervisor_id' => ['required', 'integer', 'min:1']]);
-        $gestion->designarSupervisor($request->user(), $infraestructura, (int) $datos['supervisor_id']);
+        $datos = $request->validate(['supervisores' => ['nullable', 'array', 'max:50'], 'supervisores.*' => ['integer', 'min:1']]);
+        $gestion->asignarSupervisores($request->user(), $infraestructura, array_map('intval', $datos['supervisores'] ?? []));
 
-        return back()->with('status', "Responsable de {$infraestructura->codigo} actualizado.");
+        return back()->with('status', "Supervisores de {$infraestructura->codigo} actualizados.");
     }
 
     public function infraestructurasOperador(Request $request, User $usuario, GestionOrganizacion $gestion): RedirectResponse
@@ -53,41 +49,5 @@ class OrganizacionController extends Controller
         $gestion->asignarInfraestructuras($request->user(), $usuario, array_map('intval', $datos['infraestructuras'] ?? []));
 
         return back()->with('status', "Infraestructuras de {$usuario->name} actualizadas.");
-    }
-
-    public function financiero(Request $request, User $usuario, GestionOrganizacion $gestion): RedirectResponse
-    {
-        $datos = $request->validate(['designar' => ['required', 'boolean']]);
-        $gestion->designarFinanciero($request->user(), $usuario, (bool) $datos['designar']);
-
-        return back()->with('status', $datos['designar'] ? "{$usuario->name} es ahora Supervisor financiero." : "{$usuario->name} dejó de ser Supervisor financiero.");
-    }
-
-    public function sustituir(Request $request, GestionSustituciones $gestion): RedirectResponse
-    {
-        $datos = $request->validate([
-            'infraestructura_id' => ['required', 'integer', 'min:1'], 'sustituto_id' => ['required', 'integer', 'min:1'], 'inicio' => ['required', 'date'], 'fin' => ['required', 'date'],
-            'motivo' => ['required', 'string', 'min:5', 'max:500'],
-        ]);
-        $infraestructura = InfraestructuraCritica::query()->findOrFail($datos['infraestructura_id']);
-        $gestion->designar($request->user(), $infraestructura, (int) $datos['sustituto_id'], $datos['inicio'], $datos['fin'], $datos['motivo']);
-
-        return back()->with('status', "Sustitución de {$infraestructura->codigo} registrada.");
-    }
-
-    public function prorrogar(Request $request, SustitucionSupervisor $sustitucion, GestionSustituciones $gestion): RedirectResponse
-    {
-        $datos = $request->validate(['fin' => ['required', 'date']]);
-        $gestion->prorrogar($request->user(), $sustitucion, $datos['fin']);
-
-        return back()->with('status', 'Sustitución prorrogada.');
-    }
-
-    public function terminar(Request $request, SustitucionSupervisor $sustitucion, GestionSustituciones $gestion): RedirectResponse
-    {
-        $datos = $request->validate(['motivo_termino' => ['required', 'string', 'min:5', 'max:500']]);
-        $gestion->terminar($request->user(), $sustitucion, $datos['motivo_termino']);
-
-        return back()->with('status', 'Sustitución terminada: las facultades vuelven al titular.');
     }
 }

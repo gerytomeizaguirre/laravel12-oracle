@@ -42,7 +42,8 @@ class RiesgoPredictivoTest extends TestCase
         $this->supervisor = User::factory()->rol('supervisor')->create();
         $infra = new InfraestructuraCritica;
         $infra->forceFill(['codigo' => 'DC-1', 'nombre' => 'Centro de datos', 'criticidad' => 'alta', 'estado' => 'operativa',
-            'supervisor_id' => $this->supervisor->id, 'creado_por_id' => $admin->id])->save();
+            'creado_por_id' => $admin->id])->save();
+        $infra->supervisores()->attach($this->supervisor->id);
         $this->operador = $this->crearOperador($infra);
         $this->activo = $this->crearActivo($infra, null, ['codigo' => 'UPS-1']);
         $this->variableId = DB::table('variables_medicion')->insertGetId(['codigo' => 'TEMP', 'nombre' => 'Temperatura',

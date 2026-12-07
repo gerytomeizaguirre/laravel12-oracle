@@ -44,9 +44,7 @@ class DemoCoberturaSeeder extends Seeder
                 'codigo' => $codigo,
                 'nombre' => $nombre.' (demo)', 'ubicacion' => 'Zona académica de demostración',
                 'descripcion' => 'Infraestructura ficticia para SIGO', 'criticidad' => 'media', 'estado' => 'operativa', 'creado_por_id' => $admin->id,
-                // Versión reducida: cada infraestructura tiene un Supervisor titular.
-                'supervisor_id' => $titular->id,
-            ])->save());
+            ])->save() && $i->supervisores()->attach($titular->id));
             $tipo = TipoActivo::query()->where('codigo', $codigoTipo)->first()
                 ?? tap(new TipoActivo, fn ($t) => $t->forceFill(['codigo' => $codigoTipo, 'nombre' => $nombreTipo.' (demo)', 'activo' => true])->save());
             Activo::query()->where('codigo', $codigoActivo)->first() ?? tap(new Activo, fn ($a) => $a->forceFill([

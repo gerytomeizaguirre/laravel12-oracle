@@ -491,10 +491,8 @@ class GestionCompras
     /** Aviso al Supervisor en funciones de la infraestructura: la solicitud espera su decisión. */
     private function avisarSupervisores(SolicitudCompra $solicitud, User $actor): void
     {
-        $infraestructura = InfraestructuraCritica::query()->find($solicitud->infraestructura_id);
-        $supervisor = $infraestructura ? app(AlcanceInfraestructura::class)->supervisorEnFunciones($infraestructura) : null;
         $this->avisos->despuesDelCommit('compra.solicitada', 'solicitud_compra', (int) $solicitud->id, 'enviada:'.$solicitud->version,
-            $supervisor && $supervisor->id !== $actor->id ? [$supervisor->id] : [], $actor, "Solicitud de compra {$solicitud->codigo}",
+            app(AlcanceInfraestructura::class)->idsSupervisores($solicitud->infraestructura_id, $actor), $actor, "Solicitud de compra {$solicitud->codigo}",
             mb_substr($solicitud->justificacion, 0, 300));
     }
 

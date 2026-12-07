@@ -65,6 +65,13 @@ class User extends Authenticatable
         ];
     }
 
+    /** Infraestructuras que supervisa (un Supervisor puede tener varias y una infraestructura varios Supervisores). */
+    public function infraestructurasSupervisadas(): BelongsToMany
+    {
+        return $this->belongsToMany(InfraestructuraCritica::class, 'infraestructura_supervisor', 'user_id', 'infraestructura_id')
+            ->withTimestamps()->orderBy('infraestructuras_criticas.codigo');
+    }
+
     /** Versión reducida: infraestructuras donde trabaja el operador (puede ser más de una; las asigna el Administrador). */
     public function infraestructuras(): BelongsToMany
     {

@@ -181,8 +181,10 @@ class GestionProyectosInfraestructura
             }
             if ($p->esNueva()) {
                 $infraestructura = (new InfraestructuraCritica)->forceFill(['codigo' => $p->nueva_codigo, 'nombre' => $p->nueva_nombre,
-                    'criticidad' => $p->nueva_criticidad, 'estado' => EstadoInfraestructura::Operativa, 'supervisor_id' => $p->supervisor_id, 'creado_por_id' => $actor->id]);
+                    'criticidad' => $p->nueva_criticidad, 'estado' => EstadoInfraestructura::Operativa, 'creado_por_id' => $actor->id]);
                 $infraestructura->save();
+                // El Supervisor del proyecto queda como primer Supervisor de la infraestructura nueva.
+                $infraestructura->supervisores()->attach($p->supervisor_id, ['asignado_por_id' => $actor->id]);
                 $p->forceFill(['infraestructura_id' => $infraestructura->id]);
             }
             // El presupuesto no ejecutado vuelve a su origen (institucional o de la infraestructura).

@@ -71,7 +71,7 @@ class CatalogoReportes
         return match ($actor->rolDefinido()) {
             Rol::Administrador => 'Administrador: todas las infraestructuras, sin importes.',
             Rol::Auditor => 'Auditor: todas las infraestructuras, en solo lectura.',
-            Rol::Supervisor => 'Supervisor: las infraestructuras a tu cargo (como titular o sustituto vigente).',
+            Rol::Supervisor => 'Supervisor: las infraestructuras que supervisas.',
             Rol::Operador => 'Operador: registros vinculados a tu trabajo asignado, sin información económica.',
             default => 'Sin alcance.',
         };

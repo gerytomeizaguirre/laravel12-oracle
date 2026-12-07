@@ -4,21 +4,17 @@ namespace App\Support\Organizacion;
 
 use App\Enums\Rol;
 use App\Models\InfraestructuraCritica;
-use App\Models\SustitucionSupervisor;
 use App\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Versión reducida, etapa 1 (docs/SIGO_VERSION_REDUCIDA.md §3–§4): alcance de cada cuenta sobre las infraestructuras
- * críticas, que reemplaza a áreas, subáreas y procesos.
+ * Versión reducida (ajuste del asesor): alcance de cada cuenta sobre las infraestructuras críticas.
  *
- * - Supervisor: gestiona las infraestructuras de las que es titular, salvo mientras otro lo sustituye, y las que tiene
- *   a cargo como sustituto vigente. Durante una sustitución las facultades pasan al sustituto; el titular conserva la
- *   consulta.
- * - Supervisor financiero: consulta todas (gestiona el presupuesto); nunca es titular ni sustituto.
+ * - Supervisor: las infraestructuras que le asignó el Administrador (una infraestructura puede tener varios
+ *   Supervisores, todos con las mismas facultades).
  * - Operador: las infraestructuras que le asignó el Administrador (puede trabajar en varias).
- * - Administrador y Auditor: consultan todas.
+ * - Administrador: consulta todas.
  */
 class AlcanceInfraestructura
 {
@@ -30,18 +26,15 @@ class AlcanceInfraestructura
         return CarbonImmutable::now(self::ZONA)->toDateString();
     }
 
-    /** @return list<int> infraestructuras cuyas facultades de Supervisor ejerce hoy la cuenta. */
+    /** @return list<int> infraestructuras que supervisa la cuenta (asignadas por el Administrador). */
     public function gestionadas(User $usuario): array
     {
-        if (! $usuario->activo || $usuario->rol !== Rol::Supervisor->value || $usuario->supervisor_financiero) {
+        if (! $usuario->activo || $usuario->rol !== Rol::Supervisor->value) {
             return [];
         }
-        $sustituidas = SustitucionSupervisor::query()->vigentes()->pluck('infraestructura_id');
-        $propias = InfraestructuraCritica::query()->where('supervisor_id', $usuario->id)
-            ->whereNotIn('id', $sustituidas)->pluck('id');
-        $comoSustituto = SustitucionSupervisor::query()->vigentes()->where('sustituto_id', $usuario->id)->pluck('infraestructura_id');
 
-        return $propias->merge($comoSustituto)->map(fn ($id) => (int) $id)->unique()->sort()->values()->all();
+        return DB::table('infraestructura_supervisor')->where('user_id', $usuario->id)->orderBy('infraestructura_id')
+            ->pluck('infraestructura_id')->map(fn ($id) => (int) $id)->values()->all();
     }
 
     public function gestiona(User $usuario, InfraestructuraCritica|int $infraestructura): bool
@@ -75,10 +68,7 @@ class AlcanceInfraestructura
 
         return match ($usuario->rolDefinido()) {
             Rol::Administrador, Rol::Auditor => null,
-            Rol::Supervisor => $usuario->supervisor_financiero ? null
-                : collect($this->gestionadas($usuario))
-                    ->merge(InfraestructuraCritica::query()->where('supervisor_id', $usuario->id)->pluck('id'))
-                    ->map(fn ($id) => (int) $id)->unique()->sort()->values()->all(),
+            Rol::Supervisor => $this->gestionadas($usuario),
             Rol::Operador => $this->deTrabajo($usuario),
             default => [],
         };
@@ -92,11 +82,20 @@ class AlcanceInfraestructura
         return $visibles === null || in_array($id, $visibles, true);
     }
 
-    /** Supervisor que hoy ejerce las facultades sobre la infraestructura: el sustituto vigente o, si no, el titular. */
-    public function supervisorEnFunciones(InfraestructuraCritica $infraestructura): ?User
+    /**
+     * Supervisores activos de la infraestructura (destinatarios de avisos), sin la cuenta excluida.
+     *
+     * @return list<int>
+     */
+    public function idsSupervisores(InfraestructuraCritica|int|null $infraestructura, ?User $excluido = null): array
     {
-        $sustitucion = SustitucionSupervisor::query()->vigentes()->where('infraestructura_id', $infraestructura->id)->with('sustituto')->first();
+        $id = $infraestructura instanceof InfraestructuraCritica ? $infraestructura->id : $infraestructura;
+        if ($id === null) {
+            return [];
+        }
 
-        return $sustitucion?->sustituto ?? $infraestructura->supervisor;
+        return User::query()->where('activo', true)->where('rol', Rol::Supervisor->value)
+            ->whereIn('id', DB::table('infraestructura_supervisor')->where('infraestructura_id', $id)->select('user_id'))
+            ->when($excluido, fn ($q) => $q->whereKeyNot($excluido->id))->orderBy('id')->pluck('id')->map(fn ($v) => (int) $v)->all();
     }
 }

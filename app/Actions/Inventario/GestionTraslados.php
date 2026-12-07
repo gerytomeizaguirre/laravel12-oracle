@@ -73,7 +73,7 @@ class GestionTraslados
                     ]);
                 $material = Material::query()->find($origen->id);
                 $this->avisos->despuesDelCommit('traslado.enviado', 'traslado_material', (int) $traslado->id, 'enviado',
-                    ($supervisor = app(AlcanceInfraestructura::class)->supervisorEnFunciones($destino)) && $supervisor->id !== $actor->id ? [$supervisor->id] : [], $actor,
+                    app(AlcanceInfraestructura::class)->idsSupervisores($destino, $actor), $actor,
                     "Traslado {$traslado->codigo} por recibir", "{$material->nombre}: {$material->cantidadConUnidad($cantidad)} desde {$material->codigo}.");
 
                 return $traslado;

@@ -14,12 +14,14 @@ use App\Models\User;
  */
 trait ContextoInfraestructura
 {
-    protected function crearInfraestructura(?User $supervisor = null, array $datos = []): InfraestructuraCritica
+    /** Infraestructura con uno o varios Supervisores (por defecto, uno nuevo). */
+    protected function crearInfraestructura(?User $supervisor = null, array $datos = [], User ...$otros): InfraestructuraCritica
     {
         $supervisor ??= $this->crearSupervisor();
         $infraestructura = new InfraestructuraCritica;
         $infraestructura->forceFill($datos + ['codigo' => 'INF-'.fake()->unique()->numerify('#####'), 'nombre' => 'Infraestructura de prueba',
-            'criticidad' => 'alta', 'estado' => 'operativa', 'supervisor_id' => $supervisor->id])->save();
+            'criticidad' => 'alta', 'estado' => 'operativa'])->save();
+        $infraestructura->supervisores()->attach(collect([$supervisor, ...$otros])->pluck('id')->all());
 
         return $infraestructura;
     }

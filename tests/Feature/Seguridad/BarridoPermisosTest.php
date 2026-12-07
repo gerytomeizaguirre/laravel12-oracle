@@ -82,7 +82,7 @@ class BarridoPermisosTest extends TestCase
             ['usuarios.index', 'Administrador', 200], ['usuarios.index', 'Supervisor', 403], ['usuarios.index', 'Auditor', 403],
             ['finanzas.index', 'Administrador', 403], ['finanzas.index', 'Operador', 403], ['finanzas.index', 'Financiero', 200],
             ['presupuestos-anuales.create', 'Financiero', 200], ['presupuestos-anuales.create', 'Supervisor', 403],
-            ['organizacion.index', 'Supervisor', 403], ['organizacion.index', 'Auditor', 200],
+            ['organizacion.index', 'Supervisor', 403], ['organizacion.index', 'Administrador', 200],
             ['reportes-qr.index', 'Operador', 403], ['tickets.create', 'Auditor', 403], ['activos.create', 'Supervisor', 403],
         ];
         foreach ($esperado as [$pantalla, $rol, $estado]) {
