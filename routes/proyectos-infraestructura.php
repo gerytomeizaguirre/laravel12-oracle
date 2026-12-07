@@ -11,5 +11,7 @@ Route::controller(ProyectoInfraestructuraController::class)->prefix('proyectos-i
         Route::get('/{proyecto}', 'show')->name('show');
         Route::post('/{proyecto}/presupuesto', 'presupuesto')->name('presupuesto');
         Route::post('/{proyecto}/tareas', 'tarea')->name('tareas.store');
+        Route::post('/{proyecto}/contratistas', 'contratista')->name('contratistas.store');
+        Route::delete('/{proyecto}/contratistas/{proveedor}', 'quitarContratista')->whereNumber('proveedor')->name('contratistas.destroy');
         Route::patch('/{proyecto}/estado', 'estado')->name('estado');
     });

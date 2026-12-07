@@ -95,11 +95,15 @@ class ProyectosInfraestructuraTest extends TestCase
         $this->estado($this->admin, $p, 'planificar')->assertSessionHasErrors('estado');
         $this->estado($this->designado, $p, 'planificar')->assertSessionHasNoErrors();
         $tarea = fn (array $d) => $this->actingAs($this->designado)->post(route('proyectos-infraestructura.tareas.store', $p), $d + ['fecha_prevista' => '2026-03-10']);
+        // La tarea de contratista exige que el contratista esté en el proyecto; se agrega sin contrato y no inicia.
+        $tarea(['descripcion' => 'Obra civil', 'ejecutor' => 'contratista', 'contratista_id' => $this->contratista->id])->assertSessionHasErrors('contratista_id');
+        $contratista = fn (array $d) => $this->actingAs($this->designado)->post(route('proyectos-infraestructura.contratistas.store', $p), $d + ['contratista_id' => $this->contratista->id]);
+        $contratista([])->assertSessionHasNoErrors();
         $tarea(['descripcion' => 'Obra civil', 'ejecutor' => 'contratista', 'contratista_id' => $this->contratista->id])->assertSessionHasNoErrors();
         $tarea(['descripcion' => 'Pruebas de energía', 'ejecutor' => 'propio', 'responsable_id' => $this->operador->id])->assertSessionHasNoErrors();
         $this->assertSame(['contratista', 'propio'], TareaTrabajo::query()->orderBy('id')->pluck('ejecutor')->all());
         $this->estado($this->designado, $p, 'iniciar')->assertSessionHasErrors('estado');
-        $p->forceFill(['contratista_id' => $this->contratista->id, 'contrato' => 'CT-2026-015'])->save();
+        $contratista(['contrato' => 'CT-2026-015'])->assertSessionHasNoErrors();
 
         // Ejecución: el operador avanza solo con el proyecto en ejecución; el avance completo lo envía a recepción.
         $operadorTarea = TareaTrabajo::query()->where('ejecutor', 'propio')->sole();

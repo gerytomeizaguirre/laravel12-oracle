@@ -49,8 +49,8 @@ class PresupuestoAnualController extends Controller
         ]);
         $presupuesto = $this->gestion->crear($request->user(), $v);
 
-        return redirect()->route('presupuestos-anuales.show', $presupuesto)
-            ->with('status', 'Presupuesto '.$presupuesto->anio.' creado. Distribúyelo ahora entre las infraestructuras en Finanzas.');
+        return redirect()->route('finanzas.index', ['presupuesto' => $presupuesto->id])
+            ->with('status', 'Presupuesto '.$presupuesto->anio.' creado. Distribúyelo ahora entre las infraestructuras.');
     }
 
     public function show(Request $request, PresupuestoAnual $presupuesto, EstadoCuentaInfraestructura $cuentas): View

@@ -1,10 +1,17 @@
 <x-layouts.cuenta title="Finanzas" seccion="Finanzas">
-    <h1 class="titulo-pagina">Finanzas</h1>
+    <div class="flex flex-wrap items-center justify-between gap-3">
+        <h1 class="titulo-pagina">Finanzas</h1>
+        @can('create', App\Models\PresupuestoAnual::class)<a class="boton" href="{{ route('presupuestos-anuales.create') }}" data-nuevo-presupuesto>Nuevo presupuesto anual</a>@endcan
+    </div>
     <p class="mb-6 mt-1 text-sm text-slate-600">El Administrador crea el presupuesto anual y lo distribuye entre las infraestructuras; cada Supervisor maneja el de las suyas. El Administrador propone reasignaciones, que decide un Supervisor de la infraestructura de origen, y cierra el ejercicio: los saldos vuelven al presupuesto institucional.</p>
     <x-avisos />
     <x-errores-lista />
     @if(! $presupuesto)
-        <p class="vacio">No hay presupuestos anuales registrados.</p>
+        <div class="vacio" data-sin-presupuesto>
+            <p>No hay presupuestos anuales registrados.</p>
+            @can('create', App\Models\PresupuestoAnual::class)<p class="mt-3"><a class="boton" href="{{ route('presupuestos-anuales.create') }}">Crear el presupuesto anual</a></p>
+            @else<p class="mt-1 text-sm">El Administrador crea el presupuesto anual y lo reparte entre las infraestructuras.</p>@endcan
+        </div>
     @else
         <form method="GET" class="mb-4 flex flex-wrap items-end gap-2" aria-label="Ejercicio">
             <div><label for="presupuesto" class="mb-1 block text-sm font-medium">Ejercicio</label>

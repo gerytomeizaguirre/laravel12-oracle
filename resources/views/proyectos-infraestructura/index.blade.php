@@ -18,7 +18,7 @@
             @else
                 <div><label for="infraestructura_id" class="mb-1 block text-sm font-medium">Infraestructura</label><select id="infraestructura_id" name="infraestructura_id" class="campo">@foreach($infraestructurasPropias as $i)<option value="{{ $i->id }}">{{ $i->codigo }} · {{ $i->nombre }}</option>@endforeach</select></div>
             @endif
-            <div><label for="contratista_id" class="mb-1 block text-sm font-medium">Contratista (externo o híbrido)</label><select id="contratista_id" name="contratista_id" class="campo"><option value="">Sin contratista</option>@foreach($proveedores as $p)<option value="{{ $p->id }}">{{ $p->nombre }}</option>@endforeach</select></div>
+            <div><label for="contratista_id" class="mb-1 block text-sm font-medium">Primer contratista (opcional: agregas más en la ficha del proyecto)</label><select id="contratista_id" name="contratista_id" class="campo"><option value="">Sin contratista</option>@foreach($proveedores as $p)<option value="{{ $p->id }}">{{ $p->nombre }}</option>@endforeach</select></div>
             <div><label for="contrato" class="mb-1 block text-sm font-medium">Contrato</label><input id="contrato" name="contrato" value="{{ old('contrato') }}" maxlength="150" class="campo" placeholder="Número o referencia"></div>
             <div class="md:col-span-3"><label for="descripcion" class="mb-1 block text-sm font-medium">Descripción</label><textarea id="descripcion" name="descripcion" rows="2" class="campo">{{ old('descripcion') }}</textarea></div>
             <div class="flex justify-end md:col-span-3"><button class="boton" type="submit">Crear proyecto</button></div>

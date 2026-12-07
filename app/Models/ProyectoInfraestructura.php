@@ -8,6 +8,7 @@ use App\Support\Organizacion\AlcanceInfraestructura;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /** Proyecto de infraestructura nueva o dentro de una existente (versión reducida). */
@@ -38,9 +39,17 @@ class ProyectoInfraestructura extends Model
         return $this->belongsTo(User::class, 'supervisor_id');
     }
 
+    /** Columna anterior (un solo contratista): se conserva solo como historia; usar contratistas(). */
     public function contratista(): BelongsTo
     {
         return $this->belongsTo(Proveedor::class, 'contratista_id');
+    }
+
+    /** Contratistas del proyecto, cada uno con su número de contrato. */
+    public function contratistas(): BelongsToMany
+    {
+        return $this->belongsToMany(Proveedor::class, 'contratistas_proyecto', 'proyecto_infraestructura_id', 'proveedor_id')
+            ->withPivot('contrato')->withTimestamps()->orderBy('razon_social');
     }
 
     public function tareas(): HasMany

@@ -3,6 +3,7 @@
 namespace App\Actions\Proyectos;
 
 use App\Actions\Mantenimientos\GestionMantenimientos;
+use App\Actions\Seguridad\RegistrarAuditoria;
 use App\Enums\Criticidad;
 use App\Enums\EstadoInfraestructura;
 use App\Enums\EstadoProyectoInfraestructura as Estado;
@@ -28,8 +29,8 @@ use Illuminate\Validation\ValidationException;
  *   y lo asigna el Administrador; los recibe el Administrador y, al cerrar, la infraestructura queda
  *   incorporada con su Supervisor y el saldo vuelve al presupuesto institucional.
  * - Dentro de una existente: los crea y recibe su Supervisor, con el presupuesto anual de esa infraestructura.
- * - Interno, externo o híbrido: cada tarea indica si la hace personal propio o un contratista; los externos e
- *   híbridos registran el contrato del contratista antes de ejecutarse.
+ * - Interno, externo o híbrido: cada tarea indica si la hace personal propio o un contratista. Un proyecto externo o
+ *   híbrido puede tener varios contratistas, cada uno con su contrato, registrados antes de ejecutarse.
  */
 class GestionProyectosInfraestructura
 {
@@ -44,7 +45,8 @@ class GestionProyectosInfraestructura
                 throw ValidationException::withMessages(['modalidad' => 'Elige si el proyecto es interno, externo o híbrido.']);
             }
             $base = ['codigo' => null, 'nombre' => $this->texto($datos['nombre'] ?? null, 'nombre', 5, 150), 'descripcion' => $datos['descripcion'] ?? null,
-                'modalidad' => $modalidad, 'estado' => Estado::Creado, 'creado_por_id' => $actor->id] + $this->contrato($datos);
+                'modalidad' => $modalidad, 'estado' => Estado::Creado, 'creado_por_id' => $actor->id];
+            $inicial = $this->contrato($datos);
             if ($alcance === ProyectoInfraestructura::NUEVA) {
                 if (! $actor->puedeAcceder() || $actor->rolDefinido() !== Rol::Administrador) {
                     throw ValidationException::withMessages(['alcance' => 'Un proyecto de infraestructura nueva lo crea el Administrador.']);
@@ -72,6 +74,10 @@ class GestionProyectosInfraestructura
             }
             $proyecto->save();
             $proyecto->forceFill(['codigo' => sprintf('PRY-%05d', $proyecto->id)])->save();
+            // El contratista que se indique al crear es el primero de la lista; luego se agregan más desde la ficha.
+            if ($inicial['contratista_id'] !== null && $modalidad !== 'interna') {
+                $proyecto->contratistas()->attach($inicial['contratista_id'], ['contrato' => $inicial['contrato'], 'registrado_por_id' => $actor->id]);
+            }
 
             return $proyecto;
         });
@@ -124,7 +130,8 @@ class GestionProyectosInfraestructura
             }
             $contratista = null;
             if ($ejecutor === 'contratista') {
-                $contratista = Proveedor::query()->contratistas()->find((int) ($datos['contratista_id'] ?? 0)) ?? throw ValidationException::withMessages(['contratista_id' => 'Indica el contratista.']);
+                $contratista = $p->contratistas()->whereKey((int) ($datos['contratista_id'] ?? 0))->first()
+                    ?? throw ValidationException::withMessages(['contratista_id' => 'Indica uno de los contratistas del proyecto (agrégalo antes en «Contratistas y contratos»).']);
                 $responsable = $actor;
             } else {
                 // Ajuste del asesor: la tarea la ejecuta un operador; solo él registra su avance.
@@ -157,9 +164,58 @@ class GestionProyectosInfraestructura
             if ($p->presupuesto_monto === null) {
                 throw ValidationException::withMessages(['estado' => 'Asigna el presupuesto del proyecto antes de ejecutarlo.']);
             }
-            if ($p->modalidad !== 'interna' && ($p->contratista_id === null || $p->contrato === null)) {
-                throw ValidationException::withMessages(['estado' => 'Un proyecto externo o híbrido registra el contrato del contratista antes de ejecutarse.']);
+            if ($p->modalidad !== 'interna') {
+                $contratistas = $p->contratistas()->get();
+                if ($contratistas->isEmpty()) {
+                    throw ValidationException::withMessages(['estado' => 'Un proyecto externo o híbrido registra al menos un contratista con su contrato antes de ejecutarse.']);
+                }
+                $sinContrato = $contratistas->filter(fn (Proveedor $c) => blank($c->pivot->contrato))->pluck('razon_social');
+                if ($sinContrato->isNotEmpty()) {
+                    throw ValidationException::withMessages(['estado' => 'Falta el contrato de: '.$sinContrato->join(', ').'.']);
+                }
             }
+        });
+    }
+
+    /** Agrega un contratista al proyecto o actualiza su número de contrato. */
+    public function guardarContratista(User $actor, ProyectoInfraestructura $proyecto, array $datos): ProyectoInfraestructura
+    {
+        return DB::transaction(function () use ($actor, $proyecto, $datos) {
+            $p = $this->bloquear($proyecto, [Estado::Creado, Estado::EnPlanificacion, Estado::EnEjecucion]);
+            $this->exigirSupervisor($actor, $p);
+            if ($p->modalidad === 'interna') {
+                throw ValidationException::withMessages(['contratista_id' => 'Un proyecto interno no tiene contratistas.']);
+            }
+            $contratista = Proveedor::query()->contratistas()->where('activo', true)->find((int) ($datos['contratista_id'] ?? 0))
+                ?? throw ValidationException::withMessages(['contratista_id' => 'Elige un contratista activo.']);
+            $contrato = is_string($datos['contrato'] ?? null) && trim($datos['contrato']) !== '' ? mb_substr(trim($datos['contrato']), 0, 150) : null;
+            if ($p->contratistas()->whereKey($contratista->id)->exists()) {
+                $p->contratistas()->updateExistingPivot($contratista->id, ['contrato' => $contrato]);
+                $accion = 'Contrato actualizado';
+            } else {
+                $p->contratistas()->attach($contratista->id, ['contrato' => $contrato, 'registrado_por_id' => $actor->id]);
+                $accion = 'Contratista agregado';
+            }
+            app(RegistrarAuditoria::class)->registrarProveedor($accion === 'Contratista agregado' ? 'proveedor.asignado_proyecto' : 'proveedor.contrato_proyecto',
+                $contratista, $actor, ['proyecto', 'contrato'], ['proyecto_infraestructura_id' => $p->id]);
+
+            return $p;
+        });
+    }
+
+    /** Quita un contratista que todavía no tiene tareas en el proyecto. */
+    public function quitarContratista(User $actor, ProyectoInfraestructura $proyecto, Proveedor $contratista): ProyectoInfraestructura
+    {
+        return DB::transaction(function () use ($actor, $proyecto, $contratista) {
+            $p = $this->bloquear($proyecto, [Estado::Creado, Estado::EnPlanificacion, Estado::EnEjecucion]);
+            $this->exigirSupervisor($actor, $p);
+            if ($p->tareas()->where('contratista_id', $contratista->id)->exists()) {
+                throw ValidationException::withMessages(['contratista_id' => 'No se puede quitar: el contratista tiene tareas en el proyecto.']);
+            }
+            $p->contratistas()->detach($contratista->id);
+            app(RegistrarAuditoria::class)->registrarProveedor('proveedor.retirado_proyecto', $contratista, $actor, ['proyecto'], ['proyecto_infraestructura_id' => $p->id]);
+
+            return $p;
         });
     }
 

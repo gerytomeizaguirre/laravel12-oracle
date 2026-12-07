@@ -71,7 +71,7 @@ class RegistrarAuditoria
             'reapertura', 'ticket_anterior_id'],
         // M8.1: ficha del proyecto (nombres de campo; nombre, objetivo, alcance y motivo nunca se copian).
         // B-31: el tipo (persona individual o empresa) es una clasificación, no un dato personal.
-        'proveedor' => ['codigo', 'razon_social', 'nombre_comercial', 'identificador_registral', 'contacto_comercial', 'correo', 'telefono', 'direccion', 'activo', 'version', 'tipo', 'proceso_id'],
+        'proveedor' => ['codigo', 'razon_social', 'nombre_comercial', 'identificador_registral', 'contacto_comercial', 'correo', 'telefono', 'direccion', 'activo', 'version', 'tipo', 'proceso_id', 'proyecto_infraestructura_id'],
         // M10.1: presupuesto (nombres de campo; justificación, concepto y observaciones nunca se copian).
         'catalogo_presupuestario' => ['codigo', 'nombre', 'descripcion', 'activo'],
         // M10.2: compromisos económicos (nombres de campo; concepto, referencia y motivos nunca se copian).
@@ -141,7 +141,7 @@ class RegistrarAuditoria
             'reapertura_id', 'ticket_anterior_id', 'sin_intervencion', 'evidencias', 'ciclo'],
         // M8.1: orden central, modalidad, coordinador, período y número de versión; textos libres no.
         // B-31: el alcance regularizado (identificadores de área y proceso, antes y después), nunca datos de contacto.
-        'proveedor' => ['codigo', 'activo', 'version', 'tipo', 'proceso_id'],
+        'proveedor' => ['codigo', 'activo', 'version', 'tipo', 'proceso_id', 'proyecto_infraestructura_id'],
         // M10.1: identificadores, números de versión, estados e importes exactos (texto); nunca textos libres.
         'catalogo_presupuestario' => ['tipo', 'codigo', 'activo'],
         // M10.2: identificadores, estados, importes exactos (texto) y versión autorizada aplicada; nunca motivos.

@@ -47,7 +47,7 @@ class ProyectoInfraestructuraController extends Controller
     public function show(Request $request, ProyectoInfraestructura $proyecto): View
     {
         abort_unless(ProyectoInfraestructura::query()->visiblePara($request->user())->whereKey($proyecto->id)->exists(), 403);
-        $proyecto->load(['infraestructura:id,codigo,nombre', 'supervisor:id,name', 'contratista:id,razon_social,nombre_comercial',
+        $proyecto->load(['infraestructura:id,codigo,nombre', 'supervisor:id,name', 'contratistas:id,razon_social,nombre_comercial,codigo',
             'tareas' => fn ($q) => $q->with(['responsable:id,name', 'contratista:id,razon_social,nombre_comercial'])->orderBy('fecha_prevista')->orderBy('id')]);
         $alcance = app(AlcanceInfraestructura::class);
 
@@ -75,6 +75,20 @@ class ProyectoInfraestructuraController extends Controller
         $this->gestion->crearTarea($request->user(), $proyecto, $request->only(['descripcion', 'responsable_id', 'fecha_prevista', 'ejecutor', 'contratista_id']));
 
         return back()->with('status', 'Tarea creada.');
+    }
+
+    public function contratista(Request $request, ProyectoInfraestructura $proyecto): RedirectResponse
+    {
+        $this->gestion->guardarContratista($request->user(), $proyecto, $request->only(['contratista_id', 'contrato']));
+
+        return back()->with('status', 'Contratista y contrato guardados.');
+    }
+
+    public function quitarContratista(Request $request, ProyectoInfraestructura $proyecto, Proveedor $proveedor): RedirectResponse
+    {
+        $this->gestion->quitarContratista($request->user(), $proyecto, $proveedor);
+
+        return back()->with('status', 'Contratista retirado del proyecto.');
     }
 
     public function estado(Request $request, ProyectoInfraestructura $proyecto): RedirectResponse

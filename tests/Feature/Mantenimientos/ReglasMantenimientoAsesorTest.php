@@ -71,4 +71,28 @@ class ReglasMantenimientoAsesorTest extends TestCase
         $this->actingAs($supervisor)->patch(route('mantenimientos.estado', $m), $cancelar)->assertSessionHasNoErrors();
         $this->assertSame(EstadoMantenimiento::Cancelado, $m->fresh()->estado);
     }
+
+    /** Pedido del usuario: un preventivo quincenal creado hoy muestra su siguiente fecha del mes en «Por ejecutar». */
+    public function test_por_ejecutar_anticipa_las_proximas_fechas_del_mes(): void
+    {
+        $this->withoutVite();
+        $this->travelTo(CarbonImmutable::create(2026, 12, 7, 9, 0, 0, Zona::ZONA));
+        $supervisor = $this->crearSupervisor();
+        $otro = $this->crearSupervisor();
+        $infra = $this->crearInfraestructura($supervisor, [], $otro);
+        $operador = $this->crearOperador($infra);
+        $ajeno = $this->crearOperador($this->crearInfraestructura());
+        $this->actingAs($supervisor)->post(route('mantenimientos.store'), ['activo_id' => $this->crearActivo($infra)->id, 'tipo' => 'preventivo',
+            'nombre' => 'Limpieza quincenal', 'periodicidad' => 'quincenal', 'fecha_programada' => '2026-12-07'])->assertSessionHasNoErrors();
+        $m = Mantenimiento::query()->sole();
+        $this->actingAs($supervisor)->post(route('tareas-trabajo.store'), ['pertenece_a' => 'mantenimiento', 'mantenimiento_id' => $m->id,
+            'descripcion' => 'Limpiar filtros', 'responsable_id' => $operador->id, 'fecha_prevista' => '2026-12-07'])->assertSessionHasNoErrors();
+
+        foreach ([$operador, $supervisor, $otro] as $u) {
+            $this->actingAs($u)->get(route('trabajo-hoy'))->assertOk()->assertSee('data-proximas-ocurrencias', false)->assertSee('21/12/2026')->assertDontSee('04/01/2027');
+        }
+        // El segundo Supervisor también ve las tareas de su equipo.
+        $this->actingAs($otro)->get(route('trabajo-hoy'))->assertSee('data-tareas-supervisadas', false)->assertSee('Limpiar filtros');
+        $this->actingAs($ajeno)->get(route('trabajo-hoy'))->assertOk()->assertDontSee('data-proximas-ocurrencias', false);
+    }
 }

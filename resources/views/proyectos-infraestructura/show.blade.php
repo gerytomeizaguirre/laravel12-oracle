@@ -15,11 +15,41 @@
             <div><dt class="text-xs font-semibold uppercase text-slate-500">Alcance</dt><dd class="mt-1">{{ $proyecto->esNueva() ? 'Infraestructura nueva: '.$proyecto->nueva_codigo.' · '.$proyecto->nueva_nombre : 'Dentro de '.$proyecto->infraestructura?->codigo.' · '.$proyecto->infraestructura?->nombre }}</dd></div>
             <div><dt class="text-xs font-semibold uppercase text-slate-500">Supervisor</dt><dd class="mt-1">{{ $proyecto->supervisor?->name }}</dd></div>
             @if($verImportes)<div><dt class="text-xs font-semibold uppercase text-slate-500">Presupuesto</dt><dd class="mt-1" data-presupuesto-proyecto>@php($monedaProyecto = $proyecto->presupuesto_anual_id ? App\Models\PresupuestoAnual::query()->with('moneda')->find($proyecto->presupuesto_anual_id)?->moneda : null){{ $proyecto->presupuesto_monto !== null ? App\Models\PresupuestoAnual::formato(App\Models\PresupuestoAnual::centavos($proyecto->presupuesto_monto), $monedaProyecto) : 'Sin asignar' }}@if($proyecto->saldo_devuelto !== null) · saldo devuelto {{ App\Models\PresupuestoAnual::formato(App\Models\PresupuestoAnual::centavos($proyecto->saldo_devuelto), $monedaProyecto) }}@endif</dd></div>@endif
-            <div><dt class="text-xs font-semibold uppercase text-slate-500">Contratista y contrato</dt><dd class="mt-1">{{ $proyecto->contratista?->nombre ?? '—' }}{{ $proyecto->contrato ? ' · '.$proyecto->contrato : '' }}</dd></div>
+            @if($proyecto->modalidad !== 'interna')<div><dt class="text-xs font-semibold uppercase text-slate-500">Contratistas</dt><dd class="mt-1" data-contratistas-resumen>{{ $proyecto->contratistas->count() ? $proyecto->contratistas->pluck('nombre')->join(', ') : 'Ninguno todavía' }}</dd></div>@endif
             @if($proyecto->esNueva() && $proyecto->infraestructura)<div><dt class="text-xs font-semibold uppercase text-slate-500">Infraestructura incorporada</dt><dd class="mt-1" data-infraestructura-incorporada><a class="enlace" href="{{ route('infraestructuras.show', $proyecto->infraestructura) }}">{{ $proyecto->infraestructura->codigo }}</a></dd></div>@endif
         </dl>
         @if($proyecto->descripcion)<p class="mt-4 text-sm text-slate-700">{{ $proyecto->descripcion }}</p>@endif
     </section>
+
+    @if($proyecto->modalidad !== 'interna')
+        @php($gestionaContratistas = $esSupervisor && in_array($proyecto->estado->value, ['creado', 'en_planificacion', 'en_ejecucion'], true))
+        <section class="panel mt-6" aria-labelledby="contratistas-titulo" data-contratistas-proyecto>
+            <h2 id="contratistas-titulo" class="text-lg font-semibold">Contratistas y contratos</h2>
+            <p class="mt-1 text-sm text-slate-600">Un proyecto {{ $proyecto->modalidad === 'externa' ? 'externo' : 'híbrido' }} puede tener varios contratistas. Para iniciar la ejecución, cada uno necesita su número de contrato.</p>
+            <ul class="mt-3 divide-y divide-slate-100 text-sm">
+                @forelse($proyecto->contratistas as $c)
+                    <li class="flex flex-wrap items-center justify-between gap-3 py-2" data-contratista="{{ $c->id }}">
+                        <span><strong>{{ $c->nombre }}</strong> · <span class="font-mono text-xs">{{ $c->codigo }}</span>
+                            · @if($c->pivot->contrato) Contrato {{ $c->pivot->contrato }} @else <span class="font-semibold text-amber-800">Sin contrato registrado</span> @endif</span>
+                        @if($gestionaContratistas && ! $proyecto->tareas->contains('contratista_id', $c->id))
+                            <form method="POST" action="{{ route('proyectos-infraestructura.contratistas.destroy', [$proyecto, $c]) }}" data-confirmar="¿Quitar a {{ $c->nombre }} del proyecto?">@csrf @method('DELETE')<button class="enlace text-sm text-red-700" type="submit">Quitar</button></form>
+                        @endif
+                    </li>
+                @empty
+                    <li class="py-3 text-slate-500">Aún no hay contratistas en este proyecto.</li>
+                @endforelse
+            </ul>
+            @if($gestionaContratistas)
+                <form method="POST" action="{{ route('proyectos-infraestructura.contratistas.store', $proyecto) }}" class="mt-4 grid gap-2 md:grid-cols-4" data-agregar-contratista>
+                    @csrf
+                    <div class="md:col-span-2"><label for="contratista-proyecto" class="mb-1 block text-sm font-medium">Contratista</label><select id="contratista-proyecto" name="contratista_id" class="campo" required><option value="">Selecciona un contratista</option>@foreach($proveedores as $pr)<option value="{{ $pr->id }}">{{ $pr->nombre }}</option>@endforeach</select></div>
+                    <div><label for="contrato-proyecto" class="mb-1 block text-sm font-medium">N.º de contrato</label><input id="contrato-proyecto" name="contrato" maxlength="150" class="campo" placeholder="Opcional al inicio"></div>
+                    <div class="flex items-end"><button class="boton-secundario" type="submit">Agregar o actualizar</button></div>
+                </form>
+                <p class="mt-2 text-xs text-slate-500">Si el contratista ya está en la lista, se actualiza su número de contrato.</p>
+            @endif
+        </section>
+    @endif
 
     @if(! $proyecto->estado->terminal())
         <section class="panel mt-6 space-y-4" data-acciones-proyecto>
@@ -60,7 +90,7 @@
                 <div class="md:col-span-2"><label for="desc-tarea" class="mb-1 block text-sm font-medium">Tarea</label><input id="desc-tarea" name="descripcion" maxlength="255" required class="campo"></div>
                 <div><label for="ejecutor" class="mb-1 block text-sm font-medium">La hace</label><select id="ejecutor" name="ejecutor" class="campo"><option value="propio">Personal propio</option><option value="contratista">Contratista</option></select></div>
                 <div><label for="responsable_id" class="mb-1 block text-sm font-medium">Operador</label><select id="responsable_id" name="responsable_id" class="campo"><option value="">Selecciona un operador</option>@foreach($operadores as $o)<option value="{{ $o->id }}">{{ $o->name }}</option>@endforeach</select></div>
-                <div><label for="contratista-tarea" class="mb-1 block text-sm font-medium">Contratista</label><select id="contratista-tarea" name="contratista_id" class="campo"><option value="">—</option>@foreach($proveedores as $pr)<option value="{{ $pr->id }}">{{ $pr->nombre }}</option>@endforeach</select></div>
+                <div><label for="contratista-tarea" class="mb-1 block text-sm font-medium">Contratista</label><select id="contratista-tarea" name="contratista_id" class="campo"><option value="">{{ $proyecto->contratistas->isEmpty() ? 'Agrega antes un contratista' : '—' }}</option>@foreach($proyecto->contratistas as $pr)<option value="{{ $pr->id }}">{{ $pr->nombre }}</option>@endforeach</select></div>
                 <div><label for="fecha-tarea" class="mb-1 block text-sm font-medium">Fecha prevista</label><input id="fecha-tarea" type="date" name="fecha_prevista" required class="campo"></div>
                 <div class="flex items-end md:col-span-4 md:justify-end"><button class="boton-secundario" type="submit">Agregar tarea</button></div>
             </form>
