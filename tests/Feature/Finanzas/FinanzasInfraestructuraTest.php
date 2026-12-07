@@ -148,4 +148,25 @@ class FinanzasInfraestructuraTest extends TestCase
         $this->assertTrue($cuentas->tieneAsignacion($this->presupuesto, $nueva->id));
         $this->assertSame(2000000, $cuentas->calcular($this->presupuesto, $nueva->id)['disponible']);
     }
+
+    /** Pedido del usuario: Presupuesto lista los años y cada uno muestra su distribución por infraestructura y proyectos. */
+    public function test_presupuesto_lista_los_anios_y_detalla_infraestructuras_y_proyectos(): void
+    {
+        $this->withoutVite();
+        $this->distribuir($this->admin, $this->dc, '300000')->assertSessionHasNoErrors();
+        $proyecto = (new \App\Models\ProyectoInfraestructura)->forceFill(['codigo' => 'PRY-00001', 'nombre' => 'Ampliación de la sala', 'modalidad' => 'interna',
+            'alcance' => 'existente', 'infraestructura_id' => $this->dc->id, 'supervisor_id' => $this->supervisorDc->id, 'estado' => 'en_planificacion',
+            'presupuesto_anual_id' => $this->presupuesto->id, 'presupuesto_monto' => '50000.00', 'creado_por_id' => $this->supervisorDc->id]);
+        $proyecto->save();
+        // El menú «Presupuesto» lleva a la lista de años.
+        $html = $this->actingAs($this->admin)->get(route('dashboard'))->getContent();
+        $this->assertStringContainsString('href="'.route('presupuestos-anuales.index').'"', $html);
+        $this->actingAs($this->admin)->get(route('presupuestos-anuales.index'))->assertOk()->assertSee('data-presupuesto-anio="2026"', false)->assertSee('1 proyecto de infraestructura');
+        $this->actingAs($this->admin)->get(route('presupuestos-anuales.show', $this->presupuesto))->assertOk()
+            ->assertSee('data-infraestructura="DC-1"', false)->assertSee('data-proyectos-presupuesto', false)->assertSee('PRY-00001')
+            ->assertSee('data-ir-finanzas', false);
+        // El Supervisor de otra infraestructura no ve el proyecto ni el botón de reparto.
+        $this->actingAs($this->supervisorPl)->get(route('presupuestos-anuales.show', $this->presupuesto))->assertOk()
+            ->assertDontSee('PRY-00001')->assertDontSee('data-ir-finanzas', false);
+    }
 }

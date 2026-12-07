@@ -7,7 +7,7 @@
             @if($p->demostrativo)<p class="etiqueta etiqueta-aviso mt-2">Datos demostrativos · sin valor institucional</p>@endif
             @if($p->esHistorico())<p class="etiqueta mt-2" data-presupuesto-historico>Histórico · solo consulta</p>@endif
         </div>
-        @can('finanzas.ver')<a class="boton" href="{{ route('finanzas.index', ['presupuesto' => $p->id]) }}">Distribución y reasignaciones</a>@endcan
+        @can('finanzas.gestionar')<a class="boton" href="{{ route('finanzas.index', ['presupuesto' => $p->id]) }}" data-ir-finanzas>Distribuir y reasignar</a>@endcan
     </div>
     <x-avisos />
     <x-errores-lista />
@@ -75,6 +75,31 @@
                 <tr><td colspan="7" class="py-6 text-center text-slate-500">Aún no hay infraestructuras con asignación{{ $todas ? '' : ' visibles para tu cuenta' }}.</td></tr>
             @endforelse
             </tbody>
+        </table></div>
+    </section>
+
+    <section class="panel mb-6" aria-labelledby="proyectos-presupuesto-titulo" data-proyectos-presupuesto>
+        <h2 id="proyectos-presupuesto-titulo" class="text-lg font-semibold">Proyectos de infraestructura con este presupuesto</h2>
+        <p class="mt-1 text-sm text-slate-600">Los de una infraestructura existente usan el disponible de esa infraestructura; los que crean una infraestructura nueva, el saldo institucional.</p>
+        <div class="tabla-contenedor"><table class="mt-4 w-full min-w-[760px] text-left text-sm [&_td]:px-2 [&_th]:px-2 [&_th]:whitespace-nowrap">
+            <thead class="text-xs uppercase text-slate-500"><tr><th class="py-2">Proyecto</th><th>Dónde</th><th>Estado</th><th class="text-right">Presupuesto</th><th class="text-right">Saldo devuelto</th></tr></thead>
+            <tbody class="divide-y divide-slate-100">
+            @forelse($proyectos as $pr)
+                <tr data-proyecto="{{ $pr->codigo }}">
+                    <td class="py-2"><a class="enlace font-mono text-xs" href="{{ route('proyectos-infraestructura.show', $pr) }}">{{ $pr->codigo }}</a> · {{ $pr->nombre }}</td>
+                    <td>{{ $pr->esNueva() ? 'Nueva: '.$pr->nueva_codigo.' · '.$pr->nueva_nombre : $pr->infraestructura?->codigo.' · '.$pr->infraestructura?->nombre }}</td>
+                    <td>{{ $pr->estado->etiqueta() }}</td>
+                    <td class="whitespace-nowrap text-right">{{ $pr->presupuesto_monto !== null ? $fmt(App\Models\PresupuestoAnual::centavos($pr->presupuesto_monto)) : '—' }}</td>
+                    <td class="whitespace-nowrap text-right">{{ $pr->saldo_devuelto !== null ? $fmt(App\Models\PresupuestoAnual::centavos($pr->saldo_devuelto)) : '—' }}</td>
+                </tr>
+            @empty
+                <tr><td colspan="5" class="py-6 text-center text-slate-500">Ningún proyecto de infraestructura usa este presupuesto{{ $todas ? '' : ' en tus infraestructuras' }}.</td></tr>
+            @endforelse
+            </tbody>
+            @if($proyectos->isNotEmpty())
+                <tfoot><tr class="border-t font-semibold"><td class="py-2" colspan="3">Total en proyectos</td>
+                    <td class="whitespace-nowrap text-right" data-total-proyectos>{{ $fmt((int) $proyectos->sum(fn ($pr) => App\Models\PresupuestoAnual::centavos($pr->presupuesto_monto ?? 0))) }}</td><td></td></tr></tfoot>
+            @endif
         </table></div>
     </section>
 

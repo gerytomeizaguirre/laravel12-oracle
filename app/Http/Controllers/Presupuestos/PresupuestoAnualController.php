@@ -3,11 +3,14 @@
 namespace App\Http\Controllers\Presupuestos;
 
 use App\Actions\Presupuestos\GestionPresupuestoAnual;
+use App\Enums\EstadoReasignacion;
 use App\Enums\TipoMovimientoPresupuesto;
 use App\Http\Controllers\Controller;
 use App\Models\InfraestructuraCritica;
 use App\Models\Moneda;
 use App\Models\PresupuestoAnual;
+use App\Models\ProyectoInfraestructura;
+use App\Models\ReasignacionPresupuesto;
 use App\Policies\PresupuestoAnualPolicy;
 use App\Queries\Finanzas\EstadoCuentaInfraestructura;
 use App\Support\Presupuestos\EstadoCuentaPresupuesto;
@@ -28,6 +31,8 @@ class PresupuestoAnualController extends Controller
 
         return view('presupuestos-anuales.index', [
             'presupuestos' => PresupuestoAnual::query()->with(['moneda', 'asignaciones', 'movimientos'])->orderByDesc('anio')->get(),
+            'proyectosPorPresupuesto' => ProyectoInfraestructura::query()->visiblePara($request->user())->whereNotNull('presupuesto_anual_id')
+                ->selectRaw('presupuesto_anual_id, count(*) as total')->groupBy('presupuesto_anual_id')->pluck('total', 'presupuesto_anual_id'),
         ]);
     }
 
@@ -50,7 +55,7 @@ class PresupuestoAnualController extends Controller
         $presupuesto = $this->gestion->crear($request->user(), $v);
 
         return redirect()->route('finanzas.index', ['presupuesto' => $presupuesto->id])
-            ->with('status', 'Presupuesto '.$presupuesto->anio.' creado. Distribúyelo ahora entre las infraestructuras.');
+            ->with('status', 'Presupuesto '.$presupuesto->anio.' creado. Distribúyelo ahora entre las infraestructuras; en Presupuesto verás cómo queda.');
     }
 
     public function show(Request $request, PresupuestoAnual $presupuesto, EstadoCuentaInfraestructura $cuentas): View
@@ -66,7 +71,11 @@ class PresupuestoAnualController extends Controller
             'tipo' => ['nullable', Rule::enum(TipoMovimientoPresupuesto::class)],
         ]);
         $infraestructuras = InfraestructuraCritica::query()->when($visibles !== null, fn ($q) => $q->whereIn('id', $visibles ?: [0]))
-            ->whereIn('id', $presupuesto->asignaciones()->select('infraestructura_id'))->orderBy('codigo')->get(['id', 'codigo', 'nombre']);
+            // Con asignación del Administrador o con fondos recibidos por una reasignación ejecutada.
+            ->where(fn ($q) => $q->whereIn('id', $presupuesto->asignaciones()->select('infraestructura_id'))
+                ->orWhereIn('id', ReasignacionPresupuesto::query()->where('presupuesto_anual_id', $presupuesto->id)
+                    ->where('estado', EstadoReasignacion::Ejecutada->value)->select('destino_infraestructura_id')))
+            ->orderBy('codigo')->get(['id', 'codigo', 'nombre']);
         $balances = $infraestructuras->map(fn (InfraestructuraCritica $i) => ['infraestructura' => $i] + $cuentas->calcular($presupuesto, $i->id))->values();
         $filtro = isset($filtros['infraestructura']) && $infraestructuras->contains('id', (int) $filtros['infraestructura']) ? (int) $filtros['infraestructura'] : null;
         $alcance = $presupuesto->movimientos
@@ -96,6 +105,9 @@ class PresupuestoAnualController extends Controller
             'noDistribuido' => $cuentas->sinDistribuir($presupuesto),
             'todas' => $visibles === null,
             'mayoresMantenimientos' => $mayores,
+            // Proyectos de infraestructura financiados con este presupuesto (los de infraestructura nueva salen del institucional).
+            'proyectos' => ProyectoInfraestructura::query()->visiblePara($actor)->where('presupuesto_anual_id', $presupuesto->id)
+                ->with(['infraestructura:id,codigo,nombre', 'supervisor:id,name'])->orderBy('codigo')->get(),
         ]);
     }
 }
