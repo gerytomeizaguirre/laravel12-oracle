@@ -100,7 +100,7 @@ class EnvioCorreoTest extends TestCase
     {
         $this->servidorQueFalla();
         $this->actingAs($this->admin)->post(route('usuarios.store'), [
-            'name' => 'Ana Prueba', 'email' => 'ana.prueba@example.test', 'rol' => 'auditor', 'activo' => '1',
+            'name' => 'Ana Prueba', 'email' => 'ana.prueba@example.test', 'rol' => 'supervisor', 'activo' => '1',
         ])->assertSessionHasNoErrors();
         $this->assertSame('Usuario registrado, pero no se pudo enviar la invitación. Reenvíala desde esta página.', session('status'));
         $this->assertDatabaseHas('users', ['email' => 'ana.prueba@example.test']);

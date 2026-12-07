@@ -6,14 +6,12 @@ use App\Enums\EstadoConteo;
 use App\Enums\EstadoTraslado;
 use App\Enums\TipoMovimientoMaterial;
 use App\Models\Almacen;
-use App\Models\Area;
 use App\Models\ConteoInventario;
 use App\Models\InfraestructuraCritica;
 use App\Models\Mantenimiento;
 use App\Models\Material;
 use App\Models\Moneda;
 use App\Models\MovimientoMaterial;
-use App\Models\Proceso;
 use App\Models\TrasladoMaterial;
 use App\Models\User;
 use App\Support\Inventario\Cantidades;
@@ -21,7 +19,6 @@ use App\Support\Zona;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
-use Tests\Feature\Activos\ContextoActivos;
 use Tests\Feature\Organizacion\ContextoInfraestructura;
 use Tests\TestCase;
 
@@ -31,7 +28,7 @@ use Tests\TestCase;
  */
 class InventarioEtapa2Test extends TestCase
 {
-    use ContextoActivos, ContextoInfraestructura, RefreshDatabase;
+    use ContextoInfraestructura, RefreshDatabase;
 
     private User $admin;
 
@@ -40,14 +37,6 @@ class InventarioEtapa2Test extends TestCase
     private User $operador;
 
     private User $destino;
-
-    private Area $areaA;
-
-    private Area $areaB;
-
-    private Proceso $elec;
-
-    private Proceso $hidro;
 
     private InfraestructuraCritica $infraA;
 
@@ -58,22 +47,12 @@ class InventarioEtapa2Test extends TestCase
         parent::setUp();
         $this->withoutVite();
         $this->admin = User::factory()->administrador()->create();
-        [$this->areaA, $this->areaB] = [Area::factory()->create(['nombre' => 'Área A']), Area::factory()->create(['nombre' => 'Área B'])];
-        $this->elec = $this->proceso(['codigo' => 'ELEC', 'nombre' => 'Eléctrico', 'area_id' => $this->areaA->id]);
-        $this->hidro = $this->proceso(['codigo' => 'HIDRO', 'nombre' => 'Hidráulica', 'area_id' => $this->areaB->id]);
-        $this->supervisor = User::factory()->rol('supervisor')->create(['area_id' => $this->areaA->id]);
-        $this->areaA->supervisores()->attach([$this->supervisor->id]);
-        $this->operador = User::factory()->rol('operador')->create(['area_id' => $this->areaA->id]);
-        foreach ([$this->supervisor, $this->operador] as $u) {
-            $this->elec->usuarios()->attach($u, ['activo' => true]);
-        }
-        $this->destino = User::factory()->rol('supervisor')->create(['area_id' => $this->areaB->id]);
-        $this->areaB->supervisores()->attach($this->destino->id);
-        $this->hidro->usuarios()->attach($this->destino, ['activo' => true]);
-        // Versión reducida: cada Supervisor es titular de una infraestructura con su propio inventario.
-        $this->infraA = $this->crearInfraestructura($this->supervisor, []);
-        $this->infraB = $this->crearInfraestructura($this->destino, []);
-        $this->operador->infraestructuras()->sync([$this->infraA->id]);
+        // Cada Supervisor gestiona una infraestructura con su propio inventario.
+        $this->supervisor = $this->crearSupervisor();
+        $this->destino = $this->crearSupervisor();
+        $this->infraA = $this->crearInfraestructura($this->supervisor);
+        $this->infraB = $this->crearInfraestructura($this->destino);
+        $this->operador = $this->crearOperador($this->infraA);
         (new Moneda)->forceFill(['codigo' => 'GTQ', 'nombre' => 'Quetzal', 'activo' => true, 'creado_por_id' => $this->admin->id])->save();
     }
 
@@ -106,13 +85,16 @@ class InventarioEtapa2Test extends TestCase
 
     private function actividad(): Mantenimiento
     {
-        $activo = $this->activo($this->elec, $this->tipo([$this->elec]), ['infraestructura_id' => $this->infraA->id]);
+        $activo = $this->crearActivo($this->infraA);
         $this->actingAs($this->supervisor)->post(route('mantenimientos.store'), [
             'activo_id' => $activo->id, 'tipo' => 'preventivo', 'nombre' => 'Preventivo con lotes', 'periodicidad' => 'mensual',
-            'fecha_programada' => now()->toDateString(), 'responsable_id' => $this->operador->id,
+            'fecha_programada' => now()->toDateString(),
         ])->assertSessionHasNoErrors();
+        $mantenimiento = Mantenimiento::query()->latest('id')->firstOrFail();
+        $this->actingAs($this->supervisor)->post(route('tareas-trabajo.store'), ['pertenece_a' => 'mantenimiento', 'mantenimiento_id' => $mantenimiento->id,
+            'descripcion' => 'Aplicar reactivo', 'responsable_id' => $this->operador->id, 'fecha_prevista' => now()->toDateString()])->assertSessionHasNoErrors();
 
-        return Mantenimiento::query()->latest('id')->firstOrFail();
+        return $mantenimiento;
     }
 
     public function test_almacenes_por_infraestructura_y_material_solo_en_almacen_de_su_infraestructura(): void
@@ -300,7 +282,7 @@ class InventarioEtapa2Test extends TestCase
         $this->actingAs($this->supervisor)->get(route('reportes.index', ['reporte' => 'inventario']))->assertOk()
             ->assertSee('MAT-VIS')->assertDontSee('MAT-AJE')->assertSee('Costo unitario');
         $this->actingAs($this->admin)->get(route('reportes.index', ['reporte' => 'inventario']))->assertOk()
-            ->assertSee('MAT-VIS')->assertDontSee('Costo unitario');
+            ->assertSee('MAT-VIS')->assertSee('MAT-AJE')->assertSee('Costo unitario'); // el Administrador ve todo, con importes
         foreach (['pdf', 'xlsx'] as $formato) {
             $this->actingAs($this->supervisor)->get(route('reportes.exportar', ['reporte' => 'inventario', 'formato' => $formato]))->assertOk();
         }

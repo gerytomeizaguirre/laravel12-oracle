@@ -3,8 +3,6 @@
 namespace Tests\Feature\Interfaz;
 
 use App\Models\Activo;
-use App\Models\Area;
-use App\Models\InfraestructuraCritica;
 use App\Models\Mantenimiento;
 use App\Models\TareaTrabajo;
 use App\Models\User;
@@ -13,13 +11,13 @@ use App\Support\Zona;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Storage;
-use Tests\Feature\Activos\ContextoActivos;
+use Tests\Feature\Organizacion\ContextoInfraestructura;
 use Tests\TestCase;
 
 /** Fase 2: panel de control (gráficos por alcance y agenda personal), campana y accesos de la nueva interfaz. */
 class InterfazFase2Test extends TestCase
 {
-    use ContextoActivos, RefreshDatabase;
+    use ContextoInfraestructura, RefreshDatabase;
 
     private User $admin;
 
@@ -30,6 +28,8 @@ class InterfazFase2Test extends TestCase
     private User $operador;
 
     private User $operador2;
+
+    private User $operadorB;
 
     private Activo $activoA;
 
@@ -43,44 +43,40 @@ class InterfazFase2Test extends TestCase
         $this->travelTo(CarbonImmutable::create(2026, 3, 4, 9, 0, 0, Zona::ZONA));
         $this->admin = User::factory()->administrador()->create();
         [$this->supervisorA, $this->operador, $this->operador2, $this->activoA] = $this->area('A', 'alta');
-        [$this->supervisorB, , , $this->activoB] = $this->area('B', 'baja');
+        [$this->supervisorB, $this->operadorB, , $this->activoB] = $this->area('B', 'baja');
     }
 
     /** @return array{0: User, 1: User, 2: User, 3: Activo} */
     private function area(string $sufijo, string $criticidad): array
     {
-        $area = Area::factory()->create(['nombre' => 'Área '.$sufijo]);
-        $proceso = $this->proceso(['codigo' => 'PRC-'.$sufijo, 'area_id' => $area->id]);
-        $tipo = $this->tipo([$proceso]);
-        $sup = User::factory()->rol('supervisor')->create(['area_id' => $area->id]);
-        $area->supervisores()->attach($sup->id);
-        $op = User::factory()->rol('operador')->create(['area_id' => $area->id]);
-        $op2 = User::factory()->rol('operador')->create(['area_id' => $area->id]);
-        foreach ([$sup, $op, $op2] as $u) {
-            $proceso->usuarios()->attach($u, ['activo' => true]);
-        }
-        $infra = new InfraestructuraCritica;
-        $infra->forceFill(['codigo' => 'INF-'.$sufijo, 'nombre' => 'Planta '.$sufijo, 'criticidad' => $criticidad,
-            'estado' => 'operativa', 'creado_por_id' => $this->admin->id])->save();
+        $sup = $this->crearSupervisor();
+        $infra = $this->crearInfraestructura($sup, ['codigo' => 'INF-'.$sufijo, 'nombre' => 'Planta '.$sufijo, 'criticidad' => $criticidad]);
 
-        return [$sup, $op, $op2, $this->activo($proceso, $tipo, ['codigo' => 'ACT-'.$sufijo, 'infraestructura_id' => $infra->id])];
+        return [$sup, $this->crearOperador($infra), $this->crearOperador($infra), $this->crearActivo($infra, null, ['codigo' => 'ACT-'.$sufijo])];
     }
 
-    private function mantenimiento(User $supervisor, Activo $activo, string $tipo, User $responsable): Mantenimiento
+    /** El encargado es el Supervisor que lo programa (ajuste del asesor); nace aprobado. */
+    private function mantenimiento(User $supervisor, Activo $activo, string $tipo): Mantenimiento
     {
         $this->actingAs($supervisor)->post(route('mantenimientos.store'), ['activo_id' => $activo->id, 'tipo' => $tipo,
-            'nombre' => 'Trabajo '.$tipo, 'periodicidad' => 'unica', 'fecha_programada' => '2026-03-04', 'responsable_id' => $responsable->id])
+            'nombre' => 'Trabajo '.$tipo, 'periodicidad' => 'unica', 'fecha_programada' => '2026-03-04'])
             ->assertSessionHasNoErrors();
 
         return Mantenimiento::query()->latest('id')->firstOrFail();
     }
 
+    /** No se programan fechas pasadas: una tarea atrasada se registra hoy y luego se fecha atrás. */
     private function tarea(User $supervisor, Mantenimiento $m, string $fecha, User $responsable): TareaTrabajo
     {
+        $hoy = now(Zona::ZONA)->toDateString();
         $this->actingAs($supervisor)->post(route('mantenimientos.tareas.store', $m), ['descripcion' => 'Tarea del '.$fecha,
-            'responsable_id' => $responsable->id, 'fecha_prevista' => $fecha])->assertSessionHasNoErrors();
+            'responsable_id' => $responsable->id, 'fecha_prevista' => max($fecha, $hoy)])->assertSessionHasNoErrors();
+        $tarea = TareaTrabajo::query()->latest('id')->firstOrFail();
+        if ($fecha < $hoy) {
+            $tarea->forceFill(['fecha_prevista' => $fecha])->save();
+        }
 
-        return TareaTrabajo::query()->latest('id')->firstOrFail();
+        return $tarea;
     }
 
     /** Extrae el valor de una barra de un gráfico del panel. */
@@ -98,19 +94,19 @@ class InterfazFase2Test extends TestCase
 
     public function test_graficos_del_panel_usan_el_alcance_de_cada_rol(): void
     {
-        $mA = $this->mantenimiento($this->supervisorA, $this->activoA, 'preventivo', $this->operador);
-        $this->mantenimiento($this->supervisorA, $this->activoA, 'correctivo', $this->operador2);
-        $mB = $this->mantenimiento($this->supervisorB, $this->activoB, 'preventivo', $this->supervisorB);
-        $this->mantenimiento($this->supervisorB, $this->activoB, 'predictivo', $this->supervisorB);
-        $this->mantenimiento($this->supervisorB, $this->activoB, 'predictivo', $this->supervisorB);
+        $mA = $this->mantenimiento($this->supervisorA, $this->activoA, 'preventivo');
+        $this->mantenimiento($this->supervisorA, $this->activoA, 'correctivo');
+        $mB = $this->mantenimiento($this->supervisorB, $this->activoB, 'preventivo');
+        $this->mantenimiento($this->supervisorB, $this->activoB, 'predictivo');
+        $this->mantenimiento($this->supervisorB, $this->activoB, 'predictivo');
         $this->tarea($this->supervisorA, $mA, '2026-03-02', $this->operador);   // atrasada propia
         $this->tarea($this->supervisorA, $mA, '2026-03-04', $this->operador);   // hoy propia
         $this->tarea($this->supervisorA, $mA, '2026-03-06', $this->operador2);  // ajena al operador
-        $this->tarea($this->supervisorB, $mB, '2026-03-01', $this->supervisorB);
+        $this->tarea($this->supervisorB, $mB, '2026-03-01', $this->operadorB);
 
-        // Supervisor A: solo su área (2 programados, 1 preventivo y 1 correctivo, ningún predictivo de B).
+        // Supervisor A: solo su infraestructura (2 aprobados, 1 preventivo y 1 correctivo, ningún predictivo de B).
         $html = $this->actingAs($this->supervisorA)->get(route('dashboard'))->assertOk()->getContent();
-        $this->assertSame(2, $this->barra($html, 'estados', 'programado'));
+        $this->assertSame(2, $this->barra($html, 'estados', 'aprobado'));
         $this->assertSame(1, $this->barra($html, 'tipos', 'preventivo'));
         $this->assertSame(0, $this->barra($html, 'tipos', 'predictivo'));
         $this->assertSame(1, $this->barra($html, 'tareas', 'atrasadas'));
@@ -120,7 +116,7 @@ class InterfazFase2Test extends TestCase
 
         // Supervisor B no ve cifras de A.
         $html = $this->actingAs($this->supervisorB)->get(route('dashboard'))->assertOk()->getContent();
-        $this->assertSame(3, $this->barra($html, 'estados', 'programado'));
+        $this->assertSame(3, $this->barra($html, 'estados', 'aprobado'));
         $this->assertSame(2, $this->barra($html, 'tipos', 'predictivo'));
         $this->assertSame(0, $this->barra($html, 'tipos', 'correctivo'));
         $this->assertSame(0, $this->barra($html, 'criticidad', 'alta'));
@@ -134,12 +130,8 @@ class InterfazFase2Test extends TestCase
 
         // Administrador: todo su alcance, sin agenda personal (no ejecuta tareas).
         $html = $this->actingAs($this->admin)->get(route('dashboard'))->assertOk()->getContent();
-        $this->assertSame(5, $this->barra($html, 'estados', 'programado'));
+        $this->assertSame(5, $this->barra($html, 'estados', 'aprobado'));
         $this->assertStringNotContainsString('data-agenda-personal', $html);
-
-        // Auditor (versión reducida): consulta todas las infraestructuras, como el Administrador.
-        $html = $this->actingAs(User::factory()->rol('auditor')->create())->get(route('dashboard'))->assertOk()->getContent();
-        $this->assertSame(5, $this->barra($html, 'estados', 'programado'));
     }
 
     public function test_campana_muestra_solo_avisos_propios_con_marcar_como_leida(): void
@@ -174,12 +166,12 @@ class InterfazFase2Test extends TestCase
         $this->assertMatchesRegularExpression('/aria-current="page"\s+class="menu-enlace"><svg[^>]*aria-hidden="true"/', $nav[0]);
         $this->assertStringContainsString('data-menu-abrir aria-controls="menu-lateral"', $html);
         // Ubicación contextual: grupo y apartado.
-        $this->assertMatchesRegularExpression('/<nav aria-label="Ubicación".*?Organización.*?Tareas/s', $html);
+        $this->assertMatchesRegularExpression('/<nav aria-label="Ubicación".*?Mantenimiento.*?Tareas/s', $html);
     }
 
     public function test_agenda_personal_ordena_atrasadas_hoy_y_proximas_sin_datos_ajenos(): void
     {
-        $m = $this->mantenimiento($this->supervisorA, $this->activoA, 'preventivo', $this->operador);
+        $m = $this->mantenimiento($this->supervisorA, $this->activoA, 'preventivo');
         $this->tarea($this->supervisorA, $m, '2026-03-02', $this->operador);
         $this->tarea($this->supervisorA, $m, '2026-03-04', $this->operador);
         $this->tarea($this->supervisorA, $m, '2026-03-07', $this->operador);
@@ -194,12 +186,10 @@ class InterfazFase2Test extends TestCase
 
     public function test_ficha_de_mantenimiento_muestra_la_situacion_sin_cambiar_el_cierre(): void
     {
-        $m = $this->mantenimiento($this->supervisorA, $this->activoA, 'preventivo', $this->operador);
+        $m = $this->mantenimiento($this->supervisorA, $this->activoA, 'preventivo');
         $t = $this->tarea($this->supervisorA, $m, '2026-03-04', $this->operador);
         $this->actingAs($this->supervisorA)->get(route('mantenimientos.show', $m))->assertOk()
-            ->assertSee('data-situacion-mantenimiento="programado"', false)->assertSee('aria-current="step"', false);
-
-        $this->actingAs($this->supervisorA)->patch(route('mantenimientos.estado', $m), ['estado' => 'aprobado'])->assertSessionHasNoErrors();
+            ->assertSee('data-situacion-mantenimiento="aprobado"', false)->assertSee('aria-current="step"', false);
         $this->actingAs($this->operador)->patch(route('mantenimientos.estado', $m), ['estado' => 'en_ejecucion'])->assertSessionHasNoErrors();
         $this->actingAs($this->operador)->patch(route('tareas-trabajo.avance', $t), ['estado' => 'completada', 'comentario' => 'Hecho'])->assertSessionHasNoErrors();
         // Tareas completas: se informa, pero el mantenimiento sigue en ejecución hasta que se envía a revisión.

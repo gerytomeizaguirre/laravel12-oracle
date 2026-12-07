@@ -43,6 +43,21 @@ enum EstadoMantenimiento: string
         };
     }
 
+    /**
+     * Pendientes: aún por ejecutar o en ejecución (planificado, aprobado o en ejecución). Lo que el Supervisor programa
+     * nace aprobado, así que «pendiente» nunca puede limitarse a planificado. @return list<string>
+     */
+    public static function pendientes(): array
+    {
+        return [self::Programado->value, self::Aprobado->value, self::EnEjecucion->value];
+    }
+
+    /** No ha comenzado la ejecución: todavía se puede editar su programación o eliminar. */
+    public function sinIniciar(): bool
+    {
+        return $this === self::Programado || $this === self::Aprobado;
+    }
+
     public function cerrado(): bool
     {
         return $this === self::Finalizado || $this === self::Cancelado;

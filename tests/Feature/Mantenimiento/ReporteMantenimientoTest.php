@@ -3,7 +3,6 @@
 namespace Tests\Feature\Mantenimiento;
 
 use App\Models\Activo;
-use App\Models\Area;
 use App\Models\Mantenimiento;
 use App\Models\User;
 use App\Support\Reportes\CatalogoReportes;
@@ -12,7 +11,7 @@ use App\Support\Zona;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Str;
-use Tests\Feature\Activos\ContextoActivos;
+use Tests\Feature\Organizacion\ContextoInfraestructura;
 use Tests\TestCase;
 
 /**
@@ -21,7 +20,7 @@ use Tests\TestCase;
  */
 class ReporteMantenimientoTest extends TestCase
 {
-    use ContextoActivos, RefreshDatabase;
+    use ContextoInfraestructura, RefreshDatabase;
 
     private User $admin;
 
@@ -39,26 +38,18 @@ class ReporteMantenimientoTest extends TestCase
         $this->withoutVite();
         $this->travelTo(CarbonImmutable::create(2027, 5, 3, 8, 0, 0, Zona::ZONA));
         $this->admin = User::factory()->administrador()->create();
-        $area = Area::factory()->create();
-        $otra = Area::factory()->create();
-        $proceso = $this->proceso(['codigo' => 'ELEC', 'area_id' => $area->id]);
-        $hidro = $this->proceso(['codigo' => 'HIDRO', 'area_id' => $otra->id]);
-        $this->supervisor = $this->lectorCon('supervisor', $proceso);
-        $this->supervisor->forceFill(['area_id' => $area->id])->save();
-        $area->supervisores()->attach($this->supervisor->id);
-        $this->operador = $this->lectorCon('operador', $proceso);
-        $this->operador->forceFill(['area_id' => $area->id])->save();
-        $this->ajeno = $this->lectorCon('supervisor', $hidro);
-        $otra->supervisores()->attach($this->ajeno->id);
-        // El activo se crea al final: queda en la infraestructura del área, con su Supervisor y su operador.
-        $this->equipo = $this->activo($proceso, $this->tipo([$proceso]), ['codigo' => 'TAB-01', 'nombre' => 'Tablero']);
-        $this->operador->refresh();
+        $this->supervisor = $this->crearSupervisor();
+        $infra = $this->crearInfraestructura($this->supervisor);
+        $this->operador = $this->crearOperador($infra);
+        $this->ajeno = $this->crearSupervisor();
+        $this->crearInfraestructura($this->ajeno);
+        $this->equipo = $this->crearActivo($infra, null, ['codigo' => 'TAB-01', 'nombre' => 'Tablero']);
     }
 
     private function correctivo(?string $prioridad, string $tipo = 'correctivo'): Mantenimiento
     {
         $this->actingAs($this->supervisor)->post(route('mantenimientos.store'), ['activo_id' => $this->equipo->id, 'tipo' => $tipo, 'nombre' => 'Reparar breaker',
-            'periodicidad' => 'mensual', 'fecha_programada' => '2027-05-03', 'responsable_id' => $this->operador->id, 'prioridad' => $prioridad])->assertSessionHasNoErrors();
+            'periodicidad' => 'mensual', 'fecha_programada' => '2027-05-03', 'prioridad' => $prioridad])->assertSessionHasNoErrors();
 
         return Mantenimiento::query()->latest('id')->firstOrFail();
     }
@@ -74,13 +65,13 @@ class ReporteMantenimientoTest extends TestCase
         $filas = collect($reporte->filas($this->supervisor, $filtros, 0, 50))->keyBy(fn ($f) => Str::before((string) $f['referencia'], ' · '));
         $this->assertSame('Mantenimiento correctivo', $filas[$correctivo->codigo]['origen']);
         $this->assertSame('Mantenimiento preventivo', $filas[$preventivo->codigo]['origen']);
-        $this->assertSame($this->operador->name, $filas[$correctivo->codigo]['responsable']);
+        $this->assertSame($this->supervisor->name, $filas[$correctivo->codigo]['responsable']);
         $this->assertSame('Sin tareas', $filas[$correctivo->codigo]['tareas']);
         $this->assertSame('2027-05-03', $filas[$correctivo->codigo]['fecha']);
         $totales = collect($reporte->totales($this->supervisor, $filtros))->pluck('valor', 'etiqueta');
         $this->assertSame(2, (int) $totales['Total de registros']);
         $this->assertSame(1, (int) $totales['Mantenimiento · Correctivo']);
-        // Filtro por tipo y alcance: el supervisor de otra área no los ve.
+        // Filtro por tipo y alcance: el supervisor de otra infraestructura no los ve.
         $this->assertCount(1, $reporte->filas($this->supervisor, new FiltrosReporte('programada', '2027-05-01', '2027-05-31', tipo: 'correctivo'), 0, 50));
         $this->assertSame([], $reporte->filas($this->ajeno, $filtros, 0, 50));
 

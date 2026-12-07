@@ -7,9 +7,9 @@ use PHPUnit\Framework\TestCase;
 
 class RolTest extends TestCase
 {
-    public function test_existen_exactamente_los_cuatro_roles_fijos(): void
+    public function test_existen_exactamente_los_tres_roles_fijos(): void
     {
-        $this->assertSame(['administrador', 'supervisor', 'operador', 'auditor'], array_column(Rol::cases(), 'value'));
+        $this->assertSame(['administrador', 'supervisor', 'operador'], array_column(Rol::cases(), 'value'));
     }
 
     public function test_perfil_propio_para_todos_y_administracion_solo_para_administrador(): void
@@ -28,11 +28,11 @@ class RolTest extends TestCase
         $concedidos = array_unique(array_merge(...array_map(fn (Rol $r) => array_keys($r->permisos()), Rol::cases())));
         $this->assertEqualsCanonicalizing(array_keys(Rol::PERMISOS), $concedidos);
         // M5.3: operaciones.autorizar es exclusivo del Supervisor (ser Administrador no concede aprobar).
-        // B-03/B-23: el Administrador no gestiona ni consulta detalle económico.
+        // Ajuste del asesor: el Administrador reparte el presupuesto anual y consulta los importes; no los gestiona por orden.
         // B-22/B-30 (D-02 §2.4, D-07 §4.4.1): no gestiona órdenes ni actividades ni hace triage de tickets por su rol.
         // Ronda 1 (decisión 5; B-30/B-17): tampoco recursos físicos, planes preventivos, proyectos ni contratos; conserva
         // la custodia de M9 (recursos.custodia).
-        $this->assertSame(array_values(array_diff(array_keys(Rol::PERMISOS), ['operaciones.gestionar', 'actividades.gestionar', 'actividades.ejecutar', 'operaciones.autorizar', 'recursos.gestionar', 'mantenimiento.gestionar', 'tickets.gestionar', 'proyectos.gestionar', 'contratos.gestionar', 'presupuestos.gestionar', 'presupuestos.consultar', 'proveedores.gestionar'])), array_keys(Rol::Administrador->permisos()));
+        $this->assertSame(array_values(array_diff(array_keys(Rol::PERMISOS), ['operaciones.gestionar', 'actividades.gestionar', 'actividades.ejecutar', 'operaciones.autorizar', 'recursos.gestionar', 'mantenimiento.gestionar', 'tickets.gestionar', 'proyectos.gestionar', 'contratos.gestionar', 'presupuestos.gestionar', 'proveedores.gestionar'])), array_keys(Rol::Administrador->permisos()));
         foreach (['operaciones.gestionar', 'actividades.gestionar', 'tickets.gestionar', 'recursos.gestionar', 'mantenimiento.gestionar', 'proyectos.gestionar', 'contratos.gestionar'] as $operativo) {
             $this->assertSame([Rol::Supervisor], array_values(array_filter(Rol::cases(), fn (Rol $r) => $r->permite($operativo))), $operativo);
         }
@@ -42,11 +42,11 @@ class RolTest extends TestCase
         foreach (['operaciones.gestionar', 'actividades.gestionar', 'tickets.gestionar'] as $operativo) {
             $this->assertSame([Rol::Supervisor], array_values(array_filter(Rol::cases(), fn (Rol $r) => $r->permite($operativo))), $operativo);
         }
-        $this->assertArrayNotHasKey('usuarios.administrar', Rol::Auditor->permisos());
+        $this->assertArrayNotHasKey('usuarios.administrar', Rol::Supervisor->permisos());
         foreach (Rol::cases() as $rol) {
             $this->assertNotSame('', $rol->descripcion());
         }
-        $this->assertSame(['administrador', 'supervisor', 'operador', 'auditor'], Rol::valores());
+        $this->assertSame(['administrador', 'supervisor', 'operador'], Rol::valores());
     }
 
     /** Versión reducida: sin áreas, ningún rol tiene permisos de áreas. */

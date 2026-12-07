@@ -40,7 +40,7 @@ class TipoProveedorB31Test extends TestCase
     private function datos(array $cambios = []): array
     {
         return $cambios + [
-            'token_envio' => (string) Str::uuid(), 'tipo' => 'persona',
+            'token_envio' => (string) Str::uuid(), 'tipo' => 'persona', 'clase' => Proveedor::PROVEEDOR,
             'razon_social' => 'María José Ávila Núñez', 'contacto_comercial' => 'María José Ávila', 'correo' => 'mjavila@ejemplo.test',
             'telefono' => '9999-0000',
         ];
@@ -101,7 +101,7 @@ class TipoProveedorB31Test extends TestCase
         $this->assertSame(TipoProveedor::Persona, $proveedor->fresh()->tipo);
     }
 
-    public function test_evidencia_privada_la_ven_supervisores_y_auditor(): void
+    public function test_evidencia_privada_la_ven_supervisores_y_el_administrador(): void
     {
         $this->alta()->assertSessionHasNoErrors();
         $persona = Proveedor::query()->sole();
@@ -109,27 +109,26 @@ class TipoProveedorB31Test extends TestCase
             'version' => $persona->version, 'token_envio' => (string) Str::uuid(), 'tipo' => 'Documento de identidad y RTN',
             'archivo' => UploadedFile::fake()->create('identidad.pdf', 20, 'application/pdf')])->assertSessionHasNoErrors();
         $documento = $persona->documentos()->sole();
-        foreach ([User::factory()->rol('auditor')->create(), $this->crearSupervisor()] as $lector) {
+        foreach ([$this->admin, $this->crearSupervisor()] as $lector) {
             $this->actingAs($lector)->get(route('proveedores.show', $persona))->assertOk()->assertSee('Documento de identidad y RTN');
             $this->actingAs($lector)->get(route('proveedores.documentos.descargar', [$persona, $documento]))->assertOk();
         }
     }
 
-    public function test_registro_reservado_a_supervisores_con_infraestructura(): void
+    public function test_registro_reservado_al_administrador_y_supervisores_con_infraestructura(): void
     {
         $sinInfraestructura = $this->crearSupervisor();
-        $financiero = $this->crearSupervisor(['supervisor_financiero' => true]);
-        $this->crearInfraestructura($financiero);
         $operador = $this->crearOperador($this->crearInfraestructura());
-        foreach ([$this->admin, User::factory()->rol('auditor')->create(), $operador, $sinInfraestructura, $financiero] as $actor) {
+        foreach ([$operador, $sinInfraestructura] as $actor) {
             $this->actingAs($actor)->post(route('proveedores.store'), $this->datos())->assertForbidden();
         }
         $this->assertSame(0, Proveedor::query()->count());
         $this->alta()->assertSessionHasNoErrors();
         $persona = Proveedor::query()->sole();
-        // B-23: el Administrador no consulta la ficha; el Operador no consulta proveedores.
-        $this->actingAs($this->admin)->get(route('proveedores.index'))->assertForbidden();
-        $this->actingAs($this->admin)->get(route('proveedores.show', $persona))->assertForbidden();
+        // Ajuste del asesor: el Administrador consulta y registra; el Operador no consulta proveedores.
+        $this->actingAs($this->admin)->get(route('proveedores.index'))->assertOk()->assertSee('María José Ávila Núñez');
+        $this->actingAs($this->admin)->post(route('proveedores.store'), $this->datos(['razon_social' => 'Ferretería Central', 'correo' => 'fc@ejemplo.test']))
+            ->assertSessionHasNoErrors();
         $this->actingAs($operador)->get(route('proveedores.show', $persona))->assertForbidden();
         // Un Supervisor sin infraestructura a cargo la consulta, pero no la edita.
         $this->actingAs($sinInfraestructura)->get(route('proveedores.show', $persona))->assertOk();

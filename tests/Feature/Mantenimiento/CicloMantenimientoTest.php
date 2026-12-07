@@ -3,8 +3,6 @@
 namespace Tests\Feature\Mantenimiento;
 
 use App\Models\Activo;
-use App\Models\Area;
-use App\Models\InfraestructuraCritica;
 use App\Models\Mantenimiento;
 use App\Models\RevisionMantenimiento;
 use App\Models\TareaTrabajo;
@@ -12,7 +10,7 @@ use App\Models\User;
 use App\Support\Zona;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Tests\Feature\Activos\ContextoActivos;
+use Tests\Feature\Organizacion\ContextoInfraestructura;
 use Tests\TestCase;
 
 /**
@@ -21,7 +19,7 @@ use Tests\TestCase;
  */
 class CicloMantenimientoTest extends TestCase
 {
-    use ContextoActivos, RefreshDatabase;
+    use ContextoInfraestructura, RefreshDatabase;
 
     private const LISTA = ['tareas', 'evidencias', 'materiales', 'equipo'];
 
@@ -35,7 +33,7 @@ class CicloMantenimientoTest extends TestCase
 
     private User $operadorAjeno;
 
-    private User $auditor;
+    private User $admin;
 
     private Activo $activo;
 
@@ -44,35 +42,21 @@ class CicloMantenimientoTest extends TestCase
         parent::setUp();
         $this->withoutVite();
         $this->travelTo(CarbonImmutable::create(2026, 3, 2, 9, 0, 0, Zona::ZONA));
-        $admin = User::factory()->administrador()->create();
-        $area = Area::factory()->create();
-        $otra = Area::factory()->create();
-        $elec = $this->proceso(['codigo' => 'ELEC', 'area_id' => $area->id]);
-        $hidro = $this->proceso(['codigo' => 'HIDRO', 'area_id' => $otra->id]);
-        $this->supervisor = User::factory()->rol('supervisor')->create(['area_id' => $area->id]);
-        $area->supervisores()->attach($this->supervisor->id);
-        $this->operador = User::factory()->rol('operador')->create(['area_id' => $area->id]);
-        $this->ajeno = User::factory()->rol('supervisor')->create(['area_id' => $otra->id]);
-        $otra->supervisores()->attach($this->ajeno->id);
-        $this->auditor = User::factory()->rol('auditor')->create();
-        $this->operador2 = User::factory()->rol('operador')->create(['area_id' => $area->id]);
-        $this->operadorAjeno = User::factory()->rol('operador')->create(['area_id' => $otra->id]);
-        $elec->usuarios()->attach($this->operador2, ['activo' => true]);
-        $hidro->usuarios()->attach($this->operadorAjeno, ['activo' => true]);
-        $elec->usuarios()->attach($this->supervisor, ['activo' => true]);
-        $elec->usuarios()->attach($this->operador, ['activo' => true]);
-        $hidro->usuarios()->attach($this->ajeno, ['activo' => true]);
-        $infra = new InfraestructuraCritica;
-        $infra->forceFill(['codigo' => 'DC-1', 'nombre' => 'Centro de datos', 'criticidad' => 'alta', 'estado' => 'operativa',
-            'creado_por_id' => $admin->id])->save();
-        $this->activo = $this->activo($elec, $this->tipo([$elec]), ['codigo' => 'UPS-1', 'infraestructura_id' => $infra->id]);
+        $this->admin = User::factory()->administrador()->create();
+        $this->supervisor = $this->crearSupervisor();
+        $this->ajeno = $this->crearSupervisor();
+        $infra = $this->crearInfraestructura($this->supervisor, ['codigo' => 'DC-1', 'nombre' => 'Centro de datos']);
+        $this->operador = $this->crearOperador($infra);
+        $this->operador2 = $this->crearOperador($infra);
+        $this->operadorAjeno = $this->crearOperador($this->crearInfraestructura($this->ajeno));
+        $this->activo = $this->crearActivo($infra, null, ['codigo' => 'UPS-1']);
     }
 
     private function preventivo(string $periodicidad = 'mensual', ?string $fin = null): Mantenimiento
     {
         $this->actingAs($this->supervisor)->post(route('mantenimientos.store'), ['activo_id' => $this->activo->id, 'tipo' => 'preventivo',
-            'nombre' => 'Revisión del UPS', 'periodicidad' => $periodicidad, 'fecha_programada' => '2026-03-10', 'fecha_fin_programacion' => $fin,
-            'responsable_id' => $this->operador->id])->assertSessionHasNoErrors();
+            'nombre' => 'Revisión del UPS', 'periodicidad' => $periodicidad, 'fecha_programada' => '2026-03-10', 'fecha_fin_programacion' => $fin])
+            ->assertSessionHasNoErrors();
 
         return Mantenimiento::query()->latest('id')->firstOrFail();
     }
@@ -100,16 +84,10 @@ class CicloMantenimientoTest extends TestCase
         $m = $this->preventivo();
         $t1 = $this->tarea($m, 'Medir baterías', '2026-03-10');
         $t2 = $this->tarea($m, 'Limpiar filtros', '2026-03-11');
-        $this->actingAs($this->supervisor)->get(route('mantenimientos.show', $m))->assertOk()->assertSee('Planificado');
-
-        // Planificado: sin avance; solo el Supervisor aprueba.
-        $this->avanzar($t1, 'en_progreso')->assertSessionHasErrorsIn('avance'.$t1->id, 'estado');
-        $this->estado($this->operador, $m, 'aprobado')->assertSessionHasErrors('estado');
-        $this->estado($this->ajeno, $m, 'aprobado')->assertForbidden();
-        $this->estado($this->supervisor, $m, 'en_ejecucion')->assertSessionHasErrors('estado');
-        $this->estado($this->supervisor, $m, 'aprobado')->assertSessionHasNoErrors();
-        $m->refresh();
+        // Lo que programa el Supervisor nace aprobado por él (ajuste del asesor, punto 20).
+        $this->actingAs($this->supervisor)->get(route('mantenimientos.show', $m))->assertOk()->assertSee('Aprobado');
         $this->assertSame(['aprobado', $this->supervisor->id], [$m->estado->value, $m->aprobado_por_id]);
+        $this->estado($this->ajeno, $m, 'en_ejecucion')->assertForbidden();
 
         // El primer avance de una tarea lo pone en ejecución.
         $this->avanzar($t1, 'completada')->assertSessionHasNoErrors();
@@ -125,7 +103,7 @@ class CicloMantenimientoTest extends TestCase
         $this->avanzar($t1, 'en_progreso')->assertSessionHasErrorsIn('avance'.$t1->id, 'estado');
         $this->actingAs($this->operador)->post(route('mantenimientos.revision', $m), ['resultado' => 'conforme', 'lista' => self::LISTA])->assertForbidden();
         $this->actingAs($this->ajeno)->post(route('mantenimientos.revision', $m), ['resultado' => 'conforme', 'lista' => self::LISTA])->assertForbidden();
-        $this->actingAs($this->auditor)->post(route('mantenimientos.revision', $m), ['resultado' => 'conforme', 'lista' => self::LISTA])->assertForbidden();
+        $this->actingAs($this->admin)->post(route('mantenimientos.revision', $m), ['resultado' => 'conforme', 'lista' => self::LISTA])->assertForbidden();
         $this->actingAs($this->supervisor)->get(route('mantenimientos.show', $m))->assertOk()->assertSee('data-formulario-revision', false);
 
         // No conforme: exige observaciones y una tarea; reabre la elegida y vuelve a ejecución.
@@ -156,12 +134,14 @@ class CicloMantenimientoTest extends TestCase
         $this->assertNotNull($m->finalizado_at);
         $siguiente = $m->siguiente;
         $this->assertNotNull($siguiente);
-        $this->assertSame(['programado', '2026-04-10', $m->id], [$siguiente->estado->value, $siguiente->fecha_programada->toDateString(), $siguiente->mantenimiento_origen_id]);
+        // La siguiente ocurrencia continúa el plan aprobado: queda aprobada, con la aprobación original.
+        $this->assertSame(['aprobado', '2026-04-10', $m->id, $this->supervisor->id], [$siguiente->estado->value, $siguiente->fecha_programada->toDateString(),
+            $siguiente->mantenimiento_origen_id, (int) $siguiente->aprobado_por_id]);
         $this->assertSame([['Medir baterías', '2026-04-10', 'pendiente'], ['Limpiar filtros', '2026-04-11', 'pendiente']],
             $siguiente->tareas()->orderBy('id')->get()->map(fn ($t) => [$t->descripcion, $t->fecha_prevista->toDateString(), $t->estado->value])->all());
         $this->actingAs($this->supervisor)->get(route('mantenimientos.show', $m))->assertOk()
             ->assertSee('data-siguiente-ocurrencia', false)->assertSee($siguiente->codigo)->assertSee('Conforme')->assertSee('No conforme');
-        $this->actingAs($this->auditor)->get(route('mantenimientos.show', $siguiente))->assertOk()->assertSee($m->codigo);
+        $this->actingAs($this->admin)->get(route('mantenimientos.show', $siguiente))->assertOk()->assertSee($m->codigo);
 
         // Cerrado: sin más revisiones ni transiciones.
         $this->actingAs($this->supervisor)->post(route('mantenimientos.revision', $m), ['resultado' => 'conforme', 'lista' => self::LISTA])
@@ -175,8 +155,9 @@ class CicloMantenimientoTest extends TestCase
     {
         foreach ([['unica', null], ['trimestral', '2026-05-31']] as [$periodicidad, $fin]) {
             $m = $this->preventivo($periodicidad, $fin);
-            $this->estado($this->supervisor, $m, 'aprobado')->assertSessionHasNoErrors();
+            $this->tarea($m, 'Revisar', '2026-03-10');
             $this->estado($this->operador, $m, 'en_ejecucion')->assertSessionHasNoErrors();
+            $this->avanzar($m->tareas()->sole(), 'completada')->assertSessionHasNoErrors();
             $this->estado($this->operador, $m, 'en_revision')->assertSessionHasNoErrors();
             $this->actingAs($this->supervisor)->post(route('mantenimientos.revision', $m), ['resultado' => 'conforme', 'lista' => self::LISTA])->assertSessionHasNoErrors();
             $this->assertNull($m->fresh()->siguiente);
@@ -186,8 +167,9 @@ class CicloMantenimientoTest extends TestCase
     public function test_cancelar_exige_supervisor_y_motivo(): void
     {
         $m = $this->preventivo();
-        $this->estado($this->supervisor, $m, 'aprobado')->assertSessionHasNoErrors();
-        $this->estado($this->operador, $m, 'cancelado', ['comentario' => 'No hace falta'])->assertSessionHasErrors('estado');
+        $this->tarea($m, 'Revisar', '2026-03-10');
+        // El Operador no cancela aunque tenga tareas (ajuste del asesor, punto 22).
+        $this->estado($this->operador, $m, 'cancelado', ['comentario' => 'No hace falta'])->assertForbidden();
         $this->estado($this->supervisor, $m, 'cancelado')->assertSessionHasErrors('comentario');
         $this->estado($this->supervisor, $m, 'cancelado', ['comentario' => 'Equipo dado de baja'])->assertSessionHasNoErrors();
         $this->assertSame('cancelado', $m->fresh()->estado->value);
@@ -198,12 +180,11 @@ class CicloMantenimientoTest extends TestCase
     {
         $m = $this->preventivo('unica');
         $t = $this->tarea($m, 'Cambio de baterías', '2026-03-03');
-        $this->estado($this->supervisor, $m, 'aprobado')->assertSessionHasNoErrors();
         // Sin asignar, el segundo operador no ve ni ejecuta.
         $this->actingAs($this->operador2)->get(route('tareas-trabajo.show', $t))->assertForbidden();
         $this->actingAs($this->operador2)->patch(route('tareas-trabajo.avance', $t), ['estado' => 'en_progreso'])->assertForbidden();
 
-        // Solo quien gestiona asigna; un operador de otra infraestructura o proceso no es apto.
+        // Solo quien gestiona asigna; un operador de otra infraestructura no es apto.
         $this->actingAs($this->operador)->put(route('tareas-trabajo.operadores', $t), ['operadores' => [$this->operador2->id]])->assertForbidden();
         $this->actingAs($this->supervisor)->put(route('tareas-trabajo.operadores', $t), ['operadores' => [$this->operadorAjeno->id]])
             ->assertSessionHasErrorsIn('operadores'.$t->id, 'responsable_id');

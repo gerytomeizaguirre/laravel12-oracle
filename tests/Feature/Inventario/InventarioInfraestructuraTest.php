@@ -2,9 +2,7 @@
 
 namespace Tests\Feature\Inventario;
 
-use App\Actions\Inventario\RegistrarMovimientoMaterial;
 use App\Models\Activo;
-use App\Models\Area;
 use App\Models\InfraestructuraCritica;
 use App\Models\Mantenimiento;
 use App\Models\Material;
@@ -17,17 +15,14 @@ use App\Support\Inventario\Cantidades;
 use App\Support\Zona;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Http\UploadedFile;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
-use Illuminate\Validation\ValidationException;
-use Tests\Feature\Activos\ContextoActivos;
+use Tests\Feature\Organizacion\ContextoInfraestructura;
 use Tests\TestCase;
 
 /** Versión reducida, etapa 4: inventario por infraestructura y lotes bloqueados fuera de las salidas. */
 class InventarioInfraestructuraTest extends TestCase
 {
-    use ContextoActivos, RefreshDatabase;
+    use ContextoInfraestructura, RefreshDatabase;
 
     protected User $admin;
 
@@ -38,8 +33,6 @@ class InventarioInfraestructuraTest extends TestCase
     protected User $operadorOtra;
 
     protected User $supervisorOtra;
-
-    protected Area $area;
 
     protected InfraestructuraCritica $dc;
 
@@ -53,35 +46,20 @@ class InventarioInfraestructuraTest extends TestCase
         $this->withoutVite();
         $this->travelTo(CarbonImmutable::create(2026, 3, 2, 9, 0, 0, Zona::ZONA));
         $this->admin = User::factory()->administrador()->create();
-        $this->area = Area::factory()->create();
-        $otra = Area::factory()->create();
-        $elec = $this->proceso(['codigo' => 'ELEC', 'area_id' => $this->area->id]);
-        $this->supervisor = User::factory()->rol('supervisor')->create(['area_id' => $this->area->id]);
-        $this->supervisorOtra = User::factory()->rol('supervisor')->create(['area_id' => $otra->id]);
-        $this->area->supervisores()->attach($this->supervisor->id);
-        $otra->supervisores()->attach($this->supervisorOtra->id);
-        $this->dc = $this->infra('DC-1', $this->area, $this->supervisor);
-        $this->planta = $this->infra('PL-1', $otra, $this->supervisorOtra);
-        $this->operador = User::factory()->rol('operador')->create(['area_id' => $this->area->id, 'infraestructura_base_id' => $this->dc->id]);
-        $this->operadorOtra = User::factory()->rol('operador')->create(['area_id' => $otra->id, 'infraestructura_base_id' => $this->planta->id]);
-        $elec->usuarios()->attach($this->supervisor, ['activo' => true]);
-        $this->ups = $this->activo($elec, $this->tipo([$elec]), ['codigo' => 'UPS-1', 'infraestructura_id' => $this->dc->id]);
+        $this->supervisor = $this->crearSupervisor();
+        $this->supervisorOtra = $this->crearSupervisor();
+        $this->dc = $this->crearInfraestructura($this->supervisor, ['codigo' => 'DC-1', 'nombre' => 'Infraestructura DC-1']);
+        $this->planta = $this->crearInfraestructura($this->supervisorOtra, ['codigo' => 'PL-1', 'nombre' => 'Infraestructura PL-1']);
+        $this->operador = $this->crearOperador($this->dc);
+        $this->operadorOtra = $this->crearOperador($this->planta);
+        $this->ups = $this->crearActivo($this->dc, null, ['codigo' => 'UPS-1']);
         (new Moneda)->forceFill(['codigo' => 'HNL', 'nombre' => 'Lempira', 'activo' => true, 'creado_por_id' => $this->admin->id])->save();
-    }
-
-    protected function infra(string $codigo, Area $area, User $supervisor): InfraestructuraCritica
-    {
-        $infra = new InfraestructuraCritica;
-        $infra->forceFill(['codigo' => $codigo, 'nombre' => 'Infraestructura '.$codigo, 'criticidad' => 'alta',
-            'estado' => 'operativa', 'supervisor_id' => $supervisor->id, 'creado_por_id' => $this->admin->id])->save();
-
-        return $infra;
     }
 
     protected function material(array $cambios = []): Material
     {
         $this->actingAs($this->supervisor)->post(route('materiales.store'), $cambios + ['codigo' => 'BAT-'.Str::upper(Str::random(5)), 'nombre' => 'Batería 12 V', 'unidad' => 'unidades',
-            'area_id' => $this->area->id, 'infraestructura_id' => $this->dc->id, 'token_envio' => (string) Str::uuid()])->assertSessionHasNoErrors();
+            'infraestructura_id' => $this->dc->id, 'token_envio' => (string) Str::uuid()])->assertSessionHasNoErrors();
 
         return Material::query()->latest('id')->firstOrFail();
     }
@@ -95,25 +73,31 @@ class InventarioInfraestructuraTest extends TestCase
     protected function correctivo(): Mantenimiento
     {
         $this->actingAs($this->supervisor)->post(route('mantenimientos.store'), ['activo_id' => $this->ups->id, 'tipo' => 'correctivo',
-            'nombre' => 'Cambio de baterías', 'fecha_programada' => '2026-03-02', 'responsable_id' => $this->operador->id])->assertSessionHasNoErrors();
-        $m = Mantenimiento::query()->latest('id')->firstOrFail();
-        $this->actingAs($this->supervisor)->patch(route('mantenimientos.estado', $m), ['estado' => 'aprobado'])->assertSessionHasNoErrors();
+            'nombre' => 'Cambio de baterías', 'fecha_programada' => '2026-03-02'])->assertSessionHasNoErrors();
 
-        return $m;
+        return Mantenimiento::query()->latest('id')->firstOrFail();
+    }
+
+    protected function tareaDe(Mantenimiento $m): TareaTrabajo
+    {
+        $this->actingAs($this->supervisor)->post(route('mantenimientos.tareas.store', $m), ['descripcion' => 'Reemplazar baterías',
+            'responsable_id' => $this->operador->id, 'fecha_prevista' => '2026-03-02'])->assertSessionHasNoErrors();
+
+        return TareaTrabajo::query()->latest('id')->firstOrFail();
     }
 
     public function test_el_inventario_pertenece_a_la_infraestructura(): void
     {
         $material = $this->material();
         $this->assertSame($this->dc->id, (int) $material->infraestructura_id);
-        $this->actingAs($this->supervisor)->post(route('materiales.store'), ['codigo' => 'CAB-1', 'nombre' => 'Cable', 'unidad' => 'metros', 'area_id' => $this->area->id,
+        $this->actingAs($this->supervisor)->post(route('materiales.store'), ['codigo' => 'CAB-1', 'nombre' => 'Cable', 'unidad' => 'metros',
             'infraestructura_id' => $this->planta->id, 'token_envio' => (string) Str::uuid()])->assertSessionHasErrors('infraestructura_id');
 
-        // Quien trabaja en la infraestructura lo ve; el operador y el Supervisor de otra, no; el Auditor, sí.
+        // Quien trabaja en la infraestructura lo ve; el operador y el Supervisor de otra, no; el Administrador, sí.
         $this->actingAs($this->operador)->get(route('materiales.index'))->assertOk()->assertSee('Batería 12 V');
         $this->actingAs($this->operadorOtra)->get(route('materiales.index'))->assertOk()->assertDontSee('Batería 12 V');
         $this->actingAs($this->supervisorOtra)->get(route('materiales.show', $material))->assertForbidden();
-        $this->actingAs(User::factory()->rol('auditor')->create())->get(route('materiales.index'))->assertOk()->assertSee('Batería 12 V');
+        $this->actingAs($this->admin)->get(route('materiales.index'))->assertOk()->assertSee('Batería 12 V');
     }
 
     public function test_solicitud_de_materiales_autorizada_parcial_entregada_y_cerrada_con_devolucion(): void
@@ -125,8 +109,7 @@ class InventarioInfraestructuraTest extends TestCase
         $tarea = $this->tareaDe($m);
 
         // El operador de la tarea pide desde ella; el Supervisor no pide.
-        // Compra desde la tarea (en transición, las compras siguen exigiendo un proceso asignado).
-        $this->ups->proceso->usuarios()->attach($this->operador, ['activo' => true]);
+        // Compra desde la tarea.
         $this->actingAs($this->operador)->get(route('tareas-trabajo.show', $tarea))->assertOk()->assertSee('data-formulario-solicitud-material', false)
             ->assertSee(route('solicitudes-compra.create', ['mantenimiento' => $m->id]), false);
         $this->actingAs($this->operador)->get(route('solicitudes-compra.create', ['mantenimiento' => $m->id]))->assertOk()->assertSee($m->codigo);
@@ -190,7 +173,7 @@ class InventarioInfraestructuraTest extends TestCase
     {
         $destino = $this->material();
         $this->actingAs($this->supervisorOtra)->post(route('materiales.store'), ['codigo' => 'BAT-PL', 'nombre' => 'Batería 12 V (planta)', 'unidad' => 'unidades',
-            'area_id' => $this->planta->area_id, 'infraestructura_id' => $this->planta->id, 'token_envio' => (string) Str::uuid()])->assertSessionHasNoErrors();
+            'infraestructura_id' => $this->planta->id, 'token_envio' => (string) Str::uuid()])->assertSessionHasNoErrors();
         $origen = Material::query()->where('codigo', 'BAT-PL')->firstOrFail();
         $this->actingAs($this->supervisorOtra)->post(route('materiales.entrada', $origen), ['cantidad' => '50', 'costo_unitario' => '10',
             'token_envio' => (string) Str::uuid()])->assertSessionHasNoErrors();

@@ -5,10 +5,7 @@ namespace Tests\Feature\Infraestructura;
 use App\Enums\EstadoInfraestructura;
 use App\Enums\EstadoTicket;
 use App\Models\Activo;
-use App\Models\Area;
 use App\Models\InfraestructuraCritica;
-use App\Models\Proceso;
-use App\Models\Subarea;
 use App\Models\Ticket;
 use App\Models\TipoActivo;
 use App\Models\User;
@@ -17,16 +14,16 @@ use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
-use Tests\Feature\Activos\ContextoActivos;
+use Tests\Feature\Organizacion\ContextoInfraestructura;
 use Tests\TestCase;
 
 /**
- * Fase 2 (CRUD de Organización): estructura del área, infraestructuras de la subárea, baja y reactivación de
- * infraestructuras y «Reportar falla» (ticket M7 con infraestructura, con o sin activo), por rol y área. SQLite :memory:.
+ * Fase 2 (CRUD de Organización): baja y reactivación de infraestructuras y «Reportar falla» (ticket con
+ * infraestructura y activo), por rol e infraestructura. SQLite :memory:.
  */
 class CrudOrganizacionFase2Test extends TestCase
 {
-    use ContextoActivos, RefreshDatabase;
+    use ContextoInfraestructura, RefreshDatabase;
 
     private User $admin;
 
@@ -34,17 +31,7 @@ class CrudOrganizacionFase2Test extends TestCase
 
     private User $operador;
 
-    private User $auditor;
-
     private User $ajeno;
-
-    private Area $areaA;
-
-    private Area $areaB;
-
-    private Proceso $elec;
-
-    private Proceso $hidro;
 
     private TipoActivo $tipo;
 
@@ -54,21 +41,11 @@ class CrudOrganizacionFase2Test extends TestCase
         $this->withoutVite();
         $this->travelTo(CarbonImmutable::create(2026, 3, 2, 9, 0, 0, Zona::ZONA));
         $this->admin = User::factory()->administrador()->create();
-        $this->areaA = Area::factory()->create(['nombre' => 'Área A']);
-        $this->areaB = Area::factory()->create(['nombre' => 'Área B']);
-        $this->elec = $this->proceso(['codigo' => 'ELEC', 'nombre' => 'Servicios eléctricos', 'area_id' => $this->areaA->id]);
-        $this->hidro = $this->proceso(['codigo' => 'HIDRO', 'nombre' => 'Hidráulica', 'area_id' => $this->areaB->id]);
-        $this->tipo = $this->tipo([$this->elec, $this->hidro], ['nombre' => 'Planta eléctrica']);
-        $this->supervisor = User::factory()->rol('supervisor')->create(['area_id' => $this->areaA->id]);
-        $this->areaA->supervisores()->attach($this->supervisor->id);
-        $this->operador = User::factory()->rol('operador')->create(['name' => 'Pedro Operador', 'area_id' => $this->areaA->id]);
-        $this->auditor = User::factory()->rol('auditor')->create();
-        foreach ([$this->supervisor, $this->operador, $this->auditor] as $usuario) {
-            $this->elec->usuarios()->attach($usuario, ['activo' => true]);
-        }
-        $this->ajeno = User::factory()->rol('supervisor')->create(['area_id' => $this->areaB->id]);
-        $this->areaB->supervisores()->attach($this->ajeno->id);
-        $this->hidro->usuarios()->attach($this->ajeno, ['activo' => true]);
+        $this->tipo = $this->crearTipoActivo(['nombre' => 'Planta eléctrica']);
+        $this->supervisor = $this->crearSupervisor();
+        $this->operador = User::factory()->rol('operador')->create(['name' => 'Pedro Operador']);
+        $this->ajeno = $this->crearSupervisor();
+        $this->crearInfraestructura($this->ajeno);
     }
 
     private function infraestructura(array $datos = []): InfraestructuraCritica
@@ -77,9 +54,9 @@ class CrudOrganizacionFase2Test extends TestCase
             'codigo' => 'INF-'.Str::upper(Str::random(5)), 'nombre' => 'Subestación norte',
             'criticidad' => 'alta', 'estado' => 'operativa',
         ])->assertSessionHasNoErrors();
-        // Versión reducida: el Supervisor del área de prueba es el titular de la infraestructura.
+        // El Supervisor de prueba gestiona la infraestructura.
         $infra = InfraestructuraCritica::query()->latest('id')->firstOrFail();
-        $infra->forceFill(['supervisor_id' => $this->supervisor->id])->save();
+        $infra->supervisores()->attach($this->supervisor->id);
         // El operador trabaja en la primera infraestructura creada (su base).
         $this->operador->infraestructuras()->exists() || $this->operador->infraestructuras()->sync([$infra->id]);
 
@@ -88,10 +65,10 @@ class CrudOrganizacionFase2Test extends TestCase
 
     private function activoEn(InfraestructuraCritica $infra, string $codigo = 'PLT-01'): Activo
     {
-        $this->actingAs($this->admin)->post(route('activos.store'), $this->datosActivo($this->elec, $this->tipo, [
+        $this->actingAs($this->admin)->post(route('activos.store'), [
             'codigo' => $codigo, 'nombre' => 'Transformador '.$codigo, 'infraestructura_id' => $infra->id,
-            'subarea_id' => $infra->subarea_id ?? '',
-        ]))->assertSessionHasNoErrors();
+            'tipo_activo_id' => $this->tipo->id, 'estado_tecnico' => 'operativo', 'activo' => '1',
+        ])->assertSessionHasNoErrors();
 
         return Activo::query()->where('codigo', $codigo)->firstOrFail();
     }
@@ -100,11 +77,11 @@ class CrudOrganizacionFase2Test extends TestCase
     {
         return $this->actingAs($actor)->post(route('infraestructuras.falla.store', $infra), $datos + [
             'titulo' => 'Breaker se dispara', 'descripcion' => 'El breaker principal se dispara cada pocos minutos.',
-            'activo_id' => '', 'proceso_id' => '', 'token_envio' => (string) Str::uuid(),
+            'activo_id' => '', 'token_envio' => (string) Str::uuid(),
         ]);
     }
 
-    // ------------------------------------------------------------------ Áreas y subáreas
+    // ------------------------------------------------------------------ Baja y reactivación
 
     public function test_ubicacion_sin_grupo_repetido_y_mantenimientos_apilables_en_celular(): void
     {
@@ -140,7 +117,7 @@ class CrudOrganizacionFase2Test extends TestCase
         $this->actingAs($this->admin)->get(route('infraestructuras.show', $infra))->assertOk()
             ->assertSee('data-estado-infraestructura="dada_de_baja"', false)->assertSee('Reactivar')->assertDontSee('modal-baja-infraestructura');
         $this->actingAs($this->admin)->get(route('infraestructuras.edit', $infra))->assertForbidden();
-        $this->actingAs($this->admin)->post(route('activos.store'), $this->datosActivo($this->elec, $this->tipo, ['codigo' => 'PLT-09', 'infraestructura_id' => $infra->id]))
+        $this->actingAs($this->admin)->post(route('activos.store'), ['codigo' => 'PLT-09', 'nombre' => 'Transformador', 'infraestructura_id' => $infra->id, 'tipo_activo_id' => $this->tipo->id, 'estado_tecnico' => 'operativo', 'activo' => '1'])
             ->assertSessionHasErrors(['infraestructura_id' => 'La infraestructura está dada de baja y no admite activos nuevos.']);
         $this->actingAs($this->admin)->get(route('activos.create'))->assertOk()->assertDontSee('Subestación norte');
         // El formulario no ofrece «Dada de baja» como estado editable.
@@ -156,7 +133,7 @@ class CrudOrganizacionFase2Test extends TestCase
     public function test_solo_el_administrador_da_de_baja_o_reactiva(): void
     {
         $infra = $this->infraestructura();
-        foreach ([$this->supervisor, $this->operador, $this->auditor, $this->ajeno] as $actor) {
+        foreach ([$this->supervisor, $this->operador, $this->ajeno] as $actor) {
             $this->actingAs($actor)->patch(route('infraestructuras.baja', $infra), ['motivo' => 'Infraestructura retirada del servicio.', 'confirmacion' => '1'])
                 ->assertForbidden();
         }
@@ -169,7 +146,7 @@ class CrudOrganizacionFase2Test extends TestCase
     public function test_reportar_falla_sin_activo_genera_ticket_de_la_infraestructura_pendiente_de_revision(): void
     {
         $infra = $this->infraestructura();
-        // El Operador consulta las infraestructuras que contienen activos de sus procesos (regla vigente).
+        // El Operador consulta las infraestructuras en las que trabaja.
         $this->activoEn($infra);
         $this->actingAs($this->operador)->get(route('infraestructuras.show', $infra))->assertOk()->assertSee('data-reportar-falla', false);
         $activo = DB::table('activos')->where('infraestructura_id', $infra->id)->value('id');
@@ -215,12 +192,10 @@ class CrudOrganizacionFase2Test extends TestCase
     {
         $infra = $this->infraestructura();
         $activo = $this->activoEn($infra);
-        // Otra área: sin acceso a la infraestructura ni al formulario.
+        // Otra infraestructura: sin acceso a ella ni al formulario.
         $this->actingAs($this->ajeno)->get(route('infraestructuras.falla.create', $infra))->assertForbidden();
         $this->falla($this->ajeno, $infra)->assertForbidden();
-        // El Auditor consulta, pero no registra tickets.
-        $this->actingAs($this->auditor)->get(route('infraestructuras.show', $infra))->assertOk()->assertDontSee('data-reportar-falla', false);
-        $this->falla($this->auditor, $infra)->assertForbidden();
+
         // Infraestructura dada de baja: no admite reportes nuevos.
         DB::table('activos')->where('id', $activo->id)->update(['activo' => false]);
         $this->actingAs($this->admin)->patch(route('infraestructuras.baja', $infra), ['motivo' => 'Infraestructura retirada del servicio.', 'confirmacion' => '1'])
@@ -237,10 +212,5 @@ class CrudOrganizacionFase2Test extends TestCase
         $ticket = Ticket::query()->sole();
         $this->expectException(\LogicException::class);
         $ticket->forceFill(['infraestructura_id' => null])->save();
-    }
-
-    public function test_subarea_helper_disponible(): void
-    {
-        $this->assertInstanceOf(Subarea::class, $this->subarea($this->elec, ['codigo' => 'SUB-T', 'nombre' => 'Temporal']));
     }
 }

@@ -3,10 +3,8 @@
 namespace Tests\Feature\Tickets;
 
 use App\Enums\EstadoTicket;
-use App\Models\Area;
 use App\Models\InfraestructuraCritica;
 use App\Models\Mantenimiento;
-use App\Models\Proceso;
 use App\Models\SolicitudCompra;
 use App\Models\Ticket;
 use App\Models\User;
@@ -15,7 +13,6 @@ use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
-use Tests\Feature\Activos\ContextoActivos;
 use Tests\Feature\Organizacion\ContextoInfraestructura;
 use Tests\TestCase;
 
@@ -25,7 +22,7 @@ use Tests\TestCase;
  */
 class SatisfaccionComprasTrabajoTest extends TestCase
 {
-    use ContextoActivos, ContextoInfraestructura, RefreshDatabase;
+    use ContextoInfraestructura, RefreshDatabase;
 
     private User $admin;
 
@@ -37,10 +34,6 @@ class SatisfaccionComprasTrabajoTest extends TestCase
 
     private User $ajeno;
 
-    private Proceso $proceso;
-
-    private Proceso $otroProceso;
-
     private InfraestructuraCritica $infraestructura;
 
     protected function setUp(): void
@@ -49,30 +42,19 @@ class SatisfaccionComprasTrabajoTest extends TestCase
         $this->withoutVite();
         $this->travelTo(CarbonImmutable::create(2027, 3, 1, 9, 0, 0, Zona::ZONA));
         $this->admin = User::factory()->administrador()->create();
-        $area = Area::factory()->create();
-        $this->proceso = $this->proceso(['area_id' => $area->id]);
-        $otraArea = Area::factory()->create();
-        $this->otroProceso = $this->proceso(['area_id' => $otraArea->id]);
-        $this->laura = User::factory()->rol('supervisor')->create(['name' => 'Laura Gómez', 'area_id' => $area->id]);
-        $area->supervisores()->attach($this->laura->id);
-        $area->aprobadores()->attach($this->laura->id, ['activo' => true, 'designado_por_id' => $this->admin->id]);
-        $this->infraestructura = $this->crearInfraestructura($this->laura, []);
-        $this->pedro = $this->crearOperador($this->infraestructura, ['name' => 'Pedro Ruiz', 'area_id' => $area->id]);
-        $this->sara = $this->crearOperador($this->infraestructura, ['name' => 'Sara Solicitante', 'area_id' => $area->id]);
-        foreach ([$this->laura, $this->pedro, $this->sara] as $u) {
-            $this->proceso->usuarios()->attach($u, ['activo' => true]);
-        }
-        $this->ajeno = User::factory()->rol('supervisor')->create(['area_id' => $otraArea->id]);
-        $otraArea->supervisores()->attach($this->ajeno->id);
-        $this->otroProceso->usuarios()->attach($this->ajeno, ['activo' => true]);
+        $this->laura = $this->crearSupervisor(['name' => 'Laura Gómez']);
+        $this->infraestructura = $this->crearInfraestructura($this->laura);
+        $this->pedro = $this->crearOperador($this->infraestructura, ['name' => 'Pedro Ruiz']);
+        $this->sara = $this->crearOperador($this->infraestructura, ['name' => 'Sara Solicitante']);
+        $this->ajeno = $this->crearSupervisor();
     }
 
-    /** Ticket resuelto del proceso (el ciclo del ticket se prueba en TicketsReducidoTest). */
+    /** Ticket resuelto de la infraestructura (el ciclo del ticket se prueba en TicketsReducidoTest). */
     private function ticketCerrado(string $titulo = 'Bomba sin presión'): Ticket
     {
         $t = (new Ticket)->forceFill(['codigo' => 'TCK-'.strtoupper((string) Str::ulid()), 'token_envio' => (string) Str::uuid(), 'tipo' => 'falla',
             'titulo' => $titulo, 'descripcion' => 'La bomba principal no levanta presión.', 'infraestructura_id' => $this->infraestructura->id,
-            'activo_id' => $this->activo($this->proceso, $this->tipo([$this->proceso]), ['infraestructura_id' => $this->infraestructura->id])->id,
+            'activo_id' => $this->crearActivo($this->infraestructura)->id,
             'creado_por_id' => $this->sara->id, 'estado' => EstadoTicket::Resuelto, 'version' => 1, 'cerrado_at' => now(), 'resuelto_at' => now()]);
         $t->save();
 
@@ -91,19 +73,21 @@ class SatisfaccionComprasTrabajoTest extends TestCase
         $this->assertSame($t->id, (int) DB::table('origenes_solicitud_compra')->where('solicitud_compra_id', $s->id)->value('ticket_id'));
         $this->actingAs($this->laura)->get(route('solicitudes-compra.show', $s))->assertOk()->assertSee('data-origen-solicitud', false)->assertSee('ticket '.$t->codigo);
 
-        // Origen de otro proceso o ajeno: rechazado.
+        // Origen de otra infraestructura: rechazado.
         $ajeno = $this->crearOperador($this->crearInfraestructura($this->ajeno, []));
         $this->actingAs($ajeno)->post(route('solicitudes-compra.store'), ['justificacion' => 'Intento con un ticket ajeno.',
             'lineas' => $lineas, 'origen_tipo' => 'ticket', 'origen_id' => $t->id, 'token_envio' => (string) Str::uuid()])->assertSessionHasErrors('origen_id');
-        $this->actingAs($ajeno)->get(route('solicitudes-compra.create', ['ticket' => $t->id]))->assertNotFound();
+        // Un origen ajeno no se revela: se ofrece elegir entre los trabajos propios.
+        $this->actingAs($ajeno)->get(route('solicitudes-compra.create', ['ticket' => $t->id]))->assertOk()
+            ->assertSee('data-elegir-origen', false)->assertDontSee($t->codigo);
 
         // Desde un mantenimiento.
-        $activo = $this->activo($this->proceso, $this->tipo([$this->proceso]), [
-            'codigo' => 'BOM-01', 'nombre' => 'Bomba principal', 'infraestructura_id' => $this->infraestructura->id,
-        ]);
+        $activo = $this->crearActivo($this->infraestructura, null, ['codigo' => 'BOM-01', 'nombre' => 'Bomba principal']);
         $this->actingAs($this->laura)->post(route('mantenimientos.store'), ['activo_id' => $activo->id, 'tipo' => 'correctivo', 'nombre' => 'Cambiar sello',
-            'periodicidad' => 'unica', 'fecha_programada' => '2027-03-02', 'responsable_id' => $this->pedro->id])->assertSessionHasNoErrors();
+            'periodicidad' => 'unica', 'fecha_programada' => '2027-03-02'])->assertSessionHasNoErrors();
         $m = Mantenimiento::query()->latest('id')->firstOrFail();
+        $this->actingAs($this->laura)->post(route('mantenimientos.tareas.store', $m), ['descripcion' => 'Cambiar el sello mecánico',
+            'responsable_id' => $this->pedro->id, 'fecha_prevista' => '2027-03-02'])->assertSessionHasNoErrors();
         $this->actingAs($this->pedro)->get(route('solicitudes-compra.create', ['mantenimiento' => $m->id]))->assertOk()
             ->assertSee('data-origen-compra', false);
         $this->actingAs($this->pedro)->post(route('solicitudes-compra.store'), ['justificacion' => 'Para el mantenimiento correctivo.',

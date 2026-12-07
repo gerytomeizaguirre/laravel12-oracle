@@ -64,30 +64,24 @@ class MigracionActivosTest extends TestCase
     public function test_base_impone_unicidad_valores_por_defecto_y_restricciones_de_integridad(): void
     {
         $this->artisan('migrate')->assertSuccessful();
-        $proceso = DB::table('procesos')->insertGetId(['codigo' => 'PR-01', 'nombre' => 'Proceso']);
-        $subarea = DB::table('subareas')->insertGetId(['proceso_id' => $proceso, 'codigo' => 'SUB-01', 'nombre' => 'Subárea']);
+        $infra = DB::table('infraestructuras_criticas')->insertGetId(['codigo' => 'INF-01', 'nombre' => 'Infraestructura',
+            'criticidad' => 'alta', 'estado' => 'operativa']);
         $tipo = DB::table('tipos_activo')->insertGetId(['codigo' => 'GEN', 'nombre' => 'Generadores']);
-        DB::table('proceso_tipo_activo')->insert(['proceso_id' => $proceso, 'tipo_activo_id' => $tipo]);
         $activo = DB::table('activos')->insertGetId(['codigo' => 'GEN-01', 'nombre' => 'Generador', 'tipo_activo_id' => $tipo,
-            'proceso_id' => $proceso, 'subarea_id' => $subarea]);
+            'infraestructura_id' => $infra]);
         $fila = DB::table('activos')->find($activo);
         $this->assertSame(['operativo', 1], [$fila->estado_tecnico, (int) $fila->activo]);
-        $this->assertSame(1, (int) DB::table('proceso_tipo_activo')->value('activo'));
-        $base = ['nombre' => 'X', 'tipo_activo_id' => $tipo, 'proceso_id' => $proceso];
+        $this->assertFalse(Schema::hasColumn('activos', 'proceso_id'));
+        $this->assertFalse(Schema::hasColumn('activos', 'subarea_id'));
+        $base = ['nombre' => 'X', 'tipo_activo_id' => $tipo, 'infraestructura_id' => $infra];
         foreach ([
             fn () => DB::table('tipos_activo')->insert(['codigo' => 'GEN', 'nombre' => 'Duplicado']),
-            fn () => DB::table('proceso_tipo_activo')->insert(['proceso_id' => $proceso, 'tipo_activo_id' => $tipo]),
-            fn () => DB::table('proceso_tipo_activo')->insert(['proceso_id' => 99999, 'tipo_activo_id' => $tipo]),
             fn () => DB::table('activos')->insert(['codigo' => 'GEN-01'] + $base),
-            fn () => DB::table('activos')->insert(['codigo' => 'GEN-02', 'proceso_id' => 99999] + $base),
+            fn () => DB::table('activos')->insert(['codigo' => 'GEN-02', 'infraestructura_id' => 99999] + $base),
             fn () => DB::table('activos')->insert(['codigo' => 'GEN-03', 'tipo_activo_id' => 99999] + $base),
-            fn () => DB::table('activos')->insert(['codigo' => 'GEN-04', 'subarea_id' => 99999] + $base),
             fn () => DB::table('activos')->insert(['codigo' => 'GEN-05', 'responsable_id' => 99999] + $base),
-            fn () => DB::table('activos')->insert(['codigo' => 'GEN-06', 'nombre' => 'Sin proceso', 'tipo_activo_id' => $tipo]),
             fn () => DB::table('tipos_activo')->where('id', $tipo)->delete(),
-            fn () => DB::table('procesos')->where('id', $proceso)->delete(),
-            fn () => DB::table('subareas')->where('id', $subarea)->delete(),
-            fn () => DB::table('activos')->where('id', $activo)->update(['subarea_id' => 99997]),
+            fn () => DB::table('infraestructuras_criticas')->where('id', $infra)->delete(),
         ] as $accion) {
             try {
                 $accion();

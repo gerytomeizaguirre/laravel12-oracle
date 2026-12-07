@@ -3,7 +3,6 @@
 namespace Tests\Feature\Certificacion;
 
 use App\Actions\Proyectos\GestionProveedores;
-use App\Models\Area;
 use App\Models\InfraestructuraCritica;
 use App\Models\Proveedor;
 use App\Models\User;
@@ -30,8 +29,8 @@ class ColacionesE23DTest extends TestCase
         if ($this->gestorContractual === null) {
             $this->gestorContractual = User::factory()->rol('supervisor')->create();
             $infraestructura = new InfraestructuraCritica;
-            $infraestructura->forceFill(['codigo' => 'COL-INF', 'nombre' => 'Infraestructura de colaciones', 'criticidad' => 'alta', 'estado' => 'operativa',
-                'supervisor_id' => $this->gestorContractual->id])->save();
+            $infraestructura->forceFill(['codigo' => 'COL-INF', 'nombre' => 'Infraestructura de colaciones', 'criticidad' => 'alta', 'estado' => 'operativa'])->save();
+            $infraestructura->supervisores()->attach($this->gestorContractual->id);
         }
 
         return app(GestionProveedores::class)->crear($this->gestorContractual, [
@@ -69,10 +68,9 @@ class ColacionesE23DTest extends TestCase
     public function test_correo_de_usuario_se_normaliza_y_su_unicidad_no_depende_de_mayusculas(): void
     {
         $admin = User::factory()->administrador()->create();
-        $area = Area::factory()->create();
         User::factory()->create(['email' => 'ana.lopez@sigo.test']);
         $this->actingAs($admin)->post(route('usuarios.store'), ['name' => 'Ana López', 'email' => 'Ana.Lopez@SIGO.test',
-            'rol' => 'operador', 'area_id' => $area->id, 'activo' => '1'])->assertSessionHasErrors('email');
+            'rol' => 'operador', 'activo' => '1'])->assertSessionHasErrors('email');
         $this->assertSame(1, User::query()->where('email', 'ana.lopez@sigo.test')->count());
         // El mutador del modelo también normaliza: el valor guardado nunca depende de la colación.
         $this->assertSame('mixto@sigo.test', User::factory()->create(['email' => '  MiXto@Sigo.Test '])->email);

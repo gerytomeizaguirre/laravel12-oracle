@@ -62,16 +62,16 @@ class MigracionesM2Test extends TestCase
         $this->assertSame(1, DB::table('eventos_auditoria')->count());
     }
 
-    public function test_la_base_impone_codigo_unico_y_claves_foraneas(): void
+    /** Versión reducida: las áreas, sus supervisores y el área del usuario se retiraron con la migración final. */
+    public function test_la_base_ya_no_tiene_areas(): void
     {
         $this->artisan('migrate')->assertSuccessful();
-        DB::table('areas')->insert(['codigo' => 'AREA-MNT', 'nombre' => 'Mantenimiento', 'activo' => true]);
-
-        $this->assertLanza(fn () => DB::table('areas')->insert(['codigo' => 'AREA-MNT', 'nombre' => 'Otra', 'activo' => true]));
+        $this->assertFalse(Schema::hasTable('areas'));
+        $this->assertFalse(Schema::hasTable('area_supervisor'));
+        $this->assertFalse(Schema::hasColumn('users', 'area_id'));
         $this->assertLanza(fn () => DB::table('users')->insert([
-            'name' => 'X', 'email' => 'x@example.test', 'password' => 'h', 'rol' => 'operador', 'activo' => true, 'area_id' => 999,
+            'name' => 'X', 'email' => 'x@example.test', 'password' => 'h', 'rol' => 'operador', 'activo' => true, 'area_id' => 1,
         ]));
-        $this->assertLanza(fn () => DB::table('area_supervisor')->insert(['area_id' => 999, 'user_id' => 999]));
     }
 
     private function assertLanza(callable $operacion): void

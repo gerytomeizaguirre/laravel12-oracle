@@ -2,7 +2,6 @@
 
 namespace Tests\Feature\Infraestructura;
 
-use App\Models\Area;
 use App\Models\InfraestructuraCritica;
 use App\Models\Mantenimiento;
 use App\Models\PresupuestoAnual;
@@ -63,15 +62,15 @@ class EnlacesSegunPermisoTest extends TestCase
                 $this->assertTrue($usuario->can('view', ProyectoInfraestructura::query()->findOrFail($id[1])), "$contexto enlaza $ruta sin permiso");
             } elseif (preg_match('~^/mantenimientos/(\d+)$~', $ruta, $id)) {
                 $this->assertTrue($usuario->can('view', Mantenimiento::withTrashed()->findOrFail($id[1])), "$contexto enlaza $ruta sin permiso");
-            } elseif (preg_match('~^/areas/(\d+)$~', $ruta, $id)) {
-                $this->assertTrue($usuario->can('view', Area::query()->findOrFail($id[1])), "$contexto enlaza $ruta sin permiso");
+            } elseif (preg_match('~^/infraestructuras/(\d+)$~', $ruta, $id)) {
+                $this->assertTrue($usuario->can('view', InfraestructuraCritica::query()->findOrFail($id[1])), "$contexto enlaza $ruta sin permiso");
             }
         }
     }
 
     public function test_presupuesto_anual_e_infraestructura_solo_enlazan_lo_que_el_usuario_puede_ver(): void
     {
-        $ocultosArea = 0;
+        $revisadas = 0;
         foreach ($this->cuentas() as $usuario) {
             $this->comoUsuario($usuario);
             foreach (PresupuestoAnual::query()->get() as $presupuesto) {
@@ -81,20 +80,16 @@ class EnlacesSegunPermisoTest extends TestCase
                 $html = $this->pagina($usuario, route('presupuestos-anuales.show', $presupuesto));
                 $this->revisarEnlaces($usuario, $html, "{$usuario->email} en presupuesto {$presupuesto->anio}");
             }
-            foreach (InfraestructuraCritica::query()->with('area')->get() as $infraestructura) {
+            foreach (InfraestructuraCritica::query()->get() as $infraestructura) {
                 if (! $usuario->can('view', $infraestructura)) {
                     continue;
                 }
                 $html = $this->pagina($usuario, route('infraestructuras.show', $infraestructura));
                 $this->revisarEnlaces($usuario, $html, "{$usuario->email} en infraestructura {$infraestructura->id}");
-                if ($infraestructura->area && ! $usuario->can('view', $infraestructura->area)) {
-                    $ocultosArea++;
-                    // El nombre del área se sigue mostrando, solo sin enlace.
-                    $this->assertStringContainsString(e($infraestructura->area->nombre), $html);
-                }
+                $revisadas++;
             }
         }
-        // La demostración contiene los casos que antes producían 403: el recorrido no es vacío.
-        $this->assertGreaterThan(0, $ocultosArea);
+        // La demostración tiene infraestructuras visibles para varias cuentas: el recorrido no es vacío.
+        $this->assertGreaterThan(0, $revisadas);
     }
 }

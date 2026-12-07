@@ -3,7 +3,6 @@
 namespace Tests\Feature\Aceptacion;
 
 use App\Actions\Mantenimientos\GestionAvisosRiesgo;
-use App\Models\Area;
 use App\Models\InfraestructuraCritica;
 use App\Models\LecturaMedidor;
 use App\Models\Mantenimiento;
@@ -23,7 +22,7 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
-use Tests\Feature\Activos\ContextoActivos;
+use Tests\Feature\Organizacion\ContextoInfraestructura;
 use Tests\TestCase;
 
 /**
@@ -33,7 +32,7 @@ use Tests\TestCase;
  */
 class FallaUpsTest extends TestCase
 {
-    use ContextoActivos, RefreshDatabase;
+    use ContextoInfraestructura, RefreshDatabase;
 
     private const LISTA = ['tareas', 'evidencias', 'materiales', 'equipo'];
 
@@ -43,30 +42,26 @@ class FallaUpsTest extends TestCase
         Storage::fake('privado');
         $this->travelTo(CarbonImmutable::create(2026, 3, 2, 9, 0, 0, Zona::ZONA));
         $admin = User::factory()->administrador()->create();
-        $area = Area::factory()->create();
-        $proceso = $this->proceso(['area_id' => $area->id]);
-        $supervisor = User::factory()->rol('supervisor')->create(['area_id' => $area->id]);
-        $financiero = User::factory()->rol('supervisor')->create();
-        $financiero->forceFill(['supervisor_financiero' => true])->save();
+        $supervisor = User::factory()->rol('supervisor')->create();
 
         // 1. El Administrador registra el centro de datos y designa al Supervisor.
         $dc = new InfraestructuraCritica;
         $dc->forceFill(['codigo' => 'DC-1', 'nombre' => 'Centro de datos', 'criticidad' => 'alta', 'estado' => 'operativa',
             'creado_por_id' => $admin->id])->save();
-        $this->actingAs($admin)->patch(route('organizacion.responsable', $dc), ['supervisor_id' => $supervisor->id])->assertSessionHasNoErrors();
-        $this->assertSame($supervisor->id, (int) $dc->fresh()->supervisor_id);
-        $operador = User::factory()->rol('operador')->create(['area_id' => $area->id]);
+        $this->actingAs($admin)->patch(route('organizacion.supervisores', $dc), ['supervisores' => [$supervisor->id]])->assertSessionHasNoErrors();
+        $this->assertSame([$supervisor->id], $dc->supervisores()->pluck('users.id')->map(fn ($id) => (int) $id)->all());
+        $operador = User::factory()->rol('operador')->create();
         $this->actingAs($admin)->patch(route('organizacion.infraestructuras-operador', $operador), ['infraestructuras' => [$dc->id]])->assertSessionHasNoErrors();
         $operador->refresh();
         $supervisor->refresh();
 
-        // 2. El Supervisor registra el UPS (los demás activos siguen el mismo alta).
-        $ups = $this->activo($proceso, $this->tipo([$proceso]), ['codigo' => 'UPS-1', 'nombre' => 'UPS principal', 'infraestructura_id' => $dc->id]);
+        // 2. Se registra el UPS (los demás activos siguen el mismo alta).
+        $ups = $this->crearActivo($dc, null, ['codigo' => 'UPS-1', 'nombre' => 'UPS principal']);
 
-        // 3. El Supervisor financiero asigna el presupuesto anual.
+        // 3. El Administrador asigna el presupuesto anual a la infraestructura.
         $moneda = tap((new Moneda)->forceFill(['codigo' => 'HNL', 'nombre' => 'Lempira', 'activo' => true, 'creado_por_id' => $admin->id]))->save();
         $presupuesto = tap((new PresupuestoAnual)->forceFill(['anio' => 2026, 'moneda_id' => $moneda->id, 'monto_total' => '1000000.00', 'creado_por_id' => $admin->id]))->save();
-        $this->actingAs($financiero)->post(route('finanzas.distribuir', $presupuesto), ['infraestructura_id' => $dc->id, 'monto' => '300000'])->assertSessionHasNoErrors();
+        $this->actingAs($admin)->post(route('finanzas.distribuir', $presupuesto), ['infraestructura_id' => $dc->id, 'monto' => '300000'])->assertSessionHasNoErrors();
 
         // 4. El operador detecta la falla y la reporta desde el QR del activo.
         $this->actingAs($operador)->get(route('activos.show', $ups))->assertOk()->assertSee('data-reportar-falla-activo', false);
@@ -74,18 +69,17 @@ class FallaUpsTest extends TestCase
             'descripcion' => 'Al cortar la energía el UPS se apaga a los pocos segundos.', 'token_envio' => (string) Str::uuid()])->assertRedirect();
         $ticket = Ticket::query()->sole();
 
-        // 5. El Supervisor genera el correctivo, define las tareas, asigna operadores y lo aprueba.
-        $this->actingAs($supervisor)->post(route('tickets.correctivo', $ticket), ['fecha_programada' => '2026-03-03', 'prioridad' => 'alta',
-            'responsable_id' => $operador->id])->assertRedirect();
+        // 5. El Supervisor genera el correctivo (queda a su cargo y aprobado) y asigna la tarea al operador.
+        $this->actingAs($supervisor)->post(route('tickets.correctivo', $ticket), ['fecha_programada' => '2026-03-03', 'prioridad' => 'alta'])->assertRedirect();
         $m = Mantenimiento::query()->sole();
+        $this->assertSame([$supervisor->id, 'aprobado'], [(int) $m->responsable_id, $m->estado->value]);
         $this->actingAs($supervisor)->post(route('mantenimientos.tareas.store', $m), ['descripcion' => 'Cambiar el banco de baterías',
             'responsable_id' => $operador->id, 'fecha_prevista' => '2026-03-03'])->assertSessionHasNoErrors();
         $tarea = TareaTrabajo::query()->sole();
-        $this->actingAs($supervisor)->patch(route('mantenimientos.estado', $m), ['estado' => 'aprobado'])->assertSessionHasNoErrors();
 
         // 6–8. El operador pide baterías; no hay existencia: se compra y se recibe.
         $this->actingAs($supervisor)->post(route('materiales.store'), ['codigo' => 'BAT-12V', 'nombre' => 'Batería 12 V', 'unidad' => 'unidades',
-            'area_id' => $area->id, 'infraestructura_id' => $dc->id, 'token_envio' => (string) Str::uuid()])->assertSessionHasNoErrors();
+            'infraestructura_id' => $dc->id, 'token_envio' => (string) Str::uuid()])->assertSessionHasNoErrors();
         $bateria = Material::query()->sole();
         $this->actingAs($operador)->post(route('solicitudes-material.store', $tarea), ['lineas' => [['material_id' => $bateria->id, 'cantidad' => '4']],
             'token_envio' => (string) Str::uuid()])->assertRedirect();

@@ -33,7 +33,7 @@ class DashboardController extends Controller
         $hoy = now(Zona::ZONA)->toDateString();
         $verTickets = $actor->can('viewAny', Ticket::class);
         $verQr = $actor->can('viewAny', ReportePublico::class);
-        $abiertos = [EstadoMantenimiento::Programado->value, EstadoMantenimiento::EnEjecucion->value];
+        $abiertos = EstadoMantenimiento::pendientes();
 
         $tareasAtrasadas = TareaTrabajo::query()->visiblePara($actor)
             ->where('estado', '!=', EstadoTareaTrabajo::Completada->value)->whereDate('fecha_prevista', '<', $hoy)

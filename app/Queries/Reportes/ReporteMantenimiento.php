@@ -94,7 +94,7 @@ class ReporteMantenimiento extends DefinicionReporte
             $totales[] = self::total('Mantenimiento · '.$e->etiqueta(), (int) ($porEstado[$e->value] ?? 0));
         }
         $totales[] = self::total('Mantenimientos vencidos sin finalizar', (clone $registrados)->where('fecha_programada', '<', Zona::hoy())
-            ->whereIn('estado', [EstadoMantenimiento::Programado->value, EstadoMantenimiento::EnEjecucion->value])->count());
+            ->whereIn('estado', EstadoMantenimiento::pendientes())->count());
 
         return $totales;
     }

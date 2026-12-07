@@ -3,7 +3,6 @@
 namespace Tests\Feature\Reportes;
 
 use App\Models\Activo;
-use App\Models\Area;
 use App\Models\User;
 use App\Queries\Reportes\ReporteMantenimiento;
 use App\Support\Reportes\CatalogoReportes;
@@ -13,7 +12,6 @@ use App\Support\Zona;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
-use Tests\Feature\Activos\ContextoActivos;
 use Tests\Feature\Organizacion\ContextoInfraestructura;
 use Tests\TestCase;
 
@@ -24,7 +22,7 @@ use Tests\TestCase;
  */
 class ReportesVersionReducidaTest extends TestCase
 {
-    use ContextoActivos, ContextoInfraestructura, LecturaDocumentos, RefreshDatabase;
+    use ContextoInfraestructura, LecturaDocumentos, RefreshDatabase;
 
     private const PERMITIDOS = ['mantenimiento', 'tickets', 'inventario', 'compras', 'tiempo', 'confiabilidad'];
 
@@ -34,10 +32,6 @@ class ReportesVersionReducidaTest extends TestCase
 
     private User $operador;
 
-    private User $auditor;
-
-    private Area $otra;
-
     private Activo $equipo;
 
     protected function setUp(): void
@@ -46,18 +40,10 @@ class ReportesVersionReducidaTest extends TestCase
         $this->withoutVite();
         $this->travelTo(CarbonImmutable::create(2027, 5, 3, 8, 0, 0, Zona::ZONA));
         $this->admin = User::factory()->administrador()->create();
-        $area = Area::factory()->create();
-        $this->otra = Area::factory()->create();
-        $proceso = $this->proceso(['codigo' => 'ELEC', 'area_id' => $area->id]);
-        $this->supervisor = $this->lectorCon('supervisor', $proceso);
-        $this->supervisor->forceFill(['area_id' => $area->id])->save();
-        $area->supervisores()->attach($this->supervisor->id);
-        $this->operador = $this->lectorCon('operador', $proceso);
-        $this->operador->forceFill(['area_id' => $area->id])->save();
-        $this->auditor = $this->lectorCon('auditor', $proceso);
-        // El activo se crea al final: queda en la infraestructura del área, con su Supervisor y sus operadores.
-        $this->equipo = $this->activo($proceso, $this->tipo([$proceso]), ['codigo' => 'TAB-01', 'nombre' => 'Tablero']);
-        $this->operador->refresh();
+        $this->supervisor = $this->crearSupervisor();
+        $infra = $this->crearInfraestructura($this->supervisor);
+        $this->operador = $this->crearOperador($infra);
+        $this->equipo = $this->crearActivo($infra, null, ['codigo' => 'TAB-01', 'nombre' => 'Tablero']);
     }
 
     private function consulta(array $q = []): array
@@ -76,7 +62,7 @@ class ReportesVersionReducidaTest extends TestCase
         $filas = [];
         foreach ($nombres as $i => $nombre) {
             $filas[] = ['codigo' => sprintf('MNT-%06d', $i + 1), 'activo_id' => $this->equipo->id, 'tipo' => 'preventivo', 'nombre' => $nombre,
-                'periodicidad' => 'unica', 'fecha_programada' => $fecha, 'supervisor_id' => $this->supervisor->id, 'responsable_id' => $this->operador->id,
+                'periodicidad' => 'unica', 'fecha_programada' => $fecha, 'supervisor_id' => $this->supervisor->id, 'responsable_id' => $this->supervisor->id,
                 'estado' => 'programado', 'creado_por_id' => $this->supervisor->id, 'created_at' => now(), 'updated_at' => now()];
         }
         foreach (array_chunk($filas, 200) as $lote) {
@@ -97,7 +83,7 @@ class ReportesVersionReducidaTest extends TestCase
     public function test_catalogo_solo_ofrece_reportes_vigentes_segun_el_rol(): void
     {
         $catalogo = app(CatalogoReportes::class);
-        foreach ([$this->admin, $this->supervisor, $this->operador, $this->auditor] as $usuario) {
+        foreach ([$this->admin, $this->supervisor, $this->operador] as $usuario) {
             $claves = array_keys($catalogo->disponiblesPara($usuario));
             $this->assertSame([], array_values(array_diff($claves, self::PERMITIDOS)), 'Solo reportes de la versión reducida.');
             $pagina = $this->actingAs($usuario)->get(route('reportes.index'))->assertOk();
@@ -171,9 +157,9 @@ class ReportesVersionReducidaTest extends TestCase
         $this->assertStringNotContainsString('/JavaScript', $pdf);
         $this->assertStringNotContainsString('/URI', $pdf);
 
-        // El Supervisor de otra área no ve esos registros en la exportación.
-        $ajeno = $this->lectorCon('supervisor', $this->proceso(['area_id' => $this->otra->id]));
-        $this->otra->supervisores()->attach($ajeno->id);
+        // El Supervisor de otra infraestructura no ve esos registros en la exportación.
+        $ajeno = $this->crearSupervisor();
+        $this->crearInfraestructura($ajeno);
         $this->assertSame([], $this->datosXlsx($this->leerXlsx($this->actingAs($ajeno)->get($this->exportar('xlsx'))->assertOk()->getContent())));
     }
 

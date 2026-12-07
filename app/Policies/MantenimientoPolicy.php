@@ -12,10 +12,10 @@ use App\Support\RevisionAsesor;
 
 /**
  * Mantenimientos sobre activos:
- * - consultan los cuatro roles según Mantenimiento::visiblePara;
- * - programa, asigna, registra costos, elimina (lógicamente) y restaura el Supervisor con el proceso del activo asignado
- *   y a cargo de su área (B-30: el Administrador consulta);
- * - el Operador responsable inicia y registra la ejecución; las tareas las actualiza su responsable.
+ * - consultan los tres roles según Mantenimiento::visiblePara (el Operador, los que tienen tareas suyas);
+ * - programa, asigna, registra costos, elimina (lógicamente) y restaura un Supervisor de la infraestructura del activo
+ *   (el Administrador consulta y cancela);
+ * - el Operador con tareas inicia y registra la ejecución; cada tarea la avanza solo su operador asignado.
  */
 class MantenimientoPolicy
 {
@@ -60,7 +60,7 @@ class MantenimientoPolicy
     /** Fase 2: editar la programación solo mientras no ha comenzado la ejecución. */
     public function editar(User $actor, Mantenimiento $mantenimiento): bool
     {
-        return $mantenimiento->estado === EstadoMantenimiento::Programado && $this->update($actor, $mantenimiento);
+        return $mantenimiento->estado->sinIniciar() && $this->update($actor, $mantenimiento);
     }
 
     /** Ajuste del asesor: cancelar lo hace el jefe (Supervisor de la infraestructura o Administrador), nunca el Operador. */
@@ -83,13 +83,13 @@ class MantenimientoPolicy
     }
 
     /**
-     * Eliminación lógica: solo mantenimientos no ejecutados (programados o cancelados) y sin movimientos presupuestarios,
+     * Eliminación lógica: solo mantenimientos no ejecutados (planificados, aprobados o cancelados) y sin movimientos presupuestarios,
      * que deben conservar su trazabilidad.
      */
     public function delete(User $actor, Mantenimiento $mantenimiento): bool
     {
         return $this->update($actor, $mantenimiento)
-            && in_array($mantenimiento->estado, [EstadoMantenimiento::Programado, EstadoMantenimiento::Cancelado], true)
+            && ($mantenimiento->estado->sinIniciar() || $mantenimiento->estado === EstadoMantenimiento::Cancelado)
             && ! $mantenimiento->movimientos()->exists();
     }
 

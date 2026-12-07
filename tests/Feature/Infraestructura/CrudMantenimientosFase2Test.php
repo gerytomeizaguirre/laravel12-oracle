@@ -3,21 +3,19 @@
 namespace Tests\Feature\Infraestructura;
 
 use App\Models\Activo;
-use App\Models\Area;
-use App\Models\InfraestructuraCritica;
 use App\Models\Mantenimiento;
 use App\Models\User;
 use App\Support\Zona;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
-use Tests\Feature\Activos\ContextoActivos;
+use Tests\Feature\Organizacion\ContextoInfraestructura;
 use Tests\TestCase;
 
-/** Fase 2 (CRUD de Mantenimientos): elección previa del tipo y edición de la programación mientras está Programado. */
+/** Fase 2 (CRUD de Mantenimientos): elección previa del tipo y edición de la programación mientras no ha comenzado. */
 class CrudMantenimientosFase2Test extends TestCase
 {
-    use ContextoActivos, RefreshDatabase;
+    use ContextoInfraestructura, RefreshDatabase;
 
     private User $admin;
 
@@ -35,23 +33,12 @@ class CrudMantenimientosFase2Test extends TestCase
         $this->withoutVite();
         $this->travelTo(CarbonImmutable::create(2026, 3, 2, 9, 0, 0, Zona::ZONA));
         $this->admin = User::factory()->administrador()->create();
-        $area = Area::factory()->create();
-        $otra = Area::factory()->create();
-        $elec = $this->proceso(['codigo' => 'ELEC', 'area_id' => $area->id]);
-        $hidro = $this->proceso(['codigo' => 'HIDRO', 'area_id' => $otra->id]);
-        $tipo = $this->tipo([$elec]);
-        $this->supervisor = User::factory()->rol('supervisor')->create(['area_id' => $area->id]);
-        $area->supervisores()->attach($this->supervisor->id);
-        $this->operador = User::factory()->rol('operador')->create(['area_id' => $area->id]);
-        $this->ajeno = User::factory()->rol('supervisor')->create(['area_id' => $otra->id]);
-        $otra->supervisores()->attach($this->ajeno->id);
-        $elec->usuarios()->attach($this->supervisor, ['activo' => true]);
-        $elec->usuarios()->attach($this->operador, ['activo' => true]);
-        $hidro->usuarios()->attach($this->ajeno, ['activo' => true]);
-        $infra = new InfraestructuraCritica;
-        $infra->forceFill(['codigo' => 'INF-1', 'nombre' => 'Planta', 'criticidad' => 'alta', 'estado' => 'operativa',
-            'creado_por_id' => $this->admin->id])->save();
-        $this->activo = $this->activo($elec, $tipo, ['codigo' => 'PLT-1', 'infraestructura_id' => $infra->id]);
+        $this->supervisor = $this->crearSupervisor();
+        $infra = $this->crearInfraestructura($this->supervisor, ['codigo' => 'INF-1', 'nombre' => 'Planta']);
+        $this->operador = $this->crearOperador($infra);
+        $this->ajeno = $this->crearSupervisor();
+        $this->crearInfraestructura($this->ajeno);
+        $this->activo = $this->crearActivo($infra, null, ['codigo' => 'PLT-1']);
     }
 
     private function crear(string $tipo, array $extra = []): Mantenimiento
@@ -81,7 +68,7 @@ class CrudMantenimientosFase2Test extends TestCase
         $this->assertSame('unica', $this->crear('correctivo')->periodicidad->value);
     }
 
-    public function test_editar_programacion_solo_mientras_esta_programado(): void
+    public function test_editar_programacion_solo_mientras_no_ha_comenzado(): void
     {
         $m = $this->crear('preventivo');
         $this->actingAs($this->supervisor)->get(route('mantenimientos.show', $m))->assertOk()->assertSee('data-editar-mantenimiento', false);
@@ -98,8 +85,8 @@ class CrudMantenimientosFase2Test extends TestCase
         foreach ([$this->operador, $this->ajeno, $this->admin] as $actor) {
             $this->actingAs($actor)->put(route('mantenimientos.update', $m), ['nombre' => 'Intento', 'fecha_programada' => '2026-03-15'])->assertForbidden();
         }
-        // Una vez iniciada la ejecución ya no se edita la programación.
-        $this->actingAs($this->supervisor)->patch(route('mantenimientos.estado', $m), ['estado' => 'aprobado'])->assertSessionHasNoErrors();
+        // Lo programado por el Supervisor nace aprobado y aún se edita; una vez iniciada la ejecución, ya no.
+        $this->assertSame('aprobado', $m->fresh()->estado->value);
         $this->actingAs($this->supervisor)->patch(route('mantenimientos.estado', $m), ['estado' => 'en_ejecucion'])->assertSessionHasNoErrors();
         $this->actingAs($this->supervisor)->get(route('mantenimientos.edit', $m))->assertForbidden();
         $this->actingAs($this->supervisor)->get(route('mantenimientos.show', $m))->assertOk()->assertDontSee('data-editar-mantenimiento', false);
@@ -112,7 +99,6 @@ class CrudMantenimientosFase2Test extends TestCase
         $this->assertStringContainsString('href="'.route('mantenimientos.edit', $m).'"', $html);
         $this->assertStringContainsString('aria-label="Desactivar '.$m->codigo.'"', $html);
 
-        $this->actingAs($this->supervisor)->patch(route('mantenimientos.estado', $m), ['estado' => 'aprobado'])->assertSessionHasNoErrors();
         $this->actingAs($this->supervisor)->patch(route('mantenimientos.estado', $m), ['estado' => 'en_ejecucion'])->assertSessionHasNoErrors();
         $html = $this->actingAs($this->supervisor)->get(route('mantenimientos.index'))->assertOk()->getContent();
         $this->assertStringNotContainsString('href="'.route('mantenimientos.edit', $m).'"', $html);

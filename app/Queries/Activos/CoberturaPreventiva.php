@@ -10,7 +10,7 @@ use Illuminate\Database\Query\Builder as QueryBuilder;
 
 /**
  * Activos sin plan preventivo (docs/ACTIVOS_DOCUMENTOS_INFORME.md). Un activo habilitado está cubierto si tiene un
- * mantenimiento preventivo programado o en ejecución (no eliminado).
+ * mantenimiento preventivo pendiente: planificado, aprobado o en ejecución (no eliminado).
  * Solo consulta; los activos inactivos no se marcan.
  */
 class CoberturaPreventiva
@@ -21,7 +21,7 @@ class CoberturaPreventiva
         return $consulta->where('activos.activo', true)
             ->whereNotExists(fn (QueryBuilder $q) => $q->from('mantenimientos')->whereColumn('mantenimientos.activo_id', 'activos.id')
                 ->whereNull('mantenimientos.deleted_at')->where('mantenimientos.tipo', TipoMantenimiento::Preventivo->value)
-                ->whereIn('mantenimientos.estado', [EstadoMantenimiento::Programado->value, EstadoMantenimiento::EnEjecucion->value]));
+                ->whereIn('mantenimientos.estado', EstadoMantenimiento::pendientes()));
     }
 
     /**

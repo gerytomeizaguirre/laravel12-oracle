@@ -266,7 +266,9 @@ class GestionMantenimientos
             'activo_id' => $cerrado->activo_id, 'tipo' => $cerrado->tipo, 'nombre' => $cerrado->nombre, 'descripcion' => $cerrado->descripcion,
             'periodicidad' => $cerrado->periodicidad,
             'fecha_programada' => $fecha->toDateString(), 'fecha_fin_programacion' => $cerrado->fecha_fin_programacion?->toDateString(),
-            'supervisor_id' => $cerrado->supervisor_id, 'responsable_id' => $cerrado->responsable_id, 'estado' => EstadoMantenimiento::Programado,
+            // La ocurrencia siguiente continúa el plan ya aprobado por el Supervisor (ajuste del asesor, punto 20).
+            'supervisor_id' => $cerrado->supervisor_id, 'responsable_id' => $cerrado->responsable_id, 'estado' => EstadoMantenimiento::Aprobado,
+            'aprobado_at' => now(), 'aprobado_por_id' => $cerrado->aprobado_por_id ?? $actor->id,
             'creado_por_id' => $actor->id, 'mantenimiento_origen_id' => $cerrado->id,
         ])->save();
         $siguiente->forceFill(['codigo' => sprintf('MNT-%06d', $siguiente->id)])->save();

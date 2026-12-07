@@ -3,25 +3,22 @@
 namespace Tests\Feature\Organizacion;
 
 use App\Actions\Organizacion\GestionOrganizacion;
-use App\Actions\Organizacion\GestionSustituciones;
 use App\Models\Activo;
-use App\Models\Area;
 use App\Models\InfraestructuraCritica;
 use App\Models\Mantenimiento;
 use App\Models\User;
 use App\Support\Zona;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Tests\Feature\Activos\ContextoActivos;
 use Tests\TestCase;
 
 /**
- * Etapa 1c: el acceso a infraestructuras, activos y mantenimientos lo da la infraestructura (titular, sustituto vigente,
- * base del operador), sin necesidad de procesos asignados.
+ * El acceso a infraestructuras, activos y mantenimientos lo da la infraestructura: sus Supervisores (todos iguales,
+ * sin sustituciones) y los operadores que trabajan en ella.
  */
 class AccesoPorInfraestructuraTest extends TestCase
 {
-    use ContextoActivos, RefreshDatabase;
+    use ContextoInfraestructura, RefreshDatabase;
 
     private User $admin;
 
@@ -45,23 +42,20 @@ class AccesoPorInfraestructuraTest extends TestCase
         $this->withoutVite();
         $this->travelTo(CarbonImmutable::create(2027, 3, 1, 9, 0, 0, Zona::ZONA));
         $this->admin = User::factory()->administrador()->create();
-        // Supervisores y operador SIN procesos asignados ni áreas supervisadas: solo la infraestructura.
         [$this->laura, $this->carlos] = User::factory()->rol('supervisor')->count(2)->create()->all();
-        $area = Area::factory()->create();
-        $this->pedro = User::factory()->rol('operador')->create(['area_id' => $area->id]);
-        $proceso = $this->proceso(['area_id' => $area->id]);
-        $tipo = $this->tipo([$proceso]);
+        $this->pedro = User::factory()->rol('operador')->create();
+        $tipo = $this->crearTipoActivo();
         foreach (['CD-01' => 'datos', 'ELE-01' => 'energia'] as $codigo => $prop) {
             $i = new InfraestructuraCritica;
             $i->forceFill(['codigo' => $codigo, 'nombre' => 'Infra '.$codigo, 'criticidad' => 'alta', 'estado' => 'operativa'])->save();
             $this->{$prop} = $i;
         }
-        $this->ups = $this->activo($proceso, $tipo, ['codigo' => 'UPS-01', 'nombre' => 'UPS principal', 'infraestructura_id' => $this->datos->id]);
-        $this->generador = $this->activo($proceso, $tipo, ['codigo' => 'GEN-01', 'nombre' => 'Generador', 'infraestructura_id' => $this->energia->id]);
+        $this->ups = $this->crearActivo($this->datos, $tipo, ['codigo' => 'UPS-01', 'nombre' => 'UPS principal']);
+        $this->generador = $this->crearActivo($this->energia, $tipo, ['codigo' => 'GEN-01', 'nombre' => 'Generador']);
         $org = app(GestionOrganizacion::class);
-        $org->designarSupervisor($this->admin, $this->datos, $this->laura->id);
-        $org->designarSupervisor($this->admin, $this->energia, $this->carlos->id);
-        $org->asignarBase($this->admin, $this->pedro, $this->datos->id);
+        $org->asignarSupervisores($this->admin, $this->datos, [$this->laura->id]);
+        $org->asignarSupervisores($this->admin, $this->energia, [$this->carlos->id]);
+        $org->asignarInfraestructuras($this->admin, $this->pedro, [$this->datos->id]);
     }
 
     public function test_el_supervisor_ve_y_gestiona_solo_su_infraestructura(): void
@@ -75,19 +69,23 @@ class AccesoPorInfraestructuraTest extends TestCase
         $this->assertTrue($this->laura->can('gestionaActivo', [Mantenimiento::class, $this->ups]));
         $this->assertFalse($this->laura->can('gestionaActivo', [Mantenimiento::class, $this->generador]));
         $this->actingAs($this->laura)->post(route('mantenimientos.store'), ['activo_id' => $this->ups->id, 'tipo' => 'correctivo', 'nombre' => 'Cambiar baterías',
-            'fecha_programada' => '2027-03-02', 'responsable_id' => $this->pedro->id])->assertSessionHasNoErrors();
+            'fecha_programada' => '2027-03-02'])->assertSessionHasNoErrors();
         $mnt = Mantenimiento::query()->sole();
         $this->actingAs($this->laura)->get(route('mantenimientos.show', $mnt))->assertOk();
         $this->actingAs($this->carlos)->get(route('mantenimientos.show', $mnt))->assertForbidden();
         $this->assertSame(0, Mantenimiento::query()->visiblePara($this->carlos)->count());
     }
 
-    public function test_la_sustitucion_traslada_el_acceso_de_gestion(): void
+    public function test_varios_supervisores_de_una_infraestructura_tienen_las_mismas_facultades(): void
     {
-        app(GestionSustituciones::class)->designar($this->admin, $this->datos, $this->carlos->id, '2027-03-01 08:00', '2027-03-10 18:00', 'Vacaciones del titular');
-        $this->assertTrue($this->carlos->can('gestionaActivo', [Mantenimiento::class, $this->ups]));
-        $this->assertFalse($this->laura->can('gestionaActivo', [Mantenimiento::class, $this->ups]), 'El titular sustituido no gestiona.');
-        $this->actingAs($this->laura)->get(route('infraestructuras.show', $this->datos))->assertOk();
-        $this->actingAs($this->carlos)->get(route('activos.show', $this->ups))->assertOk();
+        app(GestionOrganizacion::class)->asignarSupervisores($this->admin, $this->datos, [$this->laura->id, $this->carlos->id]);
+        foreach ([$this->laura, $this->carlos] as $supervisor) {
+            $this->assertTrue($supervisor->fresh()->can('gestionaActivo', [Mantenimiento::class, $this->ups]));
+            $this->actingAs($supervisor)->get(route('activos.show', $this->ups))->assertOk();
+        }
+        // Quitarlo de la infraestructura retira la gestión.
+        app(GestionOrganizacion::class)->asignarSupervisores($this->admin, $this->datos, [$this->carlos->id]);
+        $this->assertFalse($this->laura->fresh()->can('gestionaActivo', [Mantenimiento::class, $this->ups]));
+        $this->actingAs($this->laura->fresh())->get(route('activos.show', $this->ups))->assertForbidden();
     }
 }

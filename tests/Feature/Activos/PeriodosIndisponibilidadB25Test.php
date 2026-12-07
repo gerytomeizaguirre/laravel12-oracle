@@ -97,20 +97,20 @@ class PeriodosIndisponibilidadB25Test extends TestCase
 
     public function test_roles_no_operativos_y_supervisor_de_otra_infraestructura_no_abren(): void
     {
+        // El operador de la infraestructura sin un mantenimiento abierto del activo tampoco abre.
         $usuarios = [User::factory()->administrador()->create(), User::factory()->rol('operador')->create(),
-            User::factory()->rol('auditor')->create(), $this->crearSupervisor()];
+            $this->crearOperador($this->infraestructura), $this->crearSupervisor()];
         foreach ($usuarios as $usuario) {
             $this->actingAs($usuario)->post(route('activos.indisponibilidad.store', $this->activo), $this->apertura())->assertForbidden();
         }
         $this->assertSame(0, PeriodoIndisponibilidad::count());
     }
 
-    public function test_auditor_ve_el_historial_pero_no_actua(): void
+    public function test_operador_de_la_infraestructura_ve_el_historial_pero_no_cierra(): void
     {
         $periodo = app(GestionarIndisponibilidad::class)->abrir($this->supervisor, $this->activo, $this->apertura());
-        // Versión reducida: el Auditor consulta todas las infraestructuras y sus activos, en solo lectura.
-        $auditor = User::factory()->rol('auditor')->create();
-        $this->actingAs($auditor)->get(route('activos.indisponibilidad.index', $this->activo))->assertOk()->assertSee('Equipo sin energía');
+        $operador = $this->crearOperador($this->infraestructura);
+        $this->actingAs($operador)->get(route('activos.indisponibilidad.index', $this->activo))->assertOk()->assertSee('Equipo sin energía');
         $this->patch(route('activos.indisponibilidad.cerrar', [$this->activo, $periodo]), ['token_cierre' => (string) Str::uuid()])->assertForbidden();
     }
 
@@ -216,10 +216,10 @@ class PeriodosIndisponibilidadB25Test extends TestCase
         $this->assertSame(1, PeriodoIndisponibilidad::whereNull('fin_real_at')->count());
     }
 
-    public function test_cambio_de_titular_bloquea_nuevas_acciones_y_no_cambia_el_historial(): void
+    public function test_dejar_de_supervisar_bloquea_nuevas_acciones_y_no_cambia_el_historial(): void
     {
         $periodo = app(GestionarIndisponibilidad::class)->abrir($this->supervisor, $this->activo, $this->apertura());
-        $this->infraestructura->forceFill(['supervisor_id' => $this->crearSupervisor()->id])->save();
+        $this->infraestructura->supervisores()->sync([$this->crearSupervisor()->id]);
         $this->actingAs($this->supervisor)->patch(route('activos.indisponibilidad.corregir', [$this->activo, $periodo]), [
             'causa' => 'Otra causa', 'programada' => '1', 'motivo' => 'Rectificación',
             'revision' => 1, 'token_envio' => (string) Str::uuid(),

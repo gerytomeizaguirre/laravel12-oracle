@@ -92,7 +92,7 @@
             @php($t = $graficos['tareas'])
             <div class="mt-5 grid gap-8 md:grid-cols-2">
                 <x-grafico-barras titulo="Mantenimientos por estado" :datos="$graficos['estados']" data-grafico="estados"
-                    :colores="['programado' => 'bg-sky-500', 'en_ejecucion' => 'bg-amber-500', 'finalizado' => 'bg-emerald-600', 'cancelado' => 'bg-slate-400']"
+                    :colores="['programado' => 'bg-sky-300', 'aprobado' => 'bg-sky-600', 'en_ejecucion' => 'bg-amber-500', 'en_revision' => 'bg-violet-500', 'finalizado' => 'bg-emerald-600', 'cancelado' => 'bg-slate-400']"
                     vacio="Aún no hay mantenimientos en tu alcance." />
                 <x-grafico-barras titulo="Mantenimientos por tipo" :datos="$graficos['tipos']" data-grafico="tipos"
                     :colores="['preventivo' => 'bg-marca-600', 'correctivo' => 'bg-red-600', 'predictivo' => 'bg-teal-600']"

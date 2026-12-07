@@ -2,7 +2,6 @@
 
 namespace Tests\Feature\Proyectos;
 
-use App\Models\Area;
 use App\Models\AsignacionPresupuestoInfraestructura;
 use App\Models\InfraestructuraCritica;
 use App\Models\Moneda;
@@ -16,6 +15,7 @@ use App\Support\Zona;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Str;
+use Tests\Feature\Organizacion\ContextoInfraestructura;
 use Tests\TestCase;
 
 /**
@@ -24,19 +24,15 @@ use Tests\TestCase;
  */
 class ProyectosInfraestructuraTest extends TestCase
 {
-    use RefreshDatabase;
+    use ContextoInfraestructura, RefreshDatabase;
 
     private User $admin;
-
-    private User $financiero;
 
     private User $supervisor;
 
     private User $designado;
 
     private User $operador;
-
-    private Area $area;
 
     private InfraestructuraCritica $dc;
 
@@ -50,20 +46,15 @@ class ProyectosInfraestructuraTest extends TestCase
         $this->withoutVite();
         $this->travelTo(CarbonImmutable::create(2026, 3, 2, 9, 0, 0, Zona::ZONA));
         $this->admin = User::factory()->administrador()->create();
-        $this->area = Area::factory()->create();
-        $this->supervisor = User::factory()->rol('supervisor')->create(['area_id' => $this->area->id]);
-        $this->designado = User::factory()->rol('supervisor')->create(['area_id' => $this->area->id]);
-        $this->financiero = User::factory()->rol('supervisor')->create();
-        $this->financiero->forceFill(['supervisor_financiero' => true])->save();
-        $this->dc = new InfraestructuraCritica;
-        $this->dc->forceFill(['codigo' => 'DC-1', 'nombre' => 'Centro de datos', 'criticidad' => 'alta', 'estado' => 'operativa',
-            'supervisor_id' => $this->supervisor->id, 'creado_por_id' => $this->admin->id])->save();
-        $this->operador = User::factory()->rol('operador')->create(['area_id' => $this->area->id, 'infraestructura_base_id' => $this->dc->id]);
+        $this->supervisor = $this->crearSupervisor();
+        $this->designado = $this->crearSupervisor();
+        $this->dc = $this->crearInfraestructura($this->supervisor, ['codigo' => 'DC-1', 'nombre' => 'Centro de datos']);
+        $this->operador = $this->crearOperador($this->dc);
         $moneda = (new Moneda)->forceFill(['codigo' => 'HNL', 'nombre' => 'Lempira', 'activo' => true, 'creado_por_id' => $this->admin->id]);
         $moneda->save();
         $this->presupuesto = (new PresupuestoAnual)->forceFill(['anio' => 2026, 'moneda_id' => $moneda->id, 'monto_total' => '1000000.00', 'creado_por_id' => $this->admin->id]);
         $this->presupuesto->save();
-        $this->contratista = (new Proveedor)->forceFill(['codigo' => 'PRV-1', 'token_envio' => (string) Str::uuid(), 'razon_social' => 'Constructora Norte S. A.',
+        $this->contratista = (new Proveedor)->forceFill(['codigo' => 'CTR-1', 'clase' => Proveedor::CONTRATISTA, 'token_envio' => (string) Str::uuid(), 'razon_social' => 'Constructora Norte S. A.',
             'razon_clave' => 'constructora norte', 'contacto_comercial' => 'Ana', 'correo' => 'ventas@example.test', 'telefono' => '555', 'activo' => true, 'creado_por_id' => $this->admin->id]);
         $this->contratista->save();
     }
@@ -84,21 +75,21 @@ class ProyectosInfraestructuraTest extends TestCase
     public function test_proyecto_hibrido_que_crea_una_infraestructura_nueva(): void
     {
         $datos = ['alcance' => 'nueva', 'modalidad' => 'hibrida', 'nombre' => 'Nueva subestación sur', 'supervisor_id' => $this->designado->id,
-            'area_id' => $this->area->id, 'nueva_codigo' => 'SUB-S', 'nueva_nombre' => 'Subestación sur', 'nueva_criticidad' => 'alta'];
-        // Solo el Administrador la crea; designa a un Supervisor (no al financiero).
+            'nueva_codigo' => 'SUB-S', 'nueva_nombre' => 'Subestación sur', 'nueva_criticidad' => 'alta'];
+        // Solo el Administrador la crea; designa a un Supervisor (no a un operador).
         $this->actingAs($this->supervisor)->post(route('proyectos-infraestructura.store'), $datos)->assertSessionHasErrors('alcance');
-        $this->actingAs($this->admin)->post(route('proyectos-infraestructura.store'), ['supervisor_id' => $this->financiero->id] + $datos)->assertSessionHasErrors('supervisor_id');
+        $this->actingAs($this->admin)->post(route('proyectos-infraestructura.store'), ['supervisor_id' => $this->operador->id] + $datos)->assertSessionHasErrors('supervisor_id');
         $this->actingAs($this->admin)->post(route('proyectos-infraestructura.store'), $datos)->assertRedirect();
         $p = ProyectoInfraestructura::query()->sole();
         $this->assertSame(['creado', $this->designado->id], [$p->estado->value, (int) $p->supervisor_id]);
 
-        // El financiero asigna el presupuesto institucional; el Administrador no ve importes.
+        // El Administrador asigna el presupuesto institucional y lo ve; el Supervisor designado no lo asigna.
         $this->actingAs($this->designado)->post(route('proyectos-infraestructura.presupuesto', $p), ['presupuesto_anual_id' => $this->presupuesto->id, 'monto' => '300000'])
             ->assertSessionHasErrors('monto');
-        $this->actingAs($this->financiero)->post(route('proyectos-infraestructura.presupuesto', $p), ['presupuesto_anual_id' => $this->presupuesto->id, 'monto' => '300000'])
+        $this->actingAs($this->admin)->post(route('proyectos-infraestructura.presupuesto', $p), ['presupuesto_anual_id' => $this->presupuesto->id, 'monto' => '300000'])
             ->assertSessionHasNoErrors();
         $this->assertSame(70000000, app(EstadoCuentaInfraestructura::class)->sinDistribuir($this->presupuesto));
-        $this->actingAs($this->admin)->get(route('proyectos-infraestructura.show', $p))->assertOk()->assertDontSee('data-presupuesto-proyecto', false);
+        $this->actingAs($this->admin)->get(route('proyectos-infraestructura.show', $p))->assertOk()->assertSee('data-presupuesto-proyecto', false);
 
         // Planificación: tareas de personal propio y de contratista (híbrido). Sin contrato no inicia.
         $this->estado($this->admin, $p, 'planificar')->assertSessionHasErrors('estado');
@@ -123,7 +114,8 @@ class ProyectosInfraestructuraTest extends TestCase
         $this->estado($this->admin, $p, 'recibir')->assertSessionHasNoErrors();
         $p->refresh();
         $nueva = InfraestructuraCritica::query()->where('codigo', 'SUB-S')->sole();
-        $this->assertSame(['cerrado', $nueva->id, $this->designado->id, '300000.00'], [$p->estado->value, (int) $p->infraestructura_id, (int) $nueva->supervisor_id, (string) $p->saldo_devuelto]);
+        $this->assertSame(['cerrado', $nueva->id, [$this->designado->id], '300000.00'], [$p->estado->value, (int) $p->infraestructura_id,
+            $nueva->supervisores()->pluck('users.id')->map(fn ($id) => (int) $id)->all(), (string) $p->saldo_devuelto]);
         $this->assertSame(100000000, app(EstadoCuentaInfraestructura::class)->sinDistribuir($this->presupuesto));
         $this->actingAs($this->admin)->get(route('proyectos-infraestructura.show', $p))->assertOk()->assertSee('data-infraestructura-incorporada', false);
     }
@@ -131,7 +123,7 @@ class ProyectosInfraestructuraTest extends TestCase
     public function test_proyecto_interno_dentro_de_una_infraestructura_existente(): void
     {
         (new AsignacionPresupuestoInfraestructura)->forceFill(['presupuesto_anual_id' => $this->presupuesto->id, 'infraestructura_id' => $this->dc->id,
-            'monto' => '200000.00', 'asignado_por_id' => $this->financiero->id])->save();
+            'monto' => '200000.00', 'asignado_por_id' => $this->admin->id])->save();
         $datos = ['alcance' => 'existente', 'modalidad' => 'interna', 'nombre' => 'Ampliación del cuarto de UPS', 'infraestructura_id' => $this->dc->id];
         // Lo crea el Supervisor de esa infraestructura (no el Administrador ni otro Supervisor).
         $this->actingAs($this->designado)->post(route('proyectos-infraestructura.store'), $datos)->assertSessionHasErrors('infraestructura_id');

@@ -2,8 +2,6 @@
 
 namespace Tests\Feature\Procesos;
 
-use App\Models\User;
-use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Tests\TestCase;
@@ -55,28 +53,12 @@ class MigracionProcesosTest extends TestCase
         $this->assertDatabaseCount('procesos', 0);
     }
 
-    public function test_base_impone_unicidad_y_restricciones_de_integridad(): void
+    /** Versión reducida: procesos, subáreas y sus accesos se retiraron; el alcance es por infraestructura. */
+    public function test_la_base_ya_no_tiene_procesos(): void
     {
         $this->artisan('migrate')->assertSuccessful();
-        $id = DB::table('procesos')->insertGetId(['codigo' => 'PR-01', 'nombre' => 'Proceso']);
-        $usuario = User::factory()->create();
-        DB::table('subareas')->insert(['proceso_id' => $id, 'codigo' => 'SUB-01', 'nombre' => 'Subárea']);
-        DB::table('proceso_usuario')->insert(['proceso_id' => $id, 'user_id' => $usuario->id]);
-        foreach ([
-            fn () => DB::table('procesos')->insert(['codigo' => 'PR-01', 'nombre' => 'Duplicado']),
-            fn () => DB::table('subareas')->insert(['proceso_id' => $id, 'codigo' => 'SUB-01', 'nombre' => 'Duplicado']),
-            fn () => DB::table('subareas')->insert(['proceso_id' => 99999, 'codigo' => 'SUB-02', 'nombre' => 'Huérfano']),
-            fn () => DB::table('proceso_usuario')->insert(['proceso_id' => $id, 'user_id' => $usuario->id]),
-            fn () => DB::table('proceso_usuario')->insert(['proceso_id' => $id, 'user_id' => 99999]),
-            fn () => DB::table('procesos')->insert(['codigo' => 'PR-02', 'nombre' => 'Huérfano', 'area_id' => 99999]),
-            fn () => DB::table('procesos')->where('id', $id)->delete(),
-        ] as $accion) {
-            try {
-                $accion();
-                $this->fail('La base debía rechazar la escritura');
-            } catch (QueryException) {
-                $this->addToAssertionCount(1);
-            }
+        foreach (['procesos', 'subareas', 'proceso_usuario'] as $tabla) {
+            $this->assertFalse(Schema::hasTable($tabla), $tabla);
         }
     }
 }

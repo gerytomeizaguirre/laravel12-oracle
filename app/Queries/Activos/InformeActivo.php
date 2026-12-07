@@ -2,6 +2,7 @@
 
 namespace App\Queries\Activos;
 
+use App\Enums\EstadoMantenimiento;
 use App\Models\Activo;
 use App\Models\DocumentoActivo;
 use App\Models\Mantenimiento;
@@ -39,7 +40,7 @@ class InformeActivo
             'sinPlan' => CoberturaPreventiva::idsSinPlan([(int) $activo->id]) !== [],
             'documentos' => DocumentoActivo::query()->vigentes()->where('activo_id', $activo->id)->orderBy('tipo')->orderBy('titulo')->get(),
             'mantenimientos' => Mantenimiento::query()->where('activo_id', $activo->id)->visiblePara($actor)
-                ->where(fn ($q) => $q->whereDate('fecha_programada', '>=', $desde->toDateString())->orWhereIn('estado', ['programado', 'en_ejecucion']))
+                ->where(fn ($q) => $q->whereDate('fecha_programada', '>=', $desde->toDateString())->orWhereIn('estado', EstadoMantenimiento::pendientes()))
                 ->orderByDesc('fecha_programada')->limit(60)->get(['id', 'codigo', 'nombre', 'tipo', 'estado', 'fecha_programada', 'finalizado_at']),
             'fallas' => PeriodoIndisponibilidad::query()->where('activo_id', $activo->id)
                 ->where('inicio_real_at', '<', $finUtc)->where(fn ($q) => $q->whereNull('fin_real_at')->orWhere('fin_real_at', '>=', $inicioUtc))

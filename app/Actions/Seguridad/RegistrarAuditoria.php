@@ -53,7 +53,7 @@ class RegistrarAuditoria
             'activo', 'version', 'movimiento', 'tipo', 'cantidad', 'costo_unitario', 'actividad_id', 'mantenimiento_id', 'referencia', 'motivo',
             'almacen_id', 'controla_lotes', 'lotes', 'traslado', 'conteo'],
         'tipo_activo' => ['codigo', 'nombre', 'descripcion', 'activo', 'aplicabilidad'],
-        'activo' => ['codigo', 'nombre', 'tipo_activo_id', 'ubicacion', 'marca', 'modelo', 'numero_serie',
+        'activo' => ['codigo', 'nombre', 'tipo_activo_id', 'infraestructura_id', 'ubicacion', 'marca', 'modelo', 'numero_serie',
             'descripcion', 'especificaciones', 'estado_tecnico', 'activo', 'fecha_puesta_servicio', 'responsable_id',
             // Fase 5 (D-09): generación, regeneración e invalidación del QR (el identificador nunca se copia).
             'qr'],
@@ -109,7 +109,7 @@ class RegistrarAuditoria
             'cantidad', 'existencia_resultante', 'actividad_id', 'mantenimiento_id', 'almacen_id', 'controla_lotes', 'traslado_id', 'conteo_id'],
         'tipo_activo' => ['codigo', 'activo', 'aplicable'],
         // Ubicación, marca, modelo, serie, descripción y especificaciones son texto libre: solo su nombre de campo.
-        'activo' => ['codigo', 'tipo_activo_id', 'estado_tecnico', 'activo', 'fecha_puesta_servicio', 'responsable_id',
+        'activo' => ['codigo', 'tipo_activo_id', 'infraestructura_id', 'estado_tecnico', 'activo', 'fecha_puesta_servicio', 'responsable_id',
             // Fase 5 (D-09): solo identificadores internos del registro QR, nunca su token.
             'codigo_qr_id', 'codigo_qr_anterior_id'],
         'periodo_indisponibilidad' => ['activo_id', 'programada'],

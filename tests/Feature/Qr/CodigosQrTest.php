@@ -5,15 +5,14 @@ namespace Tests\Feature\Qr;
 use App\Actions\Qr\GestionCodigosQr;
 use App\Http\Controllers\Qr\QrController;
 use App\Models\Activo;
-use App\Models\Area;
 use App\Models\CodigoQr;
-use App\Models\Proceso;
+use App\Models\InfraestructuraCritica;
 use App\Models\User;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use LogicException;
-use Tests\Feature\Activos\ContextoActivos;
+use Tests\Feature\Organizacion\ContextoInfraestructura;
 use Tests\TestCase;
 
 /**
@@ -22,34 +21,31 @@ use Tests\TestCase;
  */
 class CodigosQrTest extends TestCase
 {
-    use ContextoActivos, RefreshDatabase;
+    use ContextoInfraestructura, RefreshDatabase;
 
     private User $admin;
 
-    private User $auditor;
+    /** Operador de la infraestructura del activo: lo consulta, pero no administra su ficha ni su QR. */
+    private User $lector;
 
     private User $supervisor;
 
     private User $ajeno;
 
-    private Proceso $proceso;
+    private InfraestructuraCritica $infra;
 
     private Activo $equipo;
-
-    private Area $area;
 
     protected function setUp(): void
     {
         parent::setUp();
         $this->admin = User::factory()->administrador()->create();
-        $this->area = Area::factory()->create();
-        $this->proceso = $this->proceso(['codigo' => 'ELEC', 'nombre' => 'Eléctrico', 'area_id' => $this->area->id]);
-        $this->auditor = $this->lectorCon('auditor', $this->proceso);
-        $this->supervisor = $this->lectorCon('supervisor', $this->proceso);
-        $this->ajeno = $this->lectorCon('supervisor', $this->proceso(['codigo' => 'HID']));
-        $this->area->supervisores()->attach($this->supervisor->id);
-        // El activo se crea al final: queda en la infraestructura del área, con su Supervisor y sus operadores.
-        $this->equipo = $this->activo($this->proceso, $this->tipo([$this->proceso]), ['codigo' => 'GEN-001', 'nombre' => 'Generador principal']);
+        $this->supervisor = $this->crearSupervisor();
+        $this->infra = $this->crearInfraestructura($this->supervisor);
+        $this->lector = $this->crearOperador($this->infra);
+        $this->ajeno = $this->crearSupervisor();
+        $this->crearInfraestructura($this->ajeno);
+        $this->equipo = $this->crearActivo($this->infra, null, ['codigo' => 'GEN-001', 'nombre' => 'Generador principal']);
     }
 
     private function generar(Activo $ficha, ?User $actor = null, ?string $motivo = null): CodigoQr
@@ -82,7 +78,7 @@ class CodigosQrTest extends TestCase
         auth()->logout();
 
         $this->get(route('qr.resolver', $token))->assertRedirect(route('login'));
-        $this->actingAs($this->auditor)->get(route('qr.resolver', $token))->assertRedirect(route('activos.show', $this->equipo));
+        $this->actingAs($this->lector)->get(route('qr.resolver', $token))->assertRedirect(route('activos.show', $this->equipo));
         $this->actingAs($this->supervisor)->get(route('qr.resolver', $token))->assertRedirect(route('activos.show', $this->equipo));
     }
 
@@ -95,7 +91,7 @@ class CodigosQrTest extends TestCase
         $sinPermiso = $this->actingAs($this->ajeno)->get(route('qr.resolver', $vigente));
         $inexistente = $this->actingAs($this->ajeno)->get(route('qr.resolver', str_repeat('A', 43)));
         $anulado = $this->actingAs($this->ajeno)->get(route('qr.resolver', $invalidado));
-        $anuladoConPermiso = $this->actingAs($this->auditor)->get(route('qr.resolver', $invalidado));
+        $anuladoConPermiso = $this->actingAs($this->lector)->get(route('qr.resolver', $invalidado));
 
         foreach ([$sinPermiso, $inexistente, $anulado, $anuladoConPermiso] as $respuesta) {
             $respuesta->assertNotFound();
@@ -117,8 +113,8 @@ class CodigosQrTest extends TestCase
         $this->assertSame(CodigoQr::INVALIDADO, $primero->estado);
         $this->assertSame($this->admin->id, $primero->invalidado_por_id);
         $this->assertSame('Etiqueta ilegible tras limpieza.', $primero->motivo_invalidacion);
-        $this->actingAs($this->auditor)->get(route('qr.resolver', $primero->tokenParaEtiqueta()))->assertNotFound();
-        $this->actingAs($this->auditor)->get(route('qr.resolver', $segundo->tokenParaEtiqueta()))->assertRedirect(route('activos.show', $this->equipo));
+        $this->actingAs($this->lector)->get(route('qr.resolver', $primero->tokenParaEtiqueta()))->assertNotFound();
+        $this->actingAs($this->lector)->get(route('qr.resolver', $segundo->tokenParaEtiqueta()))->assertRedirect(route('activos.show', $this->equipo));
         $evento = DB::table('eventos_auditoria')->where('accion', 'activo.qr_regenerado')->sole();
         $this->assertSame(['codigo_qr_id' => $segundo->id, 'codigo_qr_anterior_id' => $primero->id], json_decode($evento->valores, true));
         $this->assertSame(2, CodigoQr::query()->count());
@@ -131,7 +127,7 @@ class CodigosQrTest extends TestCase
         $this->actingAs($this->admin)->patch(route('qr.activo.invalidar', $this->equipo), ['motivo' => 'Equipo trasladado; etiqueta retirada.'])
             ->assertSessionHasNoErrors();
 
-        $this->actingAs($this->auditor)->get(route('qr.resolver', $codigo->tokenParaEtiqueta()))->assertNotFound();
+        $this->actingAs($this->lector)->get(route('qr.resolver', $codigo->tokenParaEtiqueta()))->assertNotFound();
         $this->assertSame(1, DB::table('eventos_auditoria')->where('accion', 'activo.qr_invalidado')->count());
         $this->actingAs($this->admin)->get(route('qr.activo', $this->equipo))->assertOk()
             ->assertSee('data-qr-sin-vigente', false)->assertSee('Equipo trasladado; etiqueta retirada.');
@@ -141,7 +137,7 @@ class CodigosQrTest extends TestCase
 
     public function test_solo_quien_administra_la_ficha_gestiona_su_qr(): void
     {
-        foreach ([$this->supervisor, $this->auditor, $this->ajeno] as $usuario) {
+        foreach ([$this->supervisor, $this->lector, $this->ajeno] as $usuario) {
             $this->actingAs($usuario)->get(route('qr.activo', $this->equipo))->assertForbidden();
             $this->actingAs($usuario)->post(route('qr.activo.generar', $this->equipo))->assertForbidden();
         }
@@ -152,10 +148,10 @@ class CodigosQrTest extends TestCase
     {
         $token = $this->generar($this->equipo)->tokenParaEtiqueta();
 
-        $this->actingAs($this->auditor)->get(route('qr.manual'))->assertOk()->assertSee('Abrir ficha por código');
-        $this->actingAs($this->auditor)->post(route('qr.buscar'), ['codigo' => 'gen-001'])->assertRedirect(route('activos.show', $this->equipo));
-        $this->actingAs($this->auditor)->post(route('qr.buscar'), ['codigo' => route('qr.resolver', $token)])->assertRedirect(route('activos.show', $this->equipo));
-        $this->actingAs($this->auditor)->post(route('qr.buscar'), ['codigo' => $token])->assertRedirect(route('activos.show', $this->equipo));
+        $this->actingAs($this->lector)->get(route('qr.manual'))->assertOk()->assertSee('Abrir ficha por código');
+        $this->actingAs($this->lector)->post(route('qr.buscar'), ['codigo' => 'gen-001'])->assertRedirect(route('activos.show', $this->equipo));
+        $this->actingAs($this->lector)->post(route('qr.buscar'), ['codigo' => route('qr.resolver', $token)])->assertRedirect(route('activos.show', $this->equipo));
+        $this->actingAs($this->lector)->post(route('qr.buscar'), ['codigo' => $token])->assertRedirect(route('activos.show', $this->equipo));
 
         $ajeno = $this->actingAs($this->ajeno)->from(route('qr.manual'))->post(route('qr.buscar'), ['codigo' => 'GEN-001']);
         $inexistente = $this->actingAs($this->ajeno)->from(route('qr.manual'))->post(route('qr.buscar'), ['codigo' => 'NO-EXISTE']);
@@ -173,10 +169,10 @@ class CodigosQrTest extends TestCase
         $this->assertStringContainsString('attachment; filename="qr-GEN-001.svg"', $respuesta->headers->get('Content-Disposition'));
         $this->assertSame('nosniff', $respuesta->headers->get('X-Content-Type-Options'));
         $this->assertStringStartsWith('<svg', $respuesta->getContent());
-        $this->actingAs($this->auditor)->get(route('qr.activo.svg', $this->equipo))->assertForbidden();
+        $this->actingAs($this->lector)->get(route('qr.activo.svg', $this->equipo))->assertForbidden();
         $this->actingAs($this->admin)->get(route('qr.activo', $this->equipo))->assertOk()->assertSee('data-qr-vigente', false);
         $this->actingAs($this->admin)->get(route('activos.show', $this->equipo))->assertSee(route('qr.activo', $this->equipo));
-        $this->actingAs($this->auditor)->get(route('activos.show', $this->equipo))->assertDontSee(route('qr.activo', $this->equipo));
+        $this->actingAs($this->lector)->get(route('activos.show', $this->equipo))->assertDontSee(route('qr.activo', $this->equipo));
     }
 
     public function test_la_base_impide_dos_qr_vigentes_y_estados_incoherentes(): void
@@ -221,24 +217,25 @@ class CodigosQrTest extends TestCase
     }
 
     /**
-     * Fase 6, integración de B-01 (D-02) en la versión reducida: el Auditor consulta todos los activos y el QR de un activo
-     * resuelve para él. Un identificador desconocido o un código que no es de un activo no revela nada.
+     * Fase 6, integración de B-01 (D-02) en la versión reducida: el QR de un activo resuelve para quien trabaja en su
+     * infraestructura. Un identificador desconocido o un código que no es de un activo no revela nada.
      */
     public function test_b01_el_qr_resuelve_solo_activos(): void
     {
         $tokenActivo = $this->generar($this->equipo)->tokenParaEtiqueta();
         $historico = GestionCodigosQr::nuevoToken();
-        $ajeno = $this->lectorCon('auditor', $this->proceso(['codigo' => 'AGUA']));
+        $ajeno = $this->crearOperador($this->crearInfraestructura());
 
-        $this->actingAs($ajeno)->get(route('qr.resolver', $tokenActivo))->assertRedirect(route('activos.show', $this->equipo));
-        foreach ([$this->auditor, $ajeno, $this->admin] as $usuario) {
+        $this->actingAs($ajeno)->get(route('qr.resolver', $tokenActivo))->assertNotFound();
+        $this->actingAs($this->admin)->get(route('qr.resolver', $tokenActivo))->assertRedirect(route('activos.show', $this->equipo));
+        foreach ([$this->lector, $ajeno, $this->admin] as $usuario) {
             $this->actingAs($usuario)->get(route('qr.resolver', $historico))->assertNotFound();
             $this->actingAs($usuario)->post(route('qr.buscar'), ['codigo' => $historico])->assertSessionHasErrors(['codigo' => QrController::NO_DISPONIBLE]);
             $this->actingAs($usuario)->post(route('qr.buscar'), ['codigo' => 'REC-TAL-01'])->assertSessionHasErrors(['codigo' => QrController::NO_DISPONIBLE]);
         }
-        // Proceso inactivo o asignación revocada: el Auditor conserva la consulta del activo.
-        $this->proceso->forceFill(['activo' => false])->save();
-        DB::table('proceso_usuario')->where('proceso_id', $this->proceso->id)->where('user_id', $this->auditor->id)->update(['activo' => false]);
-        $this->actingAs($this->auditor)->get(route('qr.resolver', $tokenActivo))->assertRedirect(route('activos.show', $this->equipo));
+        // Al dejar la infraestructura, el operador pierde la consulta del activo también por su QR.
+        $this->actingAs($this->lector)->get(route('qr.resolver', $tokenActivo))->assertRedirect(route('activos.show', $this->equipo));
+        $this->lector->infraestructuras()->detach($this->infra->id);
+        $this->actingAs($this->lector->fresh())->get(route('qr.resolver', $tokenActivo))->assertNotFound();
     }
 }

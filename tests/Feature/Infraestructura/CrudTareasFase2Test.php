@@ -5,10 +5,7 @@ namespace Tests\Feature\Infraestructura;
 use App\Actions\Proyectos\GestionProyectosInfraestructura;
 use App\Enums\EstadoTareaTrabajo;
 use App\Models\Activo;
-use App\Models\Area;
-use App\Models\InfraestructuraCritica;
 use App\Models\Mantenimiento;
-use App\Models\Proceso;
 use App\Models\ProyectoInfraestructura;
 use App\Models\TareaTrabajo;
 use App\Models\User;
@@ -17,17 +14,17 @@ use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
-use Tests\Feature\Activos\ContextoActivos;
+use Tests\Feature\Organizacion\ContextoInfraestructura;
 use Tests\TestCase;
 
 /**
  * Fase 2 (CRUD de Tareas): «Nueva tarea» desde Tareas (de un mantenimiento; las de proyecto, en su ficha), ficha,
- * edición, búsqueda y filtros, y alcance por rol y área. Las demás acciones (avance, reasignar, eliminar, restaurar) ya
+ * edición, búsqueda y filtros, y alcance por rol e infraestructura. Las demás acciones (avance, reasignar, eliminar, restaurar) ya
  * existían y se reutilizan en la ficha. SQLite :memory:.
  */
 class CrudTareasFase2Test extends TestCase
 {
-    use ContextoActivos, RefreshDatabase;
+    use ContextoInfraestructura, RefreshDatabase;
 
     private User $admin;
 
@@ -35,13 +32,9 @@ class CrudTareasFase2Test extends TestCase
 
     private User $operador;
 
-    private User $auditor;
-
     private User $ajeno;
 
     private User $operadorAjeno;
-
-    private Proceso $elec;
 
     private Activo $activo;
 
@@ -54,37 +47,15 @@ class CrudTareasFase2Test extends TestCase
         Storage::fake('privado');
         $this->travelTo(CarbonImmutable::create(2026, 3, 2, 9, 0, 0, Zona::ZONA));
         $this->admin = User::factory()->administrador()->create();
-        $area = Area::factory()->create(['nombre' => 'Área A']);
-        $otra = Area::factory()->create(['nombre' => 'Área B']);
-        $this->elec = $this->proceso(['codigo' => 'ELEC', 'nombre' => 'Servicios eléctricos', 'area_id' => $area->id]);
-        $hidro = $this->proceso(['codigo' => 'HIDRO', 'nombre' => 'Hidráulica', 'area_id' => $otra->id]);
-        $tipo = $this->tipo([$this->elec, $hidro]);
-        $this->supervisor = User::factory()->rol('supervisor')->create(['name' => 'Laura Supervisora', 'area_id' => $area->id]);
-        $area->supervisores()->attach($this->supervisor->id);
-        $this->operador = User::factory()->rol('operador')->create(['name' => 'Pedro Operador', 'area_id' => $area->id]);
-        $this->auditor = User::factory()->rol('auditor')->create(['name' => 'Ana Auditora']);
-        foreach ([$this->supervisor, $this->operador, $this->auditor] as $u) {
-            $this->elec->usuarios()->attach($u, ['activo' => true]);
-        }
-        $this->ajeno = User::factory()->rol('supervisor')->create(['name' => 'Supervisor ajeno', 'area_id' => $otra->id]);
-        $otra->supervisores()->attach($this->ajeno->id);
-        $this->operadorAjeno = User::factory()->rol('operador')->create(['name' => 'Operador ajeno', 'area_id' => $otra->id]);
-        foreach ([$this->ajeno, $this->operadorAjeno] as $u) {
-            $hidro->usuarios()->attach($u, ['activo' => true]);
-        }
-        $this->activo = $this->activo($this->elec, $tipo, ['codigo' => 'PLT-1', 'infraestructura_id' => $this->infra($area, 'INF-A')->id]);
-        $this->activoAjeno = $this->activo($hidro, $tipo, ['codigo' => 'BMB-1', 'infraestructura_id' => $this->infra($otra, 'INF-B')->id]);
-        $this->operador->refresh();
-        $this->operadorAjeno->refresh();
-    }
-
-    private function infra(Area $area, string $codigo): InfraestructuraCritica
-    {
-        $infra = new InfraestructuraCritica;
-        $infra->forceFill(['codigo' => $codigo, 'nombre' => 'Planta '.$codigo, 'criticidad' => 'alta', 'estado' => 'operativa',
-            'creado_por_id' => $this->admin->id])->save();
-
-        return $infra;
+        $this->supervisor = $this->crearSupervisor(['name' => 'Laura Supervisora']);
+        $this->ajeno = $this->crearSupervisor(['name' => 'Supervisor ajeno']);
+        $infraA = $this->crearInfraestructura($this->supervisor, ['codigo' => 'INF-A', 'nombre' => 'Planta INF-A']);
+        $infraB = $this->crearInfraestructura($this->ajeno, ['codigo' => 'INF-B', 'nombre' => 'Planta INF-B']);
+        $this->operador = $this->crearOperador($infraA, ['name' => 'Pedro Operador']);
+        $this->operadorAjeno = $this->crearOperador($infraB, ['name' => 'Operador ajeno']);
+        $tipo = $this->crearTipoActivo();
+        $this->activo = $this->crearActivo($infraA, $tipo, ['codigo' => 'PLT-1']);
+        $this->activoAjeno = $this->crearActivo($infraB, $tipo, ['codigo' => 'BMB-1']);
     }
 
     private function mantenimiento(User $supervisor, Activo $activo): Mantenimiento
@@ -103,8 +74,11 @@ class CrudTareasFase2Test extends TestCase
         $proyecto->save();
         $proyecto->forceFill(['codigo' => sprintf('PRY-%05d', $proyecto->id)])->save();
 
+        // Las tareas son siempre de un operador (ajuste del asesor): la del proyecto, de otro operador de la infraestructura.
+        $operador = $this->crearOperador($this->activo->infraestructura, ['name' => 'Olga Proyectos']);
+
         return app(GestionProyectosInfraestructura::class)->crearTarea($this->supervisor, $proyecto, [
-            'descripcion' => $descripcion, 'responsable_id' => $this->supervisor->id, 'fecha_prevista' => '2026-03-05']);
+            'descripcion' => $descripcion, 'responsable_id' => $operador->id, 'fecha_prevista' => '2026-03-05']);
     }
 
     private function nueva(User $actor, array $datos)
@@ -122,11 +96,11 @@ class CrudTareasFase2Test extends TestCase
         $this->actingAs($this->supervisor)->get(route('tareas-trabajo.index'))->assertOk()->assertSee('data-nueva-tarea', false)->assertSee('Nueva tarea');
         $this->actingAs($this->supervisor)->get(route('tareas-trabajo.create'))->assertOk()
             ->assertSee('Preventivo PLT-1')->assertSee('Pedro Operador');
-        foreach ([$this->operador, $this->auditor, $this->admin] as $actor) {
+        foreach ([$this->operador, $this->admin] as $actor) {
             $this->actingAs($actor)->get(route('tareas-trabajo.index'))->assertOk()->assertDontSee('data-nueva-tarea', false);
             $this->actingAs($actor)->get(route('tareas-trabajo.create'))->assertForbidden();
         }
-        // Supervisor de otra área: no ve el mantenimiento ajeno en el formulario.
+        // Supervisor de otra infraestructura: no ve el mantenimiento ajeno en el formulario.
         $this->mantenimiento($this->ajeno, $this->activoAjeno);
         $this->actingAs($this->supervisor)->get(route('tareas-trabajo.create'))->assertOk()->assertDontSee('Preventivo BMB-1');
     }
@@ -153,10 +127,8 @@ class CrudTareasFase2Test extends TestCase
         $this->actingAs($this->admin)->patch(route('tareas-trabajo.restore', $tarea))->assertSessionHasNoErrors();
         $this->assertSame('Revisar aislamiento (asesor)', $tarea->fresh()->descripcion);
         $this->assertSame(1, TareaTrabajo::query()->count());
-        // Los demás roles conservan su alcance: el Operador y el Auditor siguen sin alta.
-        foreach ([$this->operador, $this->auditor] as $actor) {
-            $this->actingAs($actor)->get(route('tareas-trabajo.create'))->assertForbidden();
-        }
+        // El Operador sigue sin alta.
+        $this->actingAs($this->operador)->get(route('tareas-trabajo.create'))->assertForbidden();
         // Un Administrador desactivado no gestiona nada.
         $this->admin->forceFill(['activo' => false])->save();
         $this->assertFalse($this->admin->fresh()->can('gestionar', $tarea->fresh()));
@@ -173,8 +145,10 @@ class CrudTareasFase2Test extends TestCase
         $this->assertSame(1, DB::table('eventos_mantenimiento')->where('accion', 'tarea.creada')->where('tarea_trabajo_id', $tarea->id)->count());
         $this->actingAs($this->supervisor)->get(route('tareas-trabajo.show', $tarea))->assertOk()
             ->assertSee('Revisar aislamiento')->assertSee($m->codigo)->assertSee('Pedro Operador')
-            ->assertSee('data-abrir-modal="avance-'.$tarea->id.'"', false)->assertSee('data-abrir-modal="reasignar-'.$tarea->id.'"', false)
+            ->assertDontSee('data-abrir-modal="avance-'.$tarea->id.'"', false)->assertSee('data-abrir-modal="reasignar-'.$tarea->id.'"', false)
             ->assertSee('data-abrir-modal="eliminar-tarea-'.$tarea->id.'"', false)->assertSee(route('tareas-trabajo.edit', $tarea));
+        // El avance lo registra solo el operador asignado (ajuste del asesor, punto 18).
+        $this->actingAs($this->operador)->get(route('tareas-trabajo.show', $tarea))->assertOk()->assertSee('data-abrir-modal="avance-'.$tarea->id.'"', false);
     }
 
     public function test_validaciones_y_contenedores_ajenos_o_cerrados(): void
@@ -186,10 +160,10 @@ class CrudTareasFase2Test extends TestCase
         $this->nueva($this->supervisor, ['pertenece_a' => 'mantenimiento'])->assertSessionHasErrors(['mantenimiento_id']);
         $this->nueva($this->supervisor, ['pertenece_a' => 'mantenimiento', 'mantenimiento_id' => $m->id, 'descripcion' => '  '])->assertSessionHasErrors(['descripcion']);
         $this->nueva($this->supervisor, ['pertenece_a' => 'mantenimiento', 'mantenimiento_id' => $m->id, 'fecha_prevista' => '05/03/2026'])->assertSessionHasErrors(['fecha_prevista']);
-        // Mantenimiento de otra área: no se revela, se trata como selección no válida.
+        // Mantenimiento de otra infraestructura: no se revela, se trata como selección no válida.
         $this->nueva($this->supervisor, ['pertenece_a' => 'mantenimiento', 'mantenimiento_id' => $ajeno->id])
             ->assertSessionHasErrors(['mantenimiento_id' => 'Selecciona un mantenimiento abierto que gestiones.']);
-        // Responsable sin acceso al proceso del activo.
+        // Responsable que no trabaja en la infraestructura del activo.
         $this->nueva($this->supervisor, ['pertenece_a' => 'mantenimiento', 'mantenimiento_id' => $m->id, 'responsable_id' => $this->operadorAjeno->id])
             ->assertSessionHasErrors(['responsable_id']);
         // El Operador no crea tareas aunque conozca el ID.
@@ -214,13 +188,11 @@ class CrudTareasFase2Test extends TestCase
         // No se cambia el contenedor ni el responsable desde la edición.
         $this->actingAs($this->supervisor)->put(route('tareas-trabajo.update', $tarea), ['descripcion' => 'X otra', 'fecha_prevista' => '2026-03-09', 'responsable_id' => $this->supervisor->id])
             ->assertSessionHasErrors('responsable_id');
-        // Operador responsable, Auditor y supervisor ajeno no editan.
-        foreach ([$this->operador, $this->auditor, $this->ajeno, $this->admin] as $actor) {
+        // Operador responsable, supervisor ajeno y Administrador no editan.
+        foreach ([$this->operador, $this->ajeno, $this->admin] as $actor) {
             $this->actingAs($actor)->put(route('tareas-trabajo.update', $tarea), ['descripcion' => 'Intento', 'fecha_prevista' => '2026-03-09'])->assertForbidden();
         }
-        // Completada: conserva lo registrado (el avance exige el mantenimiento aprobado).
-        $this->actingAs($this->operador)->patch(route('tareas-trabajo.avance', $tarea), ['estado' => 'completada', 'comentario' => 'Hecho'])->assertSessionHasErrorsIn('avance'.$tarea->id, 'estado');
-        $this->actingAs($this->supervisor)->patch(route('mantenimientos.estado', $tarea->mantenimiento_id), ['estado' => 'aprobado'])->assertSessionHasNoErrors();
+        // Completada: conserva lo registrado (lo programado por el Supervisor ya nace aprobado).
         $this->actingAs($this->operador)->patch(route('tareas-trabajo.avance', $tarea), ['estado' => 'completada', 'comentario' => 'Hecho'])->assertSessionHasNoErrors();
         $this->assertSame('en_ejecucion', $tarea->fresh()->mantenimiento->estado->value);
         $this->actingAs($this->supervisor)->get(route('tareas-trabajo.edit', $tarea))->assertForbidden();
@@ -250,7 +222,8 @@ class CrudTareasFase2Test extends TestCase
         $listar = fn (array $q) => $this->actingAs($this->supervisor)->get(route('tareas-trabajo.index', $q + ['alcance' => 'todas']))->assertOk();
         $listar(['buscar' => 'fusibles'])->assertSee('Cambiar fusibles')->assertDontSee('Tender cableado');
         $listar(['pertenece_a' => 'proyecto'])->assertSee('Tender cableado')->assertDontSee('Cambiar fusibles');
-        $listar(['responsable_id' => $this->supervisor->id])->assertDontSee('Cambiar fusibles')->assertSee('Tender cableado');
+        $olga = User::query()->where('name', 'Olga Proyectos')->sole();
+        $listar(['responsable_id' => $olga->id])->assertDontSee('Cambiar fusibles')->assertSee('Tender cableado');
         $listar(['responsable_id' => $this->operador->id])->assertSee('Cambiar fusibles')->assertDontSee('Tender cableado');
         $this->actingAs($this->supervisor)->get(route('tareas-trabajo.index', ['pertenece_a' => 'otro']))->assertSessionHasErrors('pertenece_a');
     }

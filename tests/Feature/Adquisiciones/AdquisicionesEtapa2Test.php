@@ -5,7 +5,6 @@ namespace Tests\Feature\Adquisiciones;
 use App\Enums\EstadoFacturaCompra;
 use App\Enums\EstadoOrdenCompra;
 use App\Enums\TipoMovimientoPresupuesto;
-use App\Models\Area;
 use App\Models\CotizacionCompra;
 use App\Models\FacturaCompra;
 use App\Models\InfraestructuraCritica;
@@ -15,9 +14,9 @@ use App\Models\Moneda;
 use App\Models\MovimientoPresupuesto;
 use App\Models\OrdenCompra;
 use App\Models\PresupuestoAnual;
-use App\Models\Proceso;
 use App\Models\Proveedor;
 use App\Models\SolicitudCompra;
+use App\Models\TareaTrabajo;
 use App\Models\User;
 use App\Queries\Finanzas\EstadoCuentaInfraestructura;
 use App\Support\Inventario\Cantidades;
@@ -26,7 +25,6 @@ use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
-use Tests\Feature\Activos\ContextoActivos;
 use Tests\Feature\Organizacion\ContextoInfraestructura;
 use Tests\TestCase;
 
@@ -36,7 +34,7 @@ use Tests\TestCase;
  */
 class AdquisicionesEtapa2Test extends TestCase
 {
-    use ContextoActivos, ContextoInfraestructura, RefreshDatabase;
+    use ContextoInfraestructura, RefreshDatabase;
 
     private User $admin;
 
@@ -46,23 +44,14 @@ class AdquisicionesEtapa2Test extends TestCase
 
     private User $operador;
 
-    private User $auditor;
-
     private User $ajeno;
 
-    private User $financiero;
+    /** Segunda Supervisora de la infraestructura: confirma los pagos que registra Laura. */
+    private User $marta;
 
     private InfraestructuraCritica $infra;
 
     private Mantenimiento $mantenimiento;
-
-    private Area $areaA;
-
-    private Area $areaB;
-
-    private Proceso $elec;
-
-    private Proceso $hidro;
 
     private Moneda $gtq;
 
@@ -76,39 +65,33 @@ class AdquisicionesEtapa2Test extends TestCase
         $this->withoutVite();
         $this->travelTo(CarbonImmutable::create(2026, 3, 2, 9, 0, 0, Zona::ZONA));
         $this->admin = User::factory()->administrador()->create();
-        [$this->areaA, $this->areaB] = [Area::factory()->create(['nombre' => 'Área A']), Area::factory()->create(['nombre' => 'Área B'])];
-        $this->elec = $this->proceso(['codigo' => 'ELEC', 'nombre' => 'Eléctrico', 'area_id' => $this->areaA->id]);
-        $this->hidro = $this->proceso(['codigo' => 'HIDRO', 'nombre' => 'Hidráulica', 'area_id' => $this->areaB->id]);
-        $this->laura = $this->crearSupervisor(['name' => 'Laura', 'area_id' => $this->areaA->id]);
-        $this->carlos = User::factory()->rol('supervisor')->create(['name' => 'Carlos', 'area_id' => $this->areaA->id]);
-        $this->areaA->supervisores()->attach([$this->laura->id, $this->carlos->id]);
-        $this->infra = $this->crearInfraestructura($this->laura, []);
-        $this->operador = $this->crearOperador($this->infra, ['area_id' => $this->areaA->id]);
-        $this->auditor = User::factory()->rol('auditor')->create();
-        foreach ([$this->laura, $this->carlos, $this->operador, $this->auditor] as $u) {
-            $this->elec->usuarios()->attach($u, ['activo' => true]);
-        }
-        $this->ajeno = User::factory()->rol('supervisor')->create(['area_id' => $this->areaB->id]);
-        $this->areaB->supervisores()->attach($this->ajeno->id);
-        $this->hidro->usuarios()->attach($this->ajeno, ['activo' => true]);
-        $this->financiero = $this->crearSupervisor(['name' => 'Finanzas', 'supervisor_financiero' => true]);
+        // Laura y Marta supervisan la infraestructura; Carlos es Supervisor sin infraestructura.
+        $this->laura = $this->crearSupervisor(['name' => 'Laura']);
+        $this->marta = $this->crearSupervisor(['name' => 'Marta']);
+        $this->carlos = $this->crearSupervisor(['name' => 'Carlos']);
+        $this->infra = $this->crearInfraestructura($this->laura, [], $this->marta);
+        $this->operador = $this->crearOperador($this->infra);
+        $this->ajeno = $this->crearSupervisor();
+        $this->crearInfraestructura($this->ajeno);
         $this->gtq = new Moneda;
         $this->gtq->forceFill(['codigo' => 'GTQ', 'nombre' => 'Quetzal', 'activo' => true, 'creado_por_id' => $this->admin->id])->save();
 
-        // Presupuesto anual 2026: 100 000; 40 000 asignados a la infraestructura.
-        $this->actingAs($this->financiero)->post(route('presupuestos-anuales.store'), ['anio' => 2026, 'moneda_id' => $this->gtq->id, 'monto_total' => '100000'])
+        // Presupuesto anual 2026: 100 000; el Administrador asigna 40 000 a la infraestructura.
+        $this->actingAs($this->admin)->post(route('presupuestos-anuales.store'), ['anio' => 2026, 'moneda_id' => $this->gtq->id, 'monto_total' => '100000'])
             ->assertSessionHasNoErrors();
-        $this->actingAs($this->financiero)->post(route('finanzas.distribuir', PresupuestoAnual::query()->firstOrFail()),
+        $this->actingAs($this->admin)->post(route('finanzas.distribuir', PresupuestoAnual::query()->firstOrFail()),
             ['infraestructura_id' => $this->infra->id, 'monto' => '40000'])->assertSessionHasNoErrors();
 
-        $activo = $this->activo($this->elec, $this->tipo([$this->elec]), ['infraestructura_id' => $this->infra->id]);
+        $activo = $this->crearActivo($this->infra);
         $this->mantenimiento = new Mantenimiento;
         $this->mantenimiento->forceFill(['activo_id' => $activo->id, 'tipo' => 'correctivo', 'nombre' => 'Revisión de filtros',
             'periodicidad' => 'unica', 'fecha_programada' => '2026-03-02', 'supervisor_id' => $this->laura->id,
-            'responsable_id' => $this->operador->id, 'estado' => 'en_ejecucion', 'creado_por_id' => $this->laura->id])->save();
+            'responsable_id' => $this->laura->id, 'estado' => 'en_ejecucion', 'creado_por_id' => $this->laura->id])->save();
+        (new TareaTrabajo)->forceFill(['mantenimiento_id' => $this->mantenimiento->id, 'descripcion' => 'Cambiar filtros', 'responsable_id' => $this->operador->id,
+            'fecha_prevista' => '2026-03-02', 'estado' => 'en_progreso', 'creado_por_id' => $this->laura->id])->save();
         $this->assertTrue($this->operador->can('view', $this->mantenimiento));
 
-        $this->proveedor = $this->proveedorHomologado($this->areaA, $this->elec, 'Suministros Eléctricos Demo');
+        $this->proveedor = $this->proveedorHomologado(true, 'Suministros Eléctricos Demo');
         $this->filtro = new Material;
         $this->filtro->forceFill(['codigo' => 'FIL-01', 'nombre' => 'Filtro de combustible', 'unidad' => 'unidades',
             'infraestructura_id' => $this->infra->id,
@@ -117,12 +100,12 @@ class AdquisicionesEtapa2Test extends TestCase
         $this->flushSession();
     }
 
-    private function proveedorHomologado(?Area $area, ?Proceso $proceso, string $razon): Proveedor
+    private function proveedorHomologado(bool $activo, string $razon): Proveedor
     {
         $p = new Proveedor;
         $p->forceFill(['razon_social' => $razon, 'razon_clave' => mb_strtolower($razon), 'contacto_comercial' => 'Contacto', 'correo' => 'demo@example.test',
             'telefono' => '0000-0000', 'token_envio' => (string) Str::uuid(), 'creado_por_id' => $this->admin->id, 'activo' => true, 'version' => 1,
-            'tipo' => 'empresa', 'activo' => $area !== null])->save();
+            'tipo' => 'empresa', 'activo' => $activo])->save();
         $p->forceFill(['codigo' => 'PRV-'.str_pad((string) $p->id, 6, '0', STR_PAD_LEFT)])->save();
         DB::table('versiones_proveedor')->insert(['proveedor_id' => $p->id, 'version' => 1, 'datos' => '{}', 'registrada_por_id' => $this->admin->id, 'created_at' => now()]);
 
@@ -204,8 +187,8 @@ class AdquisicionesEtapa2Test extends TestCase
     public function test_cotizaciones_y_adjudicacion_d33(): void
     {
         config(['compras.umbral_cotizaciones' => '3000.00', 'compras.minimo_cotizaciones' => 3]);
-        $otro = $this->proveedorHomologado($this->areaA, $this->elec, 'Electro Andina Demo');
-        $noHomologado = $this->proveedorHomologado(null, null, 'Hidro Sur Demo');
+        $otro = $this->proveedorHomologado(true, 'Electro Andina Demo');
+        $noHomologado = $this->proveedorHomologado(false, 'Hidro Sur Demo');
         $s = $this->aprobada();
 
         $this->cotizar($s, $this->operador, $this->proveedor, ['150', '2500'])->assertForbidden();
@@ -231,9 +214,9 @@ class AdquisicionesEtapa2Test extends TestCase
         $this->assertSame((int) $cara->id, (int) $orden->cotizacion_compra_id);
         $this->assertSame('4200.00', (string) $orden->total); // precios de la cotización, no los del formulario
 
-        // Las cotizaciones son privadas: el Administrador y el Operador no las ven.
+        // Las cotizaciones tienen importes: las ven quienes ven costos (Supervisores y Administrador), no el Operador.
         $this->como($this->laura)->get(route('solicitudes-compra.show', $s))->assertOk()->assertSee($barata->codigo);
-        $this->como($this->admin)->get(route('solicitudes-compra.show', $s))->assertOk()->assertDontSee($barata->codigo);
+        $this->como($this->admin)->get(route('solicitudes-compra.show', $s))->assertOk()->assertSee($barata->codigo);
         $this->como($this->operador)->get(route('solicitudes-compra.show', $s))->assertOk()->assertDontSee($barata->codigo);
     }
 
@@ -266,20 +249,21 @@ class AdquisicionesEtapa2Test extends TestCase
         $factura()->assertSessionHasNoErrors();
         $f = FacturaCompra::query()->firstOrFail();
         $this->assertSame('A-0010001', $f->numero_clave);
-        $this->assertDatabaseHas('notifications', ['notifiable_id' => $this->financiero->id, 'type' => 'compra.factura']);
+        $this->assertDatabaseHas('notifications', ['notifiable_id' => $this->marta->id, 'type' => 'compra.factura']);
         // Nada más por facturar; el mismo número no se repite para el proveedor.
         $factura(['numero' => 'B-1', 'importe' => '1'])->assertSessionHasErrors('importe', null, 'factura');
 
         $pagar = fn (User $u, string $importe) => $this->como($u)->post(route('facturas-compra.pagar', $f), [
             'fecha' => '2026-03-02', 'importe' => $importe, 'referencia' => 'Transferencia '.$importe, 'token_envio' => (string) Str::uuid()]);
-        // Versión reducida: el pago lo confirma por separado el Supervisor financiero.
-        $pagar($this->laura, '400')->assertForbidden(); // registró la factura
-        $pagar($this->carlos, '400')->assertForbidden(); // Supervisor sin infraestructura, no financiero
-        $this->como($this->financiero)->get(route('ordenes-compra.show', $orden))->assertOk()->assertSee('Registrar pago');
-        $pagar($this->financiero, '400')->assertSessionHasNoErrors();
-        $pagar($this->financiero, '300.01')->assertSessionHasErrors('importe', null, 'pago-'.$f->id);
+        // Ajuste del asesor: el pago lo confirma un Supervisor de la infraestructura de la compra.
+        $pagar($this->carlos, '400')->assertForbidden(); // Supervisor sin esa infraestructura
+        $pagar($this->ajeno, '400')->assertForbidden();
+        $pagar($this->admin, '400')->assertForbidden(); // el Administrador reparte el presupuesto, no paga
+        $this->como($this->marta)->get(route('ordenes-compra.show', $orden))->assertOk()->assertSee('Registrar pago');
+        $pagar($this->marta, '400')->assertSessionHasNoErrors();
+        $pagar($this->marta, '300.01')->assertSessionHasErrors('importe', null, 'pago-'.$f->id);
         $this->assertSame(EstadoFacturaCompra::Registrada, $f->fresh()->estado);
-        $pagar($this->financiero, '300')->assertSessionHasNoErrors();
+        $pagar($this->marta, '300')->assertSessionHasNoErrors();
         $f = $f->fresh('pagos');
         $this->assertSame(EstadoFacturaCompra::Pagada, $f->estado);
         $this->assertSame('700.00', $f->pagado());
@@ -287,13 +271,13 @@ class AdquisicionesEtapa2Test extends TestCase
         // Costo 700, saldo 0 y un solo gasto en el presupuesto.
         $this->assertSame(1, $gastos());
         $this->assertSame(70000, $this->balanceA()['ejecutado']);
-        $pagar($this->financiero, '1')->assertForbidden();
+        $pagar($this->marta, '1')->assertForbidden();
         $this->como($this->carlos)->post(route('facturas-compra.anular', $f), ['motivo_anulacion' => 'No debería poder anularse'])->assertForbidden();
 
         $this->como($this->laura)->get(route('ordenes-compra.show', $orden))->assertOk()->assertSee('Facturas y pagos')->assertSee('A-001 0001');
-        $this->como($this->admin)->get(route('ordenes-compra.show', $orden))->assertOk()->assertDontSee('Facturas y pagos');
+        $this->como($this->admin)->get(route('ordenes-compra.show', $orden))->assertOk()->assertSee('Facturas y pagos')->assertDontSee('Registrar pago');
         $this->como($this->laura)->get(route('reportes.index', ['reporte' => 'compras']))->assertOk()->assertSee($orden->codigo)->assertSee('Por pagar');
-        $this->como($this->admin)->get(route('reportes.index', ['reporte' => 'compras']))->assertOk()->assertSee($orden->codigo)->assertDontSee('Por pagar');
+        $this->como($this->admin)->get(route('reportes.index', ['reporte' => 'compras']))->assertOk()->assertSee($orden->codigo)->assertSee('Por pagar');
         foreach (['pdf', 'xlsx'] as $formato) {
             $this->como($this->laura)->get(route('reportes.exportar', ['reporte' => 'compras', 'formato' => $formato]))->assertOk();
         }
@@ -358,5 +342,4 @@ class AdquisicionesEtapa2Test extends TestCase
 
         return OrdenCompra::query()->with('lineas')->latest('id')->firstOrFail();
     }
-
 }

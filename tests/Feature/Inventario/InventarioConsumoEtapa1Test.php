@@ -4,20 +4,17 @@ namespace Tests\Feature\Inventario;
 
 use App\Enums\EstadoMantenimiento;
 use App\Enums\TipoMovimientoMaterial;
-use App\Models\Area;
 use App\Models\InfraestructuraCritica;
 use App\Models\Mantenimiento;
 use App\Models\Material;
 use App\Models\Moneda;
 use App\Models\MovimientoMaterial;
-use App\Models\Proceso;
 use App\Models\User;
 use App\Support\Inventario\Cantidades;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use LogicException;
-use Tests\Feature\Activos\ContextoActivos;
 use Tests\Feature\Organizacion\ContextoInfraestructura;
 use Tests\TestCase;
 
@@ -27,7 +24,7 @@ use Tests\TestCase;
  */
 class InventarioConsumoEtapa1Test extends TestCase
 {
-    use ContextoActivos, ContextoInfraestructura, RefreshDatabase;
+    use ContextoInfraestructura, RefreshDatabase;
 
     private User $admin;
 
@@ -35,17 +32,7 @@ class InventarioConsumoEtapa1Test extends TestCase
 
     private User $operador;
 
-    private User $auditor;
-
     private User $ajeno;
-
-    private Area $areaA;
-
-    private Area $areaB;
-
-    private Proceso $elec;
-
-    private Proceso $hidro;
 
     private InfraestructuraCritica $infraA;
 
@@ -56,23 +43,12 @@ class InventarioConsumoEtapa1Test extends TestCase
         parent::setUp();
         $this->withoutVite();
         $this->admin = User::factory()->administrador()->create();
-        [$this->areaA, $this->areaB] = [Area::factory()->create(['nombre' => 'Área A']), Area::factory()->create(['nombre' => 'Área B'])];
-        $this->elec = $this->proceso(['codigo' => 'ELEC', 'nombre' => 'Eléctrico', 'area_id' => $this->areaA->id]);
-        $this->hidro = $this->proceso(['codigo' => 'HIDRO', 'nombre' => 'Hidráulica', 'area_id' => $this->areaB->id]);
-        $this->supervisor = User::factory()->rol('supervisor')->create(['area_id' => $this->areaA->id]);
-        $this->areaA->supervisores()->attach($this->supervisor->id);
-        $this->operador = User::factory()->rol('operador')->create(['area_id' => $this->areaA->id]);
-        $this->auditor = User::factory()->rol('auditor')->create();
-        foreach ([$this->supervisor, $this->operador, $this->auditor] as $u) {
-            $this->elec->usuarios()->attach($u, ['activo' => true]);
-        }
-        $this->ajeno = User::factory()->rol('supervisor')->create(['area_id' => $this->areaB->id]);
-        $this->areaB->supervisores()->attach($this->ajeno->id);
-        $this->hidro->usuarios()->attach($this->ajeno, ['activo' => true]);
-        // Versión reducida: cada Supervisor es titular de una infraestructura; el Operador trabaja en la del supervisor.
-        $this->infraA = $this->crearInfraestructura($this->supervisor, []);
-        $this->infraB = $this->crearInfraestructura($this->ajeno, []);
-        $this->operador->infraestructuras()->sync([$this->infraA->id]);
+        // Cada Supervisor gestiona una infraestructura; el Operador trabaja en la del supervisor.
+        $this->supervisor = $this->crearSupervisor();
+        $this->ajeno = $this->crearSupervisor();
+        $this->infraA = $this->crearInfraestructura($this->supervisor);
+        $this->infraB = $this->crearInfraestructura($this->ajeno);
+        $this->operador = $this->crearOperador($this->infraA);
         (new Moneda)->forceFill(['codigo' => 'GTQ', 'nombre' => 'Quetzal', 'activo' => true, 'creado_por_id' => $this->admin->id])->save();
     }
 
@@ -95,14 +71,17 @@ class InventarioConsumoEtapa1Test extends TestCase
 
     private function mantenimiento(): Mantenimiento
     {
-        $tipo = $this->tipo([$this->elec]);
-        $activo = $this->activo($this->elec, $tipo, ['infraestructura_id' => $this->infraA->id]);
+        $activo = $this->crearActivo($this->infraA);
         $this->actingAs($this->supervisor)->post(route('mantenimientos.store'), [
             'activo_id' => $activo->id, 'tipo' => 'preventivo', 'nombre' => 'Preventivo de planta', 'periodicidad' => 'mensual',
-            'fecha_programada' => now()->toDateString(), 'responsable_id' => $this->operador->id,
+            'fecha_programada' => now()->toDateString(),
         ])->assertSessionHasNoErrors();
+        $mantenimiento = Mantenimiento::query()->latest('id')->firstOrFail();
+        // El Supervisor es el encargado; el operador ejecuta la tarea que se le asigna.
+        $this->actingAs($this->supervisor)->post(route('tareas-trabajo.store'), ['pertenece_a' => 'mantenimiento', 'mantenimiento_id' => $mantenimiento->id,
+            'descripcion' => 'Cambiar filtros', 'responsable_id' => $this->operador->id, 'fecha_prevista' => now()->toDateString()])->assertSessionHasNoErrors();
 
-        return Mantenimiento::query()->latest('id')->firstOrFail();
+        return $mantenimiento;
     }
 
     private function usar(Mantenimiento $contexto, Material $material, string $operacion, string $cantidad, ?User $actor = null, ?string $token = null)
@@ -174,22 +153,24 @@ class InventarioConsumoEtapa1Test extends TestCase
         $this->assertSame(1, Material::query()->count());
     }
 
-    public function test_administrador_consulta_sin_gestionar_ni_ver_costos_salvo_revision_del_asesor(): void
+    /** Ajuste del asesor: el Administrador ve los importes (reparte el presupuesto), pero no gestiona el inventario. */
+    public function test_administrador_consulta_con_costos_sin_gestionar_salvo_revision_del_asesor(): void
     {
         $material = $this->crearMaterial($this->supervisor);
         $this->entrada($material, '10', '100');
 
         $this->actingAs($this->admin)->get(route('materiales.index'))->assertOk()->assertSee('FIL-ACE-01')->assertDontSee('Nuevo material');
         $this->actingAs($this->admin)->get(route('materiales.show', $material))->assertOk()
-            ->assertDontSee('Costo promedio')->assertDontSee('100.0000')->assertDontSee('Registrar entrada');
+            ->assertSee('Costo promedio')->assertDontSee('Registrar entrada');
         $this->actingAs($this->admin)->get(route('materiales.create'))->assertForbidden();
         $this->entrada($material, '1', null, $this->admin)->assertForbidden();
 
         config(['revision.administrador_gestiona_inventario' => true]);
         $this->actingAs($this->admin)->get(route('materiales.create'))->assertOk();
         $this->entrada($material, '1', null, $this->admin)->assertSessionHasNoErrors();
-        $this->entrada($material, '1', '50', $this->admin)->assertSessionHasErrors('costo_unitario', null, 'entrada');
-        $this->assertSame('11.000', (string) Cantidades::de($material->fresh()->existencia));
+        // Como ve los importes, también puede registrar el costo de la entrada.
+        $this->entrada($material, '1', '50', $this->admin)->assertSessionHasNoErrors();
+        $this->assertSame('12.000', (string) Cantidades::de($material->fresh()->existencia));
     }
 
     public function test_alcance_de_lectura_por_rol_y_manipulacion_de_ids(): void
@@ -197,10 +178,10 @@ class InventarioConsumoEtapa1Test extends TestCase
         $material = $this->crearMaterial($this->supervisor);
         $sinProceso = $this->crearMaterial($this->supervisor, ['codigo' => 'TRAPO', 'nombre' => 'Trapo industrial']);
 
-        // Versión reducida: el Auditor consulta todo el inventario.
-        $this->actingAs($this->auditor)->get(route('materiales.index'))->assertOk()->assertSee('FIL-ACE-01')->assertSee('Trapo industrial');
-        $this->actingAs($this->auditor)->get(route('materiales.show', $material))->assertOk()->assertSee('Costo promedio')->assertDontSee('Registrar entrada');
-        $this->actingAs($this->auditor)->get(route('materiales.show', $sinProceso))->assertOk();
+        // El Administrador consulta todo el inventario con sus costos.
+        $this->actingAs($this->admin)->get(route('materiales.index'))->assertOk()->assertSee('FIL-ACE-01')->assertSee('Trapo industrial');
+        $this->actingAs($this->admin)->get(route('materiales.show', $material))->assertOk()->assertSee('Costo promedio');
+        $this->actingAs($this->admin)->get(route('materiales.show', $sinProceso))->assertOk();
         $this->actingAs($this->operador)->get(route('materiales.show', $sinProceso))->assertOk()->assertDontSee('Costo promedio');
         $this->actingAs($this->operador)->get(route('materiales.edit', $material))->assertForbidden();
         $this->entrada($material, '1', null, $this->operador)->assertForbidden();
@@ -247,11 +228,10 @@ class InventarioConsumoEtapa1Test extends TestCase
         $mantenimiento = $this->mantenimiento();
         // Material de otra infraestructura por manipulación del ID.
         $this->usar($mantenimiento, $ajenoMaterial, 'consumo', '1')->assertSessionHasErrors('material_id', null, 'consumo');
-        // Otro operador (no responsable) y Auditor.
-        $otro = User::factory()->rol('operador')->create(['area_id' => $this->areaA->id, 'infraestructura_base_id' => $this->infraA->id]);
-        $this->elec->usuarios()->attach($otro, ['activo' => true]);
+        // Otro operador de la infraestructura sin tarea en el mantenimiento y el Supervisor de otra infraestructura.
+        $otro = $this->crearOperador($this->infraA);
         $this->usar($mantenimiento, $material, 'consumo', '1', $otro)->assertForbidden();
-        $this->usar($mantenimiento, $material, 'consumo', '1', $this->auditor)->assertForbidden();
+        $this->usar($mantenimiento, $material, 'consumo', '1', $this->ajeno)->assertForbidden();
         // Mantenimiento cerrado.
         $cerrada = $this->mantenimiento();
         $cerrada->forceFill(['estado' => EstadoMantenimiento::Finalizado])->save();

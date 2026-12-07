@@ -3,9 +3,8 @@
 namespace Tests\Feature\Activos;
 
 use App\Models\Activo;
-use App\Models\Area;
 use App\Models\DocumentoActivo;
-use App\Models\Proceso;
+use App\Models\InfraestructuraCritica;
 use App\Models\User;
 use App\Queries\Activos\InformeActivo;
 use App\Support\ArchivosPrivados;
@@ -16,6 +15,7 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use Tests\Feature\Organizacion\ContextoInfraestructura;
 use Tests\TestCase;
 
 /**
@@ -23,7 +23,7 @@ use Tests\TestCase;
  */
 class DocumentosInformeActivoTest extends TestCase
 {
-    use ContextoActivos, RefreshDatabase;
+    use ContextoInfraestructura, RefreshDatabase;
 
     private User $admin;
 
@@ -33,7 +33,7 @@ class DocumentosInformeActivoTest extends TestCase
 
     private User $ajeno;
 
-    private Proceso $elec;
+    private InfraestructuraCritica $infra;
 
     private Activo $activo;
 
@@ -44,20 +44,12 @@ class DocumentosInformeActivoTest extends TestCase
         Storage::fake(ArchivosPrivados::DISCO);
         $this->travelTo(CarbonImmutable::create(2027, 4, 5, 9, 0, 0, Zona::ZONA));
         $this->admin = User::factory()->administrador()->create();
-        $area = Area::factory()->create(['nombre' => 'Área A']);
-        $otraArea = Area::factory()->create(['nombre' => 'Área B']);
-        $this->elec = $this->proceso(['codigo' => 'ELEC', 'nombre' => 'Eléctrico', 'area_id' => $area->id]);
-        $hidro = $this->proceso(['codigo' => 'HIDRO', 'nombre' => 'Hidráulica', 'area_id' => $otraArea->id]);
-        $this->supervisor = $this->lectorCon('supervisor', $this->elec);
-        $this->supervisor->forceFill(['area_id' => $area->id])->save();
-        $area->supervisores()->attach($this->supervisor->id);
-        $this->operador = $this->lectorCon('operador', $this->elec);
-        $this->operador->forceFill(['area_id' => $area->id])->save();
-        $this->ajeno = $this->lectorCon('supervisor', $hidro);
-        $otraArea->supervisores()->attach($this->ajeno->id);
-        $this->activo = $this->activo($this->elec, $this->tipo([$this->elec]), ['codigo' => 'GEN-01', 'nombre' => 'Generador principal']);
-        // El activo queda en la infraestructura del área: el operador del área trabaja en ella.
-        $this->operador->refresh();
+        $this->supervisor = $this->crearSupervisor();
+        $this->infra = $this->crearInfraestructura($this->supervisor, ['nombre' => 'Planta eléctrica']);
+        $this->operador = $this->crearOperador($this->infra);
+        $this->ajeno = $this->crearSupervisor();
+        $this->crearInfraestructura($this->ajeno, ['nombre' => 'Planta hidráulica']);
+        $this->activo = $this->crearActivo($this->infra, null, ['codigo' => 'GEN-01', 'nombre' => 'Generador principal']);
     }
 
     private function subir(User $actor, array $cambios = [], ?UploadedFile $archivo = null)
@@ -99,14 +91,14 @@ class DocumentosInformeActivoTest extends TestCase
 
     public function test_aviso_de_activo_sin_plan_preventivo(): void
     {
-        $inactivo = $this->activo($this->elec, $this->activo->tipo, ['codigo' => 'GEN-02', 'nombre' => 'Generador retirado', 'activo' => false]);
+        $inactivo = $this->crearActivo($this->infra, $this->activo->tipo, ['codigo' => 'GEN-02', 'nombre' => 'Generador retirado', 'activo' => false]);
         $this->actingAs($this->supervisor)->get(route('activos.index'))->assertOk()->assertSee('1 sin plan preventivo');
         $this->actingAs($this->supervisor)->get(route('activos.index', ['cobertura' => 'sin_plan']))->assertOk()->assertSee('GEN-01')->assertDontSee('GEN-02');
         $this->actingAs($this->supervisor)->get(route('activos.show', $this->activo))->assertOk()->assertSee('data-sin-plan', false);
 
         // Un mantenimiento preventivo programado lo cubre.
         $this->actingAs($this->supervisor)->post(route('mantenimientos.store'), ['activo_id' => $this->activo->id, 'tipo' => 'preventivo', 'nombre' => 'Revisión mensual',
-            'periodicidad' => 'mensual', 'fecha_programada' => '2027-04-10', 'responsable_id' => $this->operador->id])->assertSessionHasNoErrors();
+            'periodicidad' => 'mensual', 'fecha_programada' => '2027-04-10'])->assertSessionHasNoErrors();
         $this->actingAs($this->supervisor)->get(route('activos.index', ['cobertura' => 'sin_plan']))->assertOk()->assertDontSee('GEN-01');
         $this->actingAs($this->supervisor)->get(route('activos.show', $this->activo))->assertDontSee('data-sin-plan', false);
         $this->assertFalse($inactivo->activo);

@@ -5,7 +5,7 @@
             'estado' => $m->estado->etiqueta(), 'contexto' => 'Mantenimiento '.mb_strtolower((string) $m->tipo?->etiqueta())])
         ->concat($tareas->map(fn ($t) => ['tipo' => 'tarea', 'modelo' => $t, 'id' => $t->id, 'codigo' => $t->mantenimiento?->codigo ?? $t->proyectoInfraestructura?->codigo, 'nombre' => $t->descripcion,
             'activo' => $t->mantenimiento?->activo, 'fecha' => $t->fecha_prevista, 'url' => route('tareas-trabajo.show', $t), 'minutos' => $minutosTarea($t->id),
-            'estado' => $t->estado->etiqueta(), 'contexto' => $t->proyectoInfraestructura ? 'Tarea de proyecto · '.$t->proyectoInfraestructura->nombre : 'Tarea de mantenimiento']))
+            'estado' => $t->estado->etiqueta(), 'contexto' => $t->proyectoInfraestructura ? 'Tarea de proyecto · '.$t->proyectoInfraestructura->nombre : 'Tarea de mantenimiento · '.$t->mantenimiento?->nombre]))
         ->sortBy(fn ($c) => $c['fecha']?->toDateString().'-'.$c['tipo'])->values();
 @endphp
 <x-layouts.cuenta title="Mi jornada" seccion="Gestión de equipos de campo">

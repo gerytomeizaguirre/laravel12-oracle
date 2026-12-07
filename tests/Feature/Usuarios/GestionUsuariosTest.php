@@ -121,7 +121,7 @@ class GestionUsuariosTest extends TestCase
     public function test_otros_roles_no_pueden_crear_ni_ver_formularios(): void
     {
         Notification::fake();
-        foreach ([Rol::Supervisor, Rol::Operador, Rol::Auditor] as $rol) {
+        foreach ([Rol::Supervisor, Rol::Operador] as $rol) {
             $actor = User::factory()->rol($rol->value)->create();
             $this->actingAs($actor)->get(route('usuarios.create'))->assertForbidden();
             $this->post(route('usuarios.store'), $this->datos(['email' => $rol->value.'-nuevo@example.test']))->assertForbidden();
@@ -172,11 +172,11 @@ class GestionUsuariosTest extends TestCase
         $this->actingAs($admin)->get(route('usuarios.edit', $usuario))->assertOk()->assertSee('Editar usuario');
         $this->put(route('usuarios.update', $usuario), [
             'name' => 'Nombre Nuevo', 'email' => 'DESPUES@example.test', 'telefono' => '', 'cargo' => 'Analista',
-            'rol' => 'auditor', 'activo' => '0',
+            'rol' => 'supervisor', 'activo' => '0',
         ])->assertRedirect(route('usuarios.show', $usuario))->assertSessionHasNoErrors();
 
         $usuario->refresh();
-        $this->assertSame(['Nombre Nuevo', 'despues@example.test', null, 'Analista', 'auditor', false],
+        $this->assertSame(['Nombre Nuevo', 'despues@example.test', null, 'Analista', 'supervisor', false],
             [$usuario->name, $usuario->email, $usuario->telefono, $usuario->cargo, $usuario->rol, $usuario->activo]);
         $this->assertNull($usuario->email_verified_at);
         $this->assertDatabaseMissing('password_reset_tokens', ['email' => 'antes@example.test']);
@@ -218,7 +218,7 @@ class GestionUsuariosTest extends TestCase
     public function test_otros_roles_no_editan_ni_cambian_estado_aunque_conozcan_el_id(): void
     {
         $admin = User::factory()->administrador()->create();
-        foreach ([Rol::Supervisor, Rol::Operador, Rol::Auditor] as $rol) {
+        foreach ([Rol::Supervisor, Rol::Operador] as $rol) {
             $actor = User::factory()->rol($rol->value)->create();
             $this->actingAs($actor);
             $this->get(route('usuarios.show', $admin))->assertForbidden();
@@ -307,10 +307,10 @@ class GestionUsuariosTest extends TestCase
         $tercero = User::factory()->administrador()->create();
 
         $this->actingAs($admin)->patch(route('usuarios.desactivar', $otro))->assertSessionHasNoErrors();
-        $this->put(route('usuarios.update', $tercero), ['name' => $tercero->name, 'email' => $tercero->email, 'rol' => 'auditor', 'activo' => '1'])
+        $this->put(route('usuarios.update', $tercero), ['name' => $tercero->name, 'email' => $tercero->email, 'rol' => 'supervisor', 'activo' => '1'])
             ->assertSessionHasNoErrors();
         $this->assertFalse($otro->fresh()->activo);
-        $this->assertSame('auditor', $tercero->fresh()->rol);
+        $this->assertSame('supervisor', $tercero->fresh()->rol);
         $this->assertSame(1, User::where('rol', 'administrador')->where('activo', true)->count());
     }
 

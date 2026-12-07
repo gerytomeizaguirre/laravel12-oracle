@@ -4,11 +4,8 @@ namespace Tests\Feature\Campo;
 
 use App\Enums\EstadoMantenimiento;
 use App\Models\Activo;
-use App\Models\Area;
-use App\Models\InfraestructuraCritica;
 use App\Models\Mantenimiento;
 use App\Models\PeriodoIndisponibilidad;
-use App\Models\Proceso;
 use App\Models\RegistroTiempo;
 use App\Models\TareaTrabajo;
 use App\Models\User;
@@ -18,16 +15,16 @@ use App\Support\Zona;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Str;
-use Tests\Feature\Activos\ContextoActivos;
+use Tests\Feature\Organizacion\ContextoInfraestructura;
 use Tests\TestCase;
 
 /**
  * Equipos de campo, etapa 1 (docs/EQUIPOS_CAMPO_ETAPA1.md): «Mi jornada», cronómetro sin solapes, anulación por otra
- * persona del área, alcance de los tiempos e informes de tiempo trabajado y de confiabilidad (MTTR y MTBF).
+ * persona de la infraestructura, alcance de los tiempos e informes de tiempo trabajado y de confiabilidad (MTTR y MTBF).
  */
 class EquiposCampoEtapa1Test extends TestCase
 {
-    use ContextoActivos, RefreshDatabase;
+    use ContextoInfraestructura, RefreshDatabase;
 
     private User $admin;
 
@@ -39,13 +36,7 @@ class EquiposCampoEtapa1Test extends TestCase
 
     private User $operador2;
 
-    private User $auditor;
-
     private User $ajeno;
-
-    private Area $areaA;
-
-    private Proceso $elec;
 
     private Activo $activo;
 
@@ -55,38 +46,28 @@ class EquiposCampoEtapa1Test extends TestCase
         $this->withoutVite();
         $this->travelTo(CarbonImmutable::create(2026, 3, 2, 8, 0, 0, Zona::ZONA));
         $this->admin = User::factory()->administrador()->create();
-        $this->areaA = Area::factory()->create(['nombre' => 'Área A']);
-        $areaB = Area::factory()->create(['nombre' => 'Área B']);
-        $this->elec = $this->proceso(['codigo' => 'ELEC', 'nombre' => 'Eléctrico', 'area_id' => $this->areaA->id]);
-        $hidro = $this->proceso(['codigo' => 'HIDRO', 'nombre' => 'Hidráulica', 'area_id' => $areaB->id]);
-        $this->supervisor = User::factory()->rol('supervisor')->create(['name' => 'Laura', 'area_id' => $this->areaA->id]);
-        $this->supervisor2 = User::factory()->rol('supervisor')->create(['name' => 'Carlos', 'area_id' => $this->areaA->id]);
-        $this->areaA->supervisores()->attach([$this->supervisor->id, $this->supervisor2->id]);
-        $this->operador = User::factory()->rol('operador')->create(['name' => 'Pedro', 'area_id' => $this->areaA->id]);
-        $this->operador2 = User::factory()->rol('operador')->create(['name' => 'María', 'area_id' => $this->areaA->id]);
-        $this->auditor = User::factory()->rol('auditor')->create();
-        foreach ([$this->supervisor, $this->supervisor2, $this->operador, $this->operador2, $this->auditor] as $u) {
-            $this->elec->usuarios()->attach($u, ['activo' => true]);
-        }
-        $this->ajeno = User::factory()->rol('supervisor')->create(['area_id' => $areaB->id]);
-        $areaB->supervisores()->attach($this->ajeno->id);
-        $hidro->usuarios()->attach($this->ajeno, ['activo' => true]);
-        // Versión reducida: Laura es la Supervisora titular de la infraestructura del generador.
-        $infraestructura = new InfraestructuraCritica;
-        $infraestructura->forceFill(['codigo' => 'INF-GEN', 'nombre' => 'Casa de máquinas', 'criticidad' => 'alta',
-            'estado' => 'operativa', 'supervisor_id' => $this->supervisor->id])->save();
-        $this->activo = $this->activo($this->elec, $this->tipo([$this->elec]), ['codigo' => 'GEN-01', 'nombre' => 'Generador', 'ubicacion' => 'Casa de máquinas',
-            'infraestructura_id' => $infraestructura->id]);
+        // Laura gestiona la infraestructura del generador; Carlos es Supervisor, pero no de ella.
+        $this->supervisor = $this->crearSupervisor(['name' => 'Laura']);
+        $this->supervisor2 = $this->crearSupervisor(['name' => 'Carlos']);
+        $infraestructura = $this->crearInfraestructura($this->supervisor, ['codigo' => 'INF-GEN', 'nombre' => 'Casa de máquinas']);
+        $this->operador = $this->crearOperador($infraestructura, ['name' => 'Pedro']);
+        $this->operador2 = $this->crearOperador($infraestructura, ['name' => 'María']);
+        $this->ajeno = $this->crearSupervisor();
+        $this->crearInfraestructura($this->ajeno);
+        $this->activo = $this->crearActivo($infraestructura, null, ['codigo' => 'GEN-01', 'nombre' => 'Generador', 'ubicacion' => 'Casa de máquinas']);
     }
 
-    private function mantenimiento(User $responsable, string $tipo = 'preventivo', string $nombre = 'Revisión de generador'): Mantenimiento
+    /** Lo programa Laura (encargada) y el operador ejecuta una tarea suya en él. */
+    private function mantenimiento(User $operador, string $tipo = 'preventivo', string $nombre = 'Revisión de generador'): Mantenimiento
     {
         $this->actingAs($this->supervisor)->post(route('mantenimientos.store'), [
             'activo_id' => $this->activo->id, 'tipo' => $tipo, 'nombre' => $nombre, 'periodicidad' => 'mensual',
-            'fecha_programada' => now(Zona::ZONA)->toDateString(), 'responsable_id' => $responsable->id,
+            'fecha_programada' => now(Zona::ZONA)->toDateString(),
         ])->assertSessionHasNoErrors();
+        $m = Mantenimiento::query()->latest('id')->firstOrFail();
+        $this->tarea($m, $operador, 'Inspección de '.mb_strtolower($nombre));
 
-        return Mantenimiento::query()->latest('id')->firstOrFail();
+        return $m;
     }
 
     private function tarea(Mantenimiento $m, User $responsable, string $descripcion = 'Cambiar filtros'): TareaTrabajo
@@ -121,10 +102,9 @@ class EquiposCampoEtapa1Test extends TestCase
         // Un solo cronómetro en curso por persona.
         $this->iniciar($this->operador, ['mantenimiento_id' => (string) $m->id])->assertSessionHasErrors('trabajo');
         $this->assertSame(1, RegistroTiempo::query()->count());
-        // No se registra tiempo en trabajo ajeno; el Administrador y el Auditor no registran tiempo.
+        // No se registra tiempo en trabajo ajeno; el Administrador no registra tiempo.
         $this->iniciar($this->operador2, ['tarea_trabajo_id' => (string) $t->id])->assertSessionHasErrors('trabajo');
         $this->iniciar($this->admin, ['mantenimiento_id' => (string) $m->id])->assertForbidden();
-        $this->iniciar($this->auditor, ['mantenimiento_id' => (string) $m->id])->assertForbidden();
 
         $this->actingAs($this->operador)->get(route('mi-jornada'))->assertOk()->assertSee('Cronómetro en marcha');
         $this->travel(45)->minutes();
@@ -183,7 +163,7 @@ class EquiposCampoEtapa1Test extends TestCase
         }
         $this->actingAs($this->operador)->get(route('registros-tiempo.index'))->assertOk()->assertSee('Revisión de generador')->assertDontSee('Trabajo de María');
         $this->actingAs($this->supervisor)->get(route('registros-tiempo.index'))->assertOk()->assertSee('Revisión de generador')->assertSee('Trabajo de María');
-        $this->actingAs($this->auditor)->get(route('registros-tiempo.index'))->assertOk()->assertSee('Trabajo de María');
+        $this->actingAs($this->admin)->get(route('registros-tiempo.index'))->assertOk()->assertSee('Trabajo de María');
         $this->actingAs($this->ajeno)->get(route('registros-tiempo.index'))->assertOk()->assertDontSee('Revisión de generador');
         $this->actingAs($this->ajeno)->get(route('registros-tiempo.index', ['usuario_id' => $this->operador->id]))->assertOk()->assertDontSee('Revisión de generador');
     }

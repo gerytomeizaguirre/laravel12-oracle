@@ -5,10 +5,7 @@ namespace Tests\Feature\Infraestructura;
 use App\Enums\EstadoTareaTrabajo;
 use App\Enums\EstadoTicket;
 use App\Models\Activo;
-use App\Models\Area;
-use App\Models\InfraestructuraCritica;
 use App\Models\Mantenimiento;
-use App\Models\Proceso;
 use App\Models\TareaTrabajo;
 use App\Models\Ticket;
 use App\Models\User;
@@ -18,13 +15,13 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
-use Tests\Feature\Activos\ContextoActivos;
+use Tests\Feature\Organizacion\ContextoInfraestructura;
 use Tests\TestCase;
 
 /** Fase 1, bloque C: avance por tareas, entidad obligatoria y «Tareas por ejecutar». */
 class MantenimientosTareasFase1Test extends TestCase
 {
-    use ContextoActivos, RefreshDatabase;
+    use ContextoInfraestructura, RefreshDatabase;
 
     private User $admin;
 
@@ -33,8 +30,6 @@ class MantenimientosTareasFase1Test extends TestCase
     private User $operador;
 
     private User $operador2;
-
-    private Proceso $elec;
 
     private Activo $activo;
 
@@ -45,26 +40,17 @@ class MantenimientosTareasFase1Test extends TestCase
         Storage::fake('privado');
         $this->travelTo(CarbonImmutable::create(2026, 3, 2, 9, 0, 0, Zona::ZONA));
         $this->admin = User::factory()->administrador()->create();
-        $area = Area::factory()->create(['nombre' => 'Área A']);
-        $this->elec = $this->proceso(['codigo' => 'ELEC', 'area_id' => $area->id]);
-        $tipo = $this->tipo([$this->elec]);
-        $this->supervisor = User::factory()->rol('supervisor')->create(['name' => 'Laura Supervisora', 'area_id' => $area->id]);
-        $area->supervisores()->attach($this->supervisor->id);
-        $this->operador = User::factory()->rol('operador')->create(['name' => 'Pedro Operador', 'area_id' => $area->id]);
-        $this->operador2 = User::factory()->rol('operador')->create(['name' => 'Rosa Operadora', 'area_id' => $area->id]);
-        foreach ([$this->supervisor, $this->operador, $this->operador2] as $u) {
-            $this->elec->usuarios()->attach($u, ['activo' => true]);
-        }
-        $infra = new InfraestructuraCritica;
-        $infra->forceFill(['codigo' => 'INF-1', 'nombre' => 'Planta', 'criticidad' => 'alta', 'estado' => 'operativa', 'creado_por_id' => $this->admin->id,
-            'supervisor_id' => $this->supervisor->id])->save();
-        $this->activo = $this->activo($this->elec, $tipo, ['codigo' => 'PLT-1', 'infraestructura_id' => $infra->id]);
+        $this->supervisor = $this->crearSupervisor(['name' => 'Laura Supervisora']);
+        $infra = $this->crearInfraestructura($this->supervisor, ['codigo' => 'INF-1', 'nombre' => 'Planta']);
+        $this->operador = $this->crearOperador($infra, ['name' => 'Pedro Operador']);
+        $this->operador2 = $this->crearOperador($infra, ['name' => 'Rosa Operadora']);
+        $this->activo = $this->crearActivo($infra, null, ['codigo' => 'PLT-1']);
     }
 
     private function mantenimiento(): Mantenimiento
     {
         $this->actingAs($this->supervisor)->post(route('mantenimientos.store'), ['activo_id' => $this->activo->id, 'tipo' => 'preventivo',
-            'nombre' => 'Preventivo de planta', 'periodicidad' => 'mensual', 'fecha_programada' => '2026-03-02', 'responsable_id' => $this->operador->id])
+            'nombre' => 'Preventivo de planta', 'periodicidad' => 'mensual', 'fecha_programada' => '2026-03-02'])
             ->assertSessionHasNoErrors();
 
         return Mantenimiento::query()->latest('id')->firstOrFail();
@@ -72,10 +58,16 @@ class MantenimientosTareasFase1Test extends TestCase
 
     private function tarea(Mantenimiento $m, string $descripcion, string $fecha, ?User $responsable = null): TareaTrabajo
     {
+        // No se programan fechas pasadas (ajuste del asesor): una tarea atrasada se registra hoy y luego se fecha atrás.
+        $hoy = now(Zona::ZONA)->toDateString();
         $this->actingAs($this->supervisor)->post(route('mantenimientos.tareas.store', $m), ['descripcion' => $descripcion,
-            'responsable_id' => ($responsable ?? $this->operador)->id, 'fecha_prevista' => $fecha])->assertSessionHasNoErrors();
+            'responsable_id' => ($responsable ?? $this->operador)->id, 'fecha_prevista' => max($fecha, $hoy)])->assertSessionHasNoErrors();
+        $tarea = TareaTrabajo::query()->latest('id')->firstOrFail();
+        if ($fecha < $hoy) {
+            $tarea->forceFill(['fecha_prevista' => $fecha])->save();
+        }
 
-        return TareaTrabajo::query()->latest('id')->firstOrFail();
+        return $tarea;
     }
 
     public function test_c2_avance_por_tareas_excluye_eliminadas_y_no_cierra_el_mantenimiento(): void
@@ -91,7 +83,6 @@ class MantenimientosTareasFase1Test extends TestCase
 
         $tareas = collect(range(1, 4))->map(fn ($i) => $this->tarea($m, "Tarea {$i}", '2026-03-02'));
         $borrar = $this->tarea($m, 'Tarea duplicada', '2026-03-02');
-        $this->actingAs($this->supervisor)->patch(route('mantenimientos.estado', $m), ['estado' => 'aprobado'])->assertSessionHasNoErrors();
         $this->actingAs($this->operador)->patch(route('mantenimientos.estado', $m), ['estado' => 'en_ejecucion'])->assertSessionHasNoErrors();
         foreach ($tareas->take(3) as $t) {
             $this->actingAs($this->operador)->patch(route('tareas-trabajo.avance', $t), ['estado' => 'completada', 'comentario' => 'Hecho',
@@ -178,16 +169,12 @@ class MantenimientosTareasFase1Test extends TestCase
         $this->tarea($m, 'Revisión atrasada del tablero', '2026-02-25');
         $borrada = $this->tarea($m, 'Tarea atrasada retirada', '2026-02-26');
         $this->actingAs($this->supervisor)->delete(route('tareas-trabajo.destroy', $borrada), ['motivo' => 'Ya no aplica al plan', 'confirmacion' => '1'])->assertSessionHasNoErrors();
-        $otraArea = Area::factory()->create(['nombre' => 'Área B']);
-        $ajeno = $this->proceso(['codigo' => 'AJENO', 'area_id' => $otraArea->id]);
-        $infraAjena = (new InfraestructuraCritica)->forceFill(['codigo' => 'INF-AJ', 'nombre' => 'Otra planta',
-            'criticidad' => 'alta', 'estado' => 'operativa', 'creado_por_id' => $this->admin->id]);
-        $infraAjena->save();
+        $infraAjena = $this->crearInfraestructura(null, ['codigo' => 'INF-AJ', 'nombre' => 'Otra planta']);
         $ticket = fn (int $infraestructura, string $titulo, User $autor) => tap((new Ticket)->forceFill(['codigo' => 'TCK-'.strtoupper((string) Str::ulid()),
             'token_envio' => (string) Str::uuid(), 'tipo' => 'falla', 'titulo' => $titulo, 'descripcion' => 'Descripción de la falla reportada.',
             'infraestructura_id' => $infraestructura, 'creado_por_id' => $autor->id, 'estado' => EstadoTicket::Registrado, 'version' => 1]))->save();
         $ticket((int) $this->activo->infraestructura_id, 'Breaker disparado en planta', $this->operador);
-        $ticket($infraAjena->id, 'Falla de otra área', $this->admin);
+        $ticket($infraAjena->id, 'Falla de otra infraestructura', $this->admin);
         $this->travelTo(CarbonImmutable::create(2026, 3, 5, 9, 0, 0, Zona::ZONA));
 
         $html = $this->contenidoPrincipal($this->actingAs($this->supervisor)->get(route('dashboard'))->assertOk());
@@ -195,15 +182,14 @@ class MantenimientosTareasFase1Test extends TestCase
             'Atrasos', $m->codigo, 'Revisión atrasada del tablero', 'Incidencias por atender', 'Breaker disparado en planta'] as $texto) {
             $this->assertStringContainsString($texto, $html);
         }
-        // Sin tareas eliminadas ni incidencias de otra área, y sin los bloques heredados del panel anterior.
-        foreach (['Tarea atrasada retirada', 'Falla de otra área', 'Total accesible', 'Recursos y reservas', 'Situación financiera', 'Órdenes abiertas por fecha límite'] as $texto) {
+        // Sin tareas eliminadas ni incidencias de otra infraestructura, y sin los bloques heredados del panel anterior.
+        foreach (['Tarea atrasada retirada', 'Falla de otra infraestructura', 'Total accesible', 'Recursos y reservas', 'Situación financiera', 'Órdenes abiertas por fecha límite'] as $texto) {
             $this->assertStringNotContainsString($texto, $html);
         }
 
-        // Operador: sus atrasos, sin datos ajenos; Administrador y Auditor (versión reducida: consulta todo) sin error.
-        $this->actingAs($this->operador)->get(route('dashboard'))->assertOk()->assertSee('Revisión atrasada del tablero')->assertDontSee('Falla de otra área');
-        $this->actingAs($this->admin)->get(route('dashboard'))->assertOk()->assertSee('Panel de control');
-        $this->actingAs(User::factory()->rol('auditor')->create())->get(route('dashboard'))->assertOk()->assertSee('Revisión atrasada del tablero');
+        // Operador: sus atrasos, sin datos ajenos; el Administrador consulta todo.
+        $this->actingAs($this->operador)->get(route('dashboard'))->assertOk()->assertSee('Revisión atrasada del tablero')->assertDontSee('Falla de otra infraestructura');
+        $this->actingAs($this->admin)->get(route('dashboard'))->assertOk()->assertSee('Panel de control')->assertSee('Revisión atrasada del tablero');
         auth()->logout();
         $this->get(route('dashboard'))->assertRedirect(route('login'));
     }

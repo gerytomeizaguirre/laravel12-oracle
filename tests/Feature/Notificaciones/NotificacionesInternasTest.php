@@ -3,7 +3,6 @@
 namespace Tests\Feature\Notificaciones;
 
 use App\Models\Activo;
-use App\Models\Area;
 use App\Models\Mantenimiento;
 use App\Models\User;
 use App\Notifications\AvisoInterno;
@@ -13,7 +12,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Notifications\DatabaseNotification;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
-use Tests\Feature\Activos\ContextoActivos;
+use Tests\Feature\Organizacion\ContextoInfraestructura;
 use Tests\TestCase;
 
 /**
@@ -22,7 +21,7 @@ use Tests\TestCase;
  */
 class NotificacionesInternasTest extends TestCase
 {
-    use ContextoActivos, RefreshDatabase;
+    use ContextoInfraestructura, RefreshDatabase;
 
     private User $supervisor;
 
@@ -37,17 +36,11 @@ class NotificacionesInternasTest extends TestCase
         parent::setUp();
         $this->withoutVite();
         $this->travelTo(CarbonImmutable::create(2026, 11, 27, 10, 0, 0, Zona::ZONA));
-        $area = Area::factory()->create();
-        $proceso = $this->proceso(['area_id' => $area->id]);
-        $this->supervisor = $this->lectorCon('supervisor', $proceso);
-        $this->supervisor->forceFill(['area_id' => $area->id])->save();
-        $area->supervisores()->attach($this->supervisor->id);
-        $this->pedro = $this->lectorCon('operador', $proceso);
-        $this->pedro->forceFill(['name' => 'Pedro Operador', 'area_id' => $area->id])->save();
-        $this->lucia = $this->lectorCon('operador', $proceso);
-        $this->lucia->forceFill(['name' => 'Lucía Paz', 'area_id' => $area->id])->save();
-        // El activo se crea al final: queda en la infraestructura del área, con su Supervisor y sus operadores.
-        $this->equipo = $this->activo($proceso, $this->tipo([$proceso]));
+        $this->supervisor = $this->crearSupervisor();
+        $infra = $this->crearInfraestructura($this->supervisor);
+        $this->pedro = $this->crearOperador($infra, ['name' => 'Pedro Operador']);
+        $this->lucia = $this->crearOperador($infra, ['name' => 'Lucía Paz']);
+        $this->equipo = $this->crearActivo($infra);
     }
 
     private function avisar(User $usuario, string $titulo, ?Mantenimiento $mantenimiento = null): DatabaseNotification
@@ -63,10 +56,10 @@ class NotificacionesInternasTest extends TestCase
         return DatabaseNotification::query()->where('notifiable_id', $usuario->id)->get();
     }
 
-    private function mantenimiento(User $responsable): Mantenimiento
+    private function mantenimiento(): Mantenimiento
     {
         $this->actingAs($this->supervisor)->post(route('mantenimientos.store'), ['activo_id' => $this->equipo->id, 'tipo' => 'preventivo',
-            'nombre' => 'Preventivo del equipo', 'periodicidad' => 'mensual', 'fecha_programada' => '2026-11-27', 'responsable_id' => $responsable->id])
+            'nombre' => 'Preventivo del equipo', 'periodicidad' => 'mensual', 'fecha_programada' => '2026-11-27'])
             ->assertSessionHasNoErrors();
 
         return Mantenimiento::query()->latest('id')->firstOrFail();
@@ -112,7 +105,7 @@ class NotificacionesInternasTest extends TestCase
 
     public function test_abrir_reautoriza_la_entidad(): void
     {
-        $mantenimiento = $this->mantenimiento($this->pedro);
+        $mantenimiento = $this->mantenimiento();
         $aviso = $this->avisar($this->supervisor, 'Mantenimiento del equipo', $mantenimiento);
         $this->actingAs($this->supervisor)->post(route('notificaciones.abrir', $aviso->id))->assertRedirect(route('mantenimientos.show', $mantenimiento));
         $this->assertNotNull($aviso->fresh()->read_at);

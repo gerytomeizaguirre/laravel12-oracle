@@ -18,7 +18,7 @@ class ListadoUsuariosTest extends TestCase
             ->assertSee('Usuarios')->assertSee(route('usuarios.create'), false);
         $this->get(route('perfil.edit'))->assertSee(route('usuarios.index'), false);
 
-        foreach ([Rol::Supervisor, Rol::Operador, Rol::Auditor] as $rol) {
+        foreach ([Rol::Supervisor, Rol::Operador] as $rol) {
             $usuario = User::factory()->rol($rol->value)->create();
             $this->actingAs($usuario)->get(route('usuarios.index'))->assertForbidden();
             $this->get(route('perfil.edit'))->assertOk()->assertDontSee(route('usuarios.index'), false);
@@ -39,7 +39,7 @@ class ListadoUsuariosTest extends TestCase
         $admin = User::factory()->administrador()->create(['name' => 'Zoe Admin', 'email' => 'zoe@example.test']);
         User::factory()->rol('supervisor')->create(['name' => 'Laura Gómez', 'email' => 'laura@example.test']);
         User::factory()->rol('operador')->inactivo()->create(['name' => 'Javier Ruiz', 'email' => 'javier@example.test']);
-        User::factory()->rol('auditor')->pendiente()->create(['name' => 'Sofía Vargas', 'email' => 'svargas@example.test']);
+        User::factory()->rol('supervisor')->pendiente()->create(['name' => 'Sofía Vargas', 'email' => 'svargas@example.test']);
 
         $this->actingAs($admin);
         $this->get(route('usuarios.index', ['q' => 'LAURA']))->assertSee('Laura Gómez')->assertDontSee('Javier Ruiz');

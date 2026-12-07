@@ -54,7 +54,7 @@ class MantenimientoController extends Controller
         return view('mantenimientos.index', [
             'mantenimientos' => $consulta->with(['activo:id,codigo,nombre,infraestructura_id,activo', 'activo.infraestructura:id,codigo,nombre', 'responsable:id,name'])
                 ->withCount(['tareas', 'tareas as tareas_completadas_count' => fn ($q) => $q->where('estado', EstadoTareaTrabajo::Completada->value)])
-                ->orderByRaw("case estado when 'en_ejecucion' then 0 when 'programado' then 1 else 2 end")->orderBy('fecha_programada')
+                ->orderByRaw("case estado when 'en_ejecucion' then 0 when 'aprobado' then 1 when 'programado' then 1 else 2 end")->orderBy('fecha_programada')
                 ->paginate(20)->withQueryString(),
             'filtros' => $filtros,
         ]);
