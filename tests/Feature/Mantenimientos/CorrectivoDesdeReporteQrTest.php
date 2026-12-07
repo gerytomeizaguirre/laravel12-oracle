@@ -41,4 +41,29 @@ class CorrectivoDesdeReporteQrTest extends TestCase
         ])->assertSessionHasNoErrors();
         $this->actingAs($supervisor)->get(route('plan-ejecucion'))->assertOk()->assertSee('Revisar la fuente de poder');
     }
+
+    public function test_los_reportes_qr_aparecen_en_tickets(): void
+    {
+        $this->withoutVite();
+        $supervisor = $this->crearSupervisor();
+        $infra = $this->crearInfraestructura($supervisor);
+        $operador = $this->crearOperador($infra);
+        $ajeno = $this->crearSupervisor();
+        $this->crearInfraestructura($ajeno);
+        $activo = $this->crearActivo($infra);
+        foreach ([['RPQ-000001', EstadoReportePublico::Recibido], ['RPQ-000002', EstadoReportePublico::Aceptado], ['RPQ-000003', EstadoReportePublico::Rechazado]] as [$codigo, $estado]) {
+            (new ReportePublico)->forceFill(['activo_id' => $activo->id, 'descripcion' => 'La pantalla parpadea y se apaga.',
+                'estado' => $estado, 'huella_origen' => str_repeat('b', 64), 'codigo' => $codigo])->save();
+        }
+
+        // Dos por atender: el recibido y el aceptado sin correctivo.
+        $this->actingAs($supervisor)->get(route('tickets.index'))->assertOk()
+            ->assertSee('data-pestanas-tickets', false)->assertSee('data-qr-por-atender="2"', false)->assertSee('data-aviso-qr', false);
+        $this->actingAs($supervisor)->get(route('reportes-qr.index'))->assertOk()->assertSee('RPQ-000001')->assertSee('data-pestanas-tickets', false);
+        // Otro Supervisor no ve los reportes de una infraestructura ajena; el operador no ve la bandeja de reportes QR.
+        $this->actingAs($ajeno)->get(route('tickets.index'))->assertOk()->assertDontSee('data-aviso-qr', false);
+        $this->actingAs($ajeno)->get(route('reportes-qr.index'))->assertOk()->assertDontSee('RPQ-000001');
+        $this->actingAs($operador)->get(route('tickets.index'))->assertOk()->assertDontSee('data-pestanas-tickets', false);
+        $this->actingAs($operador)->get(route('reportes-qr.index'))->assertForbidden();
+    }
 }

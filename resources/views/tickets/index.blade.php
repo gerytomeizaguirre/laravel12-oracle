@@ -7,6 +7,7 @@
         @can('create', App\Models\Ticket::class)<a class="boton" href="{{ route('tickets.create') }}"><x-icono nombre="mas" />Registrar ticket</a>@endcan
     </div>
     <x-avisos />
+    @include('tickets.partials.pestanas', ['activa' => 'tickets'])
     <form method="GET" class="panel mb-4 grid gap-3 sm:grid-cols-4" aria-label="Filtros de tickets">
         <div><label for="q" class="mb-1 block text-sm font-medium">Buscar</label><input id="q" name="q" value="{{ $filtros['q'] ?? '' }}" maxlength="100" class="campo" placeholder="Código o título"></div>
         <div><label for="estado" class="mb-1 block text-sm font-medium">Estado</label>

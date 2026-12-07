@@ -1,8 +1,9 @@
 <x-layouts.cuenta title="Reportes por QR" seccion="Tickets">
-    <div class="mb-6"><p class="antetitulo">Operaciones · Tickets</p>
-        <h1 class="titulo-pagina">Reportes públicos por QR</h1>
-        <p class="mt-2 text-sm text-slate-600">Fallas reportadas sin sesión desde el QR de los activos. Ningún reporte crea mantenimientos ni compromisos por sí solo.</p></div>
+    <div class="mb-6"><p class="antetitulo">Mantenimiento · Tickets</p>
+        <h1 class="titulo-pagina">Reportes por QR</h1>
+        <p class="mt-2 text-sm text-slate-600">Fallas que cualquier persona envía escaneando el código QR de un activo, sin iniciar sesión. El Supervisor de la infraestructura acepta o rechaza cada reporte y, si lo acepta, crea desde aquí el mantenimiento correctivo.</p></div>
     <x-avisos />
+    @include('tickets.partials.pestanas', ['activa' => 'qr'])
     <form method="GET" class="mb-4 flex items-end gap-3">
         <select name="estado" class="campo w-56" aria-label="Estado"><option value="">Todos los estados</option>
             @foreach(App\Enums\EstadoReportePublico::cases() as $e)<option value="{{ $e->value }}" @selected($estado === $e->value)>{{ $e->etiqueta() }}</option>@endforeach</select>

@@ -35,6 +35,13 @@ class ReportePublico extends Model
     }
 
     /** Mismo alcance que los mantenimientos del activo (procesos asignados; Supervisor además sus áreas). */
+    /** Por atender: recibidos sin decidir y aceptados que aún no tienen su mantenimiento correctivo. */
+    public function scopePorAtender(Builder $consulta): Builder
+    {
+        return $consulta->where(fn (Builder $q) => $q->where('estado', EstadoReportePublico::Recibido->value)
+            ->orWhere(fn (Builder $a) => $a->where('estado', EstadoReportePublico::Aceptado->value)->whereNull('mantenimiento_id')));
+    }
+
     public function scopeVisiblePara(Builder $consulta, User $actor): Builder
     {
         return $consulta->whereHas('activo', fn ($q) => $q->visiblePara($actor));
