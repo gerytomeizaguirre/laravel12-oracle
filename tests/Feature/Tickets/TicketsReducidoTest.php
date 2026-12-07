@@ -142,4 +142,19 @@ class TicketsReducidoTest extends TestCase
             ->assertSessionHasErrors(['titulo', 'descripcion']);
         $this->assertSame(0, Ticket::query()->count());
     }
+
+    /** Hallazgo en sigo-pruebas (MySQL): el código temporal del ticket debe caber en la columna de 32 caracteres. */
+    public function test_el_codigo_del_ticket_cabe_en_su_columna_en_cualquier_motor(): void
+    {
+        $largos = [];
+        DB::listen(function ($q) use (&$largos) {
+            if (str_starts_with($q->sql, 'insert into "tickets"') || str_starts_with($q->sql, 'update "tickets" set "codigo"')) {
+                $largos[] = mb_strlen((string) $q->bindings[0]);
+            }
+        });
+        $this->registrar($this->operador, $this->activo)->assertRedirect();
+        $this->assertNotEmpty($largos);
+        $this->assertLessThanOrEqual(32, max($largos));
+        $this->assertMatchesRegularExpression('/^TCK-\d{6}$/', Ticket::query()->sole()->codigo);
+    }
 }

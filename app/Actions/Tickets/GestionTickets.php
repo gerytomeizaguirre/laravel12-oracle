@@ -35,7 +35,8 @@ class GestionTickets
                 throw ValidationException::withMessages(['activo_id' => 'Elige un activo vigente de tu alcance.']);
             }
             $ticket = (new Ticket)->forceFill([
-                'codigo' => 'TCK-TMP-'.strtoupper((string) Str::ulid()), 'token_envio' => $datos['token_envio'],
+                // Temporal de 29 caracteres: cabe en la columna de 32 que MySQL impone (SQLite no la comprueba).
+                'codigo' => 'TMP'.strtoupper((string) Str::ulid()), 'token_envio' => $datos['token_envio'],
                 'tipo' => TipoTicket::from($datos['tipo']), 'titulo' => $datos['titulo'], 'descripcion' => $datos['descripcion'],
                 'activo_id' => $activo->id,
                 'infraestructura_id' => $activo->infraestructura_id, 'creado_por_id' => $actor->id,

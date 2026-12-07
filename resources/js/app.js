@@ -631,3 +631,19 @@ document.querySelectorAll('[data-tarea-nueva]').forEach((formulario) => {
         if (evento.target.matches('[data-tarea-contenedor]')) filtrarResponsablesTarea(formulario);
     });
 });
+
+// Mantenimientos: al elegir el activo, el encargado se limita a los Supervisores de su infraestructura (el servidor vuelve a validar).
+const filtrarEncargados = (formulario) => {
+    const infraestructura = formulario.querySelector('#activo_id')?.selectedOptions[0]?.dataset.proceso;
+    formulario.querySelectorAll('#responsable_id option[data-procesos]').forEach((opcion) => {
+        const visible = !infraestructura || opcion.dataset.procesos.split(',').includes(infraestructura);
+        opcion.hidden = !visible;
+        opcion.disabled = !visible;
+        if (!visible && opcion.selected) opcion.selected = false;
+    });
+};
+document.querySelectorAll('form').forEach((formulario) => {
+    if (!formulario.querySelector('#activo_id') || !formulario.querySelector('#responsable_id option[data-procesos]')) return;
+    filtrarEncargados(formulario);
+    formulario.querySelector('#activo_id').addEventListener('change', () => filtrarEncargados(formulario));
+});
