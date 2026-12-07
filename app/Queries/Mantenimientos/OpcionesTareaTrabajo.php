@@ -43,7 +43,7 @@ class OpcionesTareaTrabajo
      * @param  list<int>  $infraestructuras
      * @return Collection<int, User>
      */
-    public function responsables(array $infraestructuras): Collection
+    public function responsables(array $infraestructuras, Rol $rol = Rol::Operador): Collection
     {
         $alcance = app(AlcanceInfraestructura::class);
         $ids = array_values(array_unique(array_map('intval', $infraestructuras)));
@@ -51,7 +51,8 @@ class OpcionesTareaTrabajo
             return collect();
         }
 
-        return User::query()->where('activo', true)->whereIn('rol', [Rol::Operador->value, Rol::Supervisor->value])->orderBy('name')->get()
+        // Ajuste del asesor: las tareas las ejecutan operadores; el encargado de un mantenimiento es un Supervisor.
+        return User::query()->where('activo', true)->where('rol', $rol->value)->orderBy('name')->get()
             ->map(function (User $u) use ($alcance, $ids) {
                 $propias = $u->rolDefinido() === Rol::Operador ? $alcance->deTrabajo($u) : $alcance->gestionadas($u);
 

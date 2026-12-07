@@ -10,16 +10,16 @@
         'correctivo' => ['Falla y mantenimiento correctivo', [
             ['Cualquier persona', 'Reporta la falla', 'Escaneando el QR del activo (sin iniciar sesión) o con un ticket en Tickets.'],
             ['Supervisor', 'Evalúa el reporte', 'Lo acepta, lo rechaza o lo marca como duplicado (Tickets → Reportes por QR).'],
-            ['Supervisor', 'Crea el correctivo', 'Elige al responsable y la fecha; agrega las tareas.'],
-            ['Operador', 'Ejecuta las tareas', 'Registra avance, evidencias, materiales usados y tiempo (Mi jornada).'],
+            ['Supervisor', 'Crea el correctivo', 'Queda aprobado; el encargado es un Supervisor de la infraestructura. Agrega las tareas y asigna a cada una su operador.'],
+            ['Operador', 'Ejecuta sus tareas', 'Solo el operador asignado registra avance, evidencias, materiales y tiempo (Mi jornada).'],
             ['Operador', 'Envía a revisión', 'Cuando todas sus tareas están completas.'],
             ['Supervisor', 'Revisa la calidad', 'Con la lista de verificación. Si no cumple, vuelve a ejecución con observaciones.'],
             ['Supervisor', 'Cierra', 'El ticket queda resuelto y el reporte QR, verificado.'],
-        ], 'Nadie aprueba su propio trabajo: quien ejecuta no revisa.'],
+        ], 'Nadie aprueba su propio trabajo: quien ejecuta no revisa. Cancelar un mantenimiento lo hace solo el Supervisor o el Administrador.'],
         'preventivo' => ['Mantenimiento preventivo', [
-            ['Supervisor', 'Programa', 'Activo, periodicidad, fecha, responsable y tareas (Mantenimientos → Nuevo).'],
-            ['Supervisor', 'Aprueba', 'El mantenimiento queda listo para ejecutarse.'],
-            ['Operador', 'Ejecuta', 'Lo ve en Tareas → Por ejecutar; registra avance y tiempo.'],
+            ['Supervisor', 'Programa', 'Activo, periodicidad y fecha (nunca pasada). Queda aprobado de una vez (Mantenimientos → Nuevo).'],
+            ['Supervisor', 'Asigna las tareas', 'A cada tarea, el operador que la ejecuta.'],
+            ['Operador', 'Ejecuta', 'Ve las tareas del mes en Tareas → Por ejecutar; la fecha es sugerida y puede adelantarla.'],
             ['Supervisor', 'Revisa y cierra', 'Con la lista de verificación; si no cumple, vuelve a ejecución.'],
         ]],
         'predictivo' => ['Mantenimiento predictivo', [

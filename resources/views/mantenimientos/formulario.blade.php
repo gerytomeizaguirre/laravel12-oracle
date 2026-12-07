@@ -33,9 +33,9 @@
                 </div>
                 @endif
                 <div>
-                    <label for="responsable_id" class="mb-2 block text-sm font-medium">Responsable (Operador)</label>
+                    <label for="responsable_id" class="mb-2 block text-sm font-medium">Supervisor encargado</label>
                     <select id="responsable_id" name="responsable_id" class="campo">
-                        <option value="">Asignar después</option>
+                        <option value="">Yo (quien lo programa)</option>
                         @foreach($responsables as $r)<option value="{{ $r->id }}" data-procesos="{{ implode(',', $r->infraestructuras_trabajo ?? []) }}" @selected((string) old('responsable_id') === (string) $r->id)>{{ $r->name }} · {{ $r->rolDefinido()?->etiqueta() }}</option>@endforeach
                     </select>
                     @error('responsable_id')<p class="mt-2 text-sm text-red-700">{{ $message }}</p>@enderror

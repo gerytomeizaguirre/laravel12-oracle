@@ -63,6 +63,13 @@ class MantenimientoPolicy
         return $mantenimiento->estado === EstadoMantenimiento::Programado && $this->update($actor, $mantenimiento);
     }
 
+    /** Ajuste del asesor: cancelar lo hace el jefe (Supervisor de la infraestructura o Administrador), nunca el Operador. */
+    public function cancelar(User $actor, Mantenimiento $mantenimiento): bool
+    {
+        return ! $mantenimiento->trashed() && ! $mantenimiento->estado->cerrado()
+            && ($this->update($actor, $mantenimiento) || ($actor->puedeAcceder() && $actor->rolDefinido() === Rol::Administrador));
+    }
+
     /** Iniciar o enviar a revisión: el Supervisor que lo gestiona, el Operador responsable o un operador de sus tareas. */
     public function ejecutar(User $actor, Mantenimiento $mantenimiento): bool
     {

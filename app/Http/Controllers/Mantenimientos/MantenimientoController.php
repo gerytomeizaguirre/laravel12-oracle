@@ -76,7 +76,7 @@ class MantenimientoController extends Controller
             'tipo' => $tipo,
             'activos' => $activos,
             'preseleccion' => (int) $request->query('activo'),
-            'responsables' => app(OpcionesTareaTrabajo::class)->responsables($activos->pluck('infraestructura_id')->filter()->all()),
+            'responsables' => app(OpcionesTareaTrabajo::class)->responsables($activos->pluck('infraestructura_id')->filter()->all(), \App\Enums\Rol::Supervisor),
         ]);
     }
 
@@ -136,7 +136,8 @@ class MantenimientoController extends Controller
             'totalTareas' => $totalTareas,
             'completadas' => $completadas,
             'avanceTareas' => $totalTareas > 0 ? (int) round($completadas * 100 / $totalTareas) : null,
-            'responsables' => app(OpcionesTareaTrabajo::class)->responsables(array_filter([$mantenimiento->activo->infraestructura_id])),
+            'responsables' => app(OpcionesTareaTrabajo::class)->responsables(array_filter([$mantenimiento->activo->infraestructura_id]), \App\Enums\Rol::Supervisor),
+            'operadoresTarea' => app(OpcionesTareaTrabajo::class)->responsables(array_filter([$mantenimiento->activo->infraestructura_id])),
             'verCostos' => $verCostos,
             // Inventario de consumo: lo usado en el mantenimiento y, para quien lo ejecuta, lo que puede consumir.
             'puedeRegistrarMateriales' => $puede = $actor->can('ejecutar', $mantenimiento),

@@ -45,9 +45,9 @@ class DemoAgendaSeeder extends Seeder
         $tareas = app(GestionTareasTrabajo::class);
         $politica = app(MantenimientoPolicy::class);
 
-        $ejecutores = User::query()->where('activo', true)->where('email', 'like', '%@demo.sigo')
-            ->whereIn('rol', ['operador', 'supervisor'])->orderBy('id')->get();
-        $supervisores = $ejecutores->where('rol', 'supervisor')->values();
+        // Ajuste del asesor: las tareas las ejecutan los operadores; el Supervisor es el encargado del mantenimiento.
+        $ejecutores = User::query()->where('activo', true)->where('email', 'like', '%@demo.sigo')->where('rol', 'operador')->orderBy('id')->get();
+        $supervisores = User::query()->where('activo', true)->where('email', 'like', '%@demo.sigo')->where('rol', 'supervisor')->orderBy('id')->get();
         $activos = Activo::query()->where('activo', true)->orderBy('id')->get();
 
         foreach ($ejecutores as $indice => $ejecutor) {
@@ -75,7 +75,7 @@ class DemoAgendaSeeder extends Seeder
                     continue;
                 }
                 $m = $gestion->crear($gestor, ['activo_id' => $activo->id, 'tipo' => 'preventivo', 'nombre' => $nombre,
-                    'periodicidad' => 'unica', 'fecha_programada' => $lunes->toDateString(), 'responsable_id' => $ejecutor->id,
+                    'periodicidad' => 'unica', 'fecha_programada' => $lunes->toDateString(), 'sin_validar_fecha' => true,
                     'descripcion' => 'Rutina semanal demostrativa con una tarea por día hábil.',
                     'recursos_utilizados' => 'Herramienta básica, EPP y lista de verificación']);
                 if ($s === -1) {
@@ -84,7 +84,7 @@ class DemoAgendaSeeder extends Seeder
                 foreach (self::TAREAS as $dia => $descripcion) {
                     $fecha = $lunes->addDays($dia);
                     $t = $tareas->crearEnMantenimiento($gestor, $m, ['descripcion' => $descripcion.' (demo)',
-                        'responsable_id' => $ejecutor->id, 'fecha_prevista' => $fecha->toDateString()]);
+                        'responsable_id' => $ejecutor->id, 'fecha_prevista' => $fecha->toDateString(), 'sin_validar_fecha' => true]);
                     // La semana anterior queda casi completa (una tarea atrasada) para mostrar avance y atrasos reales.
                     if ($s === -1 && $dia < 4) {
                         $tareas->avanzar($ejecutor, $t, EstadoTareaTrabajo::Completada->value, 'Realizado sin novedades (demo)', null);

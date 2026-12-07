@@ -308,18 +308,21 @@ class DemoAmpliacionSeeder extends Seeder
         $infraestructura = $activo->infraestructura()->first();
         $supervisor = ($infraestructura ? $infraestructura->supervisores()->where('activo', true)->first() : null) ?? $supervisor;
         if (! in_array((int) $activo->infraestructura_id, $alcance->deTrabajo($responsable->fresh()), true)) {
-            $responsable = User::query()->where('rol', 'operador')->where('activo', true)->whereHas('infraestructuras', fn ($q) => $q->whereKey($activo->infraestructura_id))
-                ->orderBy('id')->first() ?? $supervisor;
+            $otro = User::query()->where('rol', 'operador')->where('activo', true)->whereHas('infraestructuras', fn ($q) => $q->whereKey($activo->infraestructura_id))
+                ->orderBy('id')->first();
+            // Ajuste del asesor: las tareas siempre las ejecuta un operador de la infraestructura.
+            $otro ?? $responsable->infraestructuras()->syncWithoutDetaching([$activo->infraestructura_id]);
+            $responsable = $otro ?? $responsable;
         }
         $m = $gestion->crear($supervisor, ['activo_id' => $activo->id, 'tipo' => $tipo, 'nombre' => $nombre, 'periodicidad' => $periodicidad,
-            'fecha_programada' => $inicio->toDateString(), 'responsable_id' => $responsable->id,
+            'fecha_programada' => $inicio->toDateString(), 'sin_validar_fecha' => true,
             'descripcion' => ucfirst($tipo).' demostrativo.', 'recursos_utilizados' => 'Herramienta básica, EPP e insumos']);
         if (collect($lista)->contains(fn ($x) => $x[2]) || ($tipo === 'preventivo' && collect($lista)->contains(fn ($x) => $x[1]->lte($this->hoy)))) {
             $gestion->cambiarEstado($supervisor, $m, 'aprobado', 'Aprobado (demo)');
         }
         foreach ($lista as [$descripcion, $fecha, $completada]) {
             $t = $tareas->crearEnMantenimiento($supervisor, $m, ['descripcion' => $descripcion, 'responsable_id' => $responsable->id,
-                'fecha_prevista' => $fecha->toDateString()]);
+                'fecha_prevista' => $fecha->toDateString(), 'sin_validar_fecha' => true]);
             if ($completada) {
                 $tareas->avanzar($responsable, $t, EstadoTareaTrabajo::Completada->value, 'Realizado sin novedades (demo)', null);
             }

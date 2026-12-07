@@ -150,9 +150,10 @@ class DemoInfraestructuraSeeder extends Seeder
             $r = $reportes->recibir($aire->fresh(), 'El aire acondicionado del laboratorio 2 gotea agua y no enfría (demo).', 'Visitante · 9999-0000', null, hash('sha256', 'demo'));
             $reportes->decidir($this->supervisor, $r, 'aceptado', 'Falla confirmada por teléfono (demo)', null);
             // El aire es de la infraestructura de refrigeración: lo atiende su Supervisora (el operador trabaja en la eléctrica).
+            $this->operador->infraestructuras()->syncWithoutDetaching([$r->activo->infraestructura_id]);
             $correctivo = $reportes->crearCorrectivo($this->supervisor, $r, ['responsable_id' => $this->supervisor->id, 'fecha_programada' => $hoy->toDateString()]);
             $tareas->crearEnMantenimiento($this->supervisor, $correctivo, ['descripcion' => 'Revisar drenaje y carga de refrigerante',
-                'responsable_id' => $this->supervisor->id, 'fecha_prevista' => $hoy->toDateString()]);
+                'responsable_id' => $this->operador->id, 'fecha_prevista' => $hoy->toDateString(), 'sin_validar_fecha' => true]);
         }
         if (! ReportePublico::query()->where('activo_id', $planta->id)->exists()) {
             $reportes->recibir($planta->fresh(), 'Ruido metálico al arrancar la planta durante la prueba semanal (demo).', null, null, hash('sha256', 'demo-2'));
@@ -225,17 +226,18 @@ class DemoInfraestructuraSeeder extends Seeder
         if ($m) {
             return $m;
         }
-        // El responsable es el operador si trabaja en esa infraestructura; si no, su Supervisor en funciones.
-        $responsable = $this->operador->infraestructuras()->whereKey($activo->infraestructura_id)->exists() ? $this->operador : $this->supervisor;
+        // Ajuste del asesor: el Supervisor es el encargado y las tareas las ejecuta el operador de la infraestructura.
+        $this->operador->infraestructuras()->syncWithoutDetaching([$activo->infraestructura_id]);
+        $responsable = $this->operador;
         $m = $gestion->crear($this->supervisor, ['activo_id' => $activo->id, 'tipo' => 'preventivo', 'nombre' => $nombre, 'periodicidad' => $periodicidad,
-            'fecha_programada' => $inicio->toDateString(), 'responsable_id' => $responsable->id,
+            'fecha_programada' => $inicio->toDateString(), 'sin_validar_fecha' => true,
             'descripcion' => 'Plan de ejecución demostrativo ('.$periodicidad.').', 'recursos_utilizados' => 'Herramienta básica, EPP, insumos de limpieza']);
         if (collect($listaTareas)->contains(fn ($x) => $x[2])) {
             $gestion->cambiarEstado($this->supervisor, $m, 'aprobado', 'Aprobado (demo)');
         }
         foreach ($listaTareas as [$descripcion, $fecha, $completada]) {
             $t = $tareas->crearEnMantenimiento($this->supervisor, $m, ['descripcion' => $descripcion, 'responsable_id' => $responsable->id,
-                'fecha_prevista' => $fecha->toDateString()]);
+                'fecha_prevista' => $fecha->toDateString(), 'sin_validar_fecha' => true]);
             if ($completada) {
                 $tareas->avanzar($responsable, $t, EstadoTareaTrabajo::Completada->value, 'Realizado sin novedades (demo)', null);
             }

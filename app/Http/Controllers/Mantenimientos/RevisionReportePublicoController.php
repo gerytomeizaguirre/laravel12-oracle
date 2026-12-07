@@ -48,10 +48,8 @@ class RevisionReportePublicoController extends Controller
         return view('reportes-qr.show', [
             'reporte' => $reporte,
             'otros' => ReportePublico::query()->where('activo_id', $reporte->activo_id)->whereKeyNot($reporte->id)->orderByDesc('id')->limit(20)->get(['id', 'codigo', 'estado', 'created_at']),
-            'operadores' => User::query()->where('activo', true)->whereIn('rol', [Rol::Operador->value, Rol::Supervisor->value])
-                ->orderBy('name')->get(['id', 'name', 'rol', 'activo'])->filter(fn (User $u) => $u->rolDefinido() === Rol::Operador
-                    ? in_array($infraestructuraId, $alcance->deTrabajo($u), true)
-                    : $alcance->gestiona($u, $infraestructuraId))->values(),
+            'operadores' => User::query()->where('activo', true)->where('rol', Rol::Supervisor->value)->orderBy('name')->get(['id', 'name', 'rol', 'activo'])
+                ->filter(fn (User $u) => $alcance->gestiona($u, $infraestructuraId))->values(),
         ]);
     }
 

@@ -100,6 +100,9 @@ class GestionTareasTrabajo
             if ($cambios === []) {
                 return $actual;
             }
+            if (isset($cambios['fecha_prevista'])) {
+                GestionMantenimientos::exigirFechaFutura($cambios['fecha_prevista'], 'fecha_prevista');
+            }
             $antes = $actual->descripcion;
             $actual->forceFill($cambios)->save();
             EventoMantenimiento::registrar($actor, 'tarea.actualizada', $antes.' → '.$actual->descripcion.' ('.$actual->fecha_prevista->format('d/m/Y').')',
@@ -176,11 +179,10 @@ class GestionTareasTrabajo
             return $this->mantenimientos->operadorApto($usuarioId, $tarea->mantenimiento()->withTrashed()->first()->activo);
         }
         $proyecto = ProyectoInfraestructura::query()->findOrFail($tarea->proyecto_infraestructura_id);
-        $usuario = User::query()->where('activo', true)->whereIn('rol', [Rol::Operador->value, Rol::Supervisor->value])->find($usuarioId);
-        $valido = $usuario && ((int) $usuario->id === (int) $proyecto->supervisor_id || $proyecto->esNueva()
-            || in_array((int) $proyecto->infraestructura_id, $this->alcance->deTrabajo($usuario), true));
+        $usuario = User::query()->where('activo', true)->where('rol', Rol::Operador->value)->find($usuarioId);
+        $valido = $usuario && ($proyecto->esNueva() || in_array((int) $proyecto->infraestructura_id, $this->alcance->deTrabajo($usuario), true));
         if (! $valido) {
-            throw ValidationException::withMessages(['responsable_id' => 'El responsable debe ser un operador de la infraestructura del proyecto o su Supervisor.']);
+            throw ValidationException::withMessages(['responsable_id' => 'El responsable debe ser un operador de la infraestructura del proyecto.']);
         }
 
         return $usuario;

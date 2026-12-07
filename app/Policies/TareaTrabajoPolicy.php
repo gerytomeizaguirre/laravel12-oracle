@@ -70,7 +70,12 @@ class TareaTrabajoPolicy
             return false;
         }
 
-        return $tarea->asignadaA($actor) || $this->gestionar($actor, $tarea);
+        // Ajuste del asesor: solo el operador asignado registra el avance; las tareas de un contratista las registra su Supervisor.
+        if ($tarea->ejecutor === 'contratista') {
+            return $this->gestionar($actor, $tarea);
+        }
+
+        return $actor->rolDefinido() === Rol::Operador && $tarea->asignadaA($actor);
     }
 
     /**

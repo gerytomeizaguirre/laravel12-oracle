@@ -2,6 +2,7 @@
 
 namespace App\Actions\Proyectos;
 
+use App\Actions\Mantenimientos\GestionMantenimientos;
 use App\Enums\Criticidad;
 use App\Enums\EstadoInfraestructura;
 use App\Enums\EstadoProyectoInfraestructura as Estado;
@@ -126,16 +127,17 @@ class GestionProyectosInfraestructura
                 $contratista = Proveedor::query()->contratistas()->find((int) ($datos['contratista_id'] ?? 0)) ?? throw ValidationException::withMessages(['contratista_id' => 'Indica el contratista.']);
                 $responsable = $actor;
             } else {
+                // Ajuste del asesor: la tarea la ejecuta un operador; solo él registra su avance.
                 $responsable = User::query()->whereKey((int) ($datos['responsable_id'] ?? 0))->where('activo', true)
-                    ->whereIn('rol', [Rol::Operador->value, Rol::Supervisor->value])->first();
-                $apto = $responsable && ((int) $responsable->id === $actor->id || $p->esNueva()
-                    || in_array((int) $p->infraestructura_id, $this->alcance->deTrabajo($responsable), true));
+                    ->where('rol', Rol::Operador->value)->first();
+                $apto = $responsable && ($p->esNueva() || in_array((int) $p->infraestructura_id, $this->alcance->deTrabajo($responsable), true));
                 if (! $apto) {
-                    throw ValidationException::withMessages(['responsable_id' => 'El responsable debe ser un operador de la infraestructura (o el Supervisor del proyecto).']);
+                    throw ValidationException::withMessages(['responsable_id' => 'El responsable debe ser un operador de la infraestructura.']);
                 }
             }
             $fecha = is_string($datos['fecha_prevista'] ?? null) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $datos['fecha_prevista']) ? $datos['fecha_prevista']
                 : throw ValidationException::withMessages(['fecha_prevista' => 'Indica la fecha prevista.']);
+            GestionMantenimientos::exigirFechaFutura($fecha, 'fecha_prevista');
             $tarea = (new TareaTrabajo)->forceFill(['proyecto_infraestructura_id' => $p->id, 'descripcion' => $this->texto($datos['descripcion'] ?? null, 'descripcion', 3, 255),
                 'responsable_id' => $responsable->id, 'fecha_prevista' => $fecha, 'estado' => EstadoTareaTrabajo::Pendiente, 'creado_por_id' => $actor->id,
                 'ejecutor' => $ejecutor, 'contratista_id' => $contratista?->id]);

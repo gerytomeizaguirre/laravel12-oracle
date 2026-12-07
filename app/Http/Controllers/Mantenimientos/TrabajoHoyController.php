@@ -25,7 +25,9 @@ class TrabajoHoyController extends Controller
         $actor = $request->user();
         abort_unless($actor->puedeAcceder(), 403);
         $hoy = now(Zona::ZONA)->toDateString();
-        $limite = now(Zona::ZONA)->addDays(7)->toDateString();
+        // Ajuste del asesor: el operador ve las tareas de todo el mes (al menos 7 días): la fecha de un preventivo es
+        // sugerida y puede ejecutarse antes.
+        $limite = max(now(Zona::ZONA)->addDays(7)->toDateString(), now(Zona::ZONA)->endOfMonth()->toDateString());
         $relaciones = ['responsable:id,name', 'mantenimiento:id,codigo,nombre,activo_id,estado', 'mantenimiento.activo:id,codigo,nombre',
             'proyectoInfraestructura:id,codigo,nombre,estado,supervisor_id,infraestructura_id'];
         $esSupervisor = $actor->rolDefinido() === Rol::Supervisor;

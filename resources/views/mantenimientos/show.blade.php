@@ -149,14 +149,14 @@
             <form method="POST" action="{{ route('mantenimientos.tareas.store', $m) }}" class="space-y-4">
                 @csrf
                 <x-campo name="descripcion" label="Descripción" maxlength="255" required bag="tarea" id="tarea-descripcion" />
-                <div><label for="tarea-responsable" class="mb-2 block text-sm font-medium">Responsable</label>
-                    <select id="tarea-responsable" name="responsable_id" class="campo">@foreach($responsables as $r)<option value="{{ $r->id }}" @selected($m->responsable_id === $r->id)>{{ $r->name }}</option>@endforeach</select></div>
+                <div><label for="tarea-responsable" class="mb-2 block text-sm font-medium">Operador que la ejecuta</label>
+                    <select id="tarea-responsable" name="responsable_id" class="campo">@foreach($operadoresTarea as $r)<option value="{{ $r->id }}">{{ $r->name }}</option>@endforeach</select></div>
                 <x-campo name="fecha_prevista" type="date" label="Fecha prevista" required bag="tarea" id="tarea-fecha" :value="$m->fecha_programada->toDateString()" />
                 @foreach($errors->getBag('tarea')->all() as $error)<p class="text-sm text-red-700">{{ $error }}</p>@endforeach
                 <div class="flex justify-end gap-3"><button type="button" class="enlace" data-cerrar-modal>Cancelar</button><button class="boton" type="submit">Crear tarea</button></div>
             </form>
         </x-modal>
-        <x-modal id="modal-responsable" titulo="Asignar responsable" :abrir="$errors->getBag('responsable')->any()">
+        <x-modal id="modal-responsable" titulo="Cambiar Supervisor encargado" :abrir="$errors->getBag('responsable')->any()">
             <form method="POST" action="{{ route('mantenimientos.responsable', $m) }}" class="space-y-4">
                 @csrf @method('PATCH')
                 <select name="responsable_id" class="campo" aria-label="Responsable">@foreach($responsables as $r)<option value="{{ $r->id }}" @selected($m->responsable_id === $r->id)>{{ $r->name }} · {{ $r->rolDefinido()?->etiqueta() }}</option>@endforeach</select>

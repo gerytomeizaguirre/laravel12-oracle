@@ -16,6 +16,7 @@ use App\Models\RevisionMantenimiento;
 use App\Models\TareaTrabajo;
 use App\Models\User;
 use App\Support\Organizacion\AlcanceInfraestructura;
+use App\Support\Zona;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -36,7 +37,12 @@ class GestionMantenimientos
             if (! $activo || ! Gate::forUser($actor)->allows('gestionaActivo', [Mantenimiento::class, $activo])) {
                 throw ValidationException::withMessages(['activo_id' => 'Selecciona un activo habilitado de una infraestructura a tu cargo.']);
             }
-            $responsable = isset($datos['responsable_id']) ? $this->operadorApto((int) $datos['responsable_id'], $activo) : null;
+            // Ajuste del asesor: el encargado es un Supervisor de la infraestructura (por defecto, quien lo programa).
+            $responsable = $this->supervisorApto(isset($datos['responsable_id']) && $datos['responsable_id'] !== '' ? (int) $datos['responsable_id'] : $actor->id, $activo);
+            // «sin_validar_fecha» solo lo usan las cargas de historial (seeders): no está en las reglas de ningún formulario.
+            if (empty($datos['sin_validar_fecha'])) {
+                self::exigirFechaFutura($datos['fecha_programada'] ?? null, 'fecha_programada');
+            }
             $tipo = TipoMantenimiento::from($datos['tipo']);
             $periodicidad = $tipo === TipoMantenimiento::Preventivo
                 ? PeriodicidadMantenimiento::from($datos['periodicidad'] ?? 'unica') : PeriodicidadMantenimiento::Unica;
@@ -47,7 +53,9 @@ class GestionMantenimientos
                 'periodicidad' => $periodicidad,
                 'fecha_programada' => $datos['fecha_programada'],
                 'fecha_fin_programacion' => $periodicidad === PeriodicidadMantenimiento::Unica ? null : ($datos['fecha_fin_programacion'] ?? null),
-                'supervisor_id' => $actor->id, 'responsable_id' => $responsable?->id, 'estado' => EstadoMantenimiento::Programado,
+                // Ajuste del asesor: lo que programa el Supervisor queda aprobado de una vez; el operador solo ejecuta.
+                'supervisor_id' => $actor->id, 'responsable_id' => $responsable->id, 'estado' => EstadoMantenimiento::Aprobado,
+                'aprobado_at' => now(), 'aprobado_por_id' => $actor->id,
                 'recursos_utilizados' => $datos['recursos_utilizados'] ?? null, 'reporte_publico_id' => $datos['reporte_publico_id'] ?? null,
                 'creado_por_id' => $actor->id,
                 // SLA (docs/SLA_MANTENIMIENTOS.md): prioridad opcional, solo en correctivos.
@@ -76,7 +84,7 @@ class GestionMantenimientos
             if ($actual->estado->cerrado()) {
                 throw ValidationException::withMessages(['responsable_id' => 'El mantenimiento ya está cerrado.']);
             }
-            $operador = $this->operadorApto($responsableId, $actual->activo);
+            $operador = $this->supervisorApto($responsableId, $actual->activo);
             if ((int) $actual->responsable_id === $operador->id) {
                 return $actual;
             }
@@ -98,6 +106,9 @@ class GestionMantenimientos
             Gate::forUser($actor)->authorize('editar', $actual);
             $periodicidad = $actual->tipo === TipoMantenimiento::Preventivo
                 ? PeriodicidadMantenimiento::from($datos['periodicidad'] ?? $actual->periodicidad->value) : PeriodicidadMantenimiento::Unica;
+            if (($datos['fecha_programada'] ?? null) !== $actual->fecha_programada?->format('Y-m-d')) {
+                self::exigirFechaFutura($datos['fecha_programada'] ?? null, 'fecha_programada');
+            }
             $nuevos = [
                 'nombre' => $datos['nombre'], 'descripcion' => $datos['descripcion'] ?? null, 'periodicidad' => $periodicidad,
                 'fecha_programada' => $datos['fecha_programada'],
@@ -130,7 +141,7 @@ class GestionMantenimientos
      */
     public function cambiarEstado(User $actor, Mantenimiento $mantenimiento, string $estado, ?string $comentario): Mantenimiento
     {
-        Gate::forUser($actor)->authorize('ejecutar', $mantenimiento);
+        Gate::forUser($actor)->authorize($estado === EstadoMantenimiento::Cancelado->value ? 'cancelar' : 'ejecutar', $mantenimiento);
 
         return DB::transaction(function () use ($actor, $mantenimiento, $estado, $comentario) {
             $actual = Mantenimiento::query()->lockForUpdate()->findOrFail($mantenimiento->id);
@@ -142,8 +153,8 @@ class GestionMantenimientos
                 throw ValidationException::withMessages(['estado' => 'Transición no permitida desde «'.$actual->estado->etiqueta().'».'
                     .($actual->estado === EstadoMantenimiento::EnRevision ? ' Registra la revisión de calidad para cerrarlo o devolverlo a ejecución.' : '')]);
             }
-            if (in_array($nuevo, [EstadoMantenimiento::Aprobado, EstadoMantenimiento::Cancelado], true) && ! Gate::forUser($actor)->allows('update', $actual)) {
-                throw ValidationException::withMessages(['estado' => 'Solo el Supervisor del mantenimiento lo aprueba o lo cancela.']);
+            if ($nuevo === EstadoMantenimiento::Aprobado && ! Gate::forUser($actor)->allows('update', $actual)) {
+                throw ValidationException::withMessages(['estado' => 'Solo el Supervisor del mantenimiento lo aprueba.']);
             }
             if ($nuevo === EstadoMantenimiento::EnRevision) {
                 $pendientes = $actual->tareas()->where('estado', '!=', EstadoTareaTrabajo::Completada->value)->count();
@@ -297,6 +308,9 @@ class GestionMantenimientos
     public function nuevaTarea(User $actor, Mantenimiento $mantenimiento, array $datos): TareaTrabajo
     {
         $tarea = new TareaTrabajo;
+        if (empty($datos['sin_validar_fecha'])) {
+            self::exigirFechaFutura($datos['fecha_prevista'] ?? null, 'fecha_prevista');
+        }
         $tarea->forceFill(['mantenimiento_id' => $mantenimiento->id, 'descripcion' => $datos['descripcion'],
             'responsable_id' => $datos['responsable_id'], 'fecha_prevista' => $datos['fecha_prevista'],
             'estado' => EstadoTareaTrabajo::Pendiente, 'creado_por_id' => $actor->id])->save();
@@ -305,24 +319,34 @@ class GestionMantenimientos
         return $tarea;
     }
 
-    /** Operador activo con el proceso del activo asignado (o el Supervisor que lo gestiona). */
+    /** Ajuste del asesor: la tarea la ejecuta un operador que trabaja en la infraestructura del activo. */
     public function operadorApto(int $usuarioId, Activo $activo): User
     {
-        $usuario = User::query()->where('activo', true)->find($usuarioId);
-        // Versión reducida: un operador que trabaja en la infraestructura del activo (asignado por el Administrador) o su
-        // Supervisor en funciones.
-        $alcance = app(AlcanceInfraestructura::class);
-        $enInfraestructura = $usuario && $activo->infraestructura_id !== null && match ($usuario->rolDefinido()) {
-            Rol::Operador => in_array((int) $activo->infraestructura_id, $alcance->deTrabajo($usuario), true),
-            Rol::Supervisor => $alcance->gestiona($usuario, (int) $activo->infraestructura_id),
-            default => false,
-        };
-        $apto = $usuario && in_array($usuario->rolDefinido(), [Rol::Operador, Rol::Supervisor], true)
-            && $enInfraestructura;
-        if (! $apto) {
-            throw ValidationException::withMessages(['responsable_id' => 'El responsable debe ser un operador de la infraestructura del activo o su Supervisor.']);
+        $usuario = User::query()->where('activo', true)->where('rol', Rol::Operador->value)->find($usuarioId);
+        if (! $usuario || $activo->infraestructura_id === null
+            || ! in_array((int) $activo->infraestructura_id, app(AlcanceInfraestructura::class)->deTrabajo($usuario), true)) {
+            throw ValidationException::withMessages(['responsable_id' => 'El responsable de la tarea debe ser un operador de la infraestructura del activo.']);
         }
 
         return $usuario;
+    }
+
+    /** Ajuste del asesor: el encargado de un mantenimiento es un Supervisor de la infraestructura del activo. */
+    public function supervisorApto(int $usuarioId, Activo $activo): User
+    {
+        $usuario = User::query()->where('activo', true)->where('rol', Rol::Supervisor->value)->find($usuarioId);
+        if (! $usuario || $activo->infraestructura_id === null || ! app(AlcanceInfraestructura::class)->gestiona($usuario, (int) $activo->infraestructura_id)) {
+            throw ValidationException::withMessages(['responsable_id' => 'El encargado del mantenimiento debe ser un Supervisor de la infraestructura.']);
+        }
+
+        return $usuario;
+    }
+
+    /** Ajuste del asesor: no se programan fechas que ya pasaron (fecha civil de la organización). */
+    public static function exigirFechaFutura(mixed $fecha, string $campo): void
+    {
+        if (is_string($fecha) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $fecha) && $fecha < Zona::hoy()) {
+            throw ValidationException::withMessages([$campo => 'La fecha no puede ser anterior a hoy.']);
+        }
     }
 }

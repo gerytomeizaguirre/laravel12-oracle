@@ -8,7 +8,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\Feature\Organizacion\ContextoInfraestructura;
 use Tests\TestCase;
 
-/** Un reporte QR aceptado ofrece como responsables a los operadores de la infraestructura del activo y a su Supervisor. */
+/** Un reporte QR aceptado ofrece como encargado a los Supervisores de la infraestructura del activo; la tarea es del operador. */
 class CorrectivoDesdeReporteQrTest extends TestCase
 {
     use ContextoInfraestructura, RefreshDatabase;
@@ -24,10 +24,10 @@ class CorrectivoDesdeReporteQrTest extends TestCase
             'estado' => EstadoReportePublico::Aceptado, 'huella_origen' => str_repeat('a', 64), 'codigo' => 'RPQ-000001'])->save();
 
         $this->actingAs($supervisor)->get(route('reportes-qr.show', $reporte))->assertOk()
-            ->assertSee('Operador de la Base')->assertSee('Supervisora Titular')->assertDontSee('Operador Ajeno');
+            ->assertSee('Supervisora Titular')->assertDontSee('Operador de la Base')->assertDontSee('Operador Ajeno');
 
         $this->actingAs($supervisor)->post(route('reportes-qr.correctivo', $reporte), [
-            'responsable_id' => $operador->id, 'fecha_programada' => now('America/Tegucigalpa')->toDateString(),
+            'responsable_id' => $supervisor->id, 'fecha_programada' => now('America/Tegucigalpa')->toDateString(),
         ])->assertSessionHasNoErrors()->assertRedirect();
         $this->assertNotNull($reporte->fresh()->mantenimiento_id);
         $this->assertSame(EstadoReportePublico::EnAtencion, $reporte->fresh()->estado);
