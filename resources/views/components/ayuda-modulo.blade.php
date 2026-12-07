@@ -47,14 +47,8 @@
         'reportes.index' => ['Reportes', 'Informes con filtros, en pantalla y en PDF o XLSX, con los mismos permisos que la consulta.', [
             'Elegir el reporte, el período y los filtros.',
             'Descargar el resultado en PDF o Excel.']],
-        'areas.index' => ['Áreas', 'Áreas administrativas de la organización, su responsable y sus supervisores.', [
-            'Crear áreas y asignar supervisores.',
-            'Designar los aprobadores técnicos del área.']],
-        'procesos.index' => ['Procesos y subáreas', 'Líneas de trabajo que controlan el acceso: cada usuario ve solo los procesos asignados.', [
-            'Crear procesos y sus subáreas.',
-            'Dar o revocar el acceso explícito de cada usuario.']],
-        'usuarios.index' => ['Usuarios', 'Cuentas, roles y área de cada persona.', [
-            'Dar de alta usuarios y asignar su rol y área.',
+        'usuarios.index' => ['Usuarios', 'Cuentas y roles de cada persona.', [
+            'Dar de alta usuarios y asignar su rol.',
             'Activar o desactivar cuentas.']],
     ];
     $ruta = request()->route()?->getName();

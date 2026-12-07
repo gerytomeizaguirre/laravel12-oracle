@@ -13,8 +13,6 @@ use App\Support\Zona;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Storage;
-use Illuminate\Support\MessageBag;
-use Illuminate\Support\ViewErrorBag;
 use Tests\Feature\Activos\ContextoActivos;
 use Tests\TestCase;
 
@@ -209,23 +207,5 @@ class InterfazFase2Test extends TestCase
             ->assertSee('data-situacion-mantenimiento="en_ejecucion-tareas-completas"', false)
             ->assertSee('Envía el mantenimiento a revisión');
         $this->assertSame('en_ejecucion', $m->fresh()->estado->value);
-    }
-
-    public function test_desactivar_area_desde_modal_conserva_validacion_y_reabre_con_error(): void
-    {
-        $area = Area::factory()->create(['nombre' => 'Área sin integrantes']);
-        $html = $this->actingAs($this->admin)->get(route('areas.show', $area))->assertOk()->getContent();
-        $this->assertStringContainsString('data-abrir-modal="modal-desactivar-area-'.$area->id.'"', $html);
-        $this->assertStringNotContainsString('data-abrir-al-cargar', $html);
-
-        $this->actingAs($this->admin)->from(route('areas.show', $area))
-            ->patch(route('areas.desactivar', $area), ['motivo' => 'corto', 'area_estado' => $area->id])->assertSessionHasErrors('motivo');
-        $this->assertTrue($area->fresh()->activo);
-        $this->actingAs($this->admin)->withSession(['_old_input' => ['motivo' => 'corto', 'area_estado' => (string) $area->id],
-            'errors' => (new ViewErrorBag)->put('default', new MessageBag(['motivo' => 'Motivo demasiado corto.']))])
-            ->get(route('areas.show', $area))->assertOk()->assertSee('data-abrir-al-cargar', false)->assertSee('Motivo demasiado corto.');
-        // Un Supervisor no ve la acción en su propia área.
-        $propia = $this->activoA->proceso->area;
-        $this->actingAs($this->supervisorA)->get(route('areas.show', $propia))->assertOk()->assertDontSee('modal-desactivar-area-'.$propia->id);
     }
 }

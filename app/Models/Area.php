@@ -3,7 +3,6 @@
 namespace App\Models;
 
 use Database\Factories\AreaFactory;
-use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -64,16 +63,6 @@ class Area extends Model
     public function procesos(): HasMany
     {
         return $this->hasMany(Proceso::class, 'area_id');
-    }
-
-    /** Limita la consulta al alcance organizacional del usuario; sin permiso, ningún resultado. */
-    public function scopeVisiblePara(Builder $consulta, User $usuario): void
-    {
-        $ids = $usuario->idsAreasVisibles();
-
-        if ($ids !== null) {
-            $consulta->whereIn($this->qualifyColumn('id'), $ids === [] ? [0] : $ids);
-        }
     }
 
     public function etiqueta(): string

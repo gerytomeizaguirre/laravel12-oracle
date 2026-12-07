@@ -11,6 +11,7 @@ use App\Models\TipoActivo;
 use App\Models\User;
 use App\Support\Reportes\DirectorioTemporal;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Route;
 use Tests\Feature\Activos\ContextoActivos;
 use Tests\TestCase;
 
@@ -119,9 +120,10 @@ class OrganizacionActivosFase1Test extends TestCase
         $this->assertStringNotContainsString('Subáreas', html_entity_decode($nav[0]));
         $this->assertStringNotContainsString('Abrir ficha por código', $this->contenidoPrincipal($this->actingAs($this->admin)->get(route('activos.index'))));
 
-        // Ficha del área: subáreas, infraestructuras y número de activos, sin historial de auditoría visible.
-        $this->actingAs($this->admin)->get(route('areas.show', $this->areaA))->assertOk()
-            ->assertSee('Tableros')->assertSee('Subestación norte')->assertDontSee('Historial de auditoría');
+        // Versión reducida: sin pantallas de áreas, procesos ni subáreas.
+        foreach (['areas.show', 'procesos.index', 'procesos.subareas.show'] as $ruta) {
+            $this->assertFalse(Route::has($ruta), $ruta);
+        }
     }
 
     public function test_b1_el_activo_nuevo_requiere_infraestructura_y_hereda_area_y_subarea(): void

@@ -103,8 +103,8 @@ class FlujoInfraestructuraMantenimientoTest extends TestCase
         $infraestructura = InfraestructuraCritica::query()->where('codigo', 'INF-PRUEBA')->firstOrFail();
         $this->actingAs($this->admin)->get(route('infraestructuras.show', $infraestructura))
             ->assertOk()->assertSee('Infraestructura de prueba');
-        $this->actingAs($this->admin)->get(route('areas.show', $this->areaA))
-            ->assertOk()->assertSee('Infraestructura de prueba')->assertDontSee('Historial de auditoría');
+        // Versión reducida: sin pantallas de áreas.
+        $this->assertFalse(Route::has('areas.show'));
     }
 
     public function test_activo_con_responsable_externo_y_tipo_habilitado(): void

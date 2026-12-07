@@ -57,7 +57,7 @@
             <dl class="mt-4 grid gap-4 sm:grid-cols-2 text-sm">
                 <div><dt class="text-xs font-semibold uppercase text-slate-500">Área</dt><dd class="mt-1">{{ $activo->infraestructura?->area?->nombre ?? $activo->proceso?->area?->nombre ?? 'Sin área registrada' }}</dd></div>
                 <div><dt class="text-xs font-semibold uppercase text-slate-500">Proceso de trabajo</dt><dd class="mt-1">
-                    @can('view', $activo->proceso)<a class="enlace" href="{{ route('procesos.show', $activo->proceso) }}">{{ $activo->proceso->codigo }} · {{ $activo->proceso->nombre }}</a>@else{{ $activo->proceso->codigo }} · {{ $activo->proceso->nombre }}@endcan
+                    {{ $activo->proceso->codigo }} · {{ $activo->proceso->nombre }}
                     {{ $activo->proceso->activo ? '' : '(inactivo)' }}</dd></div>
                 <div><dt class="text-xs font-semibold uppercase text-slate-500">Infraestructura crítica</dt><dd class="mt-1">
                     @if($activo->infraestructura)<a class="enlace" href="{{ route('infraestructuras.show', $activo->infraestructura) }}">{{ $activo->infraestructura->codigo }} · {{ $activo->infraestructura->nombre }}</a>@else Sin infraestructura asignada @endif</dd></div>

@@ -2,7 +2,6 @@
 
 namespace Tests\Feature\Concurrencia;
 
-use App\Models\Area;
 use App\Models\User;
 use App\Support\Concurrencia\ErrorConcurrencia;
 use Illuminate\Database\DeadlockException;
@@ -34,19 +33,20 @@ class ErroresConcurrenciaE23BTest extends TestCase
         $this->configurarConexionMysqlSimulada();
     }
 
+    /** Escritura transaccional con auditoría: alta de una cuenta inactiva (sin invitación). */
     private function crearArea(bool $json = false)
     {
-        $datos = ['codigo' => 'CONC', 'nombre' => 'Área de prueba de concurrencia', 'activo' => '1'];
+        $datos = ['name' => 'Cuenta de concurrencia', 'email' => 'concurrencia@ejemplo.test', 'rol' => 'operador', 'activo' => '0'];
 
-        return $json ? $this->actingAs($this->admin)->postJson(route('areas.store'), $datos)
-            : $this->actingAs($this->admin)->from(route('areas.create'))->post(route('areas.store'), $datos);
+        return $json ? $this->actingAs($this->admin)->postJson(route('usuarios.store'), $datos)
+            : $this->actingAs($this->admin)->from(route('usuarios.create'))->post(route('usuarios.store'), $datos);
     }
 
     private function assertSinAreaNiAuditoria(): void
     {
         $this->assertSame(0, DB::transactionLevel(), 'Quedó una transacción abierta.');
-        $this->assertSame([0, 0], [Area::query()->where('codigo', 'CONC')->count(),
-            DB::table('eventos_auditoria')->where('accion', 'area.creada')->count()]);
+        $this->assertSame([0, 0], [User::query()->where('email', 'concurrencia@ejemplo.test')->count(),
+            DB::table('eventos_auditoria')->where('accion', 'usuario.creado')->count()]);
     }
 
     public function test_clasifica_1213_y_1205_por_codigo_y_sqlstate(): void
@@ -84,7 +84,7 @@ class ErroresConcurrenciaE23BTest extends TestCase
         $this->assertStringContainsString('no-store', (string) $respuesta->headers->get('Cache-Control'));
         $this->assertNull($respuesta->headers->get('Retry-After'), 'No se invita a reenviar automáticamente.');
         $this->assertSinDetallesInternos($respuesta->getContent());
-        // La inserción del área ya se había ejecutado: la transacción la revirtió.
+        // La inserción de la cuenta ya se había ejecutado: la transacción la revirtió.
         $this->assertSame(1, $inyecciones());
         $this->assertSinAreaNiAuditoria();
     }

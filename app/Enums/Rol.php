@@ -15,8 +15,6 @@ enum Rol: string
         'perfil.actualizar' => 'Actualizar sus datos de contacto',
         'perfil.contrasena' => 'Cambiar su contraseña',
         'usuarios.administrar' => 'Administrar usuarios, roles y estado de cuentas',
-        'areas.consultar' => 'Consultar las áreas de su alcance',
-        'areas.administrar' => 'Administrar áreas, responsables y supervisores',
         'procesos.consultar' => 'Consultar procesos y subáreas con acceso explícito',
         'procesos.administrar' => 'Administrar procesos, subáreas y sus accesos',
         'activos.consultar' => 'Consultar activos y equipos de procesos con acceso explícito',
@@ -66,8 +64,8 @@ enum Rol: string
     public function permite(string $permiso): bool
     {
         return match ($permiso) {
-            // El alcance concreto de cada rol se aplica en Area::scopeVisiblePara y Operacion::scopeVisiblePara.
-            'perfil.ver', 'perfil.actualizar', 'perfil.contrasena', 'areas.consultar', 'operaciones.consultar', 'actividades.consultar',
+            // El alcance concreto de cada rol se aplica por infraestructura (AlcanceInfraestructura).
+            'perfil.ver', 'perfil.actualizar', 'perfil.contrasena', 'operaciones.consultar', 'actividades.consultar',
             'recursos.consultar', 'procesos.consultar', 'activos.consultar', 'catalogo.consultar', 'mantenimiento.consultar',
             'tickets.consultar', 'proyectos.consultar' => true,
             'tickets.registrar' => $this !== self::Auditor,
@@ -76,7 +74,7 @@ enum Rol: string
             // B-22 (D-07 §4.4.1, A-03): el triage y la observación de supervisión son del Supervisor del proceso; el
             // Administrador conserva la consulta (tickets.consultar).
             'tickets.gestionar' => $this === self::Supervisor,
-            'usuarios.administrar', 'areas.administrar', 'procesos.administrar', 'activos.administrar',
+            'usuarios.administrar', 'procesos.administrar', 'activos.administrar',
             'catalogo.administrar' => $this === self::Administrador,
             // B-30 (D-02 §2.4, A-03): gestionar órdenes, actividades y tareas es operativo; el Administrador las consulta.
             'operaciones.gestionar', 'actividades.gestionar' => $this === self::Supervisor,

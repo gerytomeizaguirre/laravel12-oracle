@@ -3,7 +3,6 @@
 namespace Tests\Feature\Certificacion;
 
 use App\Actions\Proyectos\GestionProveedores;
-use App\Http\Controllers\Areas\AreaController;
 use App\Models\Area;
 use App\Models\InfraestructuraCritica;
 use App\Models\Proveedor;
@@ -77,26 +76,5 @@ class ColacionesE23DTest extends TestCase
         $this->assertSame(1, User::query()->where('email', 'ana.lopez@sigo.test')->count());
         // El mutador del modelo también normaliza: el valor guardado nunca depende de la colación.
         $this->assertSame('mixto@sigo.test', User::factory()->create(['email' => '  MiXto@Sigo.Test '])->email);
-    }
-
-    public function test_integrantes_con_el_mismo_nombre_no_se_repiten_ni_se_pierden_entre_paginas(): void
-    {
-        $admin = User::factory()->administrador()->create();
-        $area = Area::factory()->create();
-        // Nombres idénticos o iguales en utf8mb4_unicode_ci (tilde, mayúsculas): el orden por nombre empata.
-        $ids = collect(['José Pérez', 'Jose Perez', 'JOSÉ PÉREZ'])->flatMap(fn ($n) => User::factory()->count(5)->rol('operador')
-            ->create(['name' => $n, 'area_id' => $area->id])->modelKeys())->sort()->values();
-        $vistos = collect();
-        $paginas = (int) ceil($ids->count() / AreaController::INTEGRANTES_POR_PAGINA);
-        for ($pagina = 1; $pagina <= $paginas; $pagina++) {
-            $this->actingAs($admin)->get(route('areas.show', ['area' => $area, 'integrantes' => $pagina]))->assertOk()
-                ->assertViewHas('integrantes', function ($lista) use ($vistos) {
-                    $vistos->push(...$lista->pluck('id'));
-
-                    return true;
-                });
-        }
-        $this->assertSame($ids->all(), $vistos->sort()->values()->all());
-        $this->assertSame($vistos->count(), $vistos->unique()->count());
     }
 }
