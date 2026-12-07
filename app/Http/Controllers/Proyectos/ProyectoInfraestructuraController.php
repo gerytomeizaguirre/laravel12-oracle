@@ -32,7 +32,7 @@ class ProyectoInfraestructuraController extends Controller
             'infraestructurasPropias' => $actor->rolDefinido() === Rol::Supervisor
                 ? InfraestructuraCritica::query()->whereIn('id', app(AlcanceInfraestructura::class)->gestionadas($actor) ?: [0])->orderBy('codigo')->get(['id', 'codigo', 'nombre']) : collect(),
             'supervisores' => User::query()->where('activo', true)->where('rol', Rol::Supervisor->value)->orderBy('name')->get(['id', 'name']),
-            'proveedores' => Proveedor::query()->orderBy('razon_social')->get(['id', 'razon_social', 'nombre_comercial']),
+            'proveedores' => Proveedor::query()->contratistas()->where('activo', true)->orderBy('razon_social')->get(['id', 'razon_social', 'nombre_comercial']),
         ]);
     }
 
@@ -54,7 +54,7 @@ class ProyectoInfraestructuraController extends Controller
         return view('proyectos-infraestructura.show', [
             'proyecto' => $proyecto,
             'presupuestos' => PresupuestoAnual::query()->where('estado', 'abierto')->orderByDesc('anio')->get(['id', 'anio']),
-            'proveedores' => Proveedor::query()->orderBy('razon_social')->get(['id', 'razon_social', 'nombre_comercial']),
+            'proveedores' => Proveedor::query()->contratistas()->where('activo', true)->orderBy('razon_social')->get(['id', 'razon_social', 'nombre_comercial']),
             'operadores' => User::query()->where('activo', true)->where('rol', Rol::Operador->value)->orderBy('name')->get(['id', 'name', 'rol', 'activo'])
                 ->filter(fn (User $u) => $proyecto->esNueva() || in_array((int) $proyecto->infraestructura_id, $alcance->deTrabajo($u), true))->values(),
             'esSupervisor' => (int) $proyecto->supervisor_id === $request->user()->id,

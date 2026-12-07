@@ -18,11 +18,12 @@
         ['grupo' => 'Mantenimiento', 'ruta' => 'trabajo-hoy', 'activa' => ['trabajo-hoy', 'tareas-trabajo.*', 'plan-ejecucion', 'calendario*', 'gantt.*'], 'texto' => 'Tareas', 'icono' => 'tareas', 'visible' => $u->puedeAcceder()],
         ['grupo' => 'Mantenimiento', 'ruta' => 'mi-jornada', 'activa' => ['mi-jornada*', 'registros-tiempo.*'], 'texto' => 'Mi jornada', 'icono' => 'reloj', 'visible' => $ejecuta],
         ['grupo' => 'Proyectos', 'ruta' => 'proyectos-infraestructura.index', 'activa' => 'proyectos-infraestructura.*', 'texto' => 'Proyectos de infraestructura', 'icono' => 'proyecto', 'visible' => $u->puedeAcceder() && $u->rolDefinido() !== null],
+        ['grupo' => 'Proyectos', 'ruta' => 'proveedores.index', 'activa' => 'proveedores.*', 'texto' => 'Contratistas', 'parametros' => ['clase' => 'contratista'], 'icono' => 'usuarios', 'visible' => $u->can('viewAny', \App\Models\Proveedor::class)],
         ['grupo' => 'Materiales', 'ruta' => 'materiales.index', 'activa' => ['materiales.*', 'almacenes.*', 'conteos-inventario.*'], 'texto' => 'Inventario', 'icono' => 'caja', 'visible' => $u->can('viewAny', \App\Models\Material::class)],
         ['grupo' => 'Materiales', 'ruta' => 'solicitudes-material.index', 'activa' => 'solicitudes-material.*', 'texto' => 'Solicitudes de materiales', 'icono' => 'caja', 'visible' => $u->can('viewAny', \App\Models\SolicitudMaterial::class)],
         ['grupo' => 'Materiales', 'ruta' => 'traslados-material.index', 'activa' => 'traslados-material.*', 'texto' => 'Transferencias', 'icono' => 'caja', 'visible' => $u->can('viewAny', \App\Models\TrasladoMaterial::class)],
         ['grupo' => 'Materiales', 'ruta' => 'solicitudes-compra.index', 'activa' => ['solicitudes-compra.*', 'ordenes-compra.*', 'cotizaciones-compra.*', 'facturas-compra.*'], 'texto' => 'Compras', 'icono' => 'carrito', 'visible' => $u->can('viewAny', \App\Models\SolicitudCompra::class)],
-        ['grupo' => 'Materiales', 'ruta' => 'proveedores.index', 'activa' => 'proveedores.*', 'texto' => 'Proveedores y contratistas', 'icono' => 'usuarios', 'visible' => $u->can('viewAny', \App\Models\Proveedor::class)],
+        ['grupo' => 'Materiales', 'ruta' => 'proveedores.index', 'activa' => 'proveedores.*', 'texto' => 'Proveedores', 'parametros' => ['clase' => 'proveedor'], 'icono' => 'usuarios', 'visible' => $u->can('viewAny', \App\Models\Proveedor::class)],
         ['grupo' => 'Finanzas', 'ruta' => 'finanzas.index', 'activa' => 'finanzas.*', 'texto' => 'Presupuesto', 'icono' => 'presupuesto', 'visible' => $u->can('finanzas.ver')],
         ['grupo' => 'Reportes', 'ruta' => 'reportes.index', 'activa' => ['reportes.*', 'tendencias.*', 'matriz-mantenimiento.*'], 'texto' => 'Reportes', 'icono' => 'reportes', 'visible' => app(\App\Support\Reportes\CatalogoReportes::class)->disponiblesPara($u) !== []],
         ['grupo' => 'Seguridad y configuración', 'ruta' => 'usuarios.index', 'activa' => 'usuarios.*', 'texto' => 'Usuarios', 'icono' => 'usuarios', 'visible' => $u->can('viewAny', \App\Models\User::class)],
@@ -30,7 +31,10 @@
         ['grupo' => 'Seguridad y configuración', 'ruta' => 'guia', 'activa' => 'guia', 'texto' => 'Guía de uso', 'icono' => 'info', 'visible' => true],
         ['grupo' => 'Perfil', 'ruta' => 'perfil.edit', 'activa' => 'perfil.*', 'texto' => 'Mi perfil', 'icono' => 'perfil', 'visible' => $u->can('perfil.ver')],
     ];
-    $menu = collect($enlaces)->where('visible')->map(fn ($e) => $e + ['actual' => request()->routeIs(...(array) $e['activa'])]);
+    // Proveedores y Contratistas comparten pantalla: se distinguen por la clase (de la consulta o del registro abierto).
+    $claseActual = request()->query('clase') ?? request()->route('proveedor')?->clase ?? 'proveedor';
+    $menu = collect($enlaces)->where('visible')->map(fn ($e) => $e + ['actual' => request()->routeIs(...(array) $e['activa'])
+        && (! isset($e['parametros']['clase']) || $e['parametros']['clase'] === $claseActual)]);
     $actual = $menu->firstWhere('actual');
     // Si la vista declara como sección el nombre de su grupo, o el de un grupo del menú anterior («Organización»,
     // «Planificación»…), la ubicación muestra la opción activa en lugar de repetir un grupo que ya no existe.
@@ -66,7 +70,7 @@
             @foreach($menu->where('grupo', '!=', 'Perfil')->groupBy('grupo') as $grupo => $items)
                 <p class="menu-grupo">{{ $grupo }}</p>
                 @foreach($items as $item)
-                    <a href="{{ route($item['ruta']) }}" @if($item['actual']) aria-current="page" @endif class="menu-enlace"><x-icono :nombre="$item['icono']" />{{ $item['texto'] }}</a>
+                    <a href="{{ route($item['ruta'], $item['parametros'] ?? []) }}" @if($item['actual']) aria-current="page" @endif class="menu-enlace"><x-icono :nombre="$item['icono']" />{{ $item['texto'] }}</a>
                 @endforeach
             @endforeach
         </nav>

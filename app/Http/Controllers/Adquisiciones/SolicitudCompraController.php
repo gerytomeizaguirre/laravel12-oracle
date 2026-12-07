@@ -123,7 +123,7 @@ class SolicitudCompraController extends Controller
             'solicitud' => $solicitud,
             'verCostos' => SolicitudCompraPolicy::veCostos($request->user(), (int) $solicitud->infraestructura_id),
             'origen' => DB::table('origenes_solicitud_compra')->where('solicitud_compra_id', $solicitud->id)->first(['ticket_id', 'mantenimiento_id']),
-            'proveedores' => $puedeCotizar ? Proveedor::query()->where('activo', true)->orderBy('razon_social')->get() : collect(),
+            'proveedores' => $puedeCotizar ? Proveedor::query()->proveedores()->where('activo', true)->orderBy('razon_social')->get() : collect(),
             'token' => (string) Str::uuid(),
         ]);
     }

@@ -48,7 +48,7 @@ class OrdenCompraController extends Controller
 
         return view('ordenes-compra.crear', [
             'solicitud' => $solicitud,
-            'proveedores' => Proveedor::query()->where('activo', true)->orderBy('razon_social')->get(),
+            'proveedores' => Proveedor::query()->proveedores()->where('activo', true)->orderBy('razon_social')->get(),
             'presupuesto' => $presupuesto,
             'cotizaciones' => $solicitud->cotizaciones()->with('proveedor:id,codigo,razon_social')->where('estado', EstadoCotizacion::Vigente)
                 ->whereDate('validez', '>=', now(Zona::ZONA)->toDateString())->orderBy('total')->get(),

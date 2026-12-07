@@ -31,8 +31,9 @@ class GestionProveedores
                 $proveedor->forceFill($this->atributos($datos) + [
                     'razon_clave' => $clave, 'token_envio' => $datos['token_envio'], 'creado_por_id' => $actor->id,
                     'activo' => true, 'version' => 1, 'tipo' => $datos['tipo'],
+                    'clase' => ($datos['clase'] ?? Proveedor::PROVEEDOR) === Proveedor::CONTRATISTA ? Proveedor::CONTRATISTA : Proveedor::PROVEEDOR,
                 ])->save();
-                $proveedor->codigo = sprintf('PRV-%06d', $proveedor->id);
+                $proveedor->codigo = sprintf($proveedor->esContratista() ? 'CTR-%06d' : 'PRV-%06d', $proveedor->id);
                 $proveedor->save();
                 $this->version($proveedor, $actor, null);
                 app(RegistrarAuditoria::class)->registrarProveedor('proveedor.creado', $proveedor, $actor, ['codigo', 'activo', 'tipo'],

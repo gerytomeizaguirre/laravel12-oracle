@@ -6,7 +6,6 @@ use App\Enums\Rol;
 use App\Models\Proveedor;
 use App\Models\User;
 use App\Support\Organizacion\AlcanceInfraestructura;
-use App\Support\RevisionAsesor;
 
 /**
  * Proveedores y contratistas: registro simple y común a toda la institución, sin homologación ni alcance por área o
@@ -17,8 +16,8 @@ class ProveedorPolicy
 {
     public function viewAny(User $actor): bool
     {
-        return $actor->tienePermiso('proveedores.consultar')
-            && ($actor->rolDefinido() !== Rol::Administrador || RevisionAsesor::administrador($actor, 'contratacion'));
+        // Ajuste del asesor (tres roles): el Administrador y los Supervisores consultan; el Operador no.
+        return $actor->puedeAcceder() && in_array($actor->rolDefinido(), [Rol::Administrador, Rol::Supervisor], true);
     }
 
     public function view(User $actor, Proveedor $proveedor): bool
@@ -28,9 +27,9 @@ class ProveedorPolicy
 
     public function create(User $actor): bool
     {
-        return RevisionAsesor::administrador($actor, 'contratacion')
-            || ($actor->tienePermiso('proveedores.gestionar') && $actor->puedeAcceder() && $actor->rolDefinido() === Rol::Supervisor
-                && app(AlcanceInfraestructura::class)->gestionadas($actor) !== []);
+        // Registran el Administrador (contratistas de proyectos de infraestructura nueva) y los Supervisores con infraestructura.
+        return $actor->puedeAcceder() && ($actor->rolDefinido() === Rol::Administrador
+            || ($actor->rolDefinido() === Rol::Supervisor && app(AlcanceInfraestructura::class)->gestionadas($actor) !== []));
     }
 
     public function update(User $actor, Proveedor $proveedor): bool

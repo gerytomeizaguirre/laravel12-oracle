@@ -35,7 +35,7 @@
                 <option value="">Selecciona un proveedor</option>
                 @foreach($proveedores as $p)<option value="{{ $p->id }}" @selected((string) old('proveedor_id') === (string) $p->id)>{{ $p->codigo }} · {{ $p->razon_social }}</option>@endforeach
             </select>
-            @if($proveedores->isEmpty())<p class="ayuda text-red-700">No hay proveedores activos. Regístralos en Proveedores y contratistas.</p>@endif
+            @if($proveedores->isEmpty())<p class="ayuda text-red-700">No hay proveedores activos. Regístralos en Materiales → Proveedores.</p>@endif
             @error('proveedor_id')<p id="proveedor_id-error" class="error-campo">{{ $message }}</p>@enderror
         </div>
         <x-campo name="fecha_entrega" type="date" label="Fecha de entrega" :value="now(App\Support\Zona::ZONA)->addDays(7)->toDateString()" required />

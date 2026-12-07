@@ -9,6 +9,28 @@ use LogicException;
 
 class Proveedor extends Model
 {
+    /** Ajuste del asesor: proveedores (compras de materiales) y contratistas (proyectos y tareas) se registran por separado. */
+    public const PROVEEDOR = 'proveedor';
+
+    public const CONTRATISTA = 'contratista';
+
+    public const CLASES = [self::PROVEEDOR => 'Proveedor', self::CONTRATISTA => 'Contratista'];
+
+    public function scopeProveedores($consulta)
+    {
+        return $consulta->where('clase', self::PROVEEDOR);
+    }
+
+    public function scopeContratistas($consulta)
+    {
+        return $consulta->where('clase', self::CONTRATISTA);
+    }
+
+    public function esContratista(): bool
+    {
+        return $this->clase === self::CONTRATISTA;
+    }
+
     protected $table = 'proveedores';
 
     protected $fillable = [];

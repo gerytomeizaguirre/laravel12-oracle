@@ -123,7 +123,7 @@ class GestionProyectosInfraestructura
             }
             $contratista = null;
             if ($ejecutor === 'contratista') {
-                $contratista = Proveedor::query()->find((int) ($datos['contratista_id'] ?? 0)) ?? throw ValidationException::withMessages(['contratista_id' => 'Indica el contratista.']);
+                $contratista = Proveedor::query()->contratistas()->find((int) ($datos['contratista_id'] ?? 0)) ?? throw ValidationException::withMessages(['contratista_id' => 'Indica el contratista.']);
                 $responsable = $actor;
             } else {
                 $responsable = User::query()->whereKey((int) ($datos['responsable_id'] ?? 0))->where('activo', true)
@@ -244,7 +244,7 @@ class GestionProyectosInfraestructura
     /** @return array{contratista_id: ?int, contrato: ?string} */
     private function contrato(array $datos): array
     {
-        $contratista = isset($datos['contratista_id']) && $datos['contratista_id'] !== '' ? Proveedor::query()->find((int) $datos['contratista_id']) : null;
+        $contratista = isset($datos['contratista_id']) && $datos['contratista_id'] !== '' ? Proveedor::query()->contratistas()->find((int) $datos['contratista_id']) : null;
         if (isset($datos['contratista_id']) && $datos['contratista_id'] !== '' && $contratista === null) {
             throw ValidationException::withMessages(['contratista_id' => 'Contratista no válido.']);
         }

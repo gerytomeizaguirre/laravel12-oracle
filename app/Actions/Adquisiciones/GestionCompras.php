@@ -200,7 +200,7 @@ class GestionCompras
                 $datos['precios'] = $cotizacion->lineas->mapWithKeys(fn ($l) => [$l->linea_solicitud_compra_id => (string) $l->precio_unitario])->all();
             }
 
-            $proveedor = ($id = $this->id($datos['proveedor_id'] ?? null)) === null ? null : Proveedor::query()->find($id);
+            $proveedor = ($id = $this->id($datos['proveedor_id'] ?? null)) === null ? null : Proveedor::query()->proveedores()->find($id);
             if ($proveedor === null || ! $proveedor->activo) {
                 throw ValidationException::withMessages(['proveedor_id' => 'Selecciona un proveedor activo.']);
             }

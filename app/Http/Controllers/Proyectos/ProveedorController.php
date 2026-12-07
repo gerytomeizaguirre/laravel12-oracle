@@ -22,8 +22,10 @@ class ProveedorController extends Controller
     public function index(Request $request): View
     {
         Gate::authorize('viewAny', Proveedor::class);
-        $f = $request->validate(['q' => ['nullable', 'string', 'max:120'], 'activo' => ['nullable', Rule::in(['0', '1'])]]);
-        $consulta = Proveedor::query();
+        $f = $request->validate(['q' => ['nullable', 'string', 'max:120'], 'activo' => ['nullable', Rule::in(['0', '1'])],
+            'clase' => ['nullable', Rule::in(array_keys(Proveedor::CLASES))]]);
+        $f['clase'] ??= Proveedor::PROVEEDOR;
+        $consulta = Proveedor::query()->where('clase', $f['clase']);
         if ($f['q'] ?? null) {
             $q = '%'.addcslashes($f['q'], '%_\\').'%';
             $consulta->where(fn ($b) => $b->where('codigo', 'like', $q)->orWhere('razon_social', 'like', $q));
@@ -35,20 +37,21 @@ class ProveedorController extends Controller
         return view('proveedores.index', ['proveedores' => $consulta->orderBy('razon_social')->paginate(15)->withQueryString(), 'filtros' => $f]);
     }
 
-    public function create(): View
+    public function create(Request $request): View
     {
         Gate::authorize('create', Proveedor::class);
+        $clase = $request->query('clase') === Proveedor::CONTRATISTA ? Proveedor::CONTRATISTA : Proveedor::PROVEEDOR;
 
-        return view('proveedores.formulario', ['proveedor' => null, 'tokenEnvio' => (string) Str::uuid()]);
+        return view('proveedores.formulario', ['proveedor' => null, 'tokenEnvio' => (string) Str::uuid(), 'clase' => $clase]);
     }
 
     public function store(Request $request, GestionProveedores $gestion): RedirectResponse
     {
         Gate::authorize('create', Proveedor::class);
-        $datos = $request->validate($this->reglas() + ['token_envio' => ['required', 'uuid']], $this->mensajes());
+        $datos = $request->validate($this->reglas() + ['token_envio' => ['required', 'uuid'], 'clase' => ['required', Rule::in(array_keys(Proveedor::CLASES))]], $this->mensajes());
         $proveedor = $gestion->crear($request->user(), $datos);
 
-        return redirect()->route('proveedores.show', $proveedor)->with('status', 'Proveedor registrado.');
+        return redirect()->route('proveedores.show', $proveedor)->with('status', ($proveedor->esContratista() ? 'Contratista' : 'Proveedor').' registrado.');
     }
 
     public function show(Proveedor $proveedor): View
@@ -63,7 +66,7 @@ class ProveedorController extends Controller
     {
         Gate::authorize('update', $proveedor);
 
-        return view('proveedores.formulario', ['proveedor' => $proveedor]);
+        return view('proveedores.formulario', ['proveedor' => $proveedor, 'clase' => $proveedor->clase]);
     }
 
     public function update(Request $request, Proveedor $proveedor, GestionProveedores $gestion): RedirectResponse

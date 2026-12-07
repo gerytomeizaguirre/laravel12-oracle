@@ -50,7 +50,7 @@ class GestionCotizaciones
             }
             $solicitud = SolicitudCompra::query()->with('lineas')->lockForUpdate()->findOrFail($solicitud->id);
             Gate::forUser($actor)->authorize('cotizar', $solicitud);
-            $proveedor = ($id = $this->id($datos['proveedor_id'] ?? null)) === null ? null : Proveedor::query()->find($id);
+            $proveedor = ($id = $this->id($datos['proveedor_id'] ?? null)) === null ? null : Proveedor::query()->proveedores()->find($id);
             if ($proveedor === null || ! $proveedor->activo) {
                 throw ValidationException::withMessages(['proveedor_id' => 'Selecciona un proveedor activo.']);
             }
