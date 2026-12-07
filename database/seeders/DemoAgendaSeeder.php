@@ -7,7 +7,6 @@ use App\Actions\Mantenimientos\GestionTareasTrabajo;
 use App\Enums\EstadoTareaTrabajo;
 use App\Models\Activo;
 use App\Models\Mantenimiento;
-use App\Models\Proceso;
 use App\Models\User;
 use App\Policies\MantenimientoPolicy;
 use App\Support\Organizacion\AlcanceInfraestructura;
@@ -45,13 +44,6 @@ class DemoAgendaSeeder extends Seeder
         $gestion = app(GestionMantenimientos::class);
         $tareas = app(GestionTareasTrabajo::class);
         $politica = app(MantenimientoPolicy::class);
-
-        // El segundo Auditor de demostración consulta un proceso para que sus pantallas no queden vacías.
-        $auditor2 = User::query()->where('email', 'auditor2@demo.sigo')->first();
-        $hidro = Proceso::query()->where('codigo', 'DEMO-HIDRO')->first();
-        if ($auditor2 && $hidro) {
-            $hidro->usuarios()->syncWithoutDetaching([$auditor2->id => ['activo' => true]]);
-        }
 
         $ejecutores = User::query()->where('activo', true)->where('email', 'like', '%@demo.sigo')
             ->whereIn('rol', ['operador', 'supervisor'])->orderBy('id')->get();

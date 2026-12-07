@@ -93,7 +93,7 @@ Route::middleware('cuenta.privada')->group(function () {
             Route::post('/desactivar', 'desactivar')->middleware('throttle:contrasenas')->name('perfil.dos-pasos.desactivar');
         });
 
-        // F1.4: navegación «¿Qué va a trabajar hoy?». Solo consulta; el alcance lo da proceso_usuario.
+        // F1.4: navegación «¿Qué va a trabajar hoy?». Solo consulta; el alcance lo da la infraestructura.
 
         // Administración de usuarios: solo Administrador. Cada acción vuelve a autorizar con UserPolicy.
         Route::middleware('can:viewAny,'.User::class)->prefix('usuarios')->name('usuarios.')

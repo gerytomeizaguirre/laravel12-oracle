@@ -15,7 +15,6 @@
                 <div><label for="nueva_codigo" class="mb-1 block text-sm font-medium">Código de la infraestructura nueva</label><input id="nueva_codigo" name="nueva_codigo" value="{{ old('nueva_codigo') }}" maxlength="30" required class="campo"></div>
                 <div><label for="nueva_nombre" class="mb-1 block text-sm font-medium">Nombre de la infraestructura</label><input id="nueva_nombre" name="nueva_nombre" value="{{ old('nueva_nombre') }}" maxlength="150" required class="campo"></div>
                 <div><label for="nueva_criticidad" class="mb-1 block text-sm font-medium">Criticidad</label><select id="nueva_criticidad" name="nueva_criticidad" class="campo">@foreach(App\Enums\Criticidad::cases() as $c)<option value="{{ $c->value }}">{{ ucfirst($c->value) }}</option>@endforeach</select></div>
-                <div><label for="area_id" class="mb-1 block text-sm font-medium">Área</label><select id="area_id" name="area_id" class="campo">@foreach($areas as $a)<option value="{{ $a->id }}">{{ $a->nombre }}</option>@endforeach</select></div>
             @else
                 <div><label for="infraestructura_id" class="mb-1 block text-sm font-medium">Infraestructura</label><select id="infraestructura_id" name="infraestructura_id" class="campo">@foreach($infraestructurasPropias as $i)<option value="{{ $i->id }}">{{ $i->codigo }} · {{ $i->nombre }}</option>@endforeach</select></div>
             @endif

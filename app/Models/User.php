@@ -8,11 +8,8 @@ use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
-use Illuminate\Database\Eloquent\Relations\BelongsToMany;
-use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
-use Illuminate\Support\Facades\DB;
 
 class User extends Authenticatable
 {
@@ -83,25 +80,6 @@ class User extends Authenticatable
     public function creadoPor(): BelongsTo
     {
         return $this->belongsTo(User::class, 'creado_por_id');
-    }
-
-    public function procesos(): BelongsToMany
-    {
-        return $this->belongsToMany(Proceso::class, 'proceso_usuario')->withPivot('activo')->withTimestamps();
-    }
-
-    /**
-     * Procesos con asignación explícita vigente (F1.1), estén o no activos: la inactivación conserva la
-     * consulta histórica. Subconsulta para whereIn; no aplica la excepción del Administrador.
-     */
-    public function consultaProcesosAsignados(): QueryBuilder
-    {
-        return DB::table('proceso_usuario')->select('proceso_id')->where('user_id', $this->id)->where('activo', true);
-    }
-
-    public function tieneProcesoAsignado(int $procesoId): bool
-    {
-        return $this->consultaProcesosAsignados()->where('proceso_id', $procesoId)->exists();
     }
 
     public function iniciales(): string

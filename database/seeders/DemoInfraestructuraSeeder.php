@@ -9,13 +9,11 @@ use App\Actions\Mantenimientos\GestionTareasTrabajo;
 use App\Actions\Presupuestos\GestionPresupuestoAnual;
 use App\Enums\EstadoTareaTrabajo;
 use App\Models\Activo;
-use App\Models\Area;
 use App\Models\InfraestructuraCritica;
 use App\Models\Mantenimiento;
 use App\Models\Moneda;
 use App\Models\MovimientoPresupuesto;
 use App\Models\PresupuestoAnual;
-use App\Models\Proceso;
 use App\Models\ReportePublico;
 use App\Models\TipoActivo;
 use App\Models\User;
@@ -80,41 +78,24 @@ class DemoInfraestructuraSeeder extends Seeder
         $this->supervisor = $this->usuario('supervisor@demo.sigo', 'Laura Gómez', 'supervisor');
         $this->operador = $this->usuario('operador@demo.sigo', 'Pedro Martínez', 'operador');
         $this->auditor = $this->usuario('auditor@demo.sigo', 'Sofía Auditora', 'auditor');
-        $areaA = $this->area('DEMO-A', 'Área A · Mantenimiento eléctrico');
-        $areaB = $this->area('DEMO-B', 'Área B · Climatización y refrigeración');
-        $areaC = $this->area('DEMO-C', 'Área C · Obras e infraestructura');
-        foreach ([$areaA, $areaB, $areaC] as $area) {
-            $area->supervisores()->syncWithoutDetaching([$this->supervisor->id]);
-        }
-        foreach ([$this->supervisor, $this->operador] as $u) {
-            $u->forceFill(['area_id' => $areaA->id])->save();
-        }
-        $elec = $this->proceso('DEMO-ELEC', 'Energía eléctrica', $areaA);
-        $clima = $this->proceso('DEMO-CLIMA', 'Climatización', $areaB);
-        $obras = $this->proceso('DEMO-OBRAS', 'Obras civiles', $areaC);
-        foreach ([$elec, $clima, $obras] as $p) {
-            foreach ([$this->supervisor, $this->operador, $this->auditor] as $u) {
-                $p->usuarios()->syncWithoutDetaching([$u->id => ['activo' => true]]);
-            }
-        }
-        $tPlanta = $this->tipo('DEMO-PLANTA', 'Planta eléctrica', [$elec]);
-        $tTrafo = $this->tipo('DEMO-TRAFO', 'Transformador', [$elec]);
-        $tTablero = $this->tipo('DEMO-TABLERO', 'Tablero eléctrico', [$elec]);
-        $tAire = $this->tipo('DEMO-AIRE', 'Aire acondicionado', [$clima]);
-        $tFrio = $this->tipo('DEMO-FRIO', 'Cuarto frío', [$clima]);
+        $tPlanta = $this->tipo('DEMO-PLANTA', 'Planta eléctrica');
+        $tTrafo = $this->tipo('DEMO-TRAFO', 'Transformador');
+        $tTablero = $this->tipo('DEMO-TABLERO', 'Tablero eléctrico');
+        $tAire = $this->tipo('DEMO-AIRE', 'Aire acondicionado');
+        $tFrio = $this->tipo('DEMO-FRIO', 'Cuarto frío');
         $hnl = Moneda::query()->where('codigo', 'HNL')->first()
             ?? tap(new Moneda, fn ($m) => $m->forceFill(['codigo' => 'HNL', 'nombre' => 'Lempira', 'activo' => true, 'creado_por_id' => $this->admin->id])->save());
 
         // Infraestructura crítica y activos (estructura de la «Ruta de trabajo» de referencia).
-        $infraElec = $this->infraestructura('DEMO-INF-ELEC', 'Infraestructura eléctrica', $areaA, 'Edificio central · sótano', 'alta');
-        $infraFrio = $this->infraestructura('DEMO-INF-REFRI', 'Sistema de refrigeración', $areaB, 'Bloque de laboratorios', 'alta');
+        $infraElec = $this->infraestructura('DEMO-INF-ELEC', 'Infraestructura eléctrica', 'Edificio central · sótano', 'alta');
+        $infraFrio = $this->infraestructura('DEMO-INF-REFRI', 'Sistema de refrigeración', 'Bloque de laboratorios', 'alta');
         // Versión reducida: el operador trabaja en la infraestructura eléctrica (su base).
         $this->operador->forceFill(['infraestructura_base_id' => $infraElec->id])->save();
-        $planta = $this->activo('DEMO-PLT-01', 'Planta eléctrica de emergencia', $elec, $tPlanta, $infraElec);
-        $trafo = $this->activo('DEMO-TRF-01', 'Transformadores', $elec, $tTrafo, $infraElec);
-        $this->activo('DEMO-TAB-01', 'Tableros eléctricos', $elec, $tTablero, $infraElec);
-        $aire = $this->activo('DEMO-AAC-01', 'Aires acondicionados', $clima, $tAire, $infraFrio);
-        $frio = $this->activo('DEMO-CF-01', 'Cuartos fríos', $clima, $tFrio, $infraFrio);
+        $planta = $this->activo('DEMO-PLT-01', 'Planta eléctrica de emergencia', $tPlanta, $infraElec);
+        $trafo = $this->activo('DEMO-TRF-01', 'Transformadores', $tTrafo, $infraElec);
+        $this->activo('DEMO-TAB-01', 'Tableros eléctricos', $tTablero, $infraElec);
+        $aire = $this->activo('DEMO-AAC-01', 'Aires acondicionados', $tAire, $infraFrio);
+        $frio = $this->activo('DEMO-CF-01', 'Cuartos fríos', $tFrio, $infraFrio);
         foreach ([$planta, $aire, $frio] as $a) {
             if ($a->token_publico === null) {
                 GestionReportesPublicos::generarToken($a);
@@ -215,19 +196,7 @@ class DemoInfraestructuraSeeder extends Seeder
         return $u;
     }
 
-    private function area(string $codigo, string $nombre): Area
-    {
-        return Area::query()->where('codigo', $codigo)->first()
-            ?? tap(new Area, fn ($a) => $a->forceFill(['codigo' => $codigo, 'nombre' => $nombre, 'descripcion' => 'Área demostrativa', 'activo' => true])->save());
-    }
-
-    private function proceso(string $codigo, string $nombre, Area $area): Proceso
-    {
-        return Proceso::query()->where('codigo', $codigo)->first()
-            ?? tap(new Proceso, fn ($p) => $p->forceFill(['codigo' => $codigo, 'nombre' => $nombre, 'area_id' => $area->id, 'activo' => true])->save());
-    }
-
-    private function tipo(string $codigo, string $nombre, array $procesos): TipoActivo
+    private function tipo(string $codigo, string $nombre): TipoActivo
     {
         $tipo = TipoActivo::query()->where('codigo', $codigo)->first()
             ?? tap(new TipoActivo, fn ($t) => $t->forceFill(['codigo' => $codigo, 'nombre' => $nombre, 'activo' => true])->save());
@@ -235,7 +204,7 @@ class DemoInfraestructuraSeeder extends Seeder
         return $tipo;
     }
 
-    private function infraestructura(string $codigo, string $nombre, Area $area, string $ubicacion, string $criticidad): InfraestructuraCritica
+    private function infraestructura(string $codigo, string $nombre, string $ubicacion, string $criticidad): InfraestructuraCritica
     {
         return InfraestructuraCritica::query()->where('codigo', $codigo)->first()
             ?? tap(new InfraestructuraCritica, fn ($i) => $i->forceFill(['codigo' => $codigo, 'nombre' => $nombre,
@@ -243,7 +212,7 @@ class DemoInfraestructuraSeeder extends Seeder
                 'creado_por_id' => $this->admin->id, 'supervisor_id' => $this->supervisor->id])->save());
     }
 
-    private function activo(string $codigo, string $nombre, Proceso $proceso, TipoActivo $tipo, InfraestructuraCritica $infra): Activo
+    private function activo(string $codigo, string $nombre, TipoActivo $tipo, InfraestructuraCritica $infra): Activo
     {
         return Activo::query()->where('codigo', $codigo)->first()
             ?? tap(new Activo, fn ($a) => $a->forceFill(['codigo' => $codigo, 'nombre' => $nombre, 'tipo_activo_id' => $tipo->id,

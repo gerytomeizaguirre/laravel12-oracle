@@ -6,12 +6,10 @@ use App\Actions\Mantenimientos\GestionReportesPublicos;
 use App\Actions\Presupuestos\GestionPresupuestoAnual;
 use App\Actions\Tickets\GestionTickets;
 use App\Models\Activo;
-use App\Models\Area;
 use App\Models\EventoMantenimiento;
 use App\Models\InfraestructuraCritica;
 use App\Models\Mantenimiento;
 use App\Models\MovimientoPresupuesto;
-use App\Models\Proceso;
 use App\Models\ReportePublico;
 use App\Models\Ticket;
 use App\Models\TipoActivo;
@@ -37,21 +35,17 @@ class DemoCoberturaSeeder extends Seeder
         $supervisor = User::query()->where('email', 'supervisor@demo.sigo')->firstOrFail();
         $operador = User::query()->where('email', 'operador@demo.sigo')->firstOrFail();
         $carlos = User::query()->where('email', 'supervisor2@demo.sigo')->firstOrFail();
-        $obras = Proceso::query()->where('codigo', 'DEMO-OBRAS')->firstOrFail();
-        $tic = Proceso::query()->where('codigo', 'DEMO-TIC')->firstOrFail();
-        $areaC = Area::query()->where('codigo', 'DEMO-C')->firstOrFail();
-        $areaE = Area::query()->where('codigo', 'DEMO-E')->firstOrFail();
 
         foreach ([
-            ['DEMO-INF-TRANSP', 'Transporte interno', $areaC, $obras, 'DEMO-PUERTA', 'Puerta motorizada', 'DEMO-PUE-01'],
-            ['DEMO-INF-COM', 'Comunicaciones de emergencia', $areaE, $tic, 'DEMO-RADIO', 'Radioenlace', 'DEMO-RAD-01'],
-        ] as [$codigo, $nombre, $area, $proceso, $codigoTipo, $nombreTipo, $codigoActivo]) {
+            ['DEMO-INF-TRANSP', 'Transporte interno', $supervisor, 'DEMO-PUERTA', 'Puerta motorizada', 'DEMO-PUE-01'],
+            ['DEMO-INF-COM', 'Comunicaciones de emergencia', $carlos, 'DEMO-RADIO', 'Radioenlace', 'DEMO-RAD-01'],
+        ] as [$codigo, $nombre, $titular, $codigoTipo, $nombreTipo, $codigoActivo]) {
             $infra = InfraestructuraCritica::query()->where('codigo', $codigo)->first() ?? tap(new InfraestructuraCritica, fn ($i) => $i->forceFill([
                 'codigo' => $codigo,
                 'nombre' => $nombre.' (demo)', 'ubicacion' => 'Zona académica de demostración',
                 'descripcion' => 'Infraestructura ficticia para SIGO', 'criticidad' => 'media', 'estado' => 'operativa', 'creado_por_id' => $admin->id,
                 // Versión reducida: cada infraestructura tiene un Supervisor titular.
-                'supervisor_id' => $area->is($areaC) ? $supervisor->id : $carlos->id,
+                'supervisor_id' => $titular->id,
             ])->save());
             $tipo = TipoActivo::query()->where('codigo', $codigoTipo)->first()
                 ?? tap(new TipoActivo, fn ($t) => $t->forceFill(['codigo' => $codigoTipo, 'nombre' => $nombreTipo.' (demo)', 'activo' => true])->save());
@@ -72,7 +66,7 @@ class DemoCoberturaSeeder extends Seeder
             $this->historialCorrectivo($activo, $supervisor, $operador, $hoy, $indice);
         }
 
-        $this->proyectos($supervisor, $carlos, $operador, $obras, $tic, $hoy);
+        $this->proyectos($supervisor, $carlos, $operador, $hoy);
         $this->movimientos($supervisor, $hoy);
         if (! Ticket::query()->where('titulo', 'DEMO-SIGO: inspección del radioenlace')->exists()) {
             $radio = Activo::query()->where('codigo', 'DEMO-RAD-01')->firstOrFail();
@@ -117,7 +111,7 @@ class DemoCoberturaSeeder extends Seeder
         }
     }
 
-    private function proyectos(User $supervisor, User $carlos, User $operador, Proceso $obras, Proceso $tic, CarbonImmutable $hoy): void
+    private function proyectos(User $supervisor, User $carlos, User $operador, CarbonImmutable $hoy): void
     {
         foreach ([
             ['DEMO-SIGO · construcción de centro de control', 'DEMO-INF-TRANSP', $supervisor, 'interna'],

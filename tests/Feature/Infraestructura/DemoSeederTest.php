@@ -3,17 +3,14 @@
 namespace Tests\Feature\Infraestructura;
 
 use App\Models\Activo;
-use App\Models\Area;
 use App\Models\InfraestructuraCritica;
 use App\Models\Mantenimiento;
 use App\Models\Moneda;
 use App\Models\MovimientoPresupuesto;
 use App\Models\PresupuestoAnual;
-use App\Models\Proceso;
 use App\Models\Proveedor;
 use App\Models\ProyectoInfraestructura;
 use App\Models\ReportePublico;
-use App\Models\Subarea;
 use App\Models\TareaTrabajo;
 use App\Models\Ticket;
 use App\Models\User;
@@ -65,7 +62,7 @@ class DemoSeederTest extends TestCase
         // Al menos cinco registros por pantalla.
         $this->assertGreaterThanOrEqual(7, InfraestructuraCritica::count());
         $this->assertGreaterThanOrEqual(12, Activo::count());
-        foreach ([Area::class, Proceso::class, Subarea::class, Ticket::class,
+        foreach ([Ticket::class,
             ProyectoInfraestructura::class, Proveedor::class, PresupuestoAnual::class, ReportePublico::class, User::class] as $modelo) {
             $this->assertGreaterThanOrEqual(5, $modelo::count(), $modelo);
         }

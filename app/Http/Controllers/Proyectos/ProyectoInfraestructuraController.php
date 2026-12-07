@@ -5,7 +5,6 @@ namespace App\Http\Controllers\Proyectos;
 use App\Actions\Proyectos\GestionProyectosInfraestructura;
 use App\Enums\Rol;
 use App\Http\Controllers\Controller;
-use App\Models\Area;
 use App\Models\InfraestructuraCritica;
 use App\Models\PresupuestoAnual;
 use App\Models\Proveedor;
@@ -33,14 +32,13 @@ class ProyectoInfraestructuraController extends Controller
             'infraestructurasPropias' => $actor->rolDefinido() === Rol::Supervisor
                 ? InfraestructuraCritica::query()->whereIn('id', app(AlcanceInfraestructura::class)->gestionadas($actor) ?: [0])->orderBy('codigo')->get(['id', 'codigo', 'nombre']) : collect(),
             'supervisores' => User::query()->where('activo', true)->where('rol', Rol::Supervisor->value)->where('supervisor_financiero', false)->orderBy('name')->get(['id', 'name']),
-            'areas' => Area::query()->where('activo', true)->orderBy('nombre')->get(['id', 'nombre']),
             'proveedores' => Proveedor::query()->orderBy('razon_social')->get(['id', 'razon_social', 'nombre_comercial']),
         ]);
     }
 
     public function store(Request $request): RedirectResponse
     {
-        $proyecto = $this->gestion->crear($request->user(), $request->only(['alcance', 'modalidad', 'nombre', 'descripcion', 'supervisor_id', 'area_id',
+        $proyecto = $this->gestion->crear($request->user(), $request->only(['alcance', 'modalidad', 'nombre', 'descripcion', 'supervisor_id',
             'nueva_codigo', 'nueva_nombre', 'nueva_criticidad', 'infraestructura_id', 'contratista_id', 'contrato']));
 
         return redirect()->route('proyectos-infraestructura.show', $proyecto)->with('status', 'Proyecto '.$proyecto->codigo.' creado.');

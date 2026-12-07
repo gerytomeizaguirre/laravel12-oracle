@@ -7,7 +7,6 @@ use App\Enums\EstadoInfraestructura;
 use App\Enums\EstadoProyectoInfraestructura as Estado;
 use App\Enums\EstadoTareaTrabajo;
 use App\Enums\Rol;
-use App\Models\Area;
 use App\Models\EventoMantenimiento;
 use App\Models\InfraestructuraCritica;
 use App\Models\PresupuestoAnual;
@@ -51,15 +50,13 @@ class GestionProyectosInfraestructura
                 }
                 $supervisor = User::query()->whereKey((int) ($datos['supervisor_id'] ?? 0))->where('activo', true)->where('rol', Rol::Supervisor->value)
                     ->where('supervisor_financiero', false)->first() ?? throw ValidationException::withMessages(['supervisor_id' => 'Designa un Supervisor activo (no el financiero).']);
-                $area = Area::query()->whereKey((int) ($datos['area_id'] ?? 0))->where('activo', true)->first()
-                    ?? throw ValidationException::withMessages(['area_id' => 'Indica el área a la que pertenecerá la infraestructura.']);
                 $codigo = mb_strtoupper($this->texto($datos['nueva_codigo'] ?? null, 'nueva_codigo', 2, 30));
                 if (InfraestructuraCritica::query()->where('codigo', $codigo)->exists() || ProyectoInfraestructura::query()->where('nueva_codigo', $codigo)
                     ->whereNotIn('estado', [Estado::Cancelado->value])->exists()) {
                     throw ValidationException::withMessages(['nueva_codigo' => 'Ese código de infraestructura ya existe o está reservado por otro proyecto.']);
                 }
                 $criticidad = Criticidad::tryFrom((string) ($datos['nueva_criticidad'] ?? '')) ?? throw ValidationException::withMessages(['nueva_criticidad' => 'Indica la criticidad.']);
-                $proyecto = (new ProyectoInfraestructura)->forceFill($base + ['alcance' => $alcance, 'area_id' => $area->id, 'nueva_codigo' => $codigo,
+                $proyecto = (new ProyectoInfraestructura)->forceFill($base + ['alcance' => $alcance, 'nueva_codigo' => $codigo,
                     'nueva_nombre' => $this->texto($datos['nueva_nombre'] ?? null, 'nueva_nombre', 3, 150), 'nueva_criticidad' => $criticidad->value,
                     'supervisor_id' => $supervisor->id]);
             } elseif ($alcance === ProyectoInfraestructura::EXISTENTE) {
@@ -183,7 +180,7 @@ class GestionProyectosInfraestructura
                 throw ValidationException::withMessages(['estado' => $p->esNueva() ? 'La infraestructura nueva la recibe el Administrador.' : 'El proyecto lo recibe el Supervisor de la infraestructura.']);
             }
             if ($p->esNueva()) {
-                $infraestructura = (new InfraestructuraCritica)->forceFill(['codigo' => $p->nueva_codigo, 'nombre' => $p->nueva_nombre, 'area_id' => $p->area_id,
+                $infraestructura = (new InfraestructuraCritica)->forceFill(['codigo' => $p->nueva_codigo, 'nombre' => $p->nueva_nombre,
                     'criticidad' => $p->nueva_criticidad, 'estado' => EstadoInfraestructura::Operativa, 'supervisor_id' => $p->supervisor_id, 'creado_por_id' => $actor->id]);
                 $infraestructura->save();
                 $p->forceFill(['infraestructura_id' => $infraestructura->id]);
