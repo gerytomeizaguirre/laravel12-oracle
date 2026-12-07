@@ -228,7 +228,7 @@ class MantenimientoController extends Controller
         ]);
         $presupuesto->registrarMovimiento($request->user(), $mantenimiento, $v);
 
-        return back()->with('status', 'Movimiento presupuestario registrado en el estado de cuenta del área.');
+        return back()->with('status', 'Movimiento presupuestario registrado en el estado de cuenta de la infraestructura.');
     }
 
     /** Operadores y Supervisores activos con alguno de los procesos indicados. */

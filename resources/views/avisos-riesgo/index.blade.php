@@ -14,7 +14,7 @@
         @forelse($avisos as $a)
             <li class="panel" data-aviso-riesgo="{{ $a->estado }}">
                 <p class="font-semibold"><span class="font-mono">{{ $a->codigo }}</span> · {{ $a->activo?->codigo }} · {{ $a->medidor?->nombre }}</p>
-                <p class="text-sm text-slate-700">Umbral {{ $a->umbral }} ({{ (float) $a->valor_umbral }}) estimado el <strong>{{ $a->fecha_estimada->format('d/m/Y') }}</strong> (en {{ (float) $a->dias_hasta }} días @if($a->error_dias !== null) ± {{ (float) $a->error_dias }} días @endif) · confianza {{ $a->confianza }} (R² {{ (float) $a->r2 }}, {{ $a->observaciones }} lecturas)</p>
+                <p class="text-sm text-slate-700">Umbral {{ ['maximo' => 'máximo', 'minimo' => 'mínimo'][$a->umbral] ?? $a->umbral }} ({{ (float) $a->valor_umbral }}) estimado el <strong>{{ $a->fecha_estimada->format('d/m/Y') }}</strong> @php($dias = (int) round((float) $a->dias_hasta))(en {{ $dias }} {{ $dias === 1 ? 'día' : 'días' }}@if($a->error_dias !== null && round((float) $a->error_dias) >= 1), ± {{ (int) round((float) $a->error_dias) }} días @endif) · confianza {{ $a->confianza }} (R² {{ number_format((float) $a->r2, 2) }}, {{ $a->observaciones }} lecturas)</p>
                 @if($a->estado === App\Models\AvisoRiesgo::ABIERTO)
                     @can('gestionaActivo', [App\Models\Mantenimiento::class, $a->activo])
                         <div class="mt-3 flex flex-wrap gap-4">

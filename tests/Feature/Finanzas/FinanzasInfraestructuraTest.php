@@ -123,4 +123,29 @@ class FinanzasInfraestructuraTest extends TestCase
             (string) AsignacionPresupuestoInfraestructura::query()->where('infraestructura_id', $this->pl->id)->value('saldo_devuelto')]);
         $this->actingAs($this->admin)->get(route('finanzas.index'))->assertOk()->assertSee('data-ejercicio="cerrado"', false);
     }
+
+    /** Hallazgo de la prueba de punta a punta: con el ejercicio del año próximo ya creado, Finanzas abre el del año en curso. */
+    public function test_finanzas_abre_por_defecto_el_ejercicio_del_anio_en_curso(): void
+    {
+        (new PresupuestoAnual)->forceFill(['anio' => 2027, 'moneda_id' => $this->presupuesto->moneda_id, 'monto_total' => '500000.00',
+            'creado_por_id' => $this->admin->id])->save();
+        $this->actingAs($this->admin)->get(route('finanzas.index'))->assertOk()->assertSee('Ejercicio 2026')->assertSee('Asignar del ejercicio 2026');
+    }
+
+    /** Hallazgo de la prueba de punta a punta: una infraestructura financiada solo por reasignación también tiene presupuesto. */
+    public function test_la_reasignacion_ejecutada_da_presupuesto_aunque_no_haya_asignacion(): void
+    {
+        $nueva = $this->crearInfraestructura($this->crearSupervisor(), ['codigo' => 'NV-1']);
+        $cuentas = app(EstadoCuentaInfraestructura::class);
+        $this->distribuir($this->admin, $this->dc, '100000')->assertSessionHasNoErrors();
+        $this->assertFalse($cuentas->tieneAsignacion($this->presupuesto, $nueva->id));
+        $this->actingAs($this->admin)->post(route('finanzas.proponer', $this->presupuesto), ['origen_infraestructura_id' => $this->dc->id,
+            'destino_infraestructura_id' => $nueva->id, 'monto' => '20000', 'motivo' => 'Fondos para la infraestructura nueva'])->assertSessionHasNoErrors();
+        $r = ReasignacionPresupuesto::query()->sole();
+        $this->actingAs($this->supervisorDc)->patch(route('finanzas.decidir', $r), ['monto_aprobado' => '20000'])->assertSessionHasNoErrors();
+        $this->assertFalse($cuentas->tieneAsignacion($this->presupuesto, $nueva->id)); // aún no ejecutada
+        $this->actingAs($this->admin)->post(route('finanzas.ejecutar', $r))->assertSessionHasNoErrors();
+        $this->assertTrue($cuentas->tieneAsignacion($this->presupuesto, $nueva->id));
+        $this->assertSame(2000000, $cuentas->calcular($this->presupuesto, $nueva->id)['disponible']);
+    }
 }

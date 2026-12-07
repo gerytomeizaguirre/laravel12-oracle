@@ -74,7 +74,7 @@ class ConteoInventarioController extends Controller
         if ($request->input('accion') === 'presentar') {
             $conteos->presentar($request->user(), $conteo);
 
-            return redirect()->route('conteos-inventario.show', $conteo)->with('status', 'Conteo presentado: otra persona a cargo del área lo aprueba.');
+            return redirect()->route('conteos-inventario.show', $conteo)->with('status', 'Conteo presentado: otro Supervisor de la infraestructura lo aprueba.');
         }
 
         return redirect()->route('conteos-inventario.show', $conteo)->with('status', 'Cantidades guardadas.');

@@ -86,7 +86,7 @@
     @if($verCostos && ($solicitud->cotizaciones->isNotEmpty() || auth()->user()->can('cotizar', $solicitud)))
         <section class="panel mt-6 overflow-x-auto" aria-labelledby="cotizaciones-titulo">
             <h2 id="cotizaciones-titulo" class="text-lg font-semibold">Cotizaciones</h2>
-            <p class="ayuda">Desde {{ App\Support\Presupuestos\Dinero::formatear(config('compras.umbral_cotizaciones')) }} (moneda del presupuesto) la orden se adjudica a una cotización y se piden al menos {{ (int) config('compras.minimo_cotizaciones') }} vigentes (D-33, provisional).</p>
+            <p class="ayuda">Desde {{ App\Support\Presupuestos\Dinero::formatear(config('compras.umbral_cotizaciones')) }} (moneda del presupuesto) la orden se adjudica a una cotización y se piden al menos {{ (int) config('compras.minimo_cotizaciones') }} vigentes.</p>
             @if($solicitud->cotizaciones->isNotEmpty())
                 <table class="tabla mt-3">
                     <thead class="text-xs uppercase text-slate-500"><tr><th scope="col" class="py-2">Código</th><th scope="col">Proveedor</th><th scope="col">Validez</th><th scope="col" class="text-right">Plazo</th><th scope="col" class="text-right">Total</th><th scope="col">Estado</th><th scope="col"><span class="sr-only">Acciones</span></th></tr></thead>

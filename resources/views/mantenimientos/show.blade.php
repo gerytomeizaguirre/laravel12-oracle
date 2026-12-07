@@ -13,7 +13,13 @@
         <div class="flex flex-wrap items-center gap-3">
             @can('editar', $m)<a class="boton-secundario" href="{{ route('mantenimientos.edit', $m) }}" data-editar-mantenimiento><x-icono nombre="editar" />Editar</a>@endcan
             @can('update', $m)<button type="button" class="boton-secundario" data-abrir-modal="modal-responsable"><x-icono nombre="usuarios" />Asignar responsable</button>@endcan
-            @can('ejecutar', $m)<button type="button" class="boton" data-abrir-modal="modal-estado">Cambiar estado</button>@endcan
+            {{-- Solo los cambios que la cuenta puede hacer: el Operador no aprueba ni cancela (ajuste del asesor, punto 22). --}}
+            @php($estadosPermitidos = collect($m->estado->siguientes())->filter(fn ($e) => match ($e) {
+                App\Enums\EstadoMantenimiento::Cancelado => auth()->user()->can('cancelar', $m),
+                App\Enums\EstadoMantenimiento::Aprobado => auth()->user()->can('update', $m),
+                default => auth()->user()->can('ejecutar', $m),
+            })->values())
+            @if($estadosPermitidos->isNotEmpty())<button type="button" class="boton" data-abrir-modal="modal-estado">Cambiar estado</button>@endif
             @can('delete', $m)<button type="button" class="boton-secundario border-red-200 text-red-700 hover:bg-red-50" data-abrir-modal="modal-eliminar"><x-icono nombre="papelera" />Eliminar</button>@endcan
             @can('restore', $m)<form method="POST" action="{{ route('mantenimientos.restore', $m) }}">@csrf @method('PATCH')<button class="boton" type="submit">Restaurar</button></form>@endcan
         </div>
@@ -55,8 +61,8 @@
             <dl class="mt-4 grid gap-4 text-sm sm:grid-cols-3">
                 <div><dt class="text-xs font-semibold uppercase text-slate-500">Activo</dt><dd class="mt-1"><a class="enlace" href="{{ route('activos.show', $m->activo) }}">{{ $m->activo->codigo }} · {{ $m->activo->nombre }}</a></dd></div>
                 <div><dt class="text-xs font-semibold uppercase text-slate-500">Infraestructura</dt><dd class="mt-1">{{ $m->activo->infraestructura?->nombre ?? '—' }}</dd></div>
-                <div><dt class="text-xs font-semibold uppercase text-slate-500">Supervisor</dt><dd class="mt-1">{{ $m->supervisor?->name }}</dd></div>
-                <div><dt class="text-xs font-semibold uppercase text-slate-500">Responsable</dt><dd class="mt-1" data-responsable>{{ $m->responsable?->name ?? 'Sin asignar' }}</dd></div>
+                <div><dt class="text-xs font-semibold uppercase text-slate-500">Programado por</dt><dd class="mt-1">{{ $m->supervisor?->name }}</dd></div>
+                <div><dt class="text-xs font-semibold uppercase text-slate-500">Supervisor encargado</dt><dd class="mt-1" data-responsable>{{ $m->responsable?->name ?? 'Sin asignar' }}</dd></div>
                 <div><dt class="text-xs font-semibold uppercase text-slate-500">Fecha programada</dt><dd class="mt-1">{{ $m->fecha_programada->format('d/m/Y') }}</dd></div>
                 <div><dt class="text-xs font-semibold uppercase text-slate-500">Inicio / fin de ejecución</dt><dd class="mt-1">{{ $m->iniciado_at?->timezone(App\Support\Zona::ZONA)->format('d/m/Y H:i') ?? '—' }} / {{ $m->finalizado_at?->timezone(App\Support\Zona::ZONA)->format('d/m/Y H:i') ?? '—' }}</dd></div>
                 <div class="sm:col-span-2"><dt class="text-xs font-semibold uppercase text-slate-500">Recursos utilizados</dt><dd class="mt-1 whitespace-pre-line">{{ $m->recursos_utilizados ?? '—' }}</dd></div>
@@ -136,7 +142,7 @@
         <h2 id="historial-titulo" class="text-lg font-semibold">Historial de ejecución</h2>
         <ol class="mt-4 space-y-3 border-l-2 border-slate-200 pl-4 text-sm" data-historial>
             @foreach($m->eventos as $e)
-                <li><p class="font-medium">{{ str_replace(['mantenimiento.', 'tarea.', 'presupuesto.', '_'], ['', 'Tarea ', 'Presupuesto: ', ' '], $e->accion) }}</p>
+                <li><p class="font-medium">{{ $e->etiqueta() }}</p>
                     <p class="text-slate-600">{{ $e->detalle }}</p>
                     <p class="text-xs text-slate-500">{{ $e->usuario?->name ?? 'Sistema' }} · {{ $e->created_at->timezone(App\Support\Zona::ZONA)->format('d/m/Y H:i') }}</p></li>
             @endforeach
@@ -182,18 +188,17 @@
             </form>
         </x-modal>
     @endcan
-    @can('ejecutar', $m)
+    @if($estadosPermitidos->isNotEmpty())
         <x-modal id="modal-estado" titulo="Cambiar estado" :abrir="$errors->getBag('estado')->any()">
             <form method="POST" action="{{ route('mantenimientos.estado', $m) }}" class="space-y-4">
                 @csrf @method('PATCH')
-                @if($m->estado->siguientes() === [])<p class="text-sm text-slate-600">No hay cambios de estado disponibles.</p>@endif
-                <select name="estado" class="campo" aria-label="Nuevo estado">@foreach($m->estado->siguientes() as $e)<option value="{{ $e->value }}">{{ $e->etiqueta() }}</option>@endforeach</select>
-                <div><label for="estado-comentario" class="mb-2 block text-sm font-medium">Comentario (obligatorio para cancelar)</label>
+                <select name="estado" class="campo" aria-label="Nuevo estado">@foreach($estadosPermitidos as $e)<option value="{{ $e->value }}">{{ $e->etiqueta() }}</option>@endforeach</select>
+                <div><label for="estado-comentario" class="mb-2 block text-sm font-medium">Comentario{{ $estadosPermitidos->contains(App\Enums\EstadoMantenimiento::Cancelado) ? ' (obligatorio para cancelar)' : ' (opcional)' }}</label>
                     <textarea id="estado-comentario" name="comentario" rows="3" maxlength="1000" class="campo"></textarea></div>
                 <div class="flex justify-end gap-3"><button type="button" class="enlace" data-cerrar-modal>Cancelar</button><button class="boton" type="submit">Guardar</button></div>
             </form>
         </x-modal>
-    @endcan
+    @endif
     @can('delete', $m)
         <x-modal id="modal-eliminar" titulo="Eliminar mantenimiento" :abrir="$errors->getBag('eliminar')->any() || request('accion') === 'eliminar'">
             <form method="POST" action="{{ route('mantenimientos.destroy', $m) }}" class="space-y-4">

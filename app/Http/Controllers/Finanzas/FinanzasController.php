@@ -4,7 +4,6 @@ namespace App\Http\Controllers\Finanzas;
 
 use App\Actions\Finanzas\GestionFinanzas;
 use App\Enums\EstadoInfraestructura;
-use App\Enums\Rol;
 use App\Http\Controllers\Controller;
 use App\Models\AsignacionPresupuestoInfraestructura;
 use App\Models\InfraestructuraCritica;
@@ -12,6 +11,7 @@ use App\Models\PresupuestoAnual;
 use App\Models\ReasignacionPresupuesto;
 use App\Queries\Finanzas\EstadoCuentaInfraestructura;
 use App\Support\Organizacion\AlcanceInfraestructura;
+use App\Support\Zona;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -27,7 +27,10 @@ class FinanzasController extends Controller
         Gate::authorize('finanzas.ver');
         $actor = $request->user();
         $presupuestos = PresupuestoAnual::query()->with('moneda')->orderByDesc('anio')->get();
-        $presupuesto = $presupuestos->firstWhere('id', $request->integer('presupuesto')) ?? $presupuestos->first();
+        // Por defecto, el ejercicio del año en curso (no el más reciente: puede existir ya el del año próximo).
+        $anioActual = (int) now(Zona::ZONA)->year;
+        $presupuesto = $presupuestos->firstWhere('id', $request->integer('presupuesto'))
+            ?? $presupuestos->firstWhere('anio', $anioActual) ?? $presupuestos->first();
         $todas = $actor->can('finanzas.gestionar');
         $infraestructuras = InfraestructuraCritica::query()->where('estado', '!=', EstadoInfraestructura::DadaDeBaja->value)
             ->when(! $todas, fn ($q) => $q->whereIn('id', app(AlcanceInfraestructura::class)->gestionadas($actor) ?: [0]))

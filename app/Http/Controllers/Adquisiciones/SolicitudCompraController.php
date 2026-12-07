@@ -4,7 +4,9 @@ namespace App\Http\Controllers\Adquisiciones;
 
 use App\Actions\Adquisiciones\GestionCompras;
 use App\Enums\EstadoSolicitudCompra;
+use App\Enums\Rol;
 use App\Http\Controllers\Controller;
+use App\Models\InfraestructuraCritica;
 use App\Models\Mantenimiento;
 use App\Models\Material;
 use App\Models\Proveedor;
@@ -54,7 +56,7 @@ class SolicitudCompraController extends Controller
         $origen = $this->origenSolicitado($request);
         if ($origen === null) {
             // Sin origen: se elige el mantenimiento o ticket abierto (o, el Supervisor, la reposición de una de sus infraestructuras).
-            $esSupervisor = $request->user()->rolDefinido() === \App\Enums\Rol::Supervisor;
+            $esSupervisor = $request->user()->rolDefinido() === Rol::Supervisor;
             $deTrabajo = $esSupervisor ? app(AlcanceInfraestructura::class)->gestionadas($request->user()) : app(AlcanceInfraestructura::class)->deTrabajo($request->user());
 
             return view('solicitudes-compra.elegir-origen', [
@@ -64,7 +66,7 @@ class SolicitudCompraController extends Controller
                     ->orderBy('fecha_programada')->limit(50)->get(['id', 'codigo', 'nombre', 'estado', 'fecha_programada', 'activo_id']),
                 'tickets' => Ticket::query()->visiblePara($request->user())->whereIn('infraestructura_id', $deTrabajo)
                     ->whereNotIn('estado', ['resuelto', 'cerrado', 'descartado'])->orderByDesc('id')->limit(50)->get(['id', 'codigo', 'titulo', 'estado']),
-                'reposiciones' => $esSupervisor ? \App\Models\InfraestructuraCritica::query()->whereKey($deTrabajo)->orderBy('codigo')->get(['id', 'codigo', 'nombre']) : collect(),
+                'reposiciones' => $esSupervisor ? InfraestructuraCritica::query()->whereKey($deTrabajo)->orderBy('codigo')->get(['id', 'codigo', 'nombre']) : collect(),
             ]);
         }
         $solicitud = (new SolicitudCompra)->forceFill(['infraestructura_id' => $origen['infraestructura_id'], 'justificacion' => $origen['justificacion']]);
@@ -76,10 +78,10 @@ class SolicitudCompraController extends Controller
     private function origenSolicitado(Request $request): ?array
     {
         $alcance = app(AlcanceInfraestructura::class);
-        $esSupervisor = $request->user()->rolDefinido() === \App\Enums\Rol::Supervisor;
+        $esSupervisor = $request->user()->rolDefinido() === Rol::Supervisor;
         $reposicion = filter_var($request->query('reposicion'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
         if ($esSupervisor && $reposicion && in_array($reposicion, $alcance->gestionadas($request->user()), true)) {
-            $infra = \App\Models\InfraestructuraCritica::query()->findOrFail($reposicion);
+            $infra = InfraestructuraCritica::query()->findOrFail($reposicion);
 
             return ['tipo' => 'reposicion', 'id' => $infra->id, 'etiqueta' => 'Reposición de inventario · '.$infra->codigo.' · '.$infra->nombre,
                 'infraestructura_id' => $infra->id, 'justificacion' => 'Reposición de inventario de '.$infra->codigo.'.'];
@@ -108,7 +110,12 @@ class SolicitudCompraController extends Controller
     {
         $solicitud = $compras->solicitar($request->user(), $request->only(['justificacion', 'lineas', 'token_envio', 'origen_tipo', 'origen_id']));
 
-        return redirect()->route('solicitudes-compra.show', $solicitud)->with('status', "Solicitud {$solicitud->codigo} enviada para aprobación.");
+        // La que crea el Supervisor de la infraestructura queda aprobada de una vez (ajuste del asesor).
+        $mensaje = $solicitud->estado === EstadoSolicitudCompra::Aprobada
+            ? "Solicitud {$solicitud->codigo} registrada y aprobada. Ya puedes emitir la orden de compra."
+            : "Solicitud {$solicitud->codigo} enviada al Supervisor para su aprobación.";
+
+        return redirect()->route('solicitudes-compra.show', $solicitud)->with('status', $mensaje);
     }
 
     public function show(Request $request, SolicitudCompra $solicitud): View

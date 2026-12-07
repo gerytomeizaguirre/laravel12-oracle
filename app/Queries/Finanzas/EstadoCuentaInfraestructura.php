@@ -45,11 +45,16 @@ class EstadoCuentaInfraestructura
             'ingresos' => $ingresos, 'disponible' => $asignado + $reasignado + $ingresos - $comprometido - $ejecutado];
     }
 
-    /** ¿El Administrador asignó presupuesto a la infraestructura en este ejercicio? */
+    /**
+     * ¿La infraestructura tiene presupuesto en este ejercicio? Por asignación del Administrador o por una reasignación
+     * ejecutada a su favor (antes solo contaba la asignación y una infraestructura financiada por reasignación no podía comprar).
+     */
     public function tieneAsignacion(PresupuestoAnual $presupuesto, int $infraestructuraId): bool
     {
         return AsignacionPresupuestoInfraestructura::query()->where('presupuesto_anual_id', $presupuesto->id)
-            ->where('infraestructura_id', $infraestructuraId)->exists();
+            ->where('infraestructura_id', $infraestructuraId)->exists()
+            || ReasignacionPresupuesto::query()->where('presupuesto_anual_id', $presupuesto->id)
+                ->where('estado', EstadoReasignacion::Ejecutada->value)->where('destino_infraestructura_id', $infraestructuraId)->exists();
     }
 
     /** Presupuesto institucional sin distribuir (centavos). */

@@ -35,7 +35,7 @@
                     <form method="POST" action="{{ route('reportes-qr.correctivo', $r) }}" class="space-y-3">
                         @csrf
                         <h2 class="font-semibold">Crear mantenimiento correctivo</h2>
-                        <select name="responsable_id" class="campo" aria-label="Supervisor encargado">@foreach($operadores as $o)<option value="{{ $o->id }}">{{ $o->name }} · {{ $o->rolDefinido()?->etiqueta() }}</option>@endforeach</select>
+                        <select name="responsable_id" class="campo" aria-label="Supervisor encargado"><option value="">Yo (quien lo crea)</option>@foreach($operadores->where('id', '!=', auth()->id()) as $o)<option value="{{ $o->id }}">{{ $o->name }} · {{ $o->rolDefinido()?->etiqueta() }}</option>@endforeach</select>
                         @if($operadores->isEmpty())<p class="text-sm text-amber-700">La infraestructura no tiene Supervisores asignados.</p>@endif
                         @error('responsable_id', 'correctivo')<p class="text-sm text-red-700" role="alert">{{ $message }}</p>@enderror
                         @error('responsable_id')<p class="text-sm text-red-700" role="alert">{{ $message }}</p>@enderror
@@ -54,7 +54,7 @@
                     <p class="text-sm text-slate-500">Sin acciones pendientes.</p>
                 @endif
             @else
-                <p class="text-sm text-slate-500">Consulta: la atención corresponde al Supervisor del área del activo.</p>
+                <p class="text-sm text-slate-500">Consulta: la atención corresponde a los Supervisores de la infraestructura del activo.</p>
             @endcan
         </section>
     </div>

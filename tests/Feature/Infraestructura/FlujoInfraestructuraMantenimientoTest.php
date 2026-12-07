@@ -371,7 +371,7 @@ class FlujoInfraestructuraMantenimientoTest extends TestCase
         $this->actingAs($this->supervisor)->get(route('reportes-qr.index'))->assertOk()->assertSee($reporte->codigo);
         // Fase 1, Paso 2 (D): la ficha muestra al Supervisor de la infraestructura las acciones de cada etapa.
         $this->actingAs($this->supervisor)->get(route('reportes-qr.show', $reporte))->assertOk()->assertSee('Registrar decisión')
-            ->assertDontSee('la atención corresponde al Supervisor del área');
+            ->assertDontSee('la atención corresponde a los Supervisores de la infraestructura');
         $this->actingAs($this->ajeno)->get(route('reportes-qr.show', $reporte))->assertForbidden();
         $this->actingAs($this->supervisor)->patch(route('reportes-qr.decidir', $reporte), ['decision' => 'aceptado'])->assertSessionHasNoErrors();
         $this->actingAs($this->supervisor)->get(route('reportes-qr.show', $reporte))->assertOk()->assertSee('Crear correctivo y asignar');

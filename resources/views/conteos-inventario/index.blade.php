@@ -3,7 +3,7 @@
         <div>
             <p class="antetitulo">Gestión de inventario</p>
             <h1 class="titulo-pagina">Conteos físicos</h1>
-            <p class="mt-2 text-sm text-slate-500">Toma de inventario por área o almacén: se cuenta, se presenta y otra persona a cargo del área aprueba los ajustes.</p>
+            <p class="mt-2 text-sm text-slate-500">Toma de inventario por infraestructura o almacén: se cuenta, se presenta y otro Supervisor de la infraestructura aprueba los ajustes.</p>
         </div>
         @can('create', App\Models\ConteoInventario::class)<a href="{{ route('conteos-inventario.create') }}" class="boton"><x-icono nombre="mas" />Abrir conteo</a>@endcan
     </div>
@@ -18,7 +18,7 @@
     <div class="panel overflow-x-auto">
         <table class="tabla">
             <caption class="sr-only">Conteos físicos en tu alcance</caption>
-            <thead class="text-xs uppercase text-slate-500"><tr><th scope="col" class="py-2">Código</th><th scope="col">Área / almacén</th><th scope="col" class="text-right">Materiales</th><th scope="col">Abrió</th><th scope="col">Estado</th></tr></thead>
+            <thead class="text-xs uppercase text-slate-500"><tr><th scope="col" class="py-2">Código</th><th scope="col">Infraestructura / almacén</th><th scope="col" class="text-right">Materiales</th><th scope="col">Abrió</th><th scope="col">Estado</th></tr></thead>
             <tbody class="divide-y divide-slate-100">
             @forelse($conteos as $c)
                 <tr>

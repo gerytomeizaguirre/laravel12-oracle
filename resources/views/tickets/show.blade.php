@@ -38,7 +38,7 @@
                     <h3 class="text-sm font-semibold">Generar el correctivo</h3>
                     <div><label for="fecha_programada" class="mb-1 block text-sm font-medium">Fecha programada</label><input id="fecha_programada" type="date" name="fecha_programada" value="{{ old('fecha_programada', App\Support\Zona::hoy()) }}" required class="campo"></div>
                     <div><label for="prioridad" class="mb-1 block text-sm font-medium">Prioridad</label><select id="prioridad" name="prioridad" class="campo"><option value="">Sin prioridad</option>@foreach($prioridades as $p)<option value="{{ $p->value }}" @selected(old('prioridad') === $p->value)>{{ $p->etiqueta() }}</option>@endforeach</select></div>
-                    <div><label for="responsable_id" class="mb-1 block text-sm font-medium">Responsable (opcional)</label><select id="responsable_id" name="responsable_id" class="campo"><option value="">Asignar después</option>@foreach($operadores as $o)<option value="{{ $o->id }}" @selected((int) old('responsable_id') === $o->id)>{{ $o->name }}</option>@endforeach</select></div>
+                    <div><label for="responsable_id" class="mb-1 block text-sm font-medium">Supervisor encargado</label><select id="responsable_id" name="responsable_id" class="campo"><option value="">Yo (quien lo genera)</option>@foreach($encargados as $o)<option value="{{ $o->id }}" @selected((int) old('responsable_id') === $o->id)>{{ $o->name }}</option>@endforeach</select></div>
                     @foreach($errors->getBag('correctivo')->all() as $error)<p class="text-sm text-red-700">{{ $error }}</p>@endforeach
                     <button class="boton" type="submit">Generar correctivo</button>
                 </form>

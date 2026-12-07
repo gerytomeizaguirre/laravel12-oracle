@@ -75,7 +75,7 @@ class RevisionReportePublicoController extends Controller
     public function correctivo(Request $request, ReportePublico $reporte): RedirectResponse
     {
         $v = $request->validateWithBag('correctivo', [
-            'responsable_id' => ['required', 'integer', 'min:1'], 'fecha_programada' => ['required', 'date_format:Y-m-d'],
+            'responsable_id' => ['nullable', 'integer', 'min:1'], 'fecha_programada' => ['required', 'date_format:Y-m-d'],
         ]);
         $mantenimiento = $this->gestion->crearCorrectivo($request->user(), $reporte, $v);
 

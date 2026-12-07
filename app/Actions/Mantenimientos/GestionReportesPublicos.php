@@ -103,7 +103,7 @@ class GestionReportesPublicos
             $mantenimiento = $this->mantenimientos->crear($actor, [
                 'activo_id' => $actual->activo_id, 'tipo' => TipoMantenimiento::Correctivo->value,
                 'nombre' => 'Correctivo por reporte '.$actual->codigo, 'descripcion' => $actual->descripcion,
-                'fecha_programada' => $datos['fecha_programada'], 'responsable_id' => $datos['responsable_id'],
+                'fecha_programada' => $datos['fecha_programada'], 'responsable_id' => $datos['responsable_id'] ?? null,
                 'reporte_publico_id' => $actual->id,
             ]);
             $actual->forceFill(['mantenimiento_id' => $mantenimiento->id, 'estado' => EstadoReportePublico::EnAtencion])->save();

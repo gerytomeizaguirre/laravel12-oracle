@@ -38,7 +38,7 @@
                     @csrf
                     <div><label for="dist-infra" class="mb-1 block text-sm font-medium">Infraestructura</label><select id="dist-infra" name="infraestructura_id" class="campo">@foreach($infraestructuras as $i)<option value="{{ $i->id }}">{{ $i->codigo }}</option>@endforeach</select></div>
                     <div><label for="dist-monto" class="mb-1 block text-sm font-medium">Monto asignado</label><input id="dist-monto" name="monto" inputmode="decimal" class="campo" required></div>
-                    <button class="boton" type="submit">Guardar distribución</button>
+                    <button class="boton" type="submit">Asignar del ejercicio {{ $presupuesto->anio }}</button>
                 </form>
             @endif
             @if($gestiona && $presupuesto->estado !== 'cerrado')
@@ -51,8 +51,8 @@
             @if($gestiona && $presupuesto->estado === 'abierto')
                 <form method="POST" action="{{ route('finanzas.proponer', $presupuesto) }}" class="mt-3 grid gap-2 md:grid-cols-5" data-proponer-reasignacion>
                     @csrf
-                    <div><label for="re-origen" class="mb-1 block text-sm font-medium">Origen</label><select id="re-origen" name="origen_infraestructura_id" class="campo">@foreach($infraestructuras as $i)<option value="{{ $i->id }}">{{ $i->codigo }}</option>@endforeach</select></div>
-                    <div><label for="re-destino" class="mb-1 block text-sm font-medium">Destino</label><select id="re-destino" name="destino_infraestructura_id" class="campo">@foreach($infraestructuras as $i)<option value="{{ $i->id }}">{{ $i->codigo }}</option>@endforeach</select></div>
+                    <div><label for="re-origen" class="mb-1 block text-sm font-medium">Origen</label><select id="re-origen" name="origen_infraestructura_id" class="campo min-w-48">@foreach($infraestructuras as $i)<option value="{{ $i->id }}">{{ $i->codigo }} · {{ $i->nombre }}</option>@endforeach</select></div>
+                    <div><label for="re-destino" class="mb-1 block text-sm font-medium">Destino</label><select id="re-destino" name="destino_infraestructura_id" class="campo min-w-48">@foreach($infraestructuras as $i)<option value="{{ $i->id }}">{{ $i->codigo }} · {{ $i->nombre }}</option>@endforeach</select></div>
                     <div><label for="re-monto" class="mb-1 block text-sm font-medium">Monto</label><input id="re-monto" name="monto" inputmode="decimal" class="campo" required></div>
                     <div class="md:col-span-2"><label for="re-motivo" class="mb-1 block text-sm font-medium">Motivo</label><input id="re-motivo" name="motivo" minlength="10" maxlength="1000" class="campo" required></div>
                     <div class="flex justify-end md:col-span-5"><button class="boton" type="submit">Proponer reasignación</button></div>
@@ -61,7 +61,7 @@
             <ul class="mt-4 divide-y divide-slate-100 text-sm">
                 @forelse($reasignaciones as $r)
                     <li class="py-3" data-reasignacion="{{ $r->estado->value }}">
-                        <p><span class="font-mono">{{ $r->codigo }}</span> · {{ $r->origen?->codigo }} → {{ $r->destino?->codigo }} · propuesto {{ $r->monto_propuesto }}@if($r->monto_aprobado !== null) · aprobado {{ $r->monto_aprobado }}@endif · <strong>{{ $r->estado->etiqueta() }}</strong></p>
+                        <p><span class="font-mono">{{ $r->codigo }}</span> · {{ $r->origen?->codigo }} → {{ $r->destino?->codigo }} · propuesto {{ $fmt(App\Models\PresupuestoAnual::centavos($r->monto_propuesto)) }}@if($r->monto_aprobado !== null) · aprobado {{ $fmt(App\Models\PresupuestoAnual::centavos($r->monto_aprobado)) }}@endif · <strong>{{ $r->estado->etiqueta() }}</strong></p>
                         <p class="text-slate-600">{{ $r->motivo }}@if($r->motivo_decision) · Decisión: {{ $r->motivo_decision }}@endif</p>
                         @if($r->estado === App\Enums\EstadoReasignacion::Propuesta)
                             @can('finanzas.decidirReasignacion', $r)

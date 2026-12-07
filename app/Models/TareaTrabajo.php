@@ -67,7 +67,8 @@ class TareaTrabajo extends Model
 
     public function atrasada(): bool
     {
-        return $this->estado !== EstadoTareaTrabajo::Completada && $this->fecha_prevista->lt(now(Zona::ZONA)->startOfDay());
+        // Fecha civil contra fecha civil de Honduras: comparar instantes marcaba «atrasada» toda tarea de hoy (00:00 UTC < 06:00 UTC).
+        return $this->estado !== EstadoTareaTrabajo::Completada && $this->fecha_prevista->toDateString() < Zona::hoy();
     }
 
     /** Operadores adicionales de la tarea (el responsable es el principal). */

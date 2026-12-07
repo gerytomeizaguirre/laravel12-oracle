@@ -22,7 +22,7 @@
                     <div><dt class="text-xs uppercase tracking-wide text-slate-500">Cargo</dt><dd class="mt-1 break-words">{{ $usuario->cargo ?: 'Sin especificar' }}</dd></div>
                     <div><dt class="text-xs uppercase tracking-wide text-slate-500">Teléfono</dt><dd class="mt-1 break-words">{{ $usuario->telefono ?: 'Sin especificar' }}</dd></div>
                 </dl>
-                <p class="mt-5 text-xs leading-5 text-slate-500">Tu rol, tu área y el estado de tu cuenta son administrados por SIGO.</p>
+                <p class="mt-5 text-xs leading-5 text-slate-500">Tu rol, tus infraestructuras y el estado de tu cuenta son administrados por SIGO.</p>
             </div>
         </section>
         <div class="min-w-0 space-y-6">

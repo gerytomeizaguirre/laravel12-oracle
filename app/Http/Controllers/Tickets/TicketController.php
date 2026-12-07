@@ -5,7 +5,6 @@ namespace App\Http\Controllers\Tickets;
 use App\Actions\Tickets\GestionTickets;
 use App\Enums\EstadoTicket;
 use App\Enums\Prioridad;
-use App\Enums\Rol;
 use App\Enums\TipoTicket;
 use App\Http\Controllers\Controller;
 use App\Models\Activo;
@@ -81,7 +80,7 @@ class TicketController extends Controller
 
         return view('tickets.show', [
             'ticket' => $ticket, 'puedeDecidir' => $puedeDecidir, 'prioridades' => Prioridad::cases(),
-            'operadores' => $puedeDecidir ? $this->operadoresDe($ticket) : collect(),
+            'encargados' => $puedeDecidir ? $this->supervisoresDe($ticket, $request->user()) : collect(),
         ]);
     }
 
@@ -101,7 +100,7 @@ class TicketController extends Controller
         $mantenimiento = $this->gestion->generarCorrectivo($request->user(), $ticket, $v);
 
         return redirect()->route('mantenimientos.show', $mantenimiento)
-            ->with('status', 'Correctivo '.$mantenimiento->codigo.' generado desde el ticket '.$ticket->codigo.'. Define sus tareas y apruébalo.');
+            ->with('status', 'Correctivo '.$mantenimiento->codigo.' generado desde el ticket '.$ticket->codigo.'. Ya está aprobado: asigna sus tareas a los operadores.');
     }
 
     public function descartar(Request $request, Ticket $ticket): RedirectResponse
@@ -112,13 +111,13 @@ class TicketController extends Controller
         return back()->with('status', 'Ticket descartado.');
     }
 
-    /** Operadores que trabajan en la infraestructura del activo (asignados por el Administrador), para el responsable. */
-    private function operadoresDe(Ticket $ticket)
+    /** Otros Supervisores de la infraestructura del activo: el encargado del correctivo es siempre un Supervisor (ajuste del asesor). */
+    private function supervisoresDe(Ticket $ticket, User $actor)
     {
         $infraestructura = $ticket->activo?->infraestructura_id;
-        $alcance = app(AlcanceInfraestructura::class);
 
-        return User::query()->where('activo', true)->where('rol', Rol::Operador->value)->orderBy('name')->get(['id', 'name', 'rol', 'activo'])
-            ->filter(fn (User $u) => $infraestructura !== null && in_array((int) $infraestructura, $alcance->deTrabajo($u), true))->values();
+        return $infraestructura === null ? collect() : User::query()
+            ->whereKey(app(AlcanceInfraestructura::class)->idsSupervisores((int) $infraestructura, $actor))
+            ->where('activo', true)->orderBy('name')->get(['id', 'name']);
     }
 }

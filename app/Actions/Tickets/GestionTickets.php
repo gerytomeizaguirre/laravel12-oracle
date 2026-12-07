@@ -35,13 +35,17 @@ class GestionTickets
                 throw ValidationException::withMessages(['activo_id' => 'Elige un activo vigente de tu alcance.']);
             }
             $ticket = (new Ticket)->forceFill([
-                'codigo' => 'TCK-'.strtoupper((string) Str::ulid()), 'token_envio' => $datos['token_envio'],
+                'codigo' => 'TCK-TMP-'.strtoupper((string) Str::ulid()), 'token_envio' => $datos['token_envio'],
                 'tipo' => TipoTicket::from($datos['tipo']), 'titulo' => $datos['titulo'], 'descripcion' => $datos['descripcion'],
                 'activo_id' => $activo->id,
                 'infraestructura_id' => $activo->infraestructura_id, 'creado_por_id' => $actor->id,
                 'estado' => EstadoTicket::Registrado, 'version' => 1,
             ]);
             $ticket->save();
+            // Código corto y legible, como el resto (MNT-000123): se fija una sola vez, dentro de la misma transacción.
+            $codigo = sprintf('TCK-%06d', $ticket->id);
+            Ticket::query()->whereKey($ticket->id)->update(['codigo' => $codigo]);
+            $ticket->forceFill(['codigo' => $codigo])->syncOriginal();
             $this->auditoria->registrarTicket('ticket.creado', $ticket, $actor, ['codigo', 'tipo', 'titulo', 'descripcion', 'activo_id', 'infraestructura_id', 'estado'],
                 ['codigo' => $ticket->codigo, 'tipo' => $ticket->tipo->value, 'activo_id' => $activo->id,
                     'infraestructura_id' => $activo->infraestructura_id, 'estado' => $ticket->estado->value]);

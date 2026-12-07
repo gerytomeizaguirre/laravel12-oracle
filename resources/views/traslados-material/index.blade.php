@@ -5,7 +5,7 @@
         <h1 class="titulo-pagina flex flex-wrap items-center gap-3">Traslados
             @if($porRecibir > 0)<a href="{{ route('traslados-material.index', ['estado' => 'en_transito']) }}" class="rounded-full bg-amber-100 px-3 py-1 text-xs font-semibold uppercase tracking-wide text-amber-900">{{ $porRecibir }} por recibir</a>@endif
         </h1>
-        <p class="mt-2 text-sm text-slate-500">Se envían desde la ficha del material de origen y los recibe una persona a cargo del área de destino.</p>
+        <p class="mt-2 text-sm text-slate-500">Se envían desde la ficha del material de origen y los recibe un Supervisor de la infraestructura de destino.</p>
     </div>
     @include('materiales.partials.pestanas', ['activa' => 'traslados'])
     <x-avisos />

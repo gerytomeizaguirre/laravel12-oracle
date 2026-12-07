@@ -30,7 +30,7 @@
 
     @if($puedeRegistrar)
         @if($materiales['disponibles']->isEmpty() && $materiales['usados']->isEmpty())
-            <p class="mt-3 text-sm text-slate-500">No hay materiales con existencia en el área de este trabajo.</p>
+            <p class="mt-3 text-sm text-slate-500">No hay materiales con existencia en la infraestructura de este trabajo.</p>
         @else
             <div class="mt-5 grid gap-6 md:grid-cols-2">
                 @if($materiales['disponibles']->isNotEmpty())

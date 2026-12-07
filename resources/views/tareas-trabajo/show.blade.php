@@ -42,7 +42,7 @@
             <ol class="mt-3 space-y-2 text-sm">
                 @foreach($eventos as $evento)
                     <li class="rounded-lg border border-slate-100 p-3"><span class="font-semibold">{{ $evento->usuario?->name ?? 'Sistema' }}</span> · {{ $evento->created_at->timezone(App\Support\Zona::ZONA)->format('d/m/Y H:i') }}
-                        <span class="block text-slate-600">{{ str_replace('tarea.', '', $evento->accion) }}{{ $evento->detalle ? ': '.$evento->detalle : '' }}</span></li>
+                        <span class="block text-slate-600">{{ $evento->etiqueta() }}{{ $evento->detalle ? ': '.$evento->detalle : '' }}</span></li>
                 @endforeach
             </ol>
         @endif

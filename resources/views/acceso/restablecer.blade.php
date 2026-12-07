@@ -2,7 +2,7 @@
     <p class="mb-3 text-xs font-semibold uppercase tracking-widest text-blue-700">Paso 02 · Nuevo acceso</p>
     <h1 id="titulo" class="text-2xl font-bold tracking-tight">Establecer nueva contraseña</h1>
     <p class="mb-6 mt-2 text-sm leading-6 text-slate-600">Elige una contraseña personal que no utilices en otros servicios.</p>
-    <x-avisos />
+    <x-avisos mensaje="Revisa los datos señalados e inténtalo de nuevo." />
     <form method="POST" action="{{ route('password.update') }}" class="space-y-5">
         @csrf
         <input type="hidden" name="token" value="{{ $token }}">

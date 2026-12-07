@@ -3,7 +3,7 @@
     <div class="mb-6">
         <p class="antetitulo">Equipos de campo · <a class="enlace" href="{{ route('mi-jornada') }}">Mi jornada</a></p>
         <h1 class="titulo-pagina">Tiempos registrados</h1>
-        <p class="mt-2 text-sm text-slate-500">Tramos de trabajo registrados con el cronómetro: los tuyos y los del trabajo que puedes consultar. No se editan; un error lo anula un supervisor del área con motivo.</p>
+        <p class="mt-2 text-sm text-slate-500">Tramos de trabajo registrados con el cronómetro: los tuyos y los del trabajo que puedes consultar. No se editan; un error lo anula un Supervisor de la infraestructura con motivo.</p>
     </div>
     <x-avisos />
     <form method="GET" action="{{ route('registros-tiempo.index') }}" class="panel mb-6 grid gap-4 md:grid-cols-5" aria-label="Filtrar tiempos">

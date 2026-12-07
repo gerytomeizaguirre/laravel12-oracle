@@ -12,7 +12,7 @@
         @error('token_envio')<p class="error-campo md:col-span-2" role="alert">{{ $message }}</p>@enderror
         <fieldset class="md:col-span-2" aria-describedby="cotizacion-ayuda">
             <legend class="mb-2 text-sm font-medium">Adjudicación</legend>
-            <p id="cotizacion-ayuda" class="ayuda mb-2">Al adjudicar una cotización, el proveedor y los precios son los de la cotización. Desde {{ $C::formatear($umbral) }} es obligatorio adjudicar y debe haber al menos {{ $minimoCotizaciones }} cotizaciones vigentes (D-33, provisional).</p>
+            <p id="cotizacion-ayuda" class="ayuda mb-2">Al adjudicar una cotización, el proveedor y los precios son los de la cotización. Desde {{ $C::formatear($umbral) }} es obligatorio adjudicar y debe haber al menos {{ $minimoCotizaciones }} cotizaciones vigentes.</p>
             @error('cotizacion_id')<p class="error-campo mb-2" role="alert">{{ $message }}</p>@enderror
             <div class="grid gap-2">
                 <label class="flex items-center gap-2 text-sm"><input type="radio" name="cotizacion_id" value="" @checked(old('cotizacion_id', '') === '')> Sin cotización: proveedor y precios abajo</label>

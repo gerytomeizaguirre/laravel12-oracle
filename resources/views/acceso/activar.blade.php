@@ -2,7 +2,7 @@
     <p class="mb-3 text-xs font-semibold uppercase tracking-widest text-blue-700">Bienvenida · Primer acceso</p>
     <h1 id="titulo" class="text-2xl font-bold tracking-tight">Establece tu contraseña</h1>
     <p class="mb-6 mt-2 text-sm leading-6 text-slate-600">Un administrador creó tu cuenta en SIGO. Define una contraseña personal para activar tu acceso.</p>
-    <x-avisos />
+    <x-avisos mensaje="Revisa los datos señalados e inténtalo de nuevo." />
     <form method="POST" action="{{ route('invitacion.store') }}" class="space-y-5">
         @csrf
         <input type="hidden" name="token" value="{{ $token }}">

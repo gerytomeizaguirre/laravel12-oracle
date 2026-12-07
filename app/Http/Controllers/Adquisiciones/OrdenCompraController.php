@@ -64,7 +64,7 @@ class OrdenCompraController extends Controller
         // GestionCompras reautoriza con la fila bloqueada; sin autorización previa, un reenvío devuelve la orden ya emitida.
         $orden = $compras->emitirOrden($request->user(), $solicitud, $request->only(['proveedor_id', 'cotizacion_id', 'motivo_adjudicacion', 'fecha_entrega', 'condiciones', 'precios', 'token_envio']));
 
-        return redirect()->route('ordenes-compra.show', $orden)->with('status', "Orden de compra {$orden->codigo} emitida y comprometida en el presupuesto del área.");
+        return redirect()->route('ordenes-compra.show', $orden)->with('status', "Orden de compra {$orden->codigo} emitida y comprometida en el presupuesto de la infraestructura.");
     }
 
     public function show(Request $request, OrdenCompra $orden): View
@@ -103,7 +103,7 @@ class OrdenCompraController extends Controller
             throw $e->errorBag('finalizar');
         }
 
-        return redirect()->route('ordenes-compra.show', $orden)->with('status', $accion === 'cerrar' ? 'Orden cerrada por lo recibido; el saldo no ejecutado volvió al presupuesto del área.'
+        return redirect()->route('ordenes-compra.show', $orden)->with('status', $accion === 'cerrar' ? 'Orden cerrada por lo recibido; el saldo no ejecutado volvió al presupuesto de la infraestructura.'
             : 'Orden anulada; el compromiso se liberó y la solicitud vuelve a estar aprobada.');
     }
 }

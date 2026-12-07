@@ -32,7 +32,7 @@
     </nav>
     <x-avisos />
     @if($sinPlan)
-        <p class="alerta alerta-aviso" data-sin-plan>Sin plan preventivo: no tiene mantenimientos preventivos programados ni en ejecución.</p>
+        <p class="alerta alerta-aviso" data-sin-plan>Sin plan preventivo: no tiene un mantenimiento preventivo vigente (programado, en ejecución o en revisión). Programa uno desde Mantenimientos.</p>
     @endif
     @unless($activo->activo)
         <p class="mb-5 rounded-xl bg-slate-100 p-4 text-sm text-slate-800">Activo inactivo en el catálogo: no estará disponible para nuevos trabajos. Su ficha e historial se conservan.</p>
