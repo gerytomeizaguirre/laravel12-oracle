@@ -207,11 +207,12 @@ class AdquisicionesEtapa1Test extends TestCase
 
     public function test_solo_el_supervisor_en_funciones_decide_emite_y_recibe(): void
     {
-        $this->como($this->laura)->post(route('solicitudes-compra.store'), [
+        // Un Supervisor de otra infraestructura no compra para un trabajo ajeno.
+        $this->como($this->carlos)->post(route('solicitudes-compra.store'), [
             'origen_tipo' => 'mantenimiento', 'origen_id' => $this->mantenimiento->id,
-            'justificacion' => 'Intento de solicitud de la supervisora', 'lineas' => [['material_id' => $this->filtro->id, 'cantidad' => '1']],
+            'justificacion' => 'Intento de solicitud de otro supervisor', 'lineas' => [['material_id' => $this->filtro->id, 'cantidad' => '1']],
             'token_envio' => (string) Str::uuid(),
-        ])->assertForbidden();
+        ])->assertSessionHasErrors('origen_id');
         $s = $this->solicitar($this->operador);
         $this->como($this->operador)->post(route('solicitudes-compra.decidir', $s), ['decision' => 'aprobar'])->assertForbidden();
         $this->como($this->ajeno)->post(route('solicitudes-compra.decidir', $s), ['decision' => 'aprobar'])->assertForbidden();
@@ -376,6 +377,25 @@ class AdquisicionesEtapa1Test extends TestCase
         $this->assertSame(1, \App\Models\PagoCompra::query()->count());
     }
 
+    /** Ajuste del asesor: el Supervisor compra directamente (reposición o para un trabajo) y su compra queda aprobada. */
+    public function test_el_supervisor_compra_directamente_y_queda_aprobada(): void
+    {
+        $this->como($this->laura)->get(route('solicitudes-compra.create'))->assertOk()->assertSee('data-reposicion', false);
+        $this->como($this->laura)->get(route('solicitudes-compra.create', ['reposicion' => $this->infra->id]))->assertOk()
+            ->assertSee('Reposición de inventario');
+        // Reposición de una infraestructura ajena: no.
+        $this->como($this->laura)->post(route('solicitudes-compra.store'), ['origen_tipo' => 'reposicion', 'origen_id' => $this->otraInfra->id,
+            'justificacion' => 'Reponer filtros de la otra planta.', 'lineas' => [['material_id' => $this->filtro->id, 'cantidad' => '5']],
+            'token_envio' => (string) Str::uuid()])->assertSessionHasErrors('origen_id');
+        $s = $this->solicitar($this->laura, ['origen_tipo' => 'reposicion', 'origen_id' => $this->infra->id, 'justificacion' => 'Reponer existencia de filtros.']);
+        $this->assertSame([EstadoSolicitudCompra::Aprobada, $this->laura->id], [$s->estado, (int) $s->decidida_por_id]);
+        $this->assertSame(0, \Illuminate\Support\Facades\DB::table('origenes_solicitud_compra')->where('solicitud_compra_id', $s->id)->count());
+        // Puede emitir la orden de su propia compra.
+        $this->emitir($s, $this->laura)->assertSessionHasNoErrors();
+        // La del Operador sigue esperando la decisión del Supervisor.
+        $this->assertSame(EstadoSolicitudCompra::Enviada, $this->solicitar($this->operador)->estado);
+    }
+
     public function test_nueva_solicitud_sin_origen_permite_elegir_el_trabajo(): void
     {
         $this->como($this->operador)->get(route('solicitudes-compra.create'))->assertOk()
@@ -383,7 +403,7 @@ class AdquisicionesEtapa1Test extends TestCase
             ->assertSee(route('solicitudes-compra.create', ['mantenimiento' => $this->mantenimiento->id]), false);
         $this->como($this->operador)->get(route('solicitudes-compra.create', ['mantenimiento' => $this->mantenimiento->id]))->assertOk()
             ->assertSee('Para el mantenimiento '.$this->mantenimiento->codigo, false);
-        $this->como($this->laura)->get(route('solicitudes-compra.create'))->assertForbidden();
+        $this->como($this->admin)->get(route('solicitudes-compra.create'))->assertForbidden();
     }
 
     public function test_menu_muestra_compras_en_adquisiciones(): void

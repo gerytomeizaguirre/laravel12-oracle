@@ -53,8 +53,9 @@ class SolicitudCompraController extends Controller
         // Versión reducida: la compra se pide desde un trabajo (ticket o mantenimiento), que fija la infraestructura.
         $origen = $this->origenSolicitado($request);
         if ($origen === null) {
-            // Sin origen: se elige el mantenimiento o ticket abierto de una infraestructura donde trabaja el operador.
-            $deTrabajo = app(AlcanceInfraestructura::class)->deTrabajo($request->user());
+            // Sin origen: se elige el mantenimiento o ticket abierto (o, el Supervisor, la reposición de una de sus infraestructuras).
+            $esSupervisor = $request->user()->rolDefinido() === \App\Enums\Rol::Supervisor;
+            $deTrabajo = $esSupervisor ? app(AlcanceInfraestructura::class)->gestionadas($request->user()) : app(AlcanceInfraestructura::class)->deTrabajo($request->user());
 
             return view('solicitudes-compra.elegir-origen', [
                 'mantenimientos' => Mantenimiento::query()->visiblePara($request->user())
@@ -63,6 +64,7 @@ class SolicitudCompraController extends Controller
                     ->orderBy('fecha_programada')->limit(50)->get(['id', 'codigo', 'nombre', 'estado', 'fecha_programada', 'activo_id']),
                 'tickets' => Ticket::query()->visiblePara($request->user())->whereIn('infraestructura_id', $deTrabajo)
                     ->whereNotIn('estado', ['resuelto', 'cerrado', 'descartado'])->orderByDesc('id')->limit(50)->get(['id', 'codigo', 'titulo', 'estado']),
+                'reposiciones' => $esSupervisor ? \App\Models\InfraestructuraCritica::query()->whereKey($deTrabajo)->orderBy('codigo')->get(['id', 'codigo', 'nombre']) : collect(),
             ]);
         }
         $solicitud = (new SolicitudCompra)->forceFill(['infraestructura_id' => $origen['infraestructura_id'], 'justificacion' => $origen['justificacion']]);
@@ -73,11 +75,20 @@ class SolicitudCompraController extends Controller
     /** @return array{tipo: string, id: int, etiqueta: string, infraestructura_id: int, justificacion: string}|null */
     private function origenSolicitado(Request $request): ?array
     {
+        $alcance = app(AlcanceInfraestructura::class);
+        $esSupervisor = $request->user()->rolDefinido() === \App\Enums\Rol::Supervisor;
+        $reposicion = filter_var($request->query('reposicion'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+        if ($esSupervisor && $reposicion && in_array($reposicion, $alcance->gestionadas($request->user()), true)) {
+            $infra = \App\Models\InfraestructuraCritica::query()->findOrFail($reposicion);
+
+            return ['tipo' => 'reposicion', 'id' => $infra->id, 'etiqueta' => 'Reposición de inventario · '.$infra->codigo.' · '.$infra->nombre,
+                'infraestructura_id' => $infra->id, 'justificacion' => 'Reposición de inventario de '.$infra->codigo.'.'];
+        }
         $id = filter_var($request->query('ticket') ?? $request->query('mantenimiento'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
         if (! $id) {
             return null;
         }
-        $deTrabajo = app(AlcanceInfraestructura::class)->deTrabajo($request->user());
+        $deTrabajo = $esSupervisor ? $alcance->gestionadas($request->user()) : $alcance->deTrabajo($request->user());
         if ($request->query('ticket')) {
             $ticket = Ticket::query()->find($id);
 

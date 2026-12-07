@@ -10,6 +10,7 @@ use App\Actions\Seguridad\RegistrarAuditoria;
 use App\Enums\EstadoCotizacion;
 use App\Enums\EstadoOrdenCompra;
 use App\Enums\EstadoSolicitudCompra;
+use App\Enums\Rol;
 use App\Enums\TipoMovimientoPresupuesto;
 use App\Models\CotizacionCompra;
 use App\Models\InfraestructuraCritica;
@@ -79,13 +80,22 @@ class GestionCompras
             $solicitud->save();
             $solicitud->forceFill(['codigo' => sprintf('SC-%d-%06d', now(Zona::ZONA)->year, $solicitud->id)])->save();
             $this->guardarLineas($solicitud, $lineas);
-            // Compra pedida desde un ticket o un mantenimiento: vínculo en tabla aparte.
-            DB::table('origenes_solicitud_compra')->insert($origen + ['solicitud_compra_id' => $solicitud->id, 'created_at' => now()]);
+            // Compra pedida desde un ticket o un mantenimiento: vínculo en tabla aparte (la reposición no lo lleva).
+            if ($origen['ticket_id'] !== null || $origen['mantenimiento_id'] !== null) {
+                DB::table('origenes_solicitud_compra')->insert($origen + ['solicitud_compra_id' => $solicitud->id, 'created_at' => now()]);
+            }
+            // Ajuste del asesor: la compra que crea un Supervisor de la infraestructura queda aprobada de una vez.
+            $directa = SolicitudCompra::supervisa($actor, $infraestructuraId);
+            if ($directa) {
+                $solicitud->forceFill(['estado' => EstadoSolicitudCompra::Aprobada, 'decidida_por_id' => $actor->id, 'decidida_at' => now()])->save();
+            }
             $this->auditoria->registrarCompra('compra.solicitada', $solicitud, $actor, ['codigo', 'infraestructura_id', 'justificacion', 'lineas', 'estado', 'origen'], [
                 'codigo' => ['antes' => null, 'despues' => $solicitud->codigo], 'infraestructura_id' => ['antes' => null, 'despues' => $solicitud->infraestructura_id],
-                'estado' => ['antes' => null, 'despues' => 'enviada'],
+                'estado' => ['antes' => null, 'despues' => $solicitud->estado->value],
             ]);
-            $this->avisarSupervisores($solicitud, $actor);
+            if (! $directa) {
+                $this->avisarSupervisores($solicitud, $actor);
+            }
 
             return $solicitud;
         }));
@@ -507,13 +517,23 @@ class GestionCompras
     {
         $tipo = $datos['origen_tipo'] ?? null;
         $id = $this->id($datos['origen_id'] ?? null);
+        $alcance = app(AlcanceInfraestructura::class);
+        $esSupervisor = $actor->rolDefinido() === Rol::Supervisor;
+        $propias = $esSupervisor ? $alcance->gestionadas($actor) : $alcance->deTrabajo($actor);
+        if ($esSupervisor && $tipo === 'reposicion') {
+            if ($id === null || ! in_array($id, $propias, true)) {
+                throw ValidationException::withMessages(['origen_id' => 'Elige una de tus infraestructuras.']);
+            }
+
+            return [['ticket_id' => null, 'mantenimiento_id' => null], $id];
+        }
         [$modelo, $infraestructura] = match ($id === null ? null : $tipo) {
             'ticket' => [$t = Ticket::query()->find($id), $t?->infraestructura_id],
             'mantenimiento' => [$m = Mantenimiento::query()->with('activo:id,infraestructura_id')->find($id), $m?->activo?->infraestructura_id],
             default => [null, null],
         };
         if ($modelo === null || $infraestructura === null || ! Gate::forUser($actor)->allows('view', $modelo)
-            || ! in_array((int) $infraestructura, app(AlcanceInfraestructura::class)->deTrabajo($actor), true)) {
+            || ! in_array((int) $infraestructura, $propias, true)) {
             throw ValidationException::withMessages(['origen_id' => 'Solicita la compra desde un ticket o un mantenimiento de una infraestructura donde trabajas.']);
         }
 

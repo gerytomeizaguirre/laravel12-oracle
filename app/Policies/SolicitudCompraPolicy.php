@@ -34,8 +34,12 @@ class SolicitudCompraPolicy
     /** Solo el Operador, desde un trabajo de una infraestructura donde trabaja. */
     public function create(User $actor): bool
     {
-        return $actor->puedeAcceder() && $actor->rolDefinido() === Rol::Operador
-            && app(AlcanceInfraestructura::class)->deTrabajo($actor) !== [];
+        // Ajuste del asesor: el Operador la pide desde su trabajo y el Supervisor compra directamente para sus infraestructuras.
+        return $actor->puedeAcceder() && match ($actor->rolDefinido()) {
+            Rol::Operador => app(AlcanceInfraestructura::class)->deTrabajo($actor) !== [],
+            Rol::Supervisor => app(AlcanceInfraestructura::class)->gestionadas($actor) !== [],
+            default => false,
+        };
     }
 
     /** Corregir y reenviar, o cancelar: solo quien la solicitó, mientras no esté decidida. */
