@@ -71,19 +71,29 @@ return new class extends Migration
         DB::table('registros_tiempo')->whereNotNull('proyecto_id')->whereNull('mantenimiento_id')->whereNull('tarea_trabajo_id')->delete();
 
         // 3. Referencias de tablas vigentes a las tablas que se retiran.
+        // MySQL no deja quitar un índice que sostiene una clave foránea: primero las claves, luego índices y columnas.
+        Schema::table('tareas_trabajo', function (Blueprint $table) {
+            $table->dropForeign(['actividad_id']);
+            $table->dropForeign(['proyecto_id']);
+        });
         Schema::table('tareas_trabajo', function (Blueprint $table) {
             $table->dropIndex(['proyecto_id', 'actividad_id']);
-            $table->dropConstrainedForeignId('actividad_id');
-            $table->dropConstrainedForeignId('proyecto_id');
+            $table->dropColumn(['actividad_id', 'proyecto_id']);
+        });
+        Schema::table('movimientos_material', function (Blueprint $table) {
+            $table->dropForeign(['actividad_id']);
         });
         Schema::table('movimientos_material', function (Blueprint $table) {
             $table->dropIndex(['actividad_id']);
-            $table->dropConstrainedForeignId('actividad_id');
+            $table->dropColumn('actividad_id');
+        });
+        Schema::table('lecturas_medidor', function (Blueprint $table) {
+            $table->dropForeign(['intervencion_mantenimiento_id']);
+            $table->dropForeign(['operacion_id']);
         });
         Schema::table('lecturas_medidor', function (Blueprint $table) {
             $table->dropUnique('lect_med_intervencion_unique');
-            $table->dropConstrainedForeignId('intervencion_mantenimiento_id');
-            $table->dropConstrainedForeignId('operacion_id');
+            $table->dropColumn(['intervencion_mantenimiento_id', 'operacion_id']);
         });
         foreach (['alertas_condicion' => 'operacion_id', 'eventos_mantenimiento' => 'proyecto_id', 'movimientos_presupuesto' => 'proyecto_id',
             'registros_tiempo' => 'proyecto_id', 'mantenimientos' => 'catalogo_actividad_id'] as $tabla => $columna) {
@@ -119,8 +129,11 @@ return new class extends Migration
             DB::statement('ALTER TABLE codigos_qr DROP CHECK codigos_qr_coherencia_check');
         }
         Schema::table('codigos_qr', function (Blueprint $table) {
+            $table->dropForeign(['recurso_id']);
+        });
+        Schema::table('codigos_qr', function (Blueprint $table) {
             $table->dropIndex(['recurso_id', 'estado']);
-            $table->dropConstrainedForeignId('recurso_id');
+            $table->dropColumn('recurso_id');
         });
 
         $condicion = fn (string $p) => "({$p}activo_id IS NOT NULL"

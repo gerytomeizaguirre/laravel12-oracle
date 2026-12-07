@@ -14,26 +14,29 @@ return new class extends Migration
     public function up(): void
     {
         Schema::table('materiales', function (Blueprint $table) {
-            $table->dropIndex('materiales_area_id_activo_index');
-            $table->dropIndex('materiales_proceso_id_index');
+            $table->dropForeign(['proceso_id']);
+            $table->dropForeign(['area_id']);
         });
         Schema::table('materiales', function (Blueprint $table) {
-            $table->dropConstrainedForeignId('proceso_id');
-            $table->dropConstrainedForeignId('area_id');
+            $table->dropIndex('materiales_area_id_activo_index');
+            $table->dropIndex('materiales_proceso_id_index');
+            $table->dropColumn(['proceso_id', 'area_id']);
         });
 
+        Schema::table('almacenes', function (Blueprint $table) {
+            $table->dropForeign(['area_id']);
+        });
         Schema::table('almacenes', function (Blueprint $table) {
             $table->dropIndex('almacenes_area_id_activo_index');
-        });
-        Schema::table('almacenes', function (Blueprint $table) {
-            $table->dropConstrainedForeignId('area_id');
+            $table->dropColumn('area_id');
         });
 
         Schema::table('traslados_material', function (Blueprint $table) {
-            $table->dropIndex('traslados_material_area_destino_id_estado_index');
+            $table->dropForeign(['area_destino_id']);
         });
         Schema::table('traslados_material', function (Blueprint $table) {
-            $table->dropConstrainedForeignId('area_destino_id');
+            $table->dropIndex('traslados_material_area_destino_id_estado_index');
+            $table->dropColumn('area_destino_id');
         });
         Schema::table('traslados_material', function (Blueprint $table) {
             $table->foreignId('infraestructura_destino_id')->nullable()->constrained('infraestructuras_criticas')->restrictOnDelete();
@@ -41,10 +44,11 @@ return new class extends Migration
         });
 
         Schema::table('conteos_inventario', function (Blueprint $table) {
-            $table->dropIndex('conteos_inventario_area_id_estado_index');
+            $table->dropForeign(['area_id']);
         });
         Schema::table('conteos_inventario', function (Blueprint $table) {
-            $table->dropConstrainedForeignId('area_id');
+            $table->dropIndex('conteos_inventario_area_id_estado_index');
+            $table->dropColumn('area_id');
         });
         Schema::table('conteos_inventario', function (Blueprint $table) {
             $table->foreignId('infraestructura_id')->nullable()->constrained('infraestructuras_criticas')->restrictOnDelete();

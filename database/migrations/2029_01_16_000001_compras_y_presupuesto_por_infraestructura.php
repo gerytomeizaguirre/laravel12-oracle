@@ -16,24 +16,27 @@ return new class extends Migration
         Schema::dropIfExists('historial_asignaciones_presupuesto');
         Schema::dropIfExists('asignaciones_presupuesto_area');
 
-        Schema::table('movimientos_presupuesto', function (Blueprint $table) {
-            $table->dropIndex('mov_pres_area_tipo');
-        });
-        Schema::table('movimientos_presupuesto', function (Blueprint $table) {
-            $table->dropConstrainedForeignId('area_id');
-        });
+        // El índice nuevo se crea antes de quitar el anterior: en MySQL este sostiene la clave del presupuesto.
         Schema::table('movimientos_presupuesto', function (Blueprint $table) {
             $table->foreignId('infraestructura_id')->nullable()->constrained('infraestructuras_criticas')->restrictOnDelete();
             $table->index(['presupuesto_anual_id', 'infraestructura_id', 'tipo'], 'mov_pres_infra_tipo');
         });
+        Schema::table('movimientos_presupuesto', function (Blueprint $table) {
+            $table->dropForeign(['area_id']);
+        });
+        Schema::table('movimientos_presupuesto', function (Blueprint $table) {
+            $table->dropIndex('mov_pres_area_tipo');
+            $table->dropColumn('area_id');
+        });
 
         foreach (['solicitudes_compra', 'ordenes_compra'] as $tabla) {
+            Schema::table($tabla, function (Blueprint $table) {
+                $table->dropForeign(['proceso_id']);
+                $table->dropForeign(['area_id']);
+            });
             Schema::table($tabla, function (Blueprint $table) use ($tabla) {
                 $table->dropIndex($tabla.'_area_id_estado_index');
-            });
-            Schema::table($tabla, function (Blueprint $table) {
-                $table->dropConstrainedForeignId('proceso_id');
-                $table->dropConstrainedForeignId('area_id');
+                $table->dropColumn(['proceso_id', 'area_id']);
             });
             Schema::table($tabla, function (Blueprint $table) {
                 $table->foreignId('infraestructura_id')->nullable()->constrained('infraestructuras_criticas')->restrictOnDelete();

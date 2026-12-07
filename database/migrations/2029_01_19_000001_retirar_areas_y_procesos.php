@@ -20,10 +20,11 @@ return new class extends Migration
         Schema::dropIfExists('procesos');
 
         Schema::table('users', function (Blueprint $table) {
-            $table->dropIndex('users_area_id_index');
+            $table->dropForeign(['area_id']);
         });
         Schema::table('users', function (Blueprint $table) {
-            $table->dropConstrainedForeignId('area_id');
+            $table->dropIndex('users_area_id_index');
+            $table->dropColumn('area_id');
         });
         Schema::table('proyectos_infraestructura', function (Blueprint $table) {
             $table->dropConstrainedForeignId('area_id');

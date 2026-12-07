@@ -18,11 +18,12 @@ return new class extends Migration
         Schema::table('tickets', function (Blueprint $table) use ($porNombre) {
             $table->dropForeign($porNombre ? 'tickets_subarea_proceso_foreign' : ['subarea_id', 'proceso_id']);
             $table->dropForeign($porNombre ? 'tickets_activo_proceso_foreign' : ['activo_id', 'proceso_id']);
-            $table->dropIndex(['proceso_id', 'estado', 'created_at']);
+            $table->dropForeign(['subarea_id']);
+            $table->dropForeign(['proceso_id']);
         });
         Schema::table('tickets', function (Blueprint $table) {
-            $table->dropConstrainedForeignId('subarea_id');
-            $table->dropConstrainedForeignId('proceso_id');
+            $table->dropIndex(['proceso_id', 'estado', 'created_at']);
+            $table->dropColumn(['subarea_id', 'proceso_id']);
             $table->index(['infraestructura_id', 'estado', 'created_at']);
         });
     }

@@ -10,21 +10,23 @@ return new class extends Migration
     public function up(): void
     {
         Schema::table('activos', function (Blueprint $table) {
+            $table->dropForeign(['subarea_id']);
+            $table->dropForeign(['proceso_id']);
+        });
+        Schema::table('activos', function (Blueprint $table) {
             $table->dropUnique('activos_id_proceso_unique');
             $table->dropIndex(['proceso_id', 'activo']);
             $table->dropIndex(['proceso_id', 'subarea_id']);
-        });
-        Schema::table('activos', function (Blueprint $table) {
-            $table->dropConstrainedForeignId('subarea_id');
-            $table->dropConstrainedForeignId('proceso_id');
+            $table->dropColumn(['subarea_id', 'proceso_id']);
         });
 
         Schema::table('infraestructuras_criticas', function (Blueprint $table) {
-            $table->dropIndex(['area_id', 'estado']);
+            $table->dropForeign(['subarea_id']);
+            $table->dropForeign(['area_id']);
         });
         Schema::table('infraestructuras_criticas', function (Blueprint $table) {
-            $table->dropConstrainedForeignId('subarea_id');
-            $table->dropConstrainedForeignId('area_id');
+            $table->dropIndex(['area_id', 'estado']);
+            $table->dropColumn(['subarea_id', 'area_id']);
         });
 
         Schema::drop('proceso_tipo_activo');
