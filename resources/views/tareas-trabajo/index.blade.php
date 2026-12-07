@@ -1,11 +1,11 @@
-<x-layouts.cuenta title="Tareas" seccion="Tareas">
-    <div class="encabezado-pagina"><div><p class="antetitulo">Organización</p>
+<x-layouts.cuenta title="Tareas · Todas" seccion="Tareas">
+    <div class="encabezado-pagina"><div><p class="antetitulo">Mantenimiento</p>
         <h1 class="titulo-pagina">Tareas</h1>
         <p class="subtitulo">Qué hay que hacer, cuándo y a qué mantenimiento o proyecto pertenece. Las atrasadas se marcan en rojo con la palabra «Atrasada».</p></div>
         <div class="flex flex-wrap gap-3">
-            <a class="boton-secundario" href="{{ route('trabajo-hoy') }}"><x-icono nombre="hoy" />Tareas por ejecutar</a>
             @if($puedeCrear)<a class="boton" href="{{ route('tareas-trabajo.create') }}" data-nueva-tarea><x-icono nombre="mas" />Nueva tarea</a>@endif
         </div></div>
+    @include('tareas-trabajo.partials.pestanas', ['activa' => 'todas'])
     <x-avisos />
     <x-errores-lista />
     <form method="GET" role="search" aria-label="Filtrar tareas" class="panel mb-6 grid gap-4 sm:grid-cols-2 lg:flex lg:flex-wrap lg:items-end">

@@ -1,21 +1,16 @@
-<x-layouts.cuenta title="Tareas por ejecutar" seccion="Mantenimiento">
+<x-layouts.cuenta title="Tareas · Por ejecutar" seccion="Tareas">
     <div class="encabezado-pagina">
         <div>
             <p class="antetitulo">Inicio · {{ \Carbon\Carbon::parse($hoy)->locale('es')->isoFormat('dddd D [de] MMMM [de] YYYY') }}</p>
-            <h1 class="titulo-pagina">Tareas por ejecutar</h1>
+            <h1 class="titulo-pagina">Tareas</h1>
             @if($consulta)
                 <p class="subtitulo" data-trabajo-alcance>Consulta del trabajo de tu alcance: tareas atrasadas, de hoy y de los próximos 7 días de todos los responsables, con su mantenimiento o proyecto. Tu rol no ejecuta tareas.</p>
             @else
                 <p class="subtitulo">Tu agenda personal: primero lo atrasado, luego lo de hoy y lo de los próximos 7 días, con su mantenimiento o proyecto.</p>
             @endif
         </div>
-        {{-- Accesos directos: solo los módulos que la cuenta puede abrir. --}}
-        <nav aria-label="Accesos directos" class="flex flex-wrap gap-2">
-            @can('viewAny', \App\Models\TareaTrabajo::class)<a class="boton-secundario boton-sm" href="{{ route('tareas-trabajo.index') }}"><x-icono nombre="tareas" class="h-4 w-4" />{{ $consulta ? 'Tareas' : 'Todas mis tareas' }}</a>@endcan
-            @can('viewAny', \App\Models\Mantenimiento::class)<a class="boton-secundario boton-sm" href="{{ route('mantenimientos.index') }}"><x-icono nombre="mantenimiento" class="h-4 w-4" />Mantenimientos</a>@endcan
-            <a class="boton-secundario boton-sm" href="{{ route('plan-ejecucion') }}"><x-icono nombre="calendario" class="h-4 w-4" />Plan de ejecución</a>
-        </nav>
     </div>
+    @include('tareas-trabajo.partials.pestanas', ['activa' => 'por_ejecutar'])
     <x-avisos />
     <dl class="mb-6 grid grid-cols-3 gap-3 sm:gap-4">
         <a href="#seccion-atrasadas" @class(['indicador', 'border-red-200 bg-red-50/70' => $atrasadas->isNotEmpty()])><dt class="flex items-center gap-1.5 text-xs font-semibold text-slate-600"><x-icono nombre="alerta" class="h-4 w-4 text-red-700" />Atrasadas</dt><dd class="mt-1 text-2xl font-bold tabular-nums text-red-700 sm:text-3xl" data-contador-atrasadas>{{ $atrasadas->count() }}</dd></a>

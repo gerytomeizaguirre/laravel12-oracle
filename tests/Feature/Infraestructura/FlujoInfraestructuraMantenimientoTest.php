@@ -185,12 +185,12 @@ class FlujoInfraestructuraMantenimientoTest extends TestCase
         preg_match_all('/<a [^>]*>(.*?)<\/a>/s', $nav[0], $textos);
         $textos[1] = array_map(fn (string $t) => trim(strip_tags($t)), $textos[1]);
         // Versión reducida (docs/SIGO_VERSION_REDUCIDA.md §7). Menú del Administrador (sin Finanzas ni proveedores: no ve importes ni fichas, B-23).
-        $this->assertSame(['Panel de control', 'Notificaciones', 'Infraestructuras críticas', 'Activos', 'Responsables y sustituciones', 'Préstamos de operadores',
-            'Mantenimientos', 'Tickets', 'Riesgo predictivo', 'Tareas por ejecutar', 'Tareas', 'Proyectos de infraestructura', 'Plan de ejecución',
+        $this->assertSame(['Panel de control', 'Notificaciones', 'Infraestructuras críticas', 'Activos', 'Responsables y sustituciones',
+            'Mantenimientos', 'Tickets', 'Riesgo predictivo', 'Tareas', 'Proyectos de infraestructura',
             'Inventario', 'Solicitudes de materiales', 'Transferencias', 'Compras', 'Reportes',
             'Usuarios', 'Monedas', 'Guía de uso'], array_map('html_entity_decode', $textos[1]));
         preg_match_all('/<p class="menu-grupo">(.*?)<\/p>/', $nav[0], $grupos);
-        $this->assertSame(['Dashboard', 'Organización', 'Mantenimiento', 'Proyectos', 'Plan de ejecución', 'Materiales', 'Reportes', 'Seguridad y configuración'],
+        $this->assertSame(['Dashboard', 'Organización', 'Mantenimiento', 'Proyectos', 'Materiales', 'Reportes', 'Seguridad y configuración'],
             array_map('html_entity_decode', $grupos[1]));
         // «Mi perfil» y «Cerrar sesión» solo están en el menú del usuario del encabezado.
         $this->assertStringNotContainsString('Cerrar sesión', $nav[0]);

@@ -1,6 +1,7 @@
-<x-layouts.cuenta title="Plan de ejecución" seccion="Plan de ejecución">
-    <h1 class="titulo-pagina">Plan de ejecución</h1>
-    <p class="mb-6 mt-1 text-sm text-slate-600">Mantenimientos, proyectos y tareas en el tiempo, con responsables, fechas, avance y atrasos. Lo pendiente y lo atrasado también te llega como aviso en la campanita.</p>
+<x-layouts.cuenta title="Tareas · Plan" seccion="Tareas">
+    <h1 class="titulo-pagina">Tareas</h1>
+    <p class="mb-4 mt-1 text-sm text-slate-600">Mantenimientos, proyectos y tareas en el tiempo, con responsables, fechas, avance y atrasos. Lo pendiente y lo atrasado también te llega como aviso en la campanita.</p>
+    @include('tareas-trabajo.partials.pestanas', ['activa' => 'plan'])
     <form method="GET" class="panel mb-6 grid gap-3 sm:grid-cols-4" aria-label="Período del plan">
         <div><label for="desde" class="mb-1 block text-sm font-medium">Desde</label><input id="desde" type="date" name="desde" value="{{ $desde->toDateString() }}" class="campo"></div>
         <div><label for="hasta" class="mb-1 block text-sm font-medium">Hasta</label><input id="hasta" type="date" name="hasta" value="{{ $hasta->toDateString() }}" class="campo"></div>

@@ -54,7 +54,7 @@
     </section>
 
     @if(! $ejecuta)
-        <p class="vacio">Tu rol no ejecuta trabajo de campo. Consulta el trabajo de tu alcance en <a class="enlace" href="{{ route('trabajo-hoy') }}">Tareas por ejecutar</a> y los tiempos en <a class="enlace" href="{{ route('registros-tiempo.index') }}">Tiempos registrados</a>.</p>
+        <p class="vacio">Tu rol no ejecuta trabajo de campo. Consulta el trabajo de tu alcance en <a class="enlace" href="{{ route('trabajo-hoy') }}">Tareas</a> y los tiempos en <a class="enlace" href="{{ route('registros-tiempo.index') }}">Tiempos registrados</a>.</p>
     @elseif($tarjetas->isEmpty())
         <p class="vacio" data-sin-trabajo><x-icono nombre="exito" class="h-8 w-8 text-emerald-600" />No tienes tareas ni mantenimientos para hoy ni atrasados.</p>
     @else

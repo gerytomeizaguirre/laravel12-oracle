@@ -36,7 +36,7 @@
         <ul class="mt-3 list-disc space-y-2 pl-5 text-sm text-slate-700">
             <li>Un proyecto crea una infraestructura nueva (lo crea y recibe el Administrador) o se hace dentro de una existente (lo crea y recibe su Supervisor). Puede ser interno, externo o híbrido; cada tarea indica si la hace personal propio o un contratista.</li>
             <li>«Presupuesto» muestra la distribución y el estado de cuenta de cada infraestructura; las reasignaciones las decide el Supervisor de origen.</li>
-            <li>«Plan de ejecución» muestra en el tiempo los mantenimientos, proyectos y tareas, con sus atrasos.</li>
+            <li>«Tareas» reúne tres vistas: «Por ejecutar» (lo que te toca), «Todas» (el listado completo) y «Plan» (mantenimientos, proyectos y tareas por fecha, con sus atrasos).</li>
         </ul>
     </section>
 </x-layouts.cuenta>
