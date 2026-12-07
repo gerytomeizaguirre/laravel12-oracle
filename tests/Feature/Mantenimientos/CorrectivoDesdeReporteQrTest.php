@@ -32,5 +32,13 @@ class CorrectivoDesdeReporteQrTest extends TestCase
         $this->assertNotNull($reporte->fresh()->mantenimiento_id);
         $this->assertSame(EstadoReportePublico::EnAtencion, $reporte->fresh()->estado);
         $this->assertNotSame($ajeno->id, $reporte->fresh()->mantenimiento->responsable_id);
+
+        // El plan de ejecución abre con una tarea pendiente en el período (antes cargaba la relación retirada «proyecto»).
+        $this->actingAs($supervisor)->post(route('tareas-trabajo.store'), [
+            'pertenece_a' => 'mantenimiento', 'mantenimiento_id' => $reporte->fresh()->mantenimiento_id,
+            'descripcion' => 'Revisar la fuente de poder', 'responsable_id' => $operador->id,
+            'fecha_prevista' => now('America/Tegucigalpa')->toDateString(),
+        ])->assertSessionHasNoErrors();
+        $this->actingAs($supervisor)->get(route('plan-ejecucion'))->assertOk()->assertSee('Revisar la fuente de poder');
     }
 }

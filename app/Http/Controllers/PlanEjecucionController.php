@@ -39,7 +39,7 @@ class PlanEjecucionController extends Controller
             ->whereDate('fecha_prevista', '<=', $hasta->toDateString())
             ->when($infra, fn ($q) => $q->where(fn ($w) => $w->whereHas('mantenimiento.activo', fn ($a) => $a->where('infraestructura_id', $infra))
                 ->orWhereHas('proyectoInfraestructura', fn ($p) => $p->where('infraestructura_id', $infra))))
-            ->with(['responsable:id,name', 'mantenimiento:id,codigo', 'proyectoInfraestructura:id,codigo', 'proyecto:id,codigo'])
+            ->with(['responsable:id,name', 'mantenimiento:id,codigo', 'proyectoInfraestructura:id,codigo'])
             ->orderBy('fecha_prevista')->limit(300)->get();
         $proyectos = ProyectoInfraestructura::query()->visiblePara($actor)->whereNotIn('estado', ['cerrado', 'cancelado'])
             ->when($infra, fn ($q) => $q->where('infraestructura_id', $infra))->with(['supervisor:id,name', 'infraestructura:id,codigo'])
