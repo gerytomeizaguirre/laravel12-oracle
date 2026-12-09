@@ -11,6 +11,7 @@ use App\Models\Material;
 use App\Models\RevisionMantenimiento;
 use App\Models\SolicitudMaterial;
 use App\Models\TareaTrabajo;
+use App\Queries\Contabilidad\CostoEstructura;
 use App\Queries\Contabilidad\CostosOperacion;
 use App\Support\Contabilidad\Jornada;
 use App\Support\Inventario\Cantidades;
@@ -126,7 +127,9 @@ class CambiosSolicitadosTest extends TestCase
         $this->actingAs($this->juan)->get(route('contabilidad.horas-extra'))->assertForbidden();
         $this->actingAs($this->admin)->patch(route('contabilidad.horas-extra.decidir', $h), ['decision' => 'aprobar'])->assertForbidden();
         $this->actingAs($this->supervisorAjeno)->patch(route('contabilidad.horas-extra.decidir', $h), ['decision' => 'aprobar'])->assertForbidden();
-        $this->actingAs($this->supervisor)->get(route('contabilidad.horas-extra'))->assertOk()->assertSee('Juan Pérez')->assertSee('data-excede-maximo', false);
+        // La bandeja del Supervisor ofrece la decisión (el permiso se evalúa con la cuenta completa de la persona).
+        $this->actingAs($this->supervisor)->get(route('contabilidad.horas-extra'))->assertOk()->assertSee('Juan Pérez')->assertSee('data-excede-maximo', false)
+            ->assertSee(route('contabilidad.horas-extra.decidir', $h), false)->assertSee('Aprobar');
         $this->patch(route('contabilidad.horas-extra.decidir', $h), ['decision' => 'rechazar'])->assertSessionHasErrorsIn('horas'.$h->id, 'motivo');
         $this->patch(route('contabilidad.horas-extra.decidir', $h), ['decision' => 'aprobar'])->assertSessionHasNoErrors();
         $this->assertSame(HoraExtra::APROBADA, $h->fresh()->estado);
@@ -190,5 +193,56 @@ class CambiosSolicitadosTest extends TestCase
         $this->actingAs($this->admin)->get(route('usuarios.show', $this->juan))->assertOk()->assertSee('Sueldo y tiempo de trabajo')
             ->assertSee('Sueldo mensual equivalente');
         $this->actingAs($this->juan)->get(route('contabilidad.sueldos'))->assertForbidden();
+    }
+
+    /** Sueldos en dos grupos y costo de estructura: supervisión repartida por infraestructura y administración general. */
+    public function test_sueldos_por_grupo_y_costo_de_estructura(): void
+    {
+        $this->supervisor->forceFill(['tarifa_hora' => '100.00'])->save();
+        $this->admin->forceFill(['tarifa_hora' => '200.00'])->save();
+        app(GestionRegistrosTiempo::class)->registrarHoras($this->juan, $this->tarea(), '4');
+        $this->actingAs($this->supervisor)->post(route('tareas-trabajo.store'), ['mantenimiento_id' => $this->mant->id, 'descripcion' => 'Acompañar a la empresa',
+            'ejecutor' => 'contratista', 'contratista_id' => $this->contratista()->id, 'fecha_prevista' => now()->toDateString()])->assertSessionHasNoErrors();
+        app(GestionRegistrosTiempo::class)->registrarHoras($this->supervisor, TareaTrabajo::query()->latest('id')->firstOrFail(), '2');
+        $dias = Jornada::diasLaborales('2026-03-01', '2026-03-31');
+        $periodo = ['agrupacion' => 'mes', 'desde' => '2026-03-01', 'hasta' => '2026-03-31'];
+
+        // Sueldos: operativo con utilización; supervisión y administración con costo de estructura (el Administrador solo lo ve él).
+        $html = $this->actingAs($this->admin)->get(route('contabilidad.sueldos', $periodo))->assertOk()
+            ->assertSee('data-grupo-sueldos="operativo"', false)->assertSee('data-grupo-sueldos="estructura"', false)->getContent();
+        $this->assertStringContainsString('Ana Admin', $html);
+        $this->assertStringContainsString('Q '.number_format(($dias * 8 - 2) * 100, 2), $html); // estructura de Laura: jornada − 2 h en tareas
+        $this->actingAs($this->supervisor)->get(route('contabilidad.sueldos', $periodo))->assertOk()->assertDontSee('Ana Admin');
+
+        // Resumen de costos: supervisión de INF-A y administración general, con el costo total de la institución.
+        $html = $this->actingAs($this->admin)->get(route('contabilidad.index', $periodo))->assertOk()->assertSee('data-costos-estructura', false)->getContent();
+        $this->assertStringContainsString('Q '.number_format(($dias * 8 - 2) * 100, 2), $html);
+        $this->assertStringContainsString('Q '.number_format($dias * 8 * 200, 2), $html);
+        $estructura = app(CostoEstructura::class)->para($this->admin, '2026-03-01', '2026-03-31');
+        $this->assertSame([($dias * 8 - 2) * 10000, $dias * 8 * 20000], [$estructura['infraestructuras'][$this->infra->id]['supervision'], $estructura['administracion']]);
+        $this->actingAs($this->supervisor)->get(route('contabilidad.index', $periodo))->assertOk()->assertDontSee('data-costos-estructura', false);
+        $this->assertNull(app(CostoEstructura::class)->para($this->supervisor, '2026-03-01', '2026-03-31'));
+
+        // La descarga del resumen incluye los costos de estructura y el costo total.
+        $xlsx = $this->actingAs($this->admin)->get(route('contabilidad.descargar', ['vista' => 'resumen'] + $periodo))->assertOk();
+        $ruta = tempnam(sys_get_temp_dir(), 'sigo-est');
+        file_put_contents($ruta, $xlsx->getContent());
+        $lector = new Reader;
+        $lector->open($ruta);
+        $textos = [];
+        foreach ($lector->getSheetIterator() as $hoja) {
+            foreach ($hoja->getRowIterator() as $fila) {
+                $textos[] = (string) ($fila->toArray()[0] ?? '');
+            }
+            break;
+        }
+        $lector->close();
+        unlink($ruta);
+        $this->assertContains('Administración general', $textos);
+        $this->assertContains('Costo total (operación + estructura)', $textos);
+
+        // Ficha del Supervisor: sin utilización; la del Administrador solo la ve otro Administrador.
+        $this->actingAs($this->admin)->get(route('usuarios.show', $this->supervisor))->assertOk()->assertSee('data-estructura-usuario', false);
+        $this->actingAs($this->admin)->get(route('usuarios.show', $this->admin))->assertOk()->assertSee('Sueldo y tiempo de trabajo');
     }
 }

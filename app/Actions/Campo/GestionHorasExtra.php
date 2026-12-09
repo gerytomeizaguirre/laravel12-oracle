@@ -51,7 +51,8 @@ class GestionHorasExtra
         if (! $actor->puedeAcceder() || (int) $horas->user_id === $actor->id) {
             return false;
         }
-        $persona = $horas->usuario ?? User::query()->find($horas->user_id);
+        // Siempre la cuenta completa: una relación cargada con columnas parciales (sin «activo») negaría la decisión.
+        $persona = User::query()->find($horas->user_id);
         if ($persona === null) {
             return false;
         }
@@ -67,7 +68,7 @@ class GestionHorasExtra
     /** Horas extra que la cuenta puede consultar: las suyas y las que le toca decidir (el Administrador, todas). */
     public static function visibles(User $actor): Builder
     {
-        $consulta = HoraExtra::query()->with(['usuario:id,name,rol,tarifa_hora', 'decididoPor:id,name']);
+        $consulta = HoraExtra::query()->with(['usuario:id,name,rol,tarifa_hora,activo', 'decididoPor:id,name']);
         if ($actor->rolDefinido() === Rol::Administrador) {
             return $consulta;
         }

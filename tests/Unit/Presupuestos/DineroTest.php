@@ -65,6 +65,9 @@ class DineroTest extends TestCase
         $this->assertSame('150.0000', Dinero::formatear('150', 4));
         $this->assertSame('2.5', Dinero::formatearCantidad('2.500'));
         $this->assertSame('1,000', Dinero::formatearCantidad('1000.000'));
+        // Negativos (ajuste por factura final): el signo no se agrupa con los miles.
+        $this->assertSame('-100.00', Dinero::formatear('-100'));
+        $this->assertSame('-1,234,567.89', Dinero::formatear('-1234567.89'));
         // Valores REAL que SQLite puede devolver para DECIMAL se normalizan a 2 decimales exactos.
         $this->assertSame('900.10', (string) Dinero::normalizar(900.1));
         $this->assertTrue(Dinero::iguales('800', 800.0));

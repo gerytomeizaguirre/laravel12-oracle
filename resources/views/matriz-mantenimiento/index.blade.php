@@ -66,14 +66,14 @@
                     @endforeach
                 @endforeach
                 @if($datos['ver_costo'])
-                    <tr class="font-bold" style="background:#D9E1F2" data-total-infraestructura><td colspan="53" class="border border-slate-300 px-2 py-1 text-right">Total {{ $bloque['codigo'] }} · {{ $bloque['infraestructura'] }}</td>
+                    <tr class="font-bold" style="background:#D9E1F2" data-total-infraestructura>{{-- a la izquierda para que se vea sin desplazar la tabla --}}<td colspan="53" class="border border-slate-300 px-2 py-1 text-left">Total {{ $bloque['codigo'] }} · {{ $bloque['infraestructura'] }}: {{ $I::formato($bloque['total']) }}</td>
                         <td class="border border-slate-300 px-2 text-right tabular-nums">{{ $I::formato($bloque['total']) }}</td></tr>
                 @endif
             @empty
                 <tr><td colspan="{{ 53 + ($datos['ver_costo'] ? 1 : 0) }}" class="px-4 py-6 text-center text-slate-500">Sin mantenimientos preventivos dentro de tu alcance con estos filtros.</td></tr>
             @endforelse
             @if($datos['ver_costo'] && $datos['bloques'] !== [])
-                <tr class="font-bold" style="background:#B4C6E7" data-total-general><td colspan="53" class="border border-slate-300 px-2 py-1 text-right">TOTAL GENERAL</td>
+                <tr class="font-bold" style="background:#B4C6E7" data-total-general><td colspan="53" class="border border-slate-300 px-2 py-1 text-left">TOTAL GENERAL: {{ $I::formato($datos['total_general']) }}</td>
                     <td class="border border-slate-300 px-2 text-right tabular-nums">{{ $I::formato($datos['total_general']) }}</td></tr>
             @endif
             </tbody>

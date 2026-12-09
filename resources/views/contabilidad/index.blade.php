@@ -8,6 +8,32 @@
     @include('contabilidad.partials.periodos', ['panel' => $panel, 'accion' => route('contabilidad.index', $filtros->consulta()), 'titulo' => $filtros->infraestructuraId
         ? 'Costos de '.($opciones['infraestructuras']->firstWhere('id', $filtros->infraestructuraId)?->nombre ?? 'la infraestructura') : 'Costos generales', 'descarga' => $descarga, 'clase' => ''])
 
+    @if($estructura)
+        <section class="panel mt-6" aria-labelledby="estructura-titulo" data-costos-estructura>
+            <h2 id="estructura-titulo" class="text-lg font-semibold">Costo total: operación + estructura</h2>
+            <p class="mt-1 text-sm text-slate-600">El costo directo es el de los mantenimientos y proyectos (horas, empresas, materiales y otros). La supervisión es el
+                sueldo de los Supervisores fuera de tareas, repartido en partes iguales entre las infraestructuras que supervisan; la administración es el sueldo de los
+                Administradores. Son costos indirectos: no se cargan a cada mantenimiento. {{ $estructura['dias'] }} días laborales en el período.</p>
+            <div class="mt-3 overflow-x-auto"><table class="tabla">
+                <thead class="text-xs uppercase text-slate-500"><tr><th scope="col" class="py-2">Infraestructura</th><th scope="col" class="text-right">Costo directo</th>
+                    <th scope="col" class="text-right">Supervisión (indirecto)</th><th scope="col" class="text-right">Costo total</th></tr></thead>
+                <tbody>@foreach($costoTotal as $f)
+                    <tr data-costo-total-infraestructura><td class="py-1.5 text-sm">{{ $f['nombre'] }}</td>
+                        <td class="text-right text-sm tabular-nums">{{ $I::formato($f['directo']) }}</td>
+                        <td class="text-right text-sm tabular-nums">{{ $I::formato($f['supervision']) }}</td>
+                        <td class="text-right text-sm font-semibold tabular-nums">{{ $I::formato($f['total']) }}</td></tr>
+                @endforeach
+                @if($estructura['administracion'] > 0)
+                    <tr data-costo-administracion><td class="py-1.5 text-sm">Administración general <span class="block text-xs text-slate-500">{{ collect($estructura['administradores'])->pluck('nombre')->implode(', ') }}</span></td>
+                        <td class="text-right text-sm tabular-nums">—</td><td class="text-right text-sm tabular-nums">{{ $I::formato($estructura['administracion']) }}</td>
+                        <td class="text-right text-sm font-semibold tabular-nums">{{ $I::formato($estructura['administracion']) }}</td></tr>
+                @endif</tbody>
+                <tfoot><tr class="font-semibold"><td class="py-2">Total de la institución</td><td class="text-right tabular-nums">{{ $I::formato($directoTotal) }}</td>
+                    <td class="text-right tabular-nums">{{ $I::formato($estructura['total']) }}</td><td class="text-right tabular-nums" data-costo-total-institucion>{{ $I::formato($directoTotal + $estructura['total']) }}</td></tr></tfoot>
+            </table></div>
+        </section>
+    @endif
+
     <div class="mt-6 grid gap-6 xl:grid-cols-2">
         @foreach([
             ['titulo' => 'Por infraestructura', 'filas' => $filtros->infraestructuraId ? [] : $porInfraestructura, 'dato' => 'data-costo-infraestructura'],

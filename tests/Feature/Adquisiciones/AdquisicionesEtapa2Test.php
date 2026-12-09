@@ -364,6 +364,7 @@ class AdquisicionesEtapa2Test extends TestCase
             'token_envio' => (string) Str::uuid()])->assertSessionHasErrors('importe', null, 'factura');
         $this->como($this->laura)->get(route('ordenes-compra.show', $orden))->assertOk()
             ->assertSee('data-orden-facturada', false)->assertDontSee('Registrar factura del proveedor')
-            ->assertSee('Ajuste por factura final')->assertSee('data-compromiso-liquidado', false);
+            ->assertSee('Ajuste por factura final')->assertSee('data-compromiso-liquidado', false)
+            ->assertSee('-Q 100.00')->assertDontSee('-,100'); // el negativo se muestra bien formateado
     }
 }

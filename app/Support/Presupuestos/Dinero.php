@@ -120,8 +120,10 @@ final class Dinero
     public static function formatear(string|int|float|null $valor, int $escala = 2): string
     {
         $texto = (string) self::normalizar($valor, $escala);
-        [$entero, $decimales] = array_pad(explode('.', $texto), 2, '');
-        $entero = strrev(implode(',', str_split(strrev($entero), 3)));
+        // El signo se aparta antes de agrupar los miles: «-100» no debe quedar «-,100».
+        $signo = str_starts_with($texto, '-') ? '-' : '';
+        [$entero, $decimales] = array_pad(explode('.', ltrim($texto, '-')), 2, '');
+        $entero = $signo.strrev(implode(',', str_split(strrev($entero), 3)));
 
         return $decimales === '' ? $entero : "{$entero}.{$decimales}";
     }
@@ -142,10 +144,13 @@ final class Dinero
         return ['GTQ' => 'Q', 'HNL' => 'L', 'USD' => 'US$', 'EUR' => '€', 'MXN' => 'MX$', 'CRC' => '₡'][$codigo] ?? $codigo;
     }
 
-    /** «Q 1,000.00»: símbolo de la moneda y el importe formateado. */
+    /** «Q 1,000.00»: símbolo de la moneda y el importe formateado; un negativo queda «-Q 100.00». */
     public static function conMoneda(?string $codigo, string|int|float|null $valor): string
     {
-        return trim(self::simbolo($codigo).' '.self::formatear($valor));
+        $texto = self::formatear($valor);
+        $signo = str_starts_with($texto, '-') ? '-' : '';
+
+        return $signo.trim(self::simbolo($codigo).' '.ltrim($texto, '-'));
     }
 
     /** Cantidad sin ceros decimales sobrantes («2», «2.5», «0.125»). */

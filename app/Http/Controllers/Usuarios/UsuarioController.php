@@ -79,7 +79,10 @@ class UsuarioController extends Controller
 
         // C-7: sueldo mensual equivalente y, del mes actual y el anterior, sueldo del período frente al tiempo aplicado.
         $sueldo = null;
-        if ($usuario->rolDefinido() !== Rol::Administrador && AlcanceCostos::veAlgo($request->user())) {
+        // El sueldo de un Administrador solo lo ve otro Administrador; el resto, quien ve costos.
+        $verSueldo = $usuario->rolDefinido() === Rol::Administrador ? $request->user()->rolDefinido() === Rol::Administrador
+            : AlcanceCostos::veAlgo($request->user());
+        if ($verSueldo) {
             $hoy = CarbonImmutable::now(Zona::ZONA);
             $meses = [];
             foreach ([$hoy->startOfMonth(), $hoy->subMonthNoOverflow()->startOfMonth()] as $inicio) {

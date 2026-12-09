@@ -15,6 +15,7 @@ use App\Models\ProyectoInfraestructura;
 use App\Models\TipoActivo;
 use App\Models\User;
 use App\Queries\Contabilidad\ComparacionEjecucion;
+use App\Queries\Contabilidad\CostoEstructura;
 use App\Queries\Contabilidad\CostosOperacion;
 use App\Queries\Contabilidad\FiltrosCosto;
 use App\Queries\Contabilidad\PanelCostos;
@@ -55,10 +56,16 @@ class ContabilidadController extends Controller
         $actor = $request->user();
         $panel = $this->panel->construir($actor, $filtros, $request, 'mes');
         $lineas = $this->costos->lineas($actor, $filtros->con(['desde' => $panel['desde'], 'hasta' => $panel['hasta']]));
+        $porInfraestructura = $this->nombrar(CostosOperacion::agrupar($lineas, 'infraestructura_id'), $opciones['infraestructuras']->keyBy('id'), fn ($i) => $i->codigo.' · '.$i->nombre);
+        // Costos de estructura (solo Administrador): supervisión repartida por infraestructura y administración general.
+        $estructura = app(CostoEstructura::class)->para($actor, $panel['desde'], $panel['hasta'], $filtros->infraestructuraId);
 
         return view('contabilidad.index', [
             'panel' => $panel, 'opciones' => $opciones, 'filtros' => $filtros,
-            'porInfraestructura' => $this->nombrar(CostosOperacion::agrupar($lineas, 'infraestructura_id'), $opciones['infraestructuras']->keyBy('id'), fn ($i) => $i->codigo.' · '.$i->nombre),
+            'porInfraestructura' => $porInfraestructura,
+            'estructura' => $estructura,
+            'costoTotal' => $estructura ? CostoEstructura::combinar($porInfraestructura, $estructura) : null,
+            'directoTotal' => CostosOperacion::resumen($lineas)['operativo'],
             'porTipo' => $this->nombrar(CostosOperacion::agrupar($lineas, 'tipo_activo_id'), TipoActivo::query()->get(['id', 'nombre'])->keyBy('id'), fn ($t) => $t->nombre),
             'porActivo' => $this->nombrar(CostosOperacion::agrupar($lineas, 'activo_id')->take(30), Activo::query()->whereIn('id', $lineas->pluck('activo_id')->filter()->unique())
                 ->get(['id', 'codigo', 'nombre'])->keyBy('id'), fn ($a) => $a->codigo.' · '.$a->nombre),
@@ -80,7 +87,7 @@ class ContabilidadController extends Controller
             'periodo' => $p, 'opciones' => $opciones, 'filtros' => $filtros,
             'personas' => $this->sueldosPorPersona($lineas),
             // C-7: sueldo del período, tiempo aplicado, no asignado, utilización y horas extra por persona.
-            'resumenSueldos' => $resumen, 'totalesSueldos' => ResumenSueldos::totales($resumen),
+            'resumenSueldos' => $resumen, 'totalesSueldos' => ResumenSueldos::totales($resumen), 'totalesGrupo' => ResumenSueldos::totalesPorGrupo($resumen),
             'diasLaborales' => Jornada::diasLaborales($p['desde'], $p['hasta']),
             'periodos' => CostosOperacion::porPeriodo($lineas, $p['agrupacion'], $p['desde'], $p['hasta']),
             'resumen' => CostosOperacion::resumen($lineas),
@@ -212,22 +219,48 @@ class ContabilidadController extends Controller
         if ($vista === 'sueldos') {
             $resumen = app(ResumenSueldos::class)->para($request->user(), $filtros->con(['desde' => $p['desde'], 'hasta' => $p['hasta']]));
             $t = ResumenSueldos::totales($resumen);
-            $filas = $resumen->map(fn ($f) => [$f['nombre'], $f['rol'], $f['tarifa'] !== null ? Importe::de($f['tarifa']).'/h' : 'Sin tarifa', $f['sueldo_periodo'],
-                $f['horas_aplicadas'], $f['costo_aplicado'], $f['horas_no_asignadas'], $f['costo_no_asignado'], $f['utilizacion'], $f['horas_extra'],
-                $f['costo_extra'], $f['total_pagado']])->values()->all();
+            $fila = fn (array $f) => [$f['nombre'], $f['rol'], $f['tarifa'] !== null ? Importe::de($f['tarifa']).'/h' : 'Sin tarifa', $f['sueldo_periodo'],
+                $f['horas_aplicadas'], $f['costo_aplicado'], $f['grupo'] === ResumenSueldos::OPERATIVO ? $f['horas_no_asignadas'] : null,
+                $f['grupo'] === ResumenSueldos::OPERATIVO ? $f['costo_no_asignado'] : null, $f['utilizacion'], $f['costo_estructura'] ?: null, $f['horas_extra'],
+                $f['costo_extra'], $f['total_pagado']];
+            $filas = [];
+            foreach (ResumenSueldos::totalesPorGrupo($resumen) as $grupo => $tg) {
+                $delGrupo = $resumen->where('grupo', $grupo);
+                if ($delGrupo->isEmpty()) {
+                    continue;
+                }
+                $filas[] = [ResumenSueldos::GRUPOS[$grupo], '', '', null, null, null, null, null, null, null, null, null, null];
+                foreach ($delGrupo as $f) {
+                    $filas[] = $fila($f);
+                }
+                $filas[] = ['Subtotal '.mb_strtolower(ResumenSueldos::GRUPOS[$grupo]), '', '', $tg['sueldo_periodo'], $tg['horas_aplicadas'], $tg['costo_aplicado'],
+                    $grupo === ResumenSueldos::OPERATIVO ? $tg['horas_no_asignadas'] : null, $grupo === ResumenSueldos::OPERATIVO ? $tg['costo_no_asignado'] : null,
+                    $tg['utilizacion'], $tg['costo_estructura'] ?: null, $tg['horas_extra'], $tg['costo_extra'], $tg['total_pagado']];
+            }
             $filas[] = ['Total', '', '', $t['sueldo_periodo'], $t['horas_aplicadas'], $t['costo_aplicado'], $t['horas_no_asignadas'], $t['costo_no_asignado'],
-                $t['utilizacion'], $t['horas_extra'], $t['costo_extra'], $t['total_pagado']];
+                $t['utilizacion'], $t['costo_estructura'] ?: null, $t['horas_extra'], $t['costo_extra'], $t['total_pagado']];
 
             return HojaXlsx::descargar('sueldos-'.$p['desde'].'-'.$p['hasta'].'.xlsx', $titulo,
                 [['Persona', 'texto'], ['Rol', 'texto'], ['Tarifa por hora', 'texto'], ['Sueldo del período', 'moneda'], ['Horas aplicadas', 'horas'],
                     ['Costo aplicado', 'moneda'], ['Horas no asignadas', 'horas'], ['Costo no asignado', 'moneda'], ['Utilización (%)', 'porcentaje'],
-                    ['Horas extra aprobadas', 'horas'], ['Costo horas extra', 'moneda'], ['Total pagado', 'moneda']], $filas);
+                    ['Costo de estructura (indirecto)', 'moneda'], ['Horas extra aprobadas', 'horas'], ['Costo horas extra', 'moneda'], ['Total pagado', 'moneda']], $filas);
         }
         $periodos = CostosOperacion::porPeriodo($lineas, $p['agrupacion'], $p['desde'], $p['hasta']);
         $filas = array_map(fn ($x) => [$x['etiqueta'], $x['conceptos']['mano_obra'], $x['conceptos']['contratacion'], $x['conceptos']['materiales'],
             $x['conceptos']['otros'], $x['operativo'], $x['conceptos']['compras']], $periodos);
         $r = CostosOperacion::resumen($lineas);
         $filas[] = ['Total', $r['mano_obra'], $r['contratacion'], $r['materiales'], $r['otros'], $r['operativo'], $r['compras']];
+        if ($estructura = app(CostoEstructura::class)->para($request->user(), $p['desde'], $p['hasta'], $filtros->infraestructuraId)) {
+            $filas[] = ['', null, null, null, null, null, null];
+            $filas[] = ['Costos de estructura (indirectos)', null, null, null, null, null, null];
+            foreach ($estructura['infraestructuras'] as $e) {
+                $filas[] = ['Supervisión · '.$e['nombre'], null, null, null, null, $e['supervision'], null];
+            }
+            if ($estructura['administracion'] > 0) {
+                $filas[] = ['Administración general', null, null, null, null, $estructura['administracion'], null];
+            }
+            $filas[] = ['Costo total (operación + estructura)', null, null, null, null, $r['operativo'] + $estructura['total'], null];
+        }
 
         return HojaXlsx::descargar('costos-'.$p['desde'].'-'.$p['hasta'].'.xlsx', $titulo,
             [['Período', 'texto'], ['Mano de obra interna', 'moneda'], ['Contratación externa', 'moneda'], ['Materiales', 'moneda'],

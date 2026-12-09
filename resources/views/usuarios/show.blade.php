@@ -103,8 +103,12 @@
                                 @if($r)
                                     <td class="text-right text-sm tabular-nums">{{ $I::formato($r['sueldo_periodo']) }}</td>
                                     <td class="text-right text-sm tabular-nums">{{ number_format($r['horas_aplicadas'], 2) }} h · {{ $I::formato($r['costo_aplicado']) }}</td>
-                                    <td class="text-right text-sm tabular-nums">{{ number_format($r['horas_no_asignadas'], 2) }} h · {{ $I::formato($r['costo_no_asignado']) }}</td>
-                                    <td class="text-right text-sm tabular-nums">{{ $r['utilizacion'] !== null ? number_format($r['utilizacion'], 1).' %' : '—' }}</td>
+                                    @if($r['grupo'] === App\Queries\Contabilidad\ResumenSueldos::OPERATIVO)
+                                        <td class="text-right text-sm tabular-nums">{{ number_format($r['horas_no_asignadas'], 2) }} h · {{ $I::formato($r['costo_no_asignado']) }}</td>
+                                        <td class="text-right text-sm tabular-nums">{{ $r['utilizacion'] !== null ? number_format($r['utilizacion'], 1).' %' : '—' }}</td>
+                                    @else
+                                        <td colspan="2" class="text-right text-xs text-slate-500" data-estructura-usuario>Supervisión y administración: costo de estructura {{ $I::formato($r['costo_estructura']) }} (no se mide utilización)</td>
+                                    @endif
                                     <td class="text-right text-sm tabular-nums">{{ number_format($r['horas_extra'], 2) }} h@if($r['extra_pendiente'] > 0) · {{ number_format($r['extra_pendiente'], 2) }} h por autorizar@endif</td>
                                 @else<td colspan="5" class="text-sm text-slate-500">Sin tarifa ni tiempo registrado.</td>@endif</tr>
                         @endforeach</tbody>
