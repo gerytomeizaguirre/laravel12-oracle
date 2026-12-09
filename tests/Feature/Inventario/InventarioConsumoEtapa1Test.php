@@ -203,7 +203,7 @@ class InventarioConsumoEtapa1Test extends TestCase
         $mantenimiento = $this->mantenimiento();
 
         $this->actingAs($this->operador)->get(route('mantenimientos.show', $mantenimiento))->assertOk()
-            ->assertSee('Materiales usados')->assertSee('Registrar consumo')->assertDontSee('Costo de materiales');
+            ->assertSee('Materiales usados')->assertDontSee('Registrar consumo')->assertDontSee('Costo de materiales'); // C-1: solo el consolidado
         $this->usar($mantenimiento, $material, 'consumo', '4')->assertRedirect()->assertSessionHasNoErrors();
         $this->usar($mantenimiento, $material, 'consumo', '7')->assertSessionHasErrors('cantidad', null, 'consumo');
         $this->usar($mantenimiento, $material, 'devolucion', '5')->assertSessionHasErrors('cantidad', null, 'devolucion');
@@ -248,7 +248,7 @@ class InventarioConsumoEtapa1Test extends TestCase
         $this->entrada($material, '10', '20');
         $mantenimiento = $this->mantenimiento();
 
-        $this->actingAs($this->operador)->get(route('mantenimientos.show', $mantenimiento))->assertOk()->assertSee('Registrar consumo');
+        $this->actingAs($this->operador)->get(route('mantenimientos.show', $mantenimiento))->assertOk()->assertDontSee('Registrar consumo'); // C-1
         $this->usar($mantenimiento, $material, 'consumo', '3')->assertSessionHasNoErrors();
         $this->assertSame(1, MovimientoMaterial::query()->where('mantenimiento_id', $mantenimiento->id)->count());
 

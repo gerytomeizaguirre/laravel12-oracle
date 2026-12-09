@@ -342,4 +342,28 @@ class AdquisicionesEtapa2Test extends TestCase
 
         return OrdenCompra::query()->with('lineas')->latest('id')->firstOrFail();
     }
+
+    /** D-1 y D-3: la factura final menor que lo recibido ajusta el gasto y la orden queda sin saldo por facturar. */
+    public function test_factura_final_menor_que_lo_recibido_ajusta_el_gasto(): void
+    {
+        $orden = $this->ordenRecibida700();
+        $this->assertSame(70000, $this->balanceA()['ejecutado']);
+        // Sin marcar «final», una factura menor deja el saldo pendiente (comportamiento anterior).
+        $this->como($this->laura)->post(route('facturas-compra.store', $orden), ['numero' => 'F-1', 'fecha_emision' => '2026-03-02', 'importe' => '500',
+            'token_envio' => (string) Str::uuid()])->assertSessionHasNoErrors();
+        $this->assertSame(70000, $this->balanceA()['ejecutado']);
+        // La factura final por 100 cierra lo facturado en 600: el ajuste devuelve 100 al presupuesto.
+        $this->como($this->laura)->post(route('facturas-compra.store', $orden), ['numero' => 'F-2', 'fecha_emision' => '2026-03-02', 'importe' => '100',
+            'final' => '1', 'token_envio' => (string) Str::uuid()])->assertSessionHasNoErrors();
+        $this->assertSame(60000, $this->balanceA()['ejecutado']);
+        $ajuste = MovimientoPresupuesto::query()->where('orden_compra_id', $orden->id)->where('monto', '<', 0)->sole();
+        $this->assertSame('-100.00', (string) $ajuste->monto);
+        $this->assertDatabaseHas('eventos_auditoria', ['accion' => 'compra.ajuste_factura_final']);
+        // No queda nada por facturar ni se ofrece otra factura; la lista muestra el ajuste y el compromiso liquidado.
+        $this->como($this->laura)->post(route('facturas-compra.store', $orden), ['numero' => 'F-3', 'fecha_emision' => '2026-03-02', 'importe' => '1',
+            'token_envio' => (string) Str::uuid()])->assertSessionHasErrors('importe', null, 'factura');
+        $this->como($this->laura)->get(route('ordenes-compra.show', $orden))->assertOk()
+            ->assertSee('data-orden-facturada', false)->assertDontSee('Registrar factura del proveedor')
+            ->assertSee('Ajuste por factura final')->assertSee('data-compromiso-liquidado', false);
+    }
 }

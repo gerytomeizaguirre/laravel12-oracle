@@ -9,5 +9,9 @@ Route::middleware('can:finanzas.ver')->controller(ContabilidadController::class)
     Route::get('/', 'index')->name('index');
     Route::get('/sueldos', 'sueldos')->name('sueldos');
     Route::get('/comparacion', 'comparacion')->name('comparacion');
+    // C-8: horas extra por autorizar (el controlador decide quién puede aprobar cada una).
+    Route::get('/horas-extra', 'horasExtra')->name('horas-extra');
+    Route::get('/horas-extra/descargar/{formato}', 'descargarHorasExtra')->whereIn('formato', ['xlsx', 'pdf'])->name('horas-extra.descargar');
+    Route::patch('/horas-extra/{horas}', 'decidirHorasExtra')->whereNumber('horas')->name('horas-extra.decidir');
     Route::get('/descargar/{vista}', 'descargar')->whereIn('vista', ['resumen', 'sueldos', 'comparacion'])->name('descargar');
 });

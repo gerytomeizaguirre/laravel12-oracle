@@ -54,6 +54,23 @@ class MatrizMantenimientoController extends Controller
         ]);
     }
 
+    /** C-5: la misma matriz en PDF (A3 horizontal), con los mismos filtros y alcance. */
+    public function pdf(Request $request, MatrizMantenimiento $matriz): Response
+    {
+        Gate::authorize('viewAny', Mantenimiento::class);
+        [$anio, $filtros, $opciones] = $this->filtros($request);
+        $datos = $matriz->datos($request->user(), $anio, $filtros);
+        $contenido = DirectorioTemporal::usar(fn (string $directorio) => $matriz->pdf($datos, $directorio, $this->describir($filtros, $opciones)));
+
+        return response($contenido, 200, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => 'attachment; filename="matriz-activos-criticos-'.$anio.'.pdf"',
+            'Content-Length' => (string) strlen($contenido),
+            'X-Content-Type-Options' => 'nosniff',
+            'Cache-Control' => 'no-store, private, max-age=0',
+        ]);
+    }
+
     /** @return array{0: int, 1: array<string, int|string|null>, 2: array<string, mixed>} */
     private function filtros(Request $request): array
     {

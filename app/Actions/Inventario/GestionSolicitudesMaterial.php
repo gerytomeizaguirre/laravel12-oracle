@@ -207,6 +207,42 @@ class GestionSolicitudesMaterial
         return $actual;
     }
 
+    /**
+     * C-2: al finalizar un mantenimiento o cerrar un proyecto, lo entregado que no se registró como consumido vuelve al
+     * inventario (a sus lotes) y la solicitud se cierra; lo pedido sin entregar se cierra sin mover inventario. Va en la
+     * transacción del cierre (ya autorizado). @return int solicitudes cerradas
+     */
+    public function cerrarAlFinalizar(User $actor, Mantenimiento|ProyectoInfraestructura $contexto): int
+    {
+        $columna = $contexto instanceof Mantenimiento ? 'mantenimiento_id' : 'proyecto_infraestructura_id';
+        $cerradas = 0;
+        $abiertas = SolicitudMaterial::query()->where($columna, $contexto->getKey())
+            ->whereIn('estado', [EstadoSolicitudMaterial::Solicitada->value, EstadoSolicitudMaterial::Autorizada->value,
+                EstadoSolicitudMaterial::AutorizadaParcial->value, EstadoSolicitudMaterial::Entregada->value])
+            ->lockForUpdate()->orderBy('id')->get();
+        foreach ($abiertas as $solicitud) {
+            if ($solicitud->estado === EstadoSolicitudMaterial::Entregada) {
+                foreach ($solicitud->lineas()->with('material')->lockForUpdate()->get() as $linea) {
+                    $devuelta = Cantidades::restar($linea->cantidad_entregada, Cantidades::sumar($linea->cantidad_consumida, $linea->cantidad_devuelta));
+                    if (Cantidades::mayorQue($devuelta, 0)) {
+                        $this->inventario->devolucion($actor, $linea->material, $contexto, ['cantidad' => $devuelta,
+                            'token_envio' => (string) Str::uuid(), 'referencia' => $solicitud->codigo], $solicitud->infraestructura_origen_id, true);
+                        $linea->forceFill(['cantidad_devuelta' => Cantidades::sumar($linea->cantidad_devuelta, $devuelta)])->save();
+                    }
+                }
+                $solicitud->forceFill(['estado' => EstadoSolicitudMaterial::Cerrada, 'cerrado_at' => now()])->save();
+                $this->evento($actor, $solicitud, 'materiales.cerrados', 'Cierre automático al finalizar: lo no usado volvió al inventario.');
+            } else {
+                $solicitud->forceFill(['estado' => EstadoSolicitudMaterial::Rechazada, 'decidido_por_id' => $actor->id, 'decidido_at' => now(),
+                    'motivo_rechazo' => 'Cerrada sin entregar al finalizar el trabajo.'])->save();
+                $this->evento($actor, $solicitud, 'materiales.rechazada', 'Cerrada sin entregar al finalizar el trabajo.');
+            }
+            $cerradas++;
+        }
+
+        return $cerradas;
+    }
+
     /** Mantenimiento o proyecto de la solicitud. */
     private static function contextoDe(SolicitudMaterial $solicitud): Mantenimiento|ProyectoInfraestructura
     {

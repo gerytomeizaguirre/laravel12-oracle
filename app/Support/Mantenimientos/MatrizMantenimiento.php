@@ -13,6 +13,7 @@ use App\Queries\Contabilidad\FiltrosCosto;
 use App\Support\Contabilidad\AlcanceCostos;
 use App\Support\Zona;
 use Carbon\CarbonImmutable;
+use Dompdf\Dompdf;
 use Illuminate\Support\Collection;
 use OpenSpout\Common\Entity\Cell\EmptyCell;
 use OpenSpout\Common\Entity\Cell\NumericCell;
@@ -87,11 +88,14 @@ class MatrizMantenimiento
         $bloques = collect($filasPorActivo)->sortBy(fn ($a) => [$a['activo']->infraestructura?->codigo ?? 'ZZZ', $a['activo']->codigo])
             ->groupBy(fn ($a) => $a['activo']->infraestructura_id)
             ->map(fn (Collection $activos) => ['infraestructura' => $activos->first()['activo']->infraestructura?->nombre ?? 'Sin infraestructura',
-                'activos' => $activos->map(fn ($a) => ['activo' => $a['activo']->nombre, 'codigo' => $a['activo']->codigo, 'filas' => $a['filas']])->values()->all()])
+                'codigo' => $activos->first()['activo']->infraestructura?->codigo ?? '',
+                'activos' => $activos->map(fn ($a) => ['activo' => $a['activo']->nombre, 'codigo' => $a['activo']->codigo, 'filas' => $a['filas']])->values()->all(),
+                // C-6: total de costo del bloque (solo se muestra a quien ve importes).
+                'total' => (int) $activos->sum(fn ($a) => array_sum(array_column($a['filas'], 'costo')))])
             ->values()->all();
 
         return ['anio' => $anio, 'bloques' => $bloques, 'total_actividades' => collect($filasPorActivo)->sum(fn ($a) => count($a['filas'])),
-            'ver_costo' => $verCosto, 'filtros' => $filtros];
+            'ver_costo' => $verCosto, 'filtros' => $filtros, 'total_general' => (int) array_sum(array_column($bloques, 'total'))];
     }
 
     /** @return list<array{actividad: string, periodo: string, responsable: string, marcas: array<int, string>, costo: ?int}> */
@@ -163,6 +167,28 @@ class MatrizMantenimiento
             && (! ($filtros['empresa'] ?? null) || (int) $t->contratista_id === (int) $filtros['empresa']);
     }
 
+    /** C-5: PDF horizontal con la misma estructura, filtros y alcance que la pantalla. Devuelve el contenido. */
+    public function pdf(array $datos, string $directorio, string $descripcionFiltros = ''): string
+    {
+        // dompdf guarda en memoria cada celda (48 semanas por actividad): la matriz completa necesita más memoria que una
+        // página normal. Se eleva solo durante esta generación.
+        ini_set('memory_limit', '1024M');
+        $opciones = (new \Dompdf\Options)->setIsRemoteEnabled(false)->setIsJavascriptEnabled(false)->setIsPhpEnabled(false)
+            ->setDefaultFont('DejaVu Sans')->setTempDir($directorio)->setFontCache($directorio);
+        $pdf = new Dompdf($opciones);
+        $pdf->loadHtml(view('matriz-mantenimiento.pdf', ['datos' => $datos, 'filtros' => $descripcionFiltros,
+            'generado' => now(Zona::ZONA)->format('d/m/Y H:i')])->render(), 'UTF-8');
+        $pdf->setPaper('A3', 'landscape');
+        $pdf->addInfo('Title', self::TITULO.' '.$datos['anio']);
+        $pdf->addInfo('Creator', 'SIGO');
+        $pdf->render();
+        $lienzo = $pdf->getCanvas();
+        $fuente = $pdf->getFontMetrics()->getFont('DejaVu Sans');
+        $lienzo->page_text($lienzo->get_width() - 110, $lienzo->get_height() - 20, 'Página {PAGE_NUM} de {PAGE_COUNT}', $fuente, 7, [0.35, 0.35, 0.35]);
+
+        return (string) $pdf->output();
+    }
+
     /** XLSX con la estructura de la planilla de referencia. Devuelve la ruta del archivo generado en $directorio. */
     public function generar(array $datos, string $directorio, string $descripcionFiltros = ''): string
     {
@@ -196,6 +222,13 @@ class MatrizMantenimiento
             if ($fila - $inicioBloque > 1) {
                 $options->mergeCells(0, $inicioBloque, 0, $fila - 1);
             }
+            if ($conCosto) {
+                $options->mergeCells(0, $fila, 52, $fila); // fila «Total INF-xx»
+                $fila++;
+            }
+        }
+        if ($conCosto && $datos['bloques'] !== []) {
+            $options->mergeCells(0, $fila, 52, $fila); // «Total general»
         }
         foreach ([[24, 1], [36, 2], [52, 3], [22, 4], [27, 5]] as [$ancho, $columna]) {
             $options->setColumnWidth($ancho, $columna);
@@ -227,6 +260,8 @@ class MatrizMantenimiento
             $programada = $centro($base->withBackgroundColor('C6EFCE')->withFontColor('006100')->withBorder($borde));
             $realizada = $centro($base->withFontBold(true)->withBackgroundColor('00B050')->withFontColor('FFFFFF')->withBorder($borde));
             $costo = $base->withFormat('#,##0.00')->withBorder($borde);
+            $totalEst = $base->withFontBold(true)->withBackgroundColor('D9E1F2')->withCellAlignment(CellAlignment::RIGHT)->withBorder($borde);
+            $totalCosto = $base->withFontBold(true)->withBackgroundColor('D9E1F2')->withFormat('#,##0.00')->withBorder($borde);
 
             $vacias = fn (int $n, ?Style $s = null) => array_map(fn () => new EmptyCell(null, $s), range(1, $n));
             $writer->addRow(new Row([new EmptyCell(null), new StringCell(self::TITULO, $titulo), ...$vacias(3, $titulo)]));
@@ -274,6 +309,13 @@ class MatrizMantenimiento
                         $primeroBloque = $primeroActivo = false;
                     }
                 }
+                if ($conCosto) {
+                    $writer->addRow(new Row([new StringCell('Total '.$bloque['codigo'].' · '.$bloque['infraestructura'], $totalEst), ...$vacias(52, $totalEst),
+                        new NumericCell($bloque['total'] / 100, $totalCosto)]));
+                }
+            }
+            if ($conCosto && $datos['bloques'] !== []) {
+                $writer->addRow(new Row([new StringCell('TOTAL GENERAL', $totalEst), ...$vacias(52, $totalEst), new NumericCell($datos['total_general'] / 100, $totalCosto)]));
             }
             if ($datos['bloques'] === []) {
                 $writer->addRow(new Row([new StringCell('Sin mantenimientos preventivos dentro de tu alcance con estos filtros.')]));

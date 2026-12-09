@@ -101,7 +101,12 @@
                 <thead class="text-xs uppercase text-slate-500"><tr><th scope="col" class="py-2">Referencia</th><th scope="col">Movimiento</th><th scope="col">Fecha</th><th scope="col" class="text-right">Monto</th></tr></thead>
                 <tbody class="divide-y divide-slate-100">
                 @foreach($orden->movimientosPresupuesto as $m)
-                    <tr><td class="py-2 font-mono text-xs">{{ $m->referencia }}</td><td class="text-sm">{{ $m->tipo->etiqueta() }}</td><td class="text-sm">{{ $m->fecha->format('d/m/Y') }}</td><td class="text-right text-sm">{{ $fmt($m->monto) }}</td></tr>
+                    @php($liquida = $m->tipo === App\Enums\TipoMovimientoPresupuesto::Compromiso ? $orden->movimientosPresupuesto->where('compromiso_origen_id', $m->id) : collect())
+                    <tr @class(['text-slate-400' => $liquida->isNotEmpty()]) data-movimiento-orden>
+                        <td class="py-2 font-mono text-xs">{{ $m->referencia }}</td>
+                        <td class="text-sm">{{ (float) $m->monto < 0 ? 'Ajuste por factura final' : $m->tipo->etiqueta() }}
+                            @if($liquida->isNotEmpty())<span class="block text-xs" data-compromiso-liquidado>Liquidado por {{ $liquida->pluck('referencia')->implode(', ') }}: no se descuenta dos veces.</span>@endif</td>
+                        <td class="text-sm">{{ $m->fecha->format('d/m/Y') }}</td><td class="text-right text-sm">{{ $fmt($m->monto) }}</td></tr>
                 @endforeach
                 </tbody>
             </table>
@@ -112,11 +117,15 @@
         @php($recibido = $C::sumar($orden->recepciones->map(fn ($r) => (string) $r->importe)))
         @php($facturado = $C::sumar($orden->facturas->where('estado', '!=', App\Enums\EstadoFacturaCompra::Anulada)->map(fn ($f) => (string) $f->importe)))
         @php($pagado = $C::sumar($orden->facturas->where('estado', '!=', App\Enums\EstadoFacturaCompra::Anulada)->map(fn ($f) => $f->pagado())))
+        {{-- D-1: lo ajustado por una factura final menor que lo recibido ya no queda por facturar. --}}
+        @php($ajustado = App\Actions\Adquisiciones\GestionFacturasCompra::ajustado($orden))
+        @php($porFacturar = $C::restar($C::restar($recibido, $facturado), $ajustado))
         <section class="panel mt-6" aria-labelledby="facturas-titulo">
             <h2 id="facturas-titulo" class="text-lg font-semibold">Facturas y pagos</h2>
             <p class="ayuda">El gasto del presupuesto se registró al recibir. Facturas y pagos documentan la obligación con el proveedor y no crean un segundo gasto.</p>
             <dl class="mt-3 grid gap-3 text-sm sm:grid-cols-4">
-                <div><dt class="text-xs uppercase text-slate-500">Recibido (gasto)</dt><dd class="font-semibold">{{ $fmt($recibido) }}</dd></div>
+                <div><dt class="text-xs uppercase text-slate-500">Recibido</dt><dd class="font-semibold">{{ $fmt($recibido) }}</dd>
+                    @if((float) $ajustado > 0)<dd class="text-xs text-slate-600" data-ajuste-factura>Ajuste por factura final: −{{ $fmt($ajustado) }} · gasto neto {{ $fmt($C::restar($recibido, $ajustado)) }}</dd>@endif</div>
                 <div><dt class="text-xs uppercase text-slate-500">Facturado</dt><dd class="font-semibold">{{ $fmt($facturado) }}</dd></div>
                 <div><dt class="text-xs uppercase text-slate-500">Pagado</dt><dd class="font-semibold">{{ $fmt($pagado) }}</dd></div>
                 <div><dt class="text-xs uppercase text-slate-500">Por pagar</dt><dd class="font-semibold">{{ $fmt($C::restar($facturado, $pagado)) }}</dd></div>
@@ -155,22 +164,29 @@
                 </article>
             @endforeach
 
+            @if((float) $porFacturar <= 0 && $orden->facturas->isNotEmpty())
+                <p class="mt-4 text-sm text-green-800" data-orden-facturada>Todo lo recibido está facturado o ajustado: la orden no tiene saldo por facturar.</p>
+            @endif
             @can('facturar', $orden)
+                @if((float) $porFacturar > 0)
                 <form method="POST" action="{{ route('facturas-compra.store', $orden) }}" enctype="multipart/form-data" class="mt-6 grid gap-4 border-t border-slate-100 pt-4 md:grid-cols-4" novalidate>
                     @csrf <input type="hidden" name="token_envio" value="{{ (string) Illuminate\Support\Str::uuid() }}">
                     <h3 class="text-base font-semibold md:col-span-4">Registrar factura del proveedor</h3>
                     @error('token_envio', 'factura')<p class="error-campo md:col-span-4" role="alert">{{ $message }}</p>@enderror
                     <x-campo name="numero" id="factura-numero" bag="factura" label="Número de factura" maxlength="60" required />
                     <x-campo name="fecha_emision" id="factura-fecha" bag="factura" type="date" label="Fecha de emisión" required />
-                    <x-campo name="importe" id="factura-importe" bag="factura" label="Importe" inputmode="decimal" :value="$C::restar($recibido, $facturado)" required />
+                    <x-campo name="importe" id="factura-importe" bag="factura" label="Importe" inputmode="decimal" :value="$porFacturar" required />
                     <div>
                         <label for="factura-documento" class="mb-2 block text-sm font-medium">Documento (opcional)</label>
                         <input id="factura-documento" name="documento" type="file" accept=".pdf,.jpg,.jpeg,.png" class="campo" @error('documento', 'factura') aria-invalid="true" aria-describedby="factura-documento-error" @enderror>
                         @error('documento', 'factura')<p id="factura-documento-error" class="error-campo">{{ $message }}</p>@enderror
                     </div>
+                    <label class="flex items-start gap-2 text-sm md:col-span-4"><input type="checkbox" name="final" value="1" class="mt-1" data-factura-final>
+                        <span>Es la factura final: si es menor que lo pendiente, la diferencia no se facturará y se ajusta el gasto del presupuesto (descuento o diferencia de precio).</span></label>
                     <div class="md:col-span-4"><button type="submit" class="boton-secundario">Registrar factura</button>
-                        <p class="ayuda">No puede superar lo recibido pendiente de facturar. El número no se repite por proveedor.</p></div>
+                        <p class="ayuda">No puede superar lo recibido pendiente de facturar ({{ $fmt($porFacturar) }}). El número no se repite por proveedor.</p></div>
                 </form>
+                @endif
             @endcan
         </section>
     @endif

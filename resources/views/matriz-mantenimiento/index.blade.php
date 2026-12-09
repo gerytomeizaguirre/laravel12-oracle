@@ -12,21 +12,29 @@
 
     <form method="GET" action="{{ route('matriz-mantenimiento.index') }}" class="panel mb-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4" data-filtros-matriz>
         <div><label for="anio" class="mb-1 block text-sm font-medium">Año</label><input id="anio" name="anio" type="number" min="2000" max="2100" value="{{ $datos['anio'] }}" class="campo"></div>
-        <div><label for="m-infra" class="mb-1 block text-sm font-medium">Infraestructura</label><select id="m-infra" name="infraestructura" class="campo"><option value="">Todas</option>
+        <div><label for="m-infra" class="mb-1 block text-sm font-medium">Infraestructura</label><select id="m-infra" name="infraestructura" class="campo" data-filtro-infraestructura-matriz><option value="">Todas</option>
             @foreach($opciones['infraestructuras'] as $o)<option value="{{ $o->id }}" @selected($f['infraestructura'] === $o->id)>{{ $o->codigo }} · {{ $o->nombre }}</option>@endforeach</select></div>
         <div><label for="m-tipo" class="mb-1 block text-sm font-medium">Tipo de activo</label><select id="m-tipo" name="tipo_activo" class="campo"><option value="">Todos</option>
             @foreach($opciones['tipos'] as $o)<option value="{{ $o->id }}" @selected($f['tipo_activo'] === $o->id)>{{ $o->nombre }}</option>@endforeach</select></div>
-        <div><label for="m-activo" class="mb-1 block text-sm font-medium">Activo</label><select id="m-activo" name="activo" class="campo"><option value="">Todos</option>
-            @foreach($opciones['activos'] as $o)<option value="{{ $o->id }}" @selected($f['activo'] === $o->id)>{{ $o->codigo }} · {{ $o->nombre }}</option>@endforeach</select></div>
+        <div><label for="m-activo" class="mb-1 block text-sm font-medium">Activo</label><select id="m-activo" name="activo" class="campo" data-filtro-activo-matriz><option value="">Todos</option>
+            @foreach($opciones['activos'] as $o)<option value="{{ $o->id }}" data-infraestructura="{{ $o->infraestructura_id }}" @selected($f['activo'] === $o->id)>{{ $o->codigo }} · {{ $o->nombre }}</option>@endforeach</select></div>
         <div><label for="m-ejec" class="mb-1 block text-sm font-medium">Ejecución</label><select id="m-ejec" name="ejecucion" class="campo"><option value="">Interna y externa</option>
             <option value="interna" @selected($f['ejecucion'] === 'interna')>Personal interno</option><option value="externa" @selected($f['ejecucion'] === 'externa')>Empresa externa</option></select></div>
         <div><label for="m-persona" class="mb-1 block text-sm font-medium">Responsable</label><select id="m-persona" name="persona" class="campo"><option value="">Todos</option>
             @foreach($opciones['personas'] as $o)<option value="{{ $o->id }}" @selected($f['persona'] === $o->id)>{{ $o->name }}</option>@endforeach</select></div>
         <div><label for="m-empresa" class="mb-1 block text-sm font-medium">Empresa</label><select id="m-empresa" name="empresa" class="campo"><option value="">Todas</option>
             @foreach($opciones['empresas'] as $o)<option value="{{ $o->id }}" @selected($f['empresa'] === $o->id)>{{ $o->nombre }}</option>@endforeach</select></div>
-        <div class="flex items-end gap-2"><button class="boton-secundario" type="submit">Ver</button>
-            <a class="boton" href="{{ route('matriz-mantenimiento.descargar', $consulta) }}" data-descarga-matriz><x-icono nombre="descargar" />Descargar Excel (.xlsx)</a></div>
+        <div class="flex flex-wrap items-end gap-2 lg:col-span-4">
+            <button class="boton-secundario" type="submit">Aplicar filtros</button>
+            {{-- C-5: las descargas envían este mismo formulario: siempre lo que está elegido en pantalla. --}}
+            <button class="boton" type="submit" formaction="{{ route('matriz-mantenimiento.descargar') }}" data-descarga-matriz><x-icono nombre="descargar" />Descargar Excel (.xlsx)</button>
+            <button class="boton" type="submit" formaction="{{ route('matriz-mantenimiento.pdf') }}" data-descarga-matriz-pdf><x-icono nombre="descargar" />Descargar PDF</button>
+            <a class="enlace text-sm" href="{{ route('matriz-mantenimiento.index') }}">Limpiar</a>
+        </div>
     </form>
+    @if($datos['total_actividades'] === 0 && ($f['persona'] || $f['empresa'] || $f['ejecucion']))
+        <p class="mb-4 rounded-lg bg-amber-50 p-3 text-sm text-amber-900" data-aviso-sin-asignar>No hay actividades con ese responsable, empresa o tipo de ejecución. Las tareas importadas de la matriz quedan sin responsable hasta que el Supervisor las asigna.</p>
+    @endif
 
     <div class="panel overflow-auto p-0 sm:p-0" style="max-height: 75vh">
         <table class="border-collapse text-left text-xs" data-matriz>
@@ -57,9 +65,17 @@
                         </tr>
                     @endforeach
                 @endforeach
+                @if($datos['ver_costo'])
+                    <tr class="font-bold" style="background:#D9E1F2" data-total-infraestructura><td colspan="53" class="border border-slate-300 px-2 py-1 text-right">Total {{ $bloque['codigo'] }} · {{ $bloque['infraestructura'] }}</td>
+                        <td class="border border-slate-300 px-2 text-right tabular-nums">{{ $I::formato($bloque['total']) }}</td></tr>
+                @endif
             @empty
                 <tr><td colspan="{{ 53 + ($datos['ver_costo'] ? 1 : 0) }}" class="px-4 py-6 text-center text-slate-500">Sin mantenimientos preventivos dentro de tu alcance con estos filtros.</td></tr>
             @endforelse
+            @if($datos['ver_costo'] && $datos['bloques'] !== [])
+                <tr class="font-bold" style="background:#B4C6E7" data-total-general><td colspan="53" class="border border-slate-300 px-2 py-1 text-right">TOTAL GENERAL</td>
+                    <td class="border border-slate-300 px-2 text-right tabular-nums">{{ $I::formato($datos['total_general']) }}</td></tr>
+            @endif
             </tbody>
         </table>
     </div>

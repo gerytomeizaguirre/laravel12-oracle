@@ -2,6 +2,7 @@
 
 namespace App\Actions\Proyectos;
 
+use App\Actions\Inventario\GestionSolicitudesMaterial;
 use App\Actions\Mantenimientos\GestionMantenimientos;
 use App\Actions\Mantenimientos\GestionTareasTrabajo;
 use App\Actions\Seguridad\RegistrarAuditoria;
@@ -251,6 +252,7 @@ class GestionProyectosInfraestructura
             }
             // El presupuesto no ejecutado vuelve a su origen (institucional o de la infraestructura).
             $p->forceFill(['estado' => Estado::Cerrado, 'cerrado_por_id' => $actor->id, 'cerrado_at' => now(), 'saldo_devuelto' => $p->presupuesto_monto])->save();
+            app(GestionSolicitudesMaterial::class)->cerrarAlFinalizar($actor, $p); // C-2
 
             return $p;
         });

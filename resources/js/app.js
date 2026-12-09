@@ -684,3 +684,23 @@ document.querySelectorAll('[data-disparador-mantenimiento]').forEach((grupo) => 
     aplicar();
     formulario?.addEventListener('change', aplicar);
 });
+
+// C-5: la matriz se filtra al cambiar cada selector y el activo depende de la infraestructura elegida.
+document.querySelectorAll('[data-filtros-matriz]').forEach((formulario) => {
+    const infra = formulario.querySelector('[data-filtro-infraestructura-matriz]');
+    const activo = formulario.querySelector('[data-filtro-activo-matriz]');
+    const limitar = () => {
+        if (!infra || !activo) return;
+        activo.querySelectorAll('option[data-infraestructura]').forEach((o) => {
+            const visible = !infra.value || o.dataset.infraestructura === infra.value;
+            o.hidden = !visible;
+            o.disabled = !visible;
+            if (!visible && o.selected) activo.value = '';
+        });
+    };
+    limitar();
+    formulario.querySelectorAll('select').forEach((s) => s.addEventListener('change', () => {
+        if (s === infra) limitar();
+        formulario.requestSubmit();
+    }));
+});

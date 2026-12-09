@@ -166,7 +166,7 @@ class FlujoInfraestructuraMantenimientoTest extends TestCase
             'Mantenimientos', 'Tickets', 'Riesgo predictivo', 'Tareas', 'Proyectos de infraestructura', 'Contratistas',
             'Inventario', 'Solicitudes de materiales', 'Transferencias', 'Compras', 'Proveedores',
             // Plan v4: «Finanzas» pasa a «Contabilidad» (resumen de costos, sueldos, interno vs externo y presupuesto).
-            'Resumen de costos', 'Sueldos', 'Interno vs externo', 'Presupuesto', 'Reportes',
+            'Resumen de costos', 'Sueldos', 'Horas extra', 'Interno vs externo', 'Presupuesto', 'Reportes',
             'Usuarios', 'Monedas', 'Guía de uso'], array_map('html_entity_decode', $textos[1]));
         preg_match_all('/<p class="menu-grupo">(.*?)<\/p>/', $nav[0], $grupos);
         $this->assertSame(['Dashboard', 'Organización', 'Mantenimiento', 'Proyectos', 'Materiales', 'Contabilidad', 'Reportes', 'Seguridad y configuración'],
@@ -262,14 +262,16 @@ class FlujoInfraestructuraMantenimientoTest extends TestCase
         $this->assertStringNotContainsString('L 25,000.00', $grafico[0]);
         $this->actingAs($this->supervisor)->get(route('presupuestos-anuales.show', $p))->assertOk()->assertSee('INF-ELEC-01')->assertDontSee('data-total', false);
         $this->actingAs($this->ajeno)->get(route('presupuestos-anuales.show', $p))->assertOk()->assertDontSee('INF-ELEC-01')->assertDontSee('Orden de compra de filtros');
-        $this->actingAs($this->supervisor)->get(route('mantenimientos.show', $m))->assertOk()->assertSee('L 387,500.00');
+        // C-3: la ficha del mantenimiento muestra su costo, no el presupuesto de la infraestructura (Contabilidad → Presupuesto).
+        $this->actingAs($this->supervisor)->get(route('mantenimientos.show', $m))->assertOk()->assertSee('Costo de este mantenimiento')
+            ->assertDontSee('L 387,500.00')->assertDontSee('Costos y presupuesto de la infraestructura');
         // El Operador consulta y ejecuta el mantenimiento sin recibir importes: ni el bloque de costos ni los
         // movimientos presupuestarios del historial (su detalle contiene montos).
         $this->actingAs($this->operador)->get(route('mantenimientos.show', $m))->assertOk()->assertSee($m->codigo)
             ->assertDontSee('data-costos-mantenimiento', false)->assertDontSee('Costos y presupuesto de la infraestructura')
             ->assertDontSee('HNL')->assertDontSee('12,500')->assertDontSee('Orden de compra de filtros');
-        $this->actingAs($this->admin)->get(route('mantenimientos.show', $m))->assertOk()->assertSee('data-costos-mantenimiento', false)
-            ->assertSee('Orden de compra de filtros');
+        $this->actingAs($this->admin)->get(route('mantenimientos.show', $m))->assertOk()->assertSee('data-costo-trabajo', false)
+            ->assertSee('Otros costos')->assertSee('12,500.00')->assertDontSee('data-costos-mantenimiento', false);
         $this->assertGreaterThanOrEqual(6, EventoMantenimiento::query()->where('mantenimiento_id', $m->id)->count());
     }
 

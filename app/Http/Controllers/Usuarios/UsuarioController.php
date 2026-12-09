@@ -13,8 +13,15 @@ use App\Http\Requests\Usuarios\ActualizarUsuarioSolicitud;
 use App\Http\Requests\Usuarios\GuardarUsuarioSolicitud;
 use App\Http\Requests\Usuarios\ListarUsuariosSolicitud;
 use App\Models\User;
+use App\Queries\Contabilidad\FiltrosCosto;
+use App\Queries\Contabilidad\ResumenSueldos;
 use App\Queries\Usuarios\HistorialAuditoriaUsuario;
 use App\Queries\Usuarios\ListadoUsuarios;
+use App\Support\Contabilidad\AlcanceCostos;
+use App\Support\Contabilidad\Importe;
+use App\Support\Contabilidad\Jornada;
+use App\Support\Zona;
+use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -70,10 +77,26 @@ class UsuarioController extends Controller
         Gate::authorize('view', $usuario);
         $usuario->loadMissing(['creadoPor:id,name', 'infraestructuras:id,codigo,nombre']);
 
+        // C-7: sueldo mensual equivalente y, del mes actual y el anterior, sueldo del período frente al tiempo aplicado.
+        $sueldo = null;
+        if ($usuario->rolDefinido() !== Rol::Administrador && AlcanceCostos::veAlgo($request->user())) {
+            $hoy = CarbonImmutable::now(Zona::ZONA);
+            $meses = [];
+            foreach ([$hoy->startOfMonth(), $hoy->subMonthNoOverflow()->startOfMonth()] as $inicio) {
+                $f = new FiltrosCosto($inicio->toDateString(), $inicio->endOfMonth()->toDateString(), personaId: $usuario->id);
+                $meses[] = ['etiqueta' => ucfirst($inicio->locale('es')->isoFormat('MMMM YYYY')),
+                    'fila' => app(ResumenSueldos::class)->para($request->user(), $f)->firstWhere('id', $usuario->id)];
+            }
+            $sueldo = ['mensual' => $usuario->tarifa_hora === null ? null : (int) round(Importe::centavos($usuario->tarifa_hora)
+                * Jornada::horasDiarias() * Jornada::diasLaborales($hoy->startOfMonth()->toDateString(), $hoy->endOfMonth()->toDateString())),
+                'meses' => $meses];
+        }
+
         return view('usuarios.show', [
             'usuario' => $usuario,
             'rol' => $usuario->rolDefinido(),
             'historial' => $historial->recientes($usuario, lector: $request->user()),
+            'sueldo' => $sueldo,
         ]);
     }
 

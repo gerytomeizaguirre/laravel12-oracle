@@ -9,6 +9,7 @@ use App\Models\Mantenimiento;
 use App\Models\RegistroTiempo;
 use App\Models\TareaTrabajo;
 use App\Models\User;
+use App\Support\Contabilidad\Jornada;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -104,6 +105,7 @@ class GestionRegistrosTiempo
             $registro = RegistroTiempo::query()->lockForUpdate()->findOrFail($registro->id);
             Gate::forUser($actor)->authorize('pausar', $registro);
             $registro->forceFill(['fin' => now(), 'abierto_user_id' => null, 'nota' => $nota])->save();
+            app(GestionHorasExtra::class)->recalcular((int) $registro->user_id, Jornada::dia($registro)); // C-8
             $this->auditoria->registrarTiempo('tiempo.pausado', $registro, $actor, array_values(array_filter(['fin', 'estado', $nota ? 'nota' : null])), [
                 'estado' => ['antes' => 'en_curso', 'despues' => 'cerrado'],
             ]);
@@ -143,6 +145,7 @@ class GestionRegistrosTiempo
                 'token_envio' => (string) Str::uuid(), 'tarifa_hora' => $persona?->tarifa_hora, 'nota' => 'Horas declaradas al registrar el avance.',
             ]);
             $registro->save();
+            app(GestionHorasExtra::class)->recalcular((int) $registro->user_id, Jornada::dia($registro)); // C-8
             $this->auditoria->registrarTiempo('tiempo.declarado', $registro, $actor, ['user_id', 'tarea_trabajo_id', 'inicio', 'fin', 'horas', 'estado'], [
                 'user_id' => ['antes' => null, 'despues' => $actor->id],
                 'tarea_trabajo_id' => ['antes' => null, 'despues' => $tarea->id],
@@ -164,6 +167,7 @@ class GestionRegistrosTiempo
             $registro = RegistroTiempo::query()->lockForUpdate()->findOrFail($registro->id);
             Gate::forUser($actor)->authorize('anular', $registro);
             $registro->forceFill(['anulado_por_id' => $actor->id, 'anulado_at' => now(), 'motivo_anulacion' => $motivo])->save();
+            app(GestionHorasExtra::class)->recalcular((int) $registro->user_id, Jornada::dia($registro)); // C-8
             $this->auditoria->registrarTiempo('tiempo.anulado', $registro, $actor, ['estado', 'motivo'], [
                 'estado' => ['antes' => 'cerrado', 'despues' => 'anulado'],
             ]);

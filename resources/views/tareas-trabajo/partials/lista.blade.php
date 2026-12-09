@@ -36,10 +36,15 @@
             <form method="POST" action="{{ route('tareas-trabajo.avance', $t) }}" enctype="multipart/form-data" class="space-y-4">
                 @csrf @method('PATCH')
                 <p class="text-sm text-slate-600">{{ $t->descripcion }}</p>
+                @if($t->estado === App\Enums\EstadoTareaTrabajo::Completada)
+                    {{-- C-1: completada es definitiva; solo la revisión de calidad del Supervisor la reabre. --}}
+                    <input type="hidden" name="estado" value="completada"><p class="rounded-lg bg-green-50 p-2 text-sm text-green-800" data-tarea-completada>Estado: <strong>Completada</strong>. Ya no cambia; puedes agregar comentario o evidencia.</p>
+                @else
                 <div><label class="mb-2 block text-sm font-medium" for="estado-{{ $t->id }}">Estado</label>
                     <select id="estado-{{ $t->id }}" name="estado" class="campo">
                         @foreach(App\Enums\EstadoTareaTrabajo::seleccionables() as $e)<option value="{{ $e->value }}" @selected($t->estado === $e)>{{ $e->etiqueta() }}</option>@endforeach
                     </select></div>
+                @endif
                 <div><label class="mb-2 block text-sm font-medium" for="comentario-{{ $t->id }}">Comentario</label>
                     <textarea id="comentario-{{ $t->id }}" name="comentario" rows="3" maxlength="1000" class="campo">{{ $t->comentario }}</textarea></div>
                 @if($t->ejecutor === 'contratista')
@@ -51,6 +56,7 @@
                     <input id="horas-{{ $t->id }}" name="horas" inputmode="decimal" maxlength="5" placeholder="Ej. 2.5" value="{{ old('horas') }}" class="campo" aria-describedby="horas-ayuda-{{ $t->id }}">
                     <p id="horas-ayuda-{{ $t->id }}" class="ayuda">Si hiciste el trabajo sin el cronómetro de «Mi jornada», escribe cuántas horas te tomó (0.25 a 24).</p></div>
                 @endif
+                @include('tareas-trabajo.partials.avance-materiales', ['t' => $t, 'materialesAvance' => $materialesAvance ?? collect()])
                 <div><label class="mb-2 block text-sm font-medium" for="evidencia-{{ $t->id }}">Evidencia (JPG, PNG o PDF · 10 MB)</label>
                     <input id="evidencia-{{ $t->id }}" name="evidencia" type="file" accept=".jpg,.jpeg,.png,.pdf" class="text-sm"></div>
                 @foreach($bag->all() as $error)<p class="text-sm text-red-700">{{ $error }}</p>@endforeach

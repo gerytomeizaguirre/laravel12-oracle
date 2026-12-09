@@ -63,6 +63,7 @@ Route::get('/tareas-trabajo/{tarea}/evidencia', [TareaTrabajoController::class, 
 // Matriz anual de mantenimiento en Excel (.xlsx real).
 Route::get('/reportes/matriz-mantenimiento', [MatrizMantenimientoController::class, 'index'])->name('matriz-mantenimiento.index');
 Route::get('/reportes/matriz-mantenimiento/xlsx', [MatrizMantenimientoController::class, 'descargar'])->name('matriz-mantenimiento.descargar');
+Route::get('/reportes/matriz-mantenimiento/pdf', [MatrizMantenimientoController::class, 'pdf'])->name('matriz-mantenimiento.pdf');
 
 // Presupuesto anual por áreas.
 Route::get('/presupuestos-anuales', [PresupuestoAnualController::class, 'index'])->name('presupuestos-anuales.index');

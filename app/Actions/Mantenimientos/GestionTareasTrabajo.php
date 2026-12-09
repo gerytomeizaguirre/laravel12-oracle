@@ -60,6 +60,10 @@ class GestionTareasTrabajo
                 if ($nuevo === EstadoTareaTrabajo::Reabierta && $actual->estado !== EstadoTareaTrabajo::Reabierta) {
                     throw ValidationException::withMessages(['estado' => 'Una tarea se reabre solo con la revisión de calidad del Supervisor.']);
                 }
+                // C-1: una vez completada no vuelve a cambiar de estado por avance; solo la revisión no conforme la reabre.
+                if ($actual->estado === EstadoTareaTrabajo::Completada && $nuevo !== EstadoTareaTrabajo::Completada) {
+                    throw ValidationException::withMessages(['estado' => 'La tarea ya está completada: su estado no cambia. Solo la revisión de calidad del Supervisor la reabre.']);
+                }
                 // El avance de una tarea de mantenimiento exige el mantenimiento aprobado o en ejecución; el primer
                 // avance de uno aprobado lo pone en ejecución.
                 if ($mantenimiento !== null) {

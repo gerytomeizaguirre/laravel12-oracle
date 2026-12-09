@@ -139,7 +139,13 @@ class ImportarMatrizActivosTest extends TestCase
 
         $enc = collect($filas)->search(fn ($f) => ($f[0] ?? null) === 'PROCESOS CRÍTICOS');
         $this->assertSame(MatrizMantenimiento::ENCABEZADOS, array_slice($filas[$enc], 0, 5));
-        $datos = array_slice($filas, $enc + 2);
+        $todas = array_slice($filas, $enc + 2);
+        // C-6: 345 actividades + una fila «Total INF-xx» por infraestructura + «TOTAL GENERAL» (quien ve importes).
+        $totales = array_values(array_filter($todas, fn ($f) => str_starts_with((string) ($f[0] ?? ''), 'Total ') || ($f[0] ?? '') === 'TOTAL GENERAL'));
+        $this->assertCount(9, $totales);
+        $this->assertSame('Total INF-01 · Infraestructura Eléctrica', $totales[0][0]);
+        $this->assertSame('TOTAL GENERAL', end($totales)[0]);
+        $datos = array_values(array_filter($todas, fn ($f) => ! in_array($f, $totales, true)));
         $this->assertCount(345, $datos);
         $this->assertSame(['Infraestructura Eléctrica', 'Planta eléctrica de emergencia', 'Pruebas de esfuerzo', 'Semanal'], array_slice($datos[0], 0, 4));
         $aires = collect($datos)->search(fn ($f) => ($f[1] ?? null) === 'Aires Acondicionados');
@@ -149,5 +155,22 @@ class ImportarMatrizActivosTest extends TestCase
         $servidores = collect($datos)->search(fn ($f) => ($f[1] ?? null) === 'Servidores');
         $this->assertSame('Pendiente información', $datos[$servidores][3]);
         $this->assertSame([], array_filter(array_slice($datos[$servidores], 5, 48), fn ($v) => $v !== '' && $v !== null));
+    }
+
+    public function test_matriz_en_pdf_con_los_mismos_filtros_y_totales_en_pantalla(): void
+    {
+        app(ImportarMatrizActivos::class)->importar($this->admin, app(ImportarMatrizActivos::class)->leer(self::PLANILLA));
+        $infra = InfraestructuraCritica::query()->where('codigo', 'INF-02')->firstOrFail();
+        $pdf = $this->actingAs($this->admin)->get(route('matriz-mantenimiento.pdf', ['anio' => 2026, 'infraestructura' => $infra->id]))
+            ->assertOk()->assertHeader('Content-Type', 'application/pdf');
+        $this->assertStringStartsWith('%PDF', (string) $pdf->getContent());
+        $html = $this->get(route('matriz-mantenimiento.index', ['anio' => 2026, 'infraestructura' => $infra->id]))->assertOk()
+            ->assertSee('data-total-infraestructura', false)->assertSee('Total INF-02 · Sistema de refrigeración')->assertSee('TOTAL GENERAL')
+            ->assertSee('Descargar PDF')->getContent();
+        $this->assertSame(24, substr_count($html, 'data-fila-matriz'));
+        $this->get(route('matriz-mantenimiento.index', ['anio' => 2026, 'ejecucion' => 'externa']))->assertOk()->assertSee('data-aviso-sin-asignar', false);
+        // El supervisor sin infraestructuras a cargo no ve costos ni totales.
+        $supervisor = $this->crearSupervisor();
+        $this->actingAs($supervisor)->get(route('matriz-mantenimiento.index'))->assertOk()->assertDontSee('data-total-general', false);
     }
 }

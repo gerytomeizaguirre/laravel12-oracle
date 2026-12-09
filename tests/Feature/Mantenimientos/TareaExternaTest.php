@@ -114,4 +114,18 @@ class TareaExternaTest extends TestCase
             ->assertSessionHasNoErrors();
         $this->assertSame(['propio', null, null], [$tarea->refresh()->ejecutor, $tarea->contratista_id, $tarea->costo_contratacion]);
     }
+
+    public function test_reasignar_desde_el_mantenimiento_ofrece_operadores_y_no_supervisores(): void
+    {
+        $m = $this->mantenimientoDe($this->activo, $this->supervisor);
+        $this->actingAs($this->supervisor)->post(route('tareas-trabajo.store'), ['mantenimiento_id' => $m->id, 'descripcion' => 'Sin responsable',
+            'fecha_prevista' => now()->toDateString()])->assertSessionHasNoErrors();
+        $tarea = TareaTrabajo::query()->latest('id')->firstOrFail();
+        $html = $this->get(route('mantenimientos.show', $m))->assertOk()->getContent();
+        preg_match('/id="reasignar-'.$tarea->id.'".*?<\/form>/s', $html, $modal);
+        $this->assertNotEmpty($modal, 'Falta el modal de reasignar.');
+        $this->assertStringContainsString('Juan Pérez', $modal[0]);
+        $this->assertStringContainsString('Ana López', $modal[0]);
+        $this->assertStringNotContainsString('Laura Supervisora', $modal[0]);
+    }
 }

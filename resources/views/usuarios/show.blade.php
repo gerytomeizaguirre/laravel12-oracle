@@ -88,6 +88,30 @@
                 @endif
             </section>
 
+            @if($sueldo)
+                @php($I = App\Support\Contabilidad\Importe::class)
+                <section class="panel" aria-labelledby="sueldo-titulo" data-sueldo-usuario>
+                    <h2 id="sueldo-titulo" class="text-lg font-semibold">Sueldo y tiempo de trabajo</h2>
+                    <p class="mt-1 text-sm text-slate-600">Sueldo mensual equivalente: <strong>{{ $sueldo['mensual'] !== null ? $I::formato($sueldo['mensual']) : 'sin tarifa por hora' }}</strong>
+                        ({{ App\Support\Contabilidad\Jornada::horasDiarias() }} h × días laborales del mes × tarifa).</p>
+                    <div class="mt-3 overflow-x-auto"><table class="tabla">
+                        <thead class="text-xs uppercase text-slate-500"><tr><th scope="col" class="py-2">Mes</th><th scope="col" class="text-right">Sueldo del período</th>
+                            <th scope="col" class="text-right">Tiempo aplicado</th><th scope="col" class="text-right">No asignado</th><th scope="col" class="text-right">Utilización</th><th scope="col" class="text-right">Horas extra</th></tr></thead>
+                        <tbody>@foreach($sueldo['meses'] as $m)
+                            @php($r = $m['fila'])
+                            <tr><td class="py-1.5 text-sm">{{ $m['etiqueta'] }}</td>
+                                @if($r)
+                                    <td class="text-right text-sm tabular-nums">{{ $I::formato($r['sueldo_periodo']) }}</td>
+                                    <td class="text-right text-sm tabular-nums">{{ number_format($r['horas_aplicadas'], 2) }} h · {{ $I::formato($r['costo_aplicado']) }}</td>
+                                    <td class="text-right text-sm tabular-nums">{{ number_format($r['horas_no_asignadas'], 2) }} h · {{ $I::formato($r['costo_no_asignado']) }}</td>
+                                    <td class="text-right text-sm tabular-nums">{{ $r['utilizacion'] !== null ? number_format($r['utilizacion'], 1).' %' : '—' }}</td>
+                                    <td class="text-right text-sm tabular-nums">{{ number_format($r['horas_extra'], 2) }} h@if($r['extra_pendiente'] > 0) · {{ number_format($r['extra_pendiente'], 2) }} h por autorizar@endif</td>
+                                @else<td colspan="5" class="text-sm text-slate-500">Sin tarifa ni tiempo registrado.</td>@endif</tr>
+                        @endforeach</tbody>
+                    </table></div>
+                </section>
+            @endif
+
             <section class="panel" aria-labelledby="permisos-titulo">
                 <h2 id="permisos-titulo" class="text-lg font-semibold">Permisos del rol</h2>
                 @if($rol)

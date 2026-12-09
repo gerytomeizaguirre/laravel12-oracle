@@ -3,13 +3,17 @@
 namespace App\Actions\Adquisiciones;
 
 use App\Actions\Notificaciones\NotificarEvento;
+use App\Actions\Presupuestos\GestionPresupuestoAnual;
 use App\Actions\Seguridad\RegistrarAuditoria;
 use App\Enums\EstadoFacturaCompra;
-use App\Enums\Rol;
+use App\Enums\TipoMovimientoPresupuesto;
 use App\Models\FacturaCompra;
+use App\Models\MovimientoPresupuesto;
 use App\Models\OrdenCompra;
 use App\Models\PagoCompra;
+use App\Models\PresupuestoAnual;
 use App\Models\User;
+use App\Support\Organizacion\AlcanceInfraestructura;
 use App\Support\Presupuestos\Dinero;
 use App\Support\Zona;
 use Brick\Math\BigDecimal;
@@ -23,7 +27,10 @@ use Illuminate\Validation\ValidationException;
  *
  * - Lo facturado (sin anuladas) no supera lo recibido (el gasto ya registrado en cada recepción).
  * - El número de factura es único por proveedor (sin distinguir mayúsculas ni espacios).
- * - Paga un Supervisor del área distinto de quien registró la factura; los pagos no superan su saldo.
+ * - Paga el Supervisor de la infraestructura de la compra (ajuste del asesor, FacturaCompraPolicy::pagar); puede ser
+ *   quien registró la factura cuando la infraestructura tiene un solo Supervisor. Los pagos no superan su saldo.
+ * - D-1: la factura final menor que lo recibido registra un ajuste (gasto negativo) por la diferencia: el gasto
+ *   ejecutado queda igual a lo facturado y la orden no conserva saldo por facturar.
  * - Pagar NO crea un segundo gasto: el gasto presupuestario se registró al recibir. La factura y el pago solo
  *   documentan la obligación y su cancelación (gasto 700 con pagos 400 + 300: costo 700, saldo 0).
  */
@@ -57,7 +64,7 @@ class GestionFacturasCompra
             $recibido = Dinero::sumar($orden->recepciones->map(fn ($r) => (string) $r->importe));
             $facturado = Dinero::sumar(FacturaCompra::query()->where('orden_compra_id', $orden->id)
                 ->where('estado', '!=', EstadoFacturaCompra::Anulada)->pluck('importe')->map(fn ($v) => (string) $v));
-            $disponible = Dinero::restar($recibido, $facturado);
+            $disponible = Dinero::restar(Dinero::restar($recibido, $facturado), self::ajustado($orden));
             if (BigDecimal::of($importe)->isGreaterThan($disponible)) {
                 throw ValidationException::withMessages(['importe' => 'Supera lo recibido pendiente de facturar ('.Dinero::conMoneda($orden->moneda?->codigo, $disponible).').']);
             }
@@ -72,6 +79,16 @@ class GestionFacturasCompra
             $this->auditoria->registrarCompra('compra.factura_registrada', $orden, $actor, array_values(array_filter(['factura', $archivo ? 'documento' : null])), [
                 'factura_id' => ['antes' => null, 'despues' => $factura->id],
             ]);
+            // D-1: factura final menor que lo recibido → ajuste por la diferencia en el presupuesto de la infraestructura.
+            $diferencia = Dinero::restar($disponible, $importe);
+            if (! empty($datos['final']) && BigDecimal::of($diferencia)->isGreaterThan(0)) {
+                $presupuesto = $orden->presupuesto()->firstOrFail();
+                $ajuste = GestionPresupuestoAnual::movimiento($actor, $presupuesto, (int) $orden->infraestructura_id, 'compra', TipoMovimientoPresupuesto::Gasto,
+                    'Ajuste: factura final '.$factura->codigo.' menor que lo recibido en '.$orden->codigo, $fecha,
+                    -PresupuestoAnual::centavos($diferencia), null, ['orden_compra_id' => $orden->id]);
+                $this->auditoria->registrarCompra('compra.ajuste_factura_final', $orden, $actor, ['factura', 'movimiento'], [
+                    'factura_id' => ['antes' => null, 'despues' => $factura->id], 'movimiento_id' => ['antes' => null, 'despues' => $ajuste->id]]);
+            }
             $this->avisarPago($orden, $factura, $actor);
 
             return $factura;
@@ -136,8 +153,17 @@ class GestionFacturasCompra
     /** Aviso a los Supervisores de la infraestructura: la factura queda por pagar. */
     private function avisarPago(OrdenCompra $orden, FacturaCompra $factura, User $actor): void
     {
-        $destinatarios = app(\App\Support\Organizacion\AlcanceInfraestructura::class)->idsSupervisores($orden->infraestructura_id, $actor);
+        $destinatarios = app(AlcanceInfraestructura::class)->idsSupervisores($orden->infraestructura_id, $actor);
         $this->avisos->despuesDelCommit('compra.factura', 'orden_compra', (int) $orden->id, 'factura:'.$factura->id, $destinatarios, $actor,
             "Factura por pagar en {$orden->codigo}", "Factura {$factura->numero} del proveedor, registrada por {$actor->name}.");
+    }
+
+    /** D-1: monto ya ajustado de la orden (gastos negativos por facturas finales menores que lo recibido), positivo. */
+    public static function ajustado(OrdenCompra $orden): string
+    {
+        $ajustes = MovimientoPresupuesto::query()->where('orden_compra_id', $orden->id)->where('tipo', TipoMovimientoPresupuesto::Gasto->value)
+            ->where('monto', '<', 0)->pluck('monto')->map(fn ($v) => ltrim((string) $v, '-'));
+
+        return Dinero::sumar($ajustes);
     }
 }

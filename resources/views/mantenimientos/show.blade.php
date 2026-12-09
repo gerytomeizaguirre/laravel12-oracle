@@ -98,7 +98,8 @@
                 <p class="mt-2 text-xs text-slate-500">Completar todas las tareas no finaliza automáticamente el mantenimiento.</p>
             @endif
         </div>
-        @include('tareas-trabajo.partials.lista', ['tareas' => $tareas, 'responsables' => $responsables])
+        {{-- Reasignar y operadores de cada tarea: operadores de la infraestructura ($responsables son los Supervisores del encargado). --}}
+        @include('tareas-trabajo.partials.lista', ['tareas' => $tareas, 'responsables' => $operadoresTarea, 'materialesAvance' => $materialesAvance])
         <p class="mt-4 text-sm text-slate-600" data-tiempo-trabajado>Tiempo trabajado registrado: <strong>{{ intdiv($minutosTrabajados, 60) }} h {{ $minutosTrabajados % 60 }} min</strong> (horas-persona del cronómetro de Mi jornada) · <a class="enlace" href="{{ route('registros-tiempo.index') }}">Ver tiempos registrados</a></p>
     </section>
 
@@ -107,7 +108,9 @@
     @include('solicitudes-compra.partials.compras-trabajo', ['compras' => $comprasTrabajo, 'parametro' => ['mantenimiento' => $m->id]])
 
     @if($costoDetalle)
-        @include('contabilidad.partials.costo-trabajo', ['detalle' => $costoDetalle, 'titulo' => 'Costo de este mantenimiento'])
+        @include('contabilidad.partials.costo-trabajo', ['detalle' => $costoDetalle, 'titulo' => 'Costo de este mantenimiento',
+            'materialesUsados' => $materiales['verCostos'] ? $materiales['usados'] : collect(), 'compras' => $comprasMantenimiento,
+            'registrarCosto' => auth()->user()->can('update', $m)])
     @endif
     @if($comparacion)
         <section class="panel mt-6" aria-labelledby="comparacion-plan-titulo" data-comparacion-plan>
@@ -116,37 +119,10 @@
         </section>
     @endif
 
-    @include('materiales.partials.usados', ['contexto' => $m, 'ruta' => 'mantenimientos.materiales', 'puedeRegistrar' => $puedeRegistrarMateriales, 'clase' => 'mt-6'])
+    {{-- C-1: consolidado de materiales de todos los operadores del mantenimiento (se piden y registran desde el avance de cada tarea). --}}
+    @include('materiales.partials.usados', ['contexto' => $m, 'ruta' => 'mantenimientos.materiales', 'puedeRegistrar' => false, 'clase' => 'mt-6'])
 
-    @if($verCostos)
-    <section class="panel mt-6" aria-labelledby="costos-titulo" data-costos-mantenimiento>
-        <div class="flex flex-wrap items-center justify-between gap-3">
-            <h2 id="costos-titulo" class="text-lg font-semibold">Costos y presupuesto de la infraestructura</h2>
-            @can('update', $m)<button type="button" class="boton" data-abrir-modal="modal-movimiento"><x-icono nombre="mas" />Registrar costo</button>@endcan
-        </div>
-        @if($balance)
-            <dl class="mt-4 grid gap-4 text-sm sm:grid-cols-4">
-                @foreach(['asignado' => 'Asignado a la infraestructura', 'comprometido' => 'Comprometido', 'ejecutado' => 'Ejecutado', 'disponible' => 'Disponible'] as $k => $etq)
-                    <div class="rounded-lg bg-slate-50 p-3"><dt class="text-xs font-semibold uppercase text-slate-500">{{ $etq }}</dt><dd class="mt-1 font-semibold">{{ App\Models\PresupuestoAnual::formato($balance[$k], $presupuesto->moneda) }}</dd></div>
-                @endforeach
-            </dl>
-            <p class="mt-2 text-xs text-slate-500">Presupuesto {{ $presupuesto->anio }}{{ $presupuesto->demostrativo ? ' (demostrativo)' : '' }} · {{ $m->activo->infraestructura?->nombre }}.</p>
-        @else
-            <p class="mt-3 text-sm text-slate-500">No hay presupuesto anual {{ $m->fecha_programada->format('Y') }} asignado a la infraestructura de este activo.</p>
-        @endif
-        <table class="tabla mt-4">
-            <thead class="text-xs uppercase text-slate-500"><tr><th class="py-2">Referencia</th><th>Tipo</th><th>Descripción</th><th>Fecha</th><th class="text-right">Monto</th></tr></thead>
-            <tbody class="divide-y divide-slate-100">
-            @forelse($movimientos as $mov)
-                <tr><td class="py-2 font-mono text-xs">{{ $mov->referencia }}</td><td>{{ $mov->tipo->etiqueta() }}</td><td>{{ $mov->descripcion }}</td>
-                    <td>{{ $mov->fecha->format('d/m/Y') }}</td><td class="text-right">{{ App\Models\PresupuestoAnual::formato(App\Models\PresupuestoAnual::centavos($mov->monto), $mov->moneda) }}</td></tr>
-            @empty
-                <tr><td colspan="5" class="py-4 text-center text-slate-500">Sin costos registrados.</td></tr>
-            @endforelse
-            </tbody>
-        </table>
-    </section>
-    @endif
+    {{-- C-3: el presupuesto de la infraestructura se consulta en Contabilidad → Presupuesto, no en el mantenimiento. --}}
 
     <section class="panel mt-6" aria-labelledby="historial-titulo">
         <h2 id="historial-titulo" class="text-lg font-semibold">Historial de ejecución</h2>

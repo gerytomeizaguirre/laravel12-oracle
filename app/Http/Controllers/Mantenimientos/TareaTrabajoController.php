@@ -30,6 +30,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
@@ -65,7 +66,8 @@ class TareaTrabajoController extends Controller
             ->when(($filtros['pertenece_a'] ?? null) === 'mantenimiento', fn ($q) => $q->whereNotNull('mantenimiento_id'))
             ->when(($filtros['pertenece_a'] ?? null) === 'proyecto', fn ($q) => $q->whereNotNull('proyecto_infraestructura_id'))
             ->when($filtros['responsable_id'] ?? null, fn ($q, $v) => $q->where('responsable_id', $v))
-            ->with(['responsable:id,name', 'contratista:id,razon_social,nombre_comercial', 'mantenimiento' => fn ($q) => $q->withTrashed()->select('id', 'codigo', 'nombre', 'activo_id', 'estado', 'deleted_at'),
+            ->with(['solicitudesMaterial' => fn ($q) => $q->where('estado', 'entregada')->where('solicitado_por_id', $actor->id), 'solicitudesMaterial.lineas.material:id,codigo,nombre,unidad',
+                'responsable:id,name', 'contratista:id,razon_social,nombre_comercial', 'mantenimiento' => fn ($q) => $q->withTrashed()->select('id', 'codigo', 'nombre', 'activo_id', 'estado', 'deleted_at'),
                 'mantenimiento.activo:id,codigo,nombre', 'proyectoInfraestructura:id,codigo,nombre,estado,supervisor_id'])
             ->when($filtros['avance'] ?? null, fn ($q, $id) => $q->orderByRaw('case when tareas_trabajo.id = ? then 0 else 1 end', [$id]))
             ->orderByRaw("case estado when 'completada' then 1 else 0 end")->orderBy('fecha_prevista')->paginate(25)->withQueryString();
@@ -114,7 +116,8 @@ class TareaTrabajoController extends Controller
     public function show(Request $request, TareaTrabajo $tarea): View
     {
         Gate::authorize('view', $tarea);
-        $tarea->load(['responsable:id,name', 'contratista:id,razon_social,nombre_comercial', 'operadores:id,name', 'creadoPor:id,name', 'eliminadoPor:id,name',
+        $tarea->load(['solicitudesMaterial' => fn ($q) => $q->where('estado', 'entregada')->where('solicitado_por_id', $request->user()->id),
+            'solicitudesMaterial.lineas.material:id,codigo,nombre,unidad', 'responsable:id,name', 'contratista:id,razon_social,nombre_comercial', 'operadores:id,name', 'creadoPor:id,name', 'eliminadoPor:id,name',
             'mantenimiento' => fn ($q) => $q->withTrashed()->with('activo:id,codigo,nombre,infraestructura_id'), 'proyectoInfraestructura:id,codigo,nombre,estado,supervisor_id']);
         $infraestructura = $this->opciones->infraestructuraDe($tarea);
 
@@ -157,6 +160,9 @@ class TareaTrabajoController extends Controller
             // Plan v4: horas trabajadas sin cronómetro (costo interno = horas × tarifa de quien las registra).
             'horas' => ['nullable', 'numeric', 'decimal:0,2', 'min:0.25', 'max:24'],
             'costo_contratacion' => ['nullable', 'string', 'max:20'],
+            // C-1: materiales desde el avance (pedido) y uso de lo entregado (obligatorio al completar).
+            'materiales' => ['nullable', 'array', 'max:5'], 'materiales.*.material_id' => ['nullable'], 'materiales.*.cantidad' => ['nullable', 'string', 'max:20'],
+            'uso' => ['nullable', 'array', 'max:50'], 'uso.*' => ['nullable', 'string', 'max:20'],
         ], ArchivosPrivados::mensajes('evidencia') + ['horas.min' => 'Las horas trabajadas van de 0.25 a 24.', 'horas.max' => 'Las horas trabajadas van de 0.25 a 24.']);
         $horas = isset($v['horas']) && $v['horas'] !== '' ? (string) $v['horas'] : null;
         $monto = isset($v['costo_contratacion']) && trim($v['costo_contratacion']) !== '' ? $v['costo_contratacion'] : null;
@@ -169,7 +175,15 @@ class TareaTrabajoController extends Controller
             if ($horas !== null) {
                 app(GestionRegistrosTiempo::class)->registrarHoras($request->user(), $tarea, $horas);
             }
+            $this->registrarUso($request->user(), $tarea, $v['uso'] ?? [], $v['estado'] === EstadoTareaTrabajo::Completada->value);
             $this->gestion->avanzar($request->user(), $tarea, $v['estado'], $v['comentario'] ?? null, $request->file('evidencia'));
+            $lineas = array_values(array_filter($v['materiales'] ?? [], fn ($l) => ($l['material_id'] ?? '') !== '' || ($l['cantidad'] ?? '') !== ''));
+            if ($lineas !== []) {
+                if ($v['estado'] === EstadoTareaTrabajo::Completada->value) {
+                    throw ValidationException::withMessages(['materiales' => 'Pide los materiales antes de completar la tarea.']);
+                }
+                app(GestionSolicitudesMaterial::class)->solicitar($request->user(), $tarea, $lineas, 'Pedido desde el avance de la tarea.', (string) Str::uuid());
+            }
         }));
 
         return back()->with('status', $horas !== null ? 'Avance y horas trabajadas registrados.' : 'Avance registrado.');
@@ -247,6 +261,30 @@ class TareaTrabajoController extends Controller
             return $accion();
         } catch (ValidationException $error) {
             throw $error->errorBag($bolsa);
+        }
+    }
+
+    /**
+     * C-1/C-2: lo usado de cada material entregado para esta tarea se registra en el mismo avance (lo demás vuelve al
+     * inventario). Al completar la tarea es obligatorio para las entregas pendientes de registrar del operador.
+     *
+     * @param  array<int|string, mixed>  $uso  linea_id => cantidad usada
+     */
+    private function registrarUso(User $actor, TareaTrabajo $tarea, array $uso, bool $completa): void
+    {
+        $entregadas = SolicitudMaterial::query()->where('tarea_trabajo_id', $tarea->id)->where('estado', 'entregada')
+            ->where('solicitado_por_id', $actor->id)->with('lineas')->get();
+        foreach ($entregadas as $solicitud) {
+            $lineas = $solicitud->lineas->filter(fn ($l) => (float) $l->cantidad_entregada > 0);
+            $faltan = $lineas->filter(fn ($l) => trim((string) ($uso[$l->id] ?? '')) === '');
+            if ($faltan->isNotEmpty()) {
+                if ($completa) {
+                    throw ValidationException::withMessages(['uso' => 'Indica cuánto usaste de cada material entregado ('.$solicitud->codigo.') antes de completar la tarea.']);
+                }
+
+                continue; // sin datos y sin completar: se registra después
+            }
+            app(GestionSolicitudesMaterial::class)->registrarUso($actor, $solicitud, $lineas->mapWithKeys(fn ($l) => [$l->id => (string) $uso[$l->id]])->all());
         }
     }
 }

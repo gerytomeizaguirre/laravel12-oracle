@@ -82,9 +82,9 @@ class RegistrarMovimientoMaterial
     }
 
     /** @param  array<string, mixed>  $datos  cantidad, token_envio */
-    public function devolucion(User $actor, Material $material, Mantenimiento|ProyectoInfraestructura $contexto, array $datos, ?int $infraestructuraOrigen = null): MovimientoMaterial
+    public function devolucion(User $actor, Material $material, Mantenimiento|ProyectoInfraestructura $contexto, array $datos, ?int $infraestructuraOrigen = null, bool $cierre = false): MovimientoMaterial
     {
-        return $this->registrar($actor, $material, TipoMovimientoMaterial::Devolucion, $datos, ['contexto' => $contexto, 'origen' => $infraestructuraOrigen]);
+        return $this->registrar($actor, $material, TipoMovimientoMaterial::Devolucion, $datos, ['contexto' => $contexto, 'origen' => $infraestructuraOrigen, 'cierre' => $cierre]);
     }
 
     /** Columna de movimientos_material que guarda el contexto. */
@@ -172,7 +172,9 @@ class RegistrarMovimientoMaterial
                         throw ValidationException::withMessages(['costo_unitario' => 'No tienes acceso a los costos del inventario: registra la entrada sin costo.']);
                     }
                 } else {
-                    $contexto = $this->validarContexto($actor, $material, $contexto, $o['origen'] ?? null);
+                    // C-2: la devolución automática del cierre ya está autorizada por quien cierra el trabajo.
+                    $contexto = ! empty($o['cierre']) ? $contexto::query()->lockForUpdate()->findOrFail($contexto->getKey())
+                        : $this->validarContexto($actor, $material, $contexto, $o['origen'] ?? null);
                 }
                 if (! $material->activo) {
                     throw ValidationException::withMessages(['cantidad' => 'El material está inactivo y no admite movimientos.']);

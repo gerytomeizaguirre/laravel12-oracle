@@ -27,6 +27,7 @@
         // Plan v4: «Finanzas» pasa a «Contabilidad» y reúne todo lo monetario (costos, sueldos, comparación y presupuesto).
         ['grupo' => 'Contabilidad', 'ruta' => 'contabilidad.index', 'activa' => ['contabilidad.index'], 'texto' => 'Resumen de costos', 'icono' => 'reportes', 'visible' => $u->can('finanzas.ver')],
         ['grupo' => 'Contabilidad', 'ruta' => 'contabilidad.sueldos', 'activa' => ['contabilidad.sueldos'], 'texto' => 'Sueldos', 'icono' => 'usuarios', 'visible' => $u->can('finanzas.ver')],
+        ['grupo' => 'Contabilidad', 'ruta' => 'contabilidad.horas-extra', 'activa' => ['contabilidad.horas-extra'], 'texto' => 'Horas extra', 'icono' => 'reloj', 'visible' => $u->can('finanzas.ver')],
         ['grupo' => 'Contabilidad', 'ruta' => 'contabilidad.comparacion', 'activa' => ['contabilidad.comparacion'], 'texto' => 'Interno vs externo', 'icono' => 'tareas', 'visible' => $u->can('finanzas.ver')],
         ['grupo' => 'Contabilidad', 'ruta' => 'presupuestos-anuales.index', 'activa' => ['presupuestos-anuales.*', 'finanzas.*'], 'texto' => 'Presupuesto', 'icono' => 'presupuesto', 'visible' => $u->can('finanzas.ver')],
         ['grupo' => 'Reportes', 'ruta' => 'reportes.index', 'activa' => ['reportes.*', 'tendencias.*', 'matriz-mantenimiento.*'], 'texto' => 'Reportes', 'icono' => 'reportes', 'visible' => app(\App\Support\Reportes\CatalogoReportes::class)->disponiblesPara($u) !== []],

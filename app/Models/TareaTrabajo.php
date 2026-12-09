@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
 /** Tarea de un mantenimiento o de un proyecto (exactamente uno de los dos; nunca independiente). */
@@ -48,6 +49,12 @@ class TareaTrabajo extends Model
     public function contratista(): BelongsTo
     {
         return $this->belongsTo(Proveedor::class, 'contratista_id');
+    }
+
+    /** C-1: solicitudes de materiales pedidas desde la tarea. */
+    public function solicitudesMaterial(): HasMany
+    {
+        return $this->hasMany(SolicitudMaterial::class, 'tarea_trabajo_id');
     }
 
     public function creadoPor(): BelongsTo

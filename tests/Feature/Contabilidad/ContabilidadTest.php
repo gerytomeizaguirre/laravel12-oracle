@@ -95,8 +95,9 @@ class ContabilidadTest extends TestCase
         $hoja = $this->filasXlsx($this->get(route('contabilidad.descargar', ['vista' => 'sueldos']))
             ->assertOk()->assertHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'));
         $juan = collect($hoja)->first(fn ($f) => ($f[0] ?? null) === 'Juan Pérez');
-        $this->assertEquals([3.5, 420], [$juan[2], $juan[4]]);
-        $this->assertTrue(is_float($juan[2]) && is_int($juan[4]), 'Horas y costo son celdas numéricas.');
+        // C-7: columnas Persona, Rol, Tarifa, Sueldo del período, Horas aplicadas, Costo aplicado, No asignado (h y Q), Utilización…
+        $this->assertEquals([3.5, 420], [$juan[4], $juan[5]]);
+        $this->assertTrue(is_float($juan[4]) && is_int($juan[5]), 'Horas y costo son celdas numéricas.');
 
         $hoja = $this->filasXlsx($this->get(route('contabilidad.descargar', ['vista' => 'resumen', 'agrupacion' => 'mes'])));
         $total = collect($hoja)->first(fn ($f) => ($f[0] ?? null) === 'Total');

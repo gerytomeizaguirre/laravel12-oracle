@@ -2,11 +2,13 @@
 
 namespace App\Http\Controllers\Contabilidad;
 
+use App\Actions\Campo\GestionHorasExtra;
 use App\Enums\EjecucionMantenimiento;
 use App\Enums\Rol;
 use App\Enums\TipoMantenimiento;
 use App\Http\Controllers\Controller;
 use App\Models\Activo;
+use App\Models\HoraExtra;
 use App\Models\InfraestructuraCritica;
 use App\Models\Proveedor;
 use App\Models\ProyectoInfraestructura;
@@ -16,16 +18,25 @@ use App\Queries\Contabilidad\ComparacionEjecucion;
 use App\Queries\Contabilidad\CostosOperacion;
 use App\Queries\Contabilidad\FiltrosCosto;
 use App\Queries\Contabilidad\PanelCostos;
+use App\Queries\Contabilidad\ResumenSueldos;
 use App\Support\Contabilidad\AlcanceCostos;
 use App\Support\Contabilidad\HojaXlsx;
 use App\Support\Contabilidad\Importe;
+use App\Support\Contabilidad\Jornada;
 use App\Support\Organizacion\AlcanceInfraestructura;
 use App\Support\Presupuestos\Dinero;
+use App\Support\Reportes\DirectorioTemporal;
 use App\Support\Zona;
+use Carbon\CarbonImmutable;
+use Dompdf\Dompdf;
+use Dompdf\Options;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -63,9 +74,14 @@ class ContabilidadController extends Controller
         $p = PanelCostos::periodo($request, 'mes');
         $lineas = $this->costos->lineas($request->user(), $filtros->con(['desde' => $p['desde'], 'hasta' => $p['hasta']]))->where('concepto', 'mano_obra')->values();
 
+        $resumen = app(ResumenSueldos::class)->para($request->user(), $filtros->con(['desde' => $p['desde'], 'hasta' => $p['hasta']]));
+
         return view('contabilidad.sueldos', [
             'periodo' => $p, 'opciones' => $opciones, 'filtros' => $filtros,
             'personas' => $this->sueldosPorPersona($lineas),
+            // C-7: sueldo del período, tiempo aplicado, no asignado, utilización y horas extra por persona.
+            'resumenSueldos' => $resumen, 'totalesSueldos' => ResumenSueldos::totales($resumen),
+            'diasLaborales' => Jornada::diasLaborales($p['desde'], $p['hasta']),
             'periodos' => CostosOperacion::porPeriodo($lineas, $p['agrupacion'], $p['desde'], $p['hasta']),
             'resumen' => CostosOperacion::resumen($lineas),
             'descarga' => route('contabilidad.descargar', ['vista' => 'sueldos'] + $filtros->consulta() + $p),
@@ -80,6 +96,95 @@ class ContabilidadController extends Controller
             'periodo' => ['agrupacion' => 'mes', 'desde' => '', 'hasta' => ''],
             'grupos' => $comparacion->porTipoActivo($request->user(), $filtros),
             'descarga' => route('contabilidad.descargar', ['vista' => 'comparacion'] + $filtros->consulta())]);
+    }
+
+    /** C-8: horas extra por autorizar y decididas (las que la cuenta puede ver). */
+    public function horasExtra(Request $request): View
+    {
+        Gate::authorize('finanzas.ver');
+        $actor = $request->user();
+        $gestion = app(GestionHorasExtra::class);
+        $filtro = $this->filtroHorasExtra($request);
+        $horas = $this->consultaHorasExtra($actor, $filtro)->orderByRaw("case estado when 'por_autorizar' then 0 else 1 end")->orderByDesc('fecha')
+            ->paginate(30)->withQueryString();
+
+        return view('contabilidad.horas-extra', ['horas' => $horas, 'puede' => fn (HoraExtra $h) => $gestion->puedeDecidir($actor, $h),
+            'filtro' => $filtro, 'factor' => Jornada::factorExtra(), 'maximo' => Jornada::maximoExtraDiario(), 'jornada' => Jornada::horasDiarias()]);
+    }
+
+    /** C-8: informe de horas extra en XLSX o PDF, con el mismo alcance y filtros que la pantalla. */
+    public function descargarHorasExtra(Request $request, string $formato): Response
+    {
+        Gate::authorize('finanzas.ver');
+        $actor = $request->user();
+        $filtro = $this->filtroHorasExtra($request);
+        $horas = $this->consultaHorasExtra($actor, $filtro)->orderBy('fecha')->orderBy('user_id')->limit(5000)->get();
+        $factor = Jornada::factorExtra();
+        $filas = $horas->map(function (HoraExtra $h) use ($factor) {
+            $tarifa = $h->usuario?->tarifa_hora;
+            $costo = $tarifa === null ? null : (int) round((float) $h->horas_extra * Importe::centavos($tarifa) * $factor);
+
+            return [$h->fecha->format('d/m/Y'), (string) $h->usuario?->name, (string) $h->usuario?->rolDefinido()?->etiqueta(), (float) $h->horas_trabajadas,
+                (float) $h->horas_extra, (float) $h->horas_excedidas, $costo, HoraExtra::ESTADOS[$h->estado] ?? $h->estado, (string) $h->decididoPor?->name, (string) $h->motivo];
+        })->values();
+        $aprobadas = $horas->where('estado', HoraExtra::APROBADA);
+        $total = ['Total aprobado', '', '', null, round((float) $aprobadas->sum('horas_extra'), 2), null,
+            $filas->filter(fn ($f, $i) => $horas[$i]->estado === HoraExtra::APROBADA)->sum(fn ($f) => $f[6] ?? 0), '', '', ''];
+        $titulo = ['SIGO · Horas extra del '.$filtro['desde'].' al '.$filtro['hasta'].($filtro['estado'] ? ' · '.HoraExtra::ESTADOS[$filtro['estado']] : ''),
+            'Jornada de '.Jornada::horasDiarias().' h, máximo '.Jornada::maximoExtraDiario().' h extra diarias, recargo '.$factor.'×. Generado el '
+            .now(Zona::ZONA)->format('d/m/Y H:i').' por '.$actor->name.'. Importes en '.Dinero::simbolo((string) config('moneda.predeterminada', 'GTQ')).'.'];
+        $columnas = [['Fecha', 'texto'], ['Persona', 'texto'], ['Rol', 'texto'], ['Horas trabajadas', 'horas'], ['Horas extra', 'horas'],
+            ['Excede el máximo (no pagado)', 'horas'], ['Costo extra (con recargo)', 'moneda'], ['Estado', 'texto'], ['Decidido por', 'texto'], ['Motivo', 'texto']];
+        $nombre = 'horas-extra-'.$filtro['desde'].'-'.$filtro['hasta'];
+        if ($formato === 'xlsx') {
+            return HojaXlsx::descargar($nombre.'.xlsx', $titulo, $columnas, [...$filas->all(), $total]);
+        }
+        $contenido = DirectorioTemporal::usar(function (string $directorio) use ($titulo, $columnas, $filas, $total) {
+            $opciones = (new Options)->setIsRemoteEnabled(false)->setIsJavascriptEnabled(false)->setIsPhpEnabled(false)
+                ->setDefaultFont('DejaVu Sans')->setTempDir($directorio)->setFontCache($directorio);
+            $pdf = new Dompdf($opciones);
+            $pdf->loadHtml(view('contabilidad.horas-extra-pdf', ['titulo' => $titulo, 'columnas' => $columnas, 'filas' => $filas, 'total' => $total])->render(), 'UTF-8');
+            $pdf->setPaper('A4', 'landscape');
+            $pdf->addInfo('Title', $titulo[0]);
+            $pdf->addInfo('Creator', 'SIGO');
+            $pdf->render();
+            $lienzo = $pdf->getCanvas();
+            $lienzo->page_text($lienzo->get_width() - 110, $lienzo->get_height() - 20, 'Página {PAGE_NUM} de {PAGE_COUNT}',
+                $pdf->getFontMetrics()->getFont('DejaVu Sans'), 7, [0.35, 0.35, 0.35]);
+
+            return (string) $pdf->output();
+        });
+
+        return response($contenido, 200, ['Content-Type' => 'application/pdf', 'Content-Disposition' => 'attachment; filename="'.$nombre.'.pdf"',
+            'Cache-Control' => 'no-store, private']);
+    }
+
+    /** @return array{desde: string, hasta: string, estado: ?string} */
+    private function filtroHorasExtra(Request $request): array
+    {
+        $v = $request->validate(['desde' => ['nullable', 'date_format:Y-m-d'], 'hasta' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:desde'],
+            'estado' => ['nullable', Rule::in(array_keys(HoraExtra::ESTADOS))]]);
+        $hoy = CarbonImmutable::now(Zona::ZONA);
+
+        return ['desde' => $v['desde'] ?? $hoy->startOfMonth()->toDateString(), 'hasta' => $v['hasta'] ?? $hoy->endOfMonth()->toDateString(), 'estado' => $v['estado'] ?? null];
+    }
+
+    private function consultaHorasExtra(User $actor, array $filtro): Builder
+    {
+        return GestionHorasExtra::visibles($actor)->whereBetween('fecha', [$filtro['desde'], $filtro['hasta']])
+            ->when($filtro['estado'], fn ($c, $e) => $c->where('estado', $e));
+    }
+
+    public function decidirHorasExtra(Request $request, HoraExtra $horas): RedirectResponse
+    {
+        $v = $request->validateWithBag('horas'.$horas->id, ['decision' => ['required', Rule::in(['aprobar', 'rechazar'])], 'motivo' => ['nullable', 'string', 'max:500']]);
+        try {
+            app(GestionHorasExtra::class)->decidir($request->user(), $horas, $v['decision'] === 'aprobar', $v['motivo'] ?? null);
+        } catch (ValidationException $e) {
+            throw $e->errorBag('horas'.$horas->id);
+        }
+
+        return back()->with('status', $v['decision'] === 'aprobar' ? 'Horas extra aprobadas.' : 'Horas extra rechazadas.');
     }
 
     public function descargar(Request $request, string $vista): Response
@@ -105,11 +210,18 @@ class ContabilidadController extends Controller
                     $c['interna']['correctivos'] ?? null, $c['externa']['correctivos'] ?? null, $c['ahorro_anual'], $c['conclusion']])->values()->all());
         }
         if ($vista === 'sueldos') {
-            $personas = $this->sueldosPorPersona($lineas->where('concepto', 'mano_obra')->values());
+            $resumen = app(ResumenSueldos::class)->para($request->user(), $filtros->con(['desde' => $p['desde'], 'hasta' => $p['hasta']]));
+            $t = ResumenSueldos::totales($resumen);
+            $filas = $resumen->map(fn ($f) => [$f['nombre'], $f['rol'], $f['tarifa'] !== null ? Importe::de($f['tarifa']).'/h' : 'Sin tarifa', $f['sueldo_periodo'],
+                $f['horas_aplicadas'], $f['costo_aplicado'], $f['horas_no_asignadas'], $f['costo_no_asignado'], $f['utilizacion'], $f['horas_extra'],
+                $f['costo_extra'], $f['total_pagado']])->values()->all();
+            $filas[] = ['Total', '', '', $t['sueldo_periodo'], $t['horas_aplicadas'], $t['costo_aplicado'], $t['horas_no_asignadas'], $t['costo_no_asignado'],
+                $t['utilizacion'], $t['horas_extra'], $t['costo_extra'], $t['total_pagado']];
 
             return HojaXlsx::descargar('sueldos-'.$p['desde'].'-'.$p['hasta'].'.xlsx', $titulo,
-                [['Persona', 'texto'], ['Rol', 'texto'], ['Horas', 'horas'], ['Tarifa por hora', 'texto'], ['Costo', 'moneda']],
-                $personas->map(fn ($f) => [$f['nombre'], $f['rol'], $f['horas'], $f['tarifas'], $f['centavos']])->values()->all());
+                [['Persona', 'texto'], ['Rol', 'texto'], ['Tarifa por hora', 'texto'], ['Sueldo del período', 'moneda'], ['Horas aplicadas', 'horas'],
+                    ['Costo aplicado', 'moneda'], ['Horas no asignadas', 'horas'], ['Costo no asignado', 'moneda'], ['Utilización (%)', 'porcentaje'],
+                    ['Horas extra aprobadas', 'horas'], ['Costo horas extra', 'moneda'], ['Total pagado', 'moneda']], $filas);
         }
         $periodos = CostosOperacion::porPeriodo($lineas, $p['agrupacion'], $p['desde'], $p['hasta']);
         $filas = array_map(fn ($x) => [$x['etiqueta'], $x['conceptos']['mano_obra'], $x['conceptos']['contratacion'], $x['conceptos']['materiales'],

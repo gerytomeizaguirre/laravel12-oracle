@@ -4,6 +4,7 @@ namespace App\Queries\Contabilidad;
 
 use App\Enums\TipoMovimientoMaterial;
 use App\Enums\TipoMovimientoPresupuesto;
+use App\Models\HoraExtra;
 use App\Models\Mantenimiento;
 use App\Models\MovimientoMaterial;
 use App\Models\MovimientoPresupuesto;
@@ -13,6 +14,7 @@ use App\Models\TareaTrabajo;
 use App\Models\User;
 use App\Support\Contabilidad\AlcanceCostos;
 use App\Support\Contabilidad\Importe;
+use App\Support\Contabilidad\Jornada;
 use App\Support\Zona;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
@@ -61,6 +63,8 @@ class CostosOperacion
         }
         $r['operativo'] = array_sum(array_intersect_key($r, array_flip(FiltrosCosto::OPERATIVOS)));
         $r['horas'] = round((float) $lineas->where('concepto', 'mano_obra')->sum('horas'), 2);
+        $r['horas_extra'] = round((float) $lineas->where('concepto', 'mano_obra')->sum('horas_extra'), 2);
+        $r['centavos_extra'] = (int) $lineas->where('concepto', 'mano_obra')->sum('centavos_extra');
 
         return $r;
     }
@@ -161,20 +165,58 @@ class CostosOperacion
             $consulta->whereIn('registros_tiempo.tarea_trabajo_id', TareaTrabajo::withTrashed()->where('proyecto_infraestructura_id', $f->proyectoId)->select('id'));
         }
 
-        return $consulta->get()->map(function (RegistroTiempo $r) {
+        $registros = $consulta->get();
+        $extra = $this->minutosExtra($registros);
+
+        return $registros->map(function (RegistroTiempo $r) use ($extra) {
             $tarifa = $r->tarifa_hora ?? $r->usuario?->tarifa_hora;
             $minutos = $r->minutos();
             $contexto = $this->contexto($r->mantenimiento, $r->tarea);
+            // C-8: los minutos extra aprobados del día (asignados en orden cronológico) llevan el recargo.
+            $minExtra = min($minutos, $extra[$r->id] ?? 0);
+            $centavosHora = $tarifa === null ? 0 : Importe::centavos($tarifa);
 
             return $contexto + [
                 'fecha' => CarbonImmutable::parse($r->inicio, 'UTC')->setTimezone(Zona::ZONA)->toDateString(),
                 'concepto' => 'mano_obra', 'user_id' => (int) $r->user_id, 'proveedor_id' => null,
                 'horas' => round($minutos / 60, 2), 'tarifa' => $tarifa === null ? null : (string) $tarifa,
                 'tarifa_actual' => $r->tarifa_hora === null && $tarifa !== null,
-                'centavos' => $tarifa === null ? 0 : (int) round($minutos * Importe::centavos($tarifa) / 60),
+                'centavos' => (int) round((($minutos - $minExtra) + $minExtra * Jornada::factorExtra()) * $centavosHora / 60),
+                'horas_extra' => round($minExtra / 60, 2),
+                'centavos_extra' => (int) round($minExtra * Jornada::factorExtra() * $centavosHora / 60),
                 'ejecucion' => 'interna', 'referencia' => 'Tiempo #'.$r->id,
             ];
         });
+    }
+
+    /**
+     * C-8: minutos extra aprobados por tramo. El reparto de cada día usa todos los tramos de la persona en ese día
+     * (aunque un filtro muestre solo algunos), para que el orden cronológico sea el real.
+     *
+     * @param  Collection<int, RegistroTiempo>  $registros
+     * @return array<int, int> registro_id => minutos extra con recargo
+     */
+    private function minutosExtra(Collection $registros): array
+    {
+        if ($registros->isEmpty()) {
+            return [];
+        }
+        $dias = $registros->map(fn (RegistroTiempo $r) => $r->user_id.'|'.Jornada::dia($r))->unique();
+        $aprobados = HoraExtra::query()->where('estado', HoraExtra::APROBADA)->whereIn('user_id', $registros->pluck('user_id')->unique())
+            ->get(['user_id', 'fecha'])->map(fn ($h) => $h->user_id.'|'.$h->fecha->toDateString())->flip();
+        $reparto = [];
+        foreach ($dias as $clave) {
+            if (! isset($aprobados[$clave])) {
+                continue;
+            }
+            [$usuario, $fecha] = explode('|', $clave);
+            $inicio = CarbonImmutable::createFromFormat('!Y-m-d', $fecha, Zona::ZONA)->utc();
+            $tramos = RegistroTiempo::query()->vigentes()->whereNotNull('fin')->where('user_id', (int) $usuario)
+                ->where('inicio', '>=', $inicio)->where('inicio', '<', $inicio->addDay())->get();
+            $reparto += Jornada::repartoExtra($tramos);
+        }
+
+        return $reparto;
     }
 
     private function contrataciones(FiltrosCosto $f): Collection
@@ -193,7 +235,7 @@ class CostosOperacion
 
             return $this->contexto($t->mantenimiento, $t) + [
                 'fecha' => $fecha, 'concepto' => 'contratacion', 'user_id' => null, 'proveedor_id' => (int) $t->contratista_id,
-                'horas' => null, 'tarifa' => null, 'tarifa_actual' => false, 'centavos' => Importe::centavos($t->costo_contratacion),
+                'horas' => null, 'tarifa' => null, 'tarifa_actual' => false, 'horas_extra' => 0, 'centavos_extra' => 0, 'centavos' => Importe::centavos($t->costo_contratacion),
                 'ejecucion' => 'externa', 'referencia' => $t->descripcion,
             ];
         })->filter(fn ($l) => $this->enFechas($f, $l['fecha']));
@@ -219,7 +261,7 @@ class CostosOperacion
 
             return $this->contexto($m->mantenimiento, null, $m->proyecto) + [
                 'fecha' => CarbonImmutable::parse($m->created_at, 'UTC')->setTimezone(Zona::ZONA)->toDateString(),
-                'concepto' => 'materiales', 'user_id' => null, 'proveedor_id' => null, 'horas' => null, 'tarifa' => null, 'tarifa_actual' => false,
+                'concepto' => 'materiales', 'user_id' => null, 'proveedor_id' => null, 'horas' => null, 'tarifa' => null, 'tarifa_actual' => false, 'horas_extra' => 0, 'centavos_extra' => 0,
                 'centavos' => $m->tipo === TipoMovimientoMaterial::Devolucion ? -$importe : $importe,
                 'ejecucion' => null, 'referencia' => $m->material?->codigo,
             ];
@@ -240,7 +282,7 @@ class CostosOperacion
 
         return $consulta->get()->map(fn (MovimientoPresupuesto $m) => $this->contexto($m->mantenimiento, null) + [
             'fecha' => $m->fecha->toDateString(), 'concepto' => 'otros', 'user_id' => null, 'proveedor_id' => null,
-            'horas' => null, 'tarifa' => null, 'tarifa_actual' => false, 'centavos' => Importe::centavos($m->monto),
+            'horas' => null, 'tarifa' => null, 'tarifa_actual' => false, 'horas_extra' => 0, 'centavos_extra' => 0, 'centavos' => Importe::centavos($m->monto),
             'ejecucion' => null, 'referencia' => $m->referencia,
         ]);
     }
@@ -260,7 +302,7 @@ class CostosOperacion
             'mantenimiento_id' => null, 'tipo_mantenimiento' => null, 'proyecto_id' => null, 'supervisor_proyecto_id' => null, 'tarea_id' => null,
             'fecha' => $m->fecha->toDateString(), 'concepto' => 'compras', 'user_id' => null,
             'proveedor_id' => $m->ordenCompra?->proveedor_id === null ? null : (int) $m->ordenCompra->proveedor_id,
-            'horas' => null, 'tarifa' => null, 'tarifa_actual' => false, 'centavos' => Importe::centavos($m->monto),
+            'horas' => null, 'tarifa' => null, 'tarifa_actual' => false, 'horas_extra' => 0, 'centavos_extra' => 0, 'centavos' => Importe::centavos($m->monto),
             'ejecucion' => null, 'referencia' => $m->ordenCompra?->codigo ?? $m->referencia,
         ]);
     }

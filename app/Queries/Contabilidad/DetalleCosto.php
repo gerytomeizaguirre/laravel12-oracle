@@ -6,6 +6,7 @@ use App\Enums\EjecucionMantenimiento;
 use App\Models\Proveedor;
 use App\Models\User;
 use App\Support\Contabilidad\Importe;
+use App\Support\Contabilidad\Jornada;
 use Illuminate\Support\Collection;
 
 /**
@@ -28,6 +29,10 @@ class DetalleCosto
             $horas = round((float) $grupo->sum('horas'), 2);
             $nota = $tarifas->isEmpty() ? 'Sin tarifa por hora: el Administrador debe fijarla en Usuarios.'
                 : ($grupo->contains('tarifa_actual', true) ? 'Incluye tiempo anterior a las tarifas, valorado con la tarifa actual.' : null);
+            $horasExtra = round((float) $grupo->sum('horas_extra'), 2);
+            if ($horasExtra > 0) {
+                $nota = trim(($nota ?? '').' Incluye '.number_format($horasExtra, 2).' h extra aprobadas con recargo de '.Jornada::factorExtra().'×.');
+            }
             $filas[] = ['concepto' => 'Mano de obra interna', 'detalle' => ($personas[$id] ?? 'Persona #'.$id)
                 .($tarifas->isNotEmpty() ? ' ('.$tarifas->map(fn ($t) => Importe::de($t).'/h')->implode(', ').')' : ''),
                 'horas' => $horas, 'centavos' => (int) $grupo->sum('centavos'), 'nota' => $nota];

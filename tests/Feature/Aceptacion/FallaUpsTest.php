@@ -94,9 +94,9 @@ class FallaUpsTest extends TestCase
         $this->assertSame('0.000', (string) Cantidades::de($bateria->fresh()->existencia));
 
         // 11. El operador ejecuta, registra evidencia y materiales consumidos, y envía a revisión.
+        // C-1/C-2: al completar, el uso del material entregado se registra en el mismo avance.
         $this->actingAs($operador)->patch(route('tareas-trabajo.avance', $tarea), ['estado' => 'completada', 'comentario' => 'Banco reemplazado',
-            'evidencia' => UploadedFile::fake()->image('banco.jpg')])->assertSessionHasNoErrors();
-        $this->actingAs($operador)->post(route('solicitudes-material.uso', $solicitud), ['consumidas' => [$solicitud->lineas->first()->id => '4']])->assertSessionHasNoErrors();
+            'evidencia' => UploadedFile::fake()->image('banco.jpg'), 'uso' => [$solicitud->lineas->first()->id => '4']])->assertSessionHasNoErrors();
         $this->actingAs($operador)->patch(route('mantenimientos.estado', $m), ['estado' => 'en_revision'])->assertSessionHasNoErrors();
 
         // 12. El Supervisor revisa la calidad y cierra el mantenimiento.

@@ -16,7 +16,9 @@ use App\Http\Requests\Mantenimientos\GuardarMantenimientoSolicitud;
 use App\Http\Requests\Mantenimientos\GuardarTareaTrabajoSolicitud;
 use App\Models\Activo;
 use App\Models\Mantenimiento;
+use App\Models\Material;
 use App\Models\Medidor;
+use App\Models\OrdenCompra;
 use App\Models\PresupuestoAnual;
 use App\Models\Proveedor;
 use App\Models\RegistroTiempo;
@@ -119,7 +121,8 @@ class MantenimientoController extends Controller
         $mantenimiento->load(['activo.infraestructura:id,codigo,nombre',
             'supervisor:id,name', 'responsable:id,name', 'eliminadoPor:id,name', 'eventos.usuario:id,name',
             'reportePublico:id,codigo,estado']);
-        $tareas = $mantenimiento->tareas()->withTrashed()->with(['responsable:id,name', 'contratista:id,razon_social,nombre_comercial', 'operadores:id,name'])->orderBy('fecha_prevista')->orderBy('id')->get();
+        $tareas = $mantenimiento->tareas()->withTrashed()->with(['responsable:id,name', 'contratista:id,razon_social,nombre_comercial', 'operadores:id,name',
+            'solicitudesMaterial' => fn ($q) => $q->where('estado', 'entregada')->where('solicitado_por_id', $actor->id), 'solicitudesMaterial.lineas.material:id,codigo,nombre,unidad'])->orderBy('fecha_prevista')->orderBy('id')->get();
         $tareasActivas = $tareas->reject(fn ($tarea) => $tarea->trashed());
         $totalTareas = $tareasActivas->count();
         $completadas = $tareasActivas->where('estado', EstadoTareaTrabajo::Completada)->count();
@@ -153,12 +156,20 @@ class MantenimientoController extends Controller
             'costoDetalle' => AlcanceCostos::veMantenimiento($actor, $mantenimiento)
                 ? DetalleCosto::de(app(CostosOperacion::class)->deMantenimiento($actor, $mantenimiento)) : null,
             // Plan v4: comparación interno vs externo del mismo plan en este activo (preventivos con historial).
+            // C-4: compras originadas en el mantenimiento (referencia; no se suman al costo: se cuentan al consumirse).
+            'comprasMantenimiento' => AlcanceCostos::veMantenimiento($actor, $mantenimiento)
+                ? OrdenCompra::query()->whereIn('solicitud_compra_id', DB::table('origenes_solicitud_compra')->where('mantenimiento_id', $mantenimiento->id)->select('solicitud_compra_id'))
+                    ->with(['proveedor:id,razon_social,nombre_comercial', 'lineas.material:id,codigo,nombre,unidad', 'recepciones:id,orden_compra_id,importe', 'facturas.pagos'])
+                    ->orderBy('id')->get() : collect(),
             'comparacion' => $mantenimiento->tipo === TipoMantenimiento::Preventivo && AlcanceCostos::veMantenimiento($actor, $mantenimiento)
                 ? app(ComparacionEjecucion::class)->dePlan($actor, $mantenimiento) : null,
             'contratistas' => $actor->can('update', $mantenimiento) ? Proveedor::query()->contratistas()->where('activo', true)->orderBy('razon_social')->get() : collect(),
             // Inventario de consumo: lo usado en el mantenimiento y, para quien lo ejecuta, lo que puede consumir.
             'puedeRegistrarMateriales' => $puede = $actor->can('ejecutar', $mantenimiento),
             'materiales' => $materiales->de($mantenimiento, $actor, $puede),
+            // C-1: el operador pide sus materiales desde «Registrar avance» (inventario de la infraestructura del activo).
+            'materialesAvance' => $actor->rolDefinido() === Rol::Operador && $mantenimiento->estado->admiteAvance()
+                ? Material::query()->utilizablesEn($mantenimiento->infraestructuraId())->orderBy('codigo')->get(['id', 'codigo', 'nombre', 'unidad', 'existencia']) : collect(),
             'movimientos' => $verCostos ? $mantenimiento->movimientos()->with('moneda')->orderBy('fecha')->orderBy('id')->get() : collect(),
             'presupuesto' => $presupuesto,
             'balance' => $presupuesto && $infraestructuraId && $cuentas->tieneAsignacion($presupuesto, $infraestructuraId)

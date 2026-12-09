@@ -21,7 +21,7 @@ class FacturaCompraController extends Controller
         Gate::authorize('facturar', $orden);
         try {
             $request->validate(['documento' => ['nullable', ...ArchivosPrivados::reglas()]], ArchivosPrivados::mensajes('documento'));
-            $factura = $facturas->registrar($request->user(), $orden, $request->only(['numero', 'fecha_emision', 'importe', 'token_envio']), $request->file('documento'));
+            $factura = $facturas->registrar($request->user(), $orden, $request->only(['numero', 'fecha_emision', 'importe', 'token_envio']) + ['final' => $request->boolean('final')], $request->file('documento'));
         } catch (ValidationException $e) {
             throw $e->errorBag('factura');
         }

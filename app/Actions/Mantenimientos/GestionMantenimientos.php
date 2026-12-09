@@ -2,6 +2,7 @@
 
 namespace App\Actions\Mantenimientos;
 
+use App\Actions\Inventario\GestionSolicitudesMaterial;
 use App\Actions\Tickets\GestionTickets;
 use App\Enums\DisparadorMantenimiento;
 use App\Enums\EjecucionMantenimiento;
@@ -283,6 +284,8 @@ class GestionMantenimientos
                     // Plan v4: quién lo ejecutó (interno, externo o mixto), fijado al cerrar para la comparación de costos.
                     'ejecucion' => EjecucionMantenimiento::desdeEjecutores($actual->tareas()->pluck('ejecutor'))])->save();
                 EventoMantenimiento::registrar($actor, 'mantenimiento.finalizado', 'Revisión conforme'.($observaciones ? ' — '.$observaciones : ''), ['mantenimiento_id' => $actual->id]);
+                // C-2: lo entregado y no usado vuelve al inventario; lo pedido sin entregar se cierra.
+                app(GestionSolicitudesMaterial::class)->cerrarAlFinalizar($actor, $actual);
                 $this->programarSiguiente($actor, $actual);
                 // Correctivo generado desde un ticket: el cierre lo resuelve.
                 app(GestionTickets::class)->alTerminarCorrectivo($actor, $actual, true);
