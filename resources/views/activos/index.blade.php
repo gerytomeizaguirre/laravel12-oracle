@@ -5,6 +5,7 @@
             <p class="mt-2 text-sm text-slate-600">Equipos e instalaciones de las infraestructuras que puedes consultar.</p>
         </div>
         @can('create', App\Models\Activo::class)<a class="boton" href="{{ route('activos.create') }}">+ Registrar activo</a>@endcan
+        @if(auth()->user()->rolDefinido() === App\Enums\Rol::Administrador)<a class="boton-secundario" href="{{ route('activos.importar-matriz.create') }}" data-importar-matriz><x-icono nombre="mas" />Importar matriz (.xlsx)</a>@endif
     </div>
     @include('activos.partials.pestanas')
     <x-avisos />

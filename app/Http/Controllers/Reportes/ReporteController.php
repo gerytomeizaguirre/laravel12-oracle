@@ -5,7 +5,10 @@ namespace App\Http\Controllers\Reportes;
 use App\Actions\Seguridad\RegistrarAuditoria;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Reportes\ConsultarReporteSolicitud;
+use App\Models\Activo;
 use App\Models\InfraestructuraCritica;
+use App\Models\Proveedor;
+use App\Models\TipoActivo;
 use App\Models\User;
 use App\Support\Concurrencia\LecturaConsistente;
 use App\Support\Reportes\CatalogoReportes;
@@ -59,6 +62,13 @@ class ReporteController extends Controller
             'exportar' => fn (string $formato) => route('reportes.exportar', ['reporte' => $clave, 'formato' => $formato] + $filtros->consulta()),
             'infraestructuras' => in_array('infraestructura', $reporte->filtros(), true)
                 ? InfraestructuraCritica::query()->visiblePara($actor)->orderBy('nombre')->get(['id', 'codigo', 'nombre']) : collect(),
+            // Plan v4: opciones de los filtros ampliados, solo dentro del alcance de la cuenta.
+            'opcionesFiltros' => [
+                'activos' => in_array('activo', $reporte->filtros(), true) ? Activo::query()->visiblePara($actor)->orderBy('codigo')->limit(1000)->get(['id', 'codigo', 'nombre', 'infraestructura_id']) : collect(),
+                'tipos' => in_array('tipo_activo', $reporte->filtros(), true) ? TipoActivo::query()->orderBy('nombre')->get(['id', 'nombre']) : collect(),
+                'personas' => in_array('persona', $reporte->filtros(), true) ? ResolverFiltrosReporte::personasVisibles($actor) : collect(),
+                'empresas' => in_array('empresa', $reporte->filtros(), true) ? Proveedor::query()->orderBy('razon_social')->get(['id', 'razon_social', 'nombre_comercial', 'clase']) : collect(),
+            ],
         ]);
     }
 

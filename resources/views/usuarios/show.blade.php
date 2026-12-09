@@ -71,6 +71,7 @@
                             : 'Sin infraestructuras asignadas',
                         'Teléfono' => $usuario->telefono ?: 'Sin especificar',
                         'Cargo' => $usuario->cargo ?: 'Sin especificar',
+                        'Tarifa por hora' => $usuario->tarifa_hora !== null ? App\Support\Contabilidad\Importe::de($usuario->tarifa_hora).' por hora' : 'Sin tarifa',
                         'Creado por' => $usuario->creadoPor?->name ?? 'Sin dato (cuenta no creada desde esta sección)',
                         'Acceso inicial' => $usuario->contrasena_pendiente
                             ? ($usuario->invitacion_enviada_at ? 'Invitación enviada el '.$usuario->invitacion_enviada_at->timezone($zona)->format('d/m/Y H:i').'; pendiente de aceptar' : 'Invitación sin enviar')

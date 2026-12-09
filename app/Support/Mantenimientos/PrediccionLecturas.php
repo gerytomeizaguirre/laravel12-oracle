@@ -18,16 +18,20 @@ class PrediccionLecturas
     public const ESTADOS = ['riesgo', 'sin_riesgo', 'insuficiente', 'no_aplicable'];
 
     /** @return array<string, mixed> */
-    public function evaluar(Medidor $medidor, int $horizonteDias = 180): array
+    /**
+     * Plan v4: en medidores de uso se proyecta el valor equivalente continuo (no se reinicia al sustituir el medidor).
+     * Con $limiteUso se proyecta cuándo el uso alcanzará el límite del plan (referencia + intervalo) en lugar del umbral.
+     */
+    public function evaluar(Medidor $medidor, int $horizonteDias = 180, ?float $limiteUso = null): array
     {
         $referencia = CarbonImmutable::create(2000, 1, 1, 0, 0, 0, 'UTC');
         $dia = fn ($instante) => round(CarbonImmutable::parse($instante, 'UTC')->diffInSeconds($referencia, true) / 86400, 4);
         $puntos = LecturaMedidor::query()->where('medidor_id', $medidor->id)
             ->whereIn('estado', [EstadoLectura::Valida->value, EstadoLectura::Corregida->value])->orderBy('medido_at')
-            ->get(['valor', 'medido_at'])->map(fn ($l) => [$dia($l->medido_at), (float) $l->valor])->values()->all();
+            ->get(['valor', 'valor_equivalente', 'medido_at'])->map(fn ($l) => [$dia($l->medido_at), UsoMedidor::valorProyectable($medidor, $l)])->values()->all();
         $entrada = ['puntos' => $puntos, 'hoy' => $dia(now()), 'horizonte_dias' => $horizonteDias,
-            'umbral_maximo' => $medidor->umbral_maximo === null ? null : (float) $medidor->umbral_maximo,
-            'umbral_minimo' => $medidor->umbral_minimo === null ? null : (float) $medidor->umbral_minimo];
+            'umbral_maximo' => $limiteUso ?? ($medidor->umbral_maximo === null ? null : (float) $medidor->umbral_maximo),
+            'umbral_minimo' => $limiteUso !== null || $medidor->umbral_minimo === null ? null : (float) $medidor->umbral_minimo];
         try {
             $resultado = Process::path(base_path())->timeout((int) config('prediccion.timeout', 5))->input(json_encode($entrada))
                 ->run([(string) config('prediccion.python'), '-I', base_path('scripts/prediccion/regresion_lecturas.py')]);

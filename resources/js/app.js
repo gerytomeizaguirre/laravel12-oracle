@@ -647,3 +647,40 @@ document.querySelectorAll('form').forEach((formulario) => {
     filtrarEncargados(formulario);
     formulario.querySelector('#activo_id').addEventListener('change', () => filtrarEncargados(formulario));
 });
+
+// Plan v4: en «¿Quién la ejecuta?» solo se muestran los campos de la opción elegida (sin JS se ven todos).
+document.querySelectorAll('[data-ejecucion-tarea]').forEach((grupo) => {
+    const aplicar = () => {
+        const elegido = grupo.querySelector('[data-ejecutor-opcion]:checked')?.value ?? 'propio';
+        grupo.querySelectorAll('[data-segun-ejecutor]').forEach((bloque) => {
+            bloque.hidden = bloque.dataset.segunEjecutor !== elegido;
+        });
+    };
+    aplicar();
+    grupo.addEventListener('change', (evento) => {
+        if (evento.target.matches('[data-ejecutor-opcion]')) aplicar();
+    });
+});
+
+// Plan v4: disparador del preventivo. Muestra los días solo con «Días específicos», el medidor solo con uso y, al elegir
+// el activo, solo sus medidores (el servidor vuelve a validar todo).
+document.querySelectorAll('[data-disparador-mantenimiento]').forEach((grupo) => {
+    const formulario = grupo.closest('form');
+    const periodicidad = formulario?.querySelector('#periodicidad');
+    const activo = formulario?.querySelector('#activo_id');
+    const aplicar = () => {
+        const elegido = grupo.querySelector('[data-disparador-opcion]:checked')?.value ?? 'tiempo';
+        grupo.querySelector('[data-segun-disparador="uso"]').hidden = elegido === 'tiempo';
+        grupo.querySelector('[data-segun-disparador="calendario"]').hidden = elegido === 'uso' || periodicidad?.value !== 'dias_semana';
+        if (periodicidad) periodicidad.closest('div').hidden = elegido === 'uso';
+        const idActivo = activo?.value;
+        grupo.querySelectorAll('[data-medidor-uso] option[data-activo]').forEach((opcion) => {
+            const visible = !idActivo || opcion.dataset.activo === idActivo;
+            opcion.hidden = !visible;
+            opcion.disabled = !visible;
+            if (!visible && opcion.selected) opcion.selected = false;
+        });
+    };
+    aplicar();
+    formulario?.addEventListener('change', aplicar);
+});

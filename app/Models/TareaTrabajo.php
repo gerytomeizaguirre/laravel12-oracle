@@ -21,7 +21,7 @@ class TareaTrabajo extends Model
 
     protected function casts(): array
     {
-        return ['estado' => EstadoTareaTrabajo::class, 'fecha_prevista' => 'date', 'completada_at' => 'datetime'];
+        return ['estado' => EstadoTareaTrabajo::class, 'fecha_prevista' => 'date', 'completada_at' => 'datetime', 'costo_contratacion' => 'decimal:2'];
     }
 
     /** Fase 1 (C.3): ninguna escritura deja una tarea sin entidad principal ni con las dos a la vez. */
@@ -97,6 +97,21 @@ class TareaTrabajo extends Model
             ->orWhereHas('proyectoInfraestructura', fn ($p) => $p->visiblePara($actor))
             ->orWhere('responsable_id', $actor->id)
             ->orWhereHas('operadores', fn ($o) => $o->whereKey($actor->id)));
+    }
+
+    /** Plan v4: quién ejecuta la tarea, como lo muestra la matriz («Externo: Empresa», nombre del operador o vacío). */
+    public function quienEjecuta(): string
+    {
+        if ($this->ejecutor === 'contratista') {
+            return 'Externo: '.($this->contratista?->nombre ?? 'empresa sin nombre');
+        }
+
+        return $this->responsable?->name ?? '';
+    }
+
+    public function esExterna(): bool
+    {
+        return $this->ejecutor === 'contratista';
     }
 
     public function contexto(): string

@@ -14,7 +14,15 @@
         @forelse($avisos as $a)
             <li class="panel" data-aviso-riesgo="{{ $a->estado }}">
                 <p class="font-semibold"><span class="font-mono">{{ $a->codigo }}</span> · {{ $a->activo?->codigo }} · {{ $a->medidor?->nombre }}</p>
-                <p class="text-sm text-slate-700">Umbral {{ ['maximo' => 'máximo', 'minimo' => 'mínimo'][$a->umbral] ?? $a->umbral }} ({{ (float) $a->valor_umbral }}) estimado el <strong>{{ $a->fecha_estimada->format('d/m/Y') }}</strong> @php($dias = (int) round((float) $a->dias_hasta))(en {{ $dias }} {{ $dias === 1 ? 'día' : 'días' }}@if($a->error_dias !== null && round((float) $a->error_dias) >= 1), ± {{ (int) round((float) $a->error_dias) }} días @endif) · confianza {{ $a->confianza }} (R² {{ number_format((float) $a->r2, 2) }}, {{ $a->observaciones }} lecturas)</p>
+                <p class="text-sm text-slate-700">{{ $a->umbral === 'uso' ? 'Límite de uso del plan' : 'Umbral '.(['maximo' => 'máximo', 'minimo' => 'mínimo'][$a->umbral] ?? $a->umbral) }} ({{ (float) $a->valor_umbral }}) estimado el <strong>{{ $a->fecha_estimada->format('d/m/Y') }}</strong> @php($dias = (int) round((float) $a->dias_hasta))(en {{ $dias }} {{ $dias === 1 ? 'día' : 'días' }}@if($a->error_dias !== null && round((float) $a->error_dias) >= 1), ± {{ (int) round((float) $a->error_dias) }} días @endif) · confianza {{ $a->confianza }} (R² {{ number_format((float) $a->r2, 2) }}, {{ $a->observaciones }} lecturas)</p>
+                @if($a->estado === App\Models\AvisoRiesgo::ABIERTO && $a->umbral === 'uso' && $a->motivo)<p class="text-xs text-slate-500">{{ $a->motivo }}</p>@endif
+                @if($a->estado === App\Models\AvisoRiesgo::ABIERTO && isset($costos[$a->activo_id]) && ($costos[$a->activo_id]['preventivo'] !== null || $costos[$a->activo_id]['correctivo'] !== null))
+                    @php($c = $costos[$a->activo_id])
+                    <p class="mt-2 rounded-lg bg-amber-50 p-2 text-sm text-amber-900" data-costo-aviso>
+                        Actuar ahora ≈ <strong>{{ $c['preventivo'] !== null ? App\Support\Contabilidad\Importe::formato($c['preventivo']) : 'sin historial' }}</strong> (preventivo promedio)
+                        · esperar la falla ≈ <strong>{{ $c['correctivo'] !== null ? App\Support\Contabilidad\Importe::formato($c['correctivo']) : 'sin historial' }}</strong> (correctivo promedio)
+                        <span class="text-xs">· {{ $c['base'] === 'activo' ? 'historial de este activo' : 'historial de su tipo de activo' }}</span></p>
+                @endif
                 @if($a->estado === App\Models\AvisoRiesgo::ABIERTO)
                     @can('gestionaActivo', [App\Models\Mantenimiento::class, $a->activo])
                         <div class="mt-3 flex flex-wrap gap-4">

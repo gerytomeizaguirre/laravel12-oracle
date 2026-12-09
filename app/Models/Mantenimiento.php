@@ -2,6 +2,8 @@
 
 namespace App\Models;
 
+use App\Enums\DisparadorMantenimiento;
+use App\Enums\EjecucionMantenimiento;
 use App\Enums\EstadoMantenimiento;
 use App\Enums\PeriodicidadMantenimiento;
 use App\Enums\Prioridad;
@@ -32,7 +34,29 @@ class Mantenimiento extends Model
             'iniciado_at' => 'datetime', 'finalizado_at' => 'datetime',
             'prioridad' => Prioridad::class, 'prioridad_fijada_at' => 'datetime',
             'aprobado_at' => 'datetime', 'revision_solicitada_at' => 'datetime',
+            'disparador' => DisparadorMantenimiento::class, 'ejecucion' => EjecucionMantenimiento::class,
+            'intervalo_uso' => 'decimal:3', 'uso_referencia' => 'decimal:3',
         ];
+    }
+
+    /** Medidor de uso acumulado que dispara el plan (disparador «uso» o «tiempo o uso»). */
+    public function medidor(): BelongsTo
+    {
+        return $this->belongsTo(Medidor::class);
+    }
+
+    /** Días ISO (1 = lunes … 7 = domingo) del período «Días específicos». @return list<int> */
+    public function diasSemana(): array
+    {
+        $dias = array_map('intval', array_filter(explode(',', (string) $this->dias_semana), fn ($d) => $d !== ''));
+
+        return array_values(array_unique(array_filter($dias, fn ($d) => $d >= 1 && $d <= 7)));
+    }
+
+    /** Período que muestra la matriz: el texto de la matriz importada o la etiqueta de la periodicidad. */
+    public function periodoVisible(): string
+    {
+        return $this->periodo_texto ?: $this->periodicidad->etiqueta();
     }
 
     public function activo(): BelongsTo

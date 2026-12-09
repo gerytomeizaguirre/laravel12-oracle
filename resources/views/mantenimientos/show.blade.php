@@ -106,6 +106,16 @@
 
     @include('solicitudes-compra.partials.compras-trabajo', ['compras' => $comprasTrabajo, 'parametro' => ['mantenimiento' => $m->id]])
 
+    @if($costoDetalle)
+        @include('contabilidad.partials.costo-trabajo', ['detalle' => $costoDetalle, 'titulo' => 'Costo de este mantenimiento'])
+    @endif
+    @if($comparacion)
+        <section class="panel mt-6" aria-labelledby="comparacion-plan-titulo" data-comparacion-plan>
+            <h2 id="comparacion-plan-titulo" class="mb-3 text-lg font-semibold">Comparación interno vs externo</h2>
+            @include('contabilidad.partials.comparacion', ['c' => $comparacion])
+        </section>
+    @endif
+
     @include('materiales.partials.usados', ['contexto' => $m, 'ruta' => 'mantenimientos.materiales', 'puedeRegistrar' => $puedeRegistrarMateriales, 'clase' => 'mt-6'])
 
     @if($verCostos)
@@ -155,8 +165,22 @@
             <form method="POST" action="{{ route('mantenimientos.tareas.store', $m) }}" class="space-y-4">
                 @csrf
                 <x-campo name="descripcion" label="Descripción" maxlength="255" required bag="tarea" id="tarea-descripcion" />
-                <div><label for="tarea-responsable" class="mb-2 block text-sm font-medium">Operador que la ejecuta</label>
-                    <select id="tarea-responsable" name="responsable_id" class="campo">@foreach($operadoresTarea as $r)<option value="{{ $r->id }}">{{ $r->name }}</option>@endforeach</select></div>
+                {{-- Plan v4: personal interno (operador o «Sin asignar») o empresa externa con su monto de contratación. --}}
+                <fieldset class="space-y-3 rounded-xl border border-slate-200 p-3" data-ejecucion-tarea>
+                    <legend class="px-1 text-sm font-semibold">¿Quién la ejecuta?</legend>
+                    <div class="flex flex-wrap gap-4">
+                        <label class="flex items-center gap-2 text-sm"><input type="radio" name="ejecutor" value="propio" @checked(old('ejecutor', 'propio') !== 'contratista') class="h-4 w-4 accent-blue-700" data-ejecutor-opcion> Personal interno</label>
+                        <label class="flex items-center gap-2 text-sm"><input type="radio" name="ejecutor" value="contratista" @checked(old('ejecutor') === 'contratista') class="h-4 w-4 accent-blue-700" data-ejecutor-opcion> Empresa externa</label>
+                    </div>
+                    <div data-segun-ejecutor="propio"><label for="tarea-responsable" class="mb-2 block text-sm font-medium">Operador que la ejecuta</label>
+                        <select id="tarea-responsable" name="responsable_id" class="campo"><option value="">Sin asignar</option>@foreach($operadoresTarea as $r)<option value="{{ $r->id }}" @selected((string) old('responsable_id') === (string) $r->id)>{{ $r->name }}</option>@endforeach</select></div>
+                    <div class="grid gap-3 sm:grid-cols-2" data-segun-ejecutor="contratista">
+                        <div><label for="tarea-contratista" class="mb-2 block text-sm font-medium">Empresa externa</label>
+                            <select id="tarea-contratista" name="contratista_id" class="campo"><option value="">Selecciona la empresa</option>@foreach($contratistas as $c)<option value="{{ $c->id }}" @selected((string) old('contratista_id') === (string) $c->id)>{{ $c->nombre }}</option>@endforeach</select></div>
+                        <x-campo name="costo_contratacion" label="Monto de contratación (Q)" bag="tarea" id="tarea-costo" inputmode="decimal" maxlength="16" />
+                    </div>
+                </fieldset>
+                <x-campo name="periodo_texto" label="Período (opcional)" bag="tarea" id="tarea-periodo" maxlength="120" :value="$m->periodo_texto" />
                 <x-campo name="fecha_prevista" type="date" label="Fecha prevista" required bag="tarea" id="tarea-fecha" :value="$m->fecha_programada->toDateString()" />
                 @foreach($errors->getBag('tarea')->all() as $error)<p class="text-sm text-red-700">{{ $error }}</p>@endforeach
                 <div class="flex justify-end gap-3"><button type="button" class="enlace" data-cerrar-modal>Cancelar</button><button class="boton" type="submit">Crear tarea</button></div>

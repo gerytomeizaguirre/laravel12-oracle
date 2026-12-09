@@ -6,6 +6,7 @@ use App\Enums\EstadoTareaTrabajo;
 use App\Enums\Rol;
 use App\Models\EventoMantenimiento;
 use App\Models\Mantenimiento;
+use App\Models\Proveedor;
 use App\Models\ProyectoInfraestructura;
 use App\Models\TareaTrabajo;
 use App\Models\User;
@@ -33,9 +34,14 @@ class GestionTareasTrabajo
             if ($actual->estado->cerrado()) {
                 throw ValidationException::withMessages(['descripcion' => 'El mantenimiento está cerrado; no admite tareas nuevas.']);
             }
-            $responsable = $this->mantenimientos->operadorApto((int) $datos['responsable_id'], $actual->activo);
+            // Plan v4: personal interno (responsable opcional: «Sin asignar») o empresa externa con su monto de contratación.
+            $ejecucion = $this->ejecucion($datos);
+            $responsableId = null;
+            if ($ejecucion['ejecutor'] === 'propio' && ! empty($datos['responsable_id'])) {
+                $responsableId = $this->mantenimientos->operadorApto((int) $datos['responsable_id'], $actual->activo)->id;
+            }
 
-            return $this->mantenimientos->nuevaTarea($actor, $actual, ['responsable_id' => $responsable->id] + $datos);
+            return $this->mantenimientos->nuevaTarea($actor, $actual, ['responsable_id' => $responsableId] + $ejecucion + $datos);
         });
     }
 
@@ -88,14 +94,32 @@ class GestionTareasTrabajo
         }
     }
 
-    /** Corrige el nombre y la fecha prevista; el responsable se cambia con reasignar(). */
+    /**
+     * Corrige el nombre, la fecha prevista y (plan v4) quién la ejecuta, la empresa, el monto de contratación y el
+     * período; el responsable se cambia con reasignar().
+     */
     public function actualizar(User $actor, TareaTrabajo $tarea, array $datos): TareaTrabajo
     {
         return DB::transaction(function () use ($actor, $tarea, $datos) {
             $actual = TareaTrabajo::query()->lockForUpdate()->findOrFail($tarea->id);
             Gate::forUser($actor)->authorize('update', $actual);
-            $cambios = array_filter(['descripcion' => trim($datos['descripcion']), 'fecha_prevista' => $datos['fecha_prevista']],
-                fn ($valor, $campo) => $campo === 'fecha_prevista' ? $actual->fecha_prevista->format('Y-m-d') !== $valor : $actual->{$campo} !== $valor,
+            $propuestos = ['descripcion' => trim($datos['descripcion']), 'fecha_prevista' => $datos['fecha_prevista']];
+            if ($actual->mantenimiento_id !== null && array_key_exists('ejecutor', $datos) && $datos['ejecutor'] !== null) {
+                $propuestos += $this->ejecucion($datos, $actual);
+            } elseif ($actual->ejecutor === 'contratista' && array_key_exists('costo_contratacion', $datos)) {
+                // En proyectos la modalidad fija quién ejecuta; solo se corrige el monto de la empresa.
+                $propuestos['costo_contratacion'] = ($datos['costo_contratacion'] ?? '') !== '' ? self::monto((string) $datos['costo_contratacion']) : null;
+            }
+            if (array_key_exists('periodo_texto', $datos)) {
+                $propuestos['periodo_texto'] = ($datos['periodo_texto'] ?? '') !== '' ? $datos['periodo_texto'] : null;
+            }
+            $cambios = array_filter($propuestos,
+                fn ($valor, $campo) => match ($campo) {
+                    'fecha_prevista' => $actual->fecha_prevista->format('Y-m-d') !== $valor,
+                    'costo_contratacion' => $actual->costo_contratacion !== $valor,
+                    'contratista_id' => (int) $actual->contratista_id !== (int) $valor,
+                    default => $actual->{$campo} !== $valor,
+                },
                 ARRAY_FILTER_USE_BOTH);
             if ($cambios === []) {
                 return $actual;
@@ -186,6 +210,60 @@ class GestionTareasTrabajo
         }
 
         return $usuario;
+    }
+
+    /**
+     * Plan v4: monto de contratación de una tarea de empresa externa, al registrar su avance (por ejemplo, al recibir la
+     * factura). Solo quien gestiona la tarea y solo en tareas de contratista.
+     */
+    public function fijarCostoContratacion(User $actor, TareaTrabajo $tarea, string $monto): TareaTrabajo
+    {
+        return DB::transaction(function () use ($actor, $tarea, $monto) {
+            $actual = TareaTrabajo::query()->lockForUpdate()->findOrFail($tarea->id);
+            if ($actual->ejecutor !== 'contratista' || ! Gate::forUser($actor)->allows('gestionar', $actual)) {
+                throw ValidationException::withMessages(['costo_contratacion' => 'Solo quien gestiona una tarea de empresa externa registra su monto.']);
+            }
+            $valor = self::monto($monto);
+            if ($actual->costo_contratacion !== $valor) {
+                $actual->forceFill(['costo_contratacion' => $valor])->save();
+                EventoMantenimiento::registrar($actor, 'tarea.contratacion', $actual->descripcion, $this->contexto($actual));
+            }
+
+            return $actual;
+        });
+    }
+
+    /**
+     * Quién ejecuta la tarea: personal interno o una empresa externa activa de clase contratista (con monto opcional).
+     *
+     * @return array{ejecutor: string, contratista_id: ?int, costo_contratacion: ?string}
+     */
+    private function ejecucion(array $datos, ?TareaTrabajo $actual = null): array
+    {
+        $ejecutor = ($datos['ejecutor'] ?? 'propio') === 'contratista' ? 'contratista' : 'propio';
+        if ($ejecutor === 'propio') {
+            return ['ejecutor' => 'propio', 'contratista_id' => null, 'costo_contratacion' => null];
+        }
+        // En proyectos, la empresa debe ser uno de los contratistas del proyecto (regla de GestionProyectosInfraestructura).
+        $contratista = Proveedor::query()->contratistas()->where('activo', true)->find((int) ($datos['contratista_id'] ?? 0));
+        if ($contratista === null || ($actual?->proyecto_infraestructura_id !== null
+            && ! ProyectoInfraestructura::query()->findOrFail($actual->proyecto_infraestructura_id)->contratistas()->whereKey($contratista->id)->exists())) {
+            throw ValidationException::withMessages(['contratista_id' => 'Selecciona una empresa externa activa registrada como contratista.']);
+        }
+
+        return ['ejecutor' => 'contratista', 'contratista_id' => $contratista->id,
+            'costo_contratacion' => isset($datos['costo_contratacion']) && $datos['costo_contratacion'] !== '' ? self::monto((string) $datos['costo_contratacion']) : null];
+    }
+
+    /** Importe con 2 decimales (≥ 0), como se guarda en decimal(14,2). */
+    public static function monto(string $valor): string
+    {
+        $limpio = str_replace([',', ' '], '', trim($valor));
+        if (! is_numeric($limpio) || (float) $limpio < 0 || (float) $limpio > 9999999999.99) {
+            throw ValidationException::withMessages(['costo_contratacion' => 'El monto de contratación debe ser un número mayor o igual a 0.']);
+        }
+
+        return number_format((float) $limpio, 2, '.', '');
     }
 
     /** @return array<string, int|null> */

@@ -7,7 +7,7 @@
         <tr @class(['opacity-60' => $t->trashed()])>
             <td class="py-2 pr-3 font-medium text-slate-900" data-etiqueta="Tarea">{{ $t->descripcion }}
                 @if($t->trashed())<div class="text-xs text-red-700">Eliminada: {{ $t->motivo_eliminacion }}</div>@endif</td>
-            <td class="py-2 pr-3" data-etiqueta="Responsable">{{ $t->responsable?->name }}@if($t->operadores->isNotEmpty())<span class="block text-xs text-slate-500" data-operadores-tarea>Con {{ $t->operadores->pluck('name')->implode(', ') }}</span>@endif</td>
+            <td class="py-2 pr-3" data-etiqueta="Responsable">{{ $t->quienEjecuta() ?: 'Sin asignar' }}@if($t->operadores->isNotEmpty())<span class="block text-xs text-slate-500" data-operadores-tarea>Con {{ $t->operadores->pluck('name')->implode(', ') }}</span>@endif</td>
             <td data-etiqueta="Fecha prevista" @class(['py-2 pr-3 tabular-nums', 'font-semibold text-red-700' => ! $t->trashed() && $t->atrasada()])>{{ $t->fecha_prevista->format('d/m/Y') }}{{ ! $t->trashed() && $t->atrasada() ? ' · atrasada' : '' }}</td>
             <td class="py-2 pr-3" data-etiqueta="Estado"><x-mantenimientos.estado :estado="$t->estado" /></td>
             <td class="py-2 pr-3 text-xs md:max-w-xs" data-etiqueta="Comentario / evidencia">{{ $t->comentario }}
@@ -42,6 +42,15 @@
                     </select></div>
                 <div><label class="mb-2 block text-sm font-medium" for="comentario-{{ $t->id }}">Comentario</label>
                     <textarea id="comentario-{{ $t->id }}" name="comentario" rows="3" maxlength="1000" class="campo">{{ $t->comentario }}</textarea></div>
+                @if($t->ejecutor === 'contratista')
+                    <div><label class="mb-2 block text-sm font-medium" for="costo-{{ $t->id }}">Monto de contratación (Q, opcional)</label>
+                        <input id="costo-{{ $t->id }}" name="costo_contratacion" inputmode="decimal" maxlength="16" value="{{ old('costo_contratacion', $t->costo_contratacion) }}" class="campo">
+                        <p class="ayuda">Lo que cobró {{ $t->contratista?->nombre ?? 'la empresa' }} por esta tarea.</p></div>
+                @else
+                <div><label class="mb-2 block text-sm font-medium" for="horas-{{ $t->id }}">Horas trabajadas (opcional)</label>
+                    <input id="horas-{{ $t->id }}" name="horas" inputmode="decimal" maxlength="5" placeholder="Ej. 2.5" value="{{ old('horas') }}" class="campo" aria-describedby="horas-ayuda-{{ $t->id }}">
+                    <p id="horas-ayuda-{{ $t->id }}" class="ayuda">Si hiciste el trabajo sin el cronómetro de «Mi jornada», escribe cuántas horas te tomó (0.25 a 24).</p></div>
+                @endif
                 <div><label class="mb-2 block text-sm font-medium" for="evidencia-{{ $t->id }}">Evidencia (JPG, PNG o PDF · 10 MB)</label>
                     <input id="evidencia-{{ $t->id }}" name="evidencia" type="file" accept=".jpg,.jpeg,.png,.pdf" class="text-sm"></div>
                 @foreach($bag->all() as $error)<p class="text-sm text-red-700">{{ $error }}</p>@endforeach

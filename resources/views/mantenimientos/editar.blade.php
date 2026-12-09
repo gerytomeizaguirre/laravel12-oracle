@@ -16,7 +16,8 @@
             </div>
         @endif
         <x-campo name="fecha_programada" type="date" label="Fecha programada" :value="$mantenimiento->fecha_programada->format('Y-m-d')" required />
-        @if($preventivo)<x-campo name="fecha_fin_programacion" type="date" label="Fin de la programación (opcional)" :value="$mantenimiento->fecha_fin_programacion?->format('Y-m-d')" />@endif
+        @if($preventivo)<x-campo name="fecha_fin_programacion" type="date" label="Fin de la programación (opcional)" :value="$mantenimiento->fecha_fin_programacion?->format('Y-m-d')" />
+            @include('mantenimientos.partials.disparador', ['medidores' => $medidores, 'mantenimiento' => $mantenimiento])@endif
         @if($mantenimiento->tipo === App\Enums\TipoMantenimiento::Correctivo)
         <div><label for="prioridad" class="mb-2 block text-sm font-medium">Prioridad (para los plazos de atención)</label>
                     <select id="prioridad" name="prioridad" class="campo"><option value="">Sin prioridad</option>

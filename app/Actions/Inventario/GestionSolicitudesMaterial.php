@@ -3,16 +3,19 @@
 namespace App\Actions\Inventario;
 
 use App\Actions\Seguridad\RegistrarEnvioUnico;
+use App\Enums\EstadoProyectoInfraestructura;
 use App\Enums\EstadoSolicitudMaterial;
 use App\Enums\Rol;
 use App\Models\EventoMantenimiento;
 use App\Models\LineaSolicitudMaterial;
 use App\Models\Mantenimiento;
 use App\Models\Material;
+use App\Models\ProyectoInfraestructura;
 use App\Models\SolicitudMaterial;
 use App\Models\TareaTrabajo;
 use App\Models\User;
 use App\Support\Inventario\Cantidades;
+use App\Support\Organizacion\AlcanceInfraestructura;
 use App\Support\Presupuestos\Dinero;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -34,13 +37,20 @@ class GestionSolicitudesMaterial
         return $this->envios->ejecutar(SolicitudMaterial::class, $actor, $token, fn () => DB::transaction(function () use ($actor, $tarea, $lineas, $motivo, $token) {
             $tarea = TareaTrabajo::query()->lockForUpdate()->findOrFail($tarea->id);
             $mantenimiento = $tarea->mantenimiento_id ? Mantenimiento::query()->with('activo')->find($tarea->mantenimiento_id) : null;
-            if ($actor->rolDefinido() !== Rol::Operador || ! $tarea->asignadaA($actor) || $mantenimiento === null) {
-                throw ValidationException::withMessages(['solicitud' => 'Solo el operador de una tarea de mantenimiento pide materiales desde ella.']);
+            // Plan v4: también desde una tarea de un proyecto de infraestructura en ejecución.
+            $proyecto = $tarea->proyecto_infraestructura_id ? ProyectoInfraestructura::query()->find($tarea->proyecto_infraestructura_id) : null;
+            if ($actor->rolDefinido() !== Rol::Operador || ! $tarea->asignadaA($actor) || ($mantenimiento === null && $proyecto === null)) {
+                throw ValidationException::withMessages(['solicitud' => 'Solo el operador de la tarea pide materiales desde ella.']);
             }
-            if (! $mantenimiento->estado->admiteAvance()) {
+            if ($mantenimiento !== null && ! $mantenimiento->estado->admiteAvance()) {
                 throw ValidationException::withMessages(['solicitud' => 'El mantenimiento debe estar aprobado o en ejecución para pedir materiales.']);
             }
+            if ($proyecto !== null && $proyecto->estado !== EstadoProyectoInfraestructura::EnEjecucion) {
+                throw ValidationException::withMessages(['solicitud' => 'El proyecto debe estar en ejecución para pedir materiales.']);
+            }
+            $inventarios = $mantenimiento !== null ? [$mantenimiento->infraestructuraId()] : self::inventariosDeProyecto($proyecto);
             $limpias = [];
+            $origen = null;
             foreach ($lineas as $i => $linea) {
                 $cantidad = Dinero::cantidad($linea['cantidad'] ?? null);
                 if (($linea['material_id'] ?? '') === '' && ($linea['cantidad'] ?? '') === '') {
@@ -49,17 +59,24 @@ class GestionSolicitudesMaterial
                 if ($cantidad === null || ! Cantidades::mayorQue($cantidad, 0)) {
                     throw ValidationException::withMessages(["lineas.{$i}.cantidad" => 'Indica una cantidad mayor que cero (hasta 3 decimales).']);
                 }
-                $material = Material::query()->whereKey((int) ($linea['material_id'] ?? 0))
-                    ->utilizablesEn($mantenimiento->infraestructuraId())->first();
+                $material = Material::query()->whereKey((int) ($linea['material_id'] ?? 0))->where('activo', true)
+                    ->whereIn('infraestructura_id', array_filter($inventarios) ?: [0])->first();
                 if (! $material || isset($limpias[$material->id])) {
                     throw ValidationException::withMessages(["lineas.{$i}.material_id" => 'Elige materiales distintos del inventario de este trabajo.']);
+                }
+                // Un solo inventario de origen por solicitud (en proyectos de infraestructura nueva puede haber varios a elegir).
+                $origen ??= (int) $material->infraestructura_id;
+                if ((int) $material->infraestructura_id !== $origen) {
+                    throw ValidationException::withMessages(["lineas.{$i}.material_id" => 'Todos los materiales de una solicitud salen del mismo inventario.']);
                 }
                 $limpias[$material->id] = $cantidad;
             }
             if ($limpias === []) {
                 throw ValidationException::withMessages(['lineas' => 'Agrega al menos un material.']);
             }
-            $solicitud = (new SolicitudMaterial)->forceFill(['tarea_trabajo_id' => $tarea->id, 'mantenimiento_id' => $mantenimiento->id,
+            $solicitud = (new SolicitudMaterial)->forceFill(['tarea_trabajo_id' => $tarea->id, 'mantenimiento_id' => $mantenimiento?->id,
+                'proyecto_infraestructura_id' => $proyecto?->id,
+                'infraestructura_origen_id' => $proyecto !== null && $proyecto->infraestructura_id === null ? $origen : null,
                 'solicitado_por_id' => $actor->id, 'estado' => EstadoSolicitudMaterial::Solicitada,
                 'motivo' => $motivo !== null && trim($motivo) !== '' ? trim($motivo) : null, 'token_envio' => $token]);
             $solicitud->save();
@@ -115,14 +132,14 @@ class GestionSolicitudesMaterial
         return DB::transaction(function () use ($actor, $solicitud) {
             $actual = $this->bloquear($solicitud, [EstadoSolicitudMaterial::Autorizada, EstadoSolicitudMaterial::AutorizadaParcial], 'Solo se entrega una solicitud autorizada.');
             Gate::forUser($actor)->authorize('decidir', $actual);
-            $mantenimiento = Mantenimiento::query()->findOrFail($actual->mantenimiento_id);
+            $contexto = self::contextoDe($actual);
             foreach ($actual->lineas()->with('material')->lockForUpdate()->get() as $linea) {
                 if (! Cantidades::mayorQue($linea->cantidad_autorizada, 0)) {
                     continue;
                 }
                 try {
-                    $this->inventario->consumo($actor, $linea->material, $mantenimiento, ['cantidad' => (string) $linea->cantidad_autorizada,
-                        'token_envio' => (string) Str::uuid(), 'referencia' => $actual->codigo]);
+                    $this->inventario->consumo($actor, $linea->material, $contexto, ['cantidad' => (string) $linea->cantidad_autorizada,
+                        'token_envio' => (string) Str::uuid(), 'referencia' => $actual->codigo], $actual->infraestructura_origen_id);
                 } catch (ValidationException $e) {
                     throw ValidationException::withMessages(['entrega' => 'No hay existencia disponible de '.$linea->material->codigo
                         .' para entregar lo autorizado. Gestiona una compra o pide una transferencia. ('.collect($e->errors())->flatten()->first().')']);
@@ -147,7 +164,7 @@ class GestionSolicitudesMaterial
         return DB::transaction(function () use ($actor, $solicitud, $consumidas) {
             $actual = $this->bloquear($solicitud, [EstadoSolicitudMaterial::Entregada], 'Solo se registra el uso de una solicitud entregada.');
             Gate::forUser($actor)->authorize('registrarUso', $actual);
-            $mantenimiento = Mantenimiento::query()->findOrFail($actual->mantenimiento_id);
+            $contexto = self::contextoDe($actual);
             foreach ($actual->lineas()->with('material')->lockForUpdate()->get() as $linea) {
                 if (! Cantidades::mayorQue($linea->cantidad_entregada, 0)) {
                     continue;
@@ -159,8 +176,10 @@ class GestionSolicitudesMaterial
                 }
                 $devuelta = Cantidades::restar($linea->cantidad_entregada, $consumida);
                 if (Cantidades::mayorQue($devuelta, 0)) {
-                    $this->inventario->devolucion($actor, $linea->material, $mantenimiento, ['cantidad' => $devuelta,
-                        'token_envio' => (string) Str::uuid(), 'referencia' => $actual->codigo]);
+                    // En proyectos la devolución la registra el sistema a nombre del Supervisor que entregó (él mueve el inventario).
+                    $quien = $contexto instanceof ProyectoInfraestructura ? User::query()->findOrFail($contexto->supervisor_id) : $actor;
+                    $this->inventario->devolucion($quien, $linea->material, $contexto, ['cantidad' => $devuelta,
+                        'token_envio' => (string) Str::uuid(), 'referencia' => $actual->codigo], $actual->infraestructura_origen_id);
                 }
                 $linea->forceFill(['cantidad_consumida' => $consumida, 'cantidad_devuelta' => $devuelta])->save();
             }
@@ -174,14 +193,40 @@ class GestionSolicitudesMaterial
     /** @param list<EstadoSolicitudMaterial> $estados */
     private function bloquear(SolicitudMaterial $solicitud, array $estados, string $mensaje): SolicitudMaterial
     {
-        // Mantenimiento antes que la solicitud (mismo orden que el resto de escrituras del mantenimiento).
-        Mantenimiento::query()->whereKey($solicitud->mantenimiento_id)->lockForUpdate()->first();
+        // Mantenimiento (o proyecto) antes que la solicitud (mismo orden que el resto de escrituras del contexto).
+        if ($solicitud->mantenimiento_id !== null) {
+            Mantenimiento::query()->whereKey($solicitud->mantenimiento_id)->lockForUpdate()->first();
+        } else {
+            ProyectoInfraestructura::query()->whereKey($solicitud->proyecto_infraestructura_id)->lockForUpdate()->first();
+        }
         $actual = SolicitudMaterial::query()->lockForUpdate()->findOrFail($solicitud->id);
         if (! in_array($actual->estado, $estados, true)) {
             throw ValidationException::withMessages(['solicitud' => $mensaje]);
         }
 
         return $actual;
+    }
+
+    /** Mantenimiento o proyecto de la solicitud. */
+    private static function contextoDe(SolicitudMaterial $solicitud): Mantenimiento|ProyectoInfraestructura
+    {
+        return $solicitud->mantenimiento_id !== null
+            ? Mantenimiento::query()->findOrFail($solicitud->mantenimiento_id)
+            : ProyectoInfraestructura::query()->findOrFail($solicitud->proyecto_infraestructura_id);
+    }
+
+    /**
+     * Inventarios de los que un proyecto toma materiales: el de su infraestructura o, si es de infraestructura nueva, los
+     * de las infraestructuras que gestiona su Supervisor (se elige uno por solicitud). @return list<int>
+     */
+    public static function inventariosDeProyecto(ProyectoInfraestructura $proyecto): array
+    {
+        if ($proyecto->infraestructura_id !== null) {
+            return [(int) $proyecto->infraestructura_id];
+        }
+        $supervisor = User::query()->find($proyecto->supervisor_id);
+
+        return $supervisor ? array_values(array_map('intval', app(AlcanceInfraestructura::class)->gestionadas($supervisor))) : [];
     }
 
     private function evento(User $actor, SolicitudMaterial $solicitud, string $accion, ?string $detalle): void

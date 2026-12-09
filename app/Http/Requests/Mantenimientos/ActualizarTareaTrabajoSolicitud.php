@@ -16,6 +16,12 @@ class ActualizarTareaTrabajoSolicitud extends FormRequest
         if (is_string($this->input('descripcion'))) {
             $this->merge(['descripcion' => trim($this->input('descripcion'))]);
         }
+        if (is_string($this->input('periodo_texto'))) {
+            $this->merge(['periodo_texto' => trim($this->input('periodo_texto'))]);
+        }
+        if (is_string($this->input('costo_contratacion'))) {
+            $this->merge(['costo_contratacion' => str_replace([',', ' '], '', trim($this->input('costo_contratacion')))]);
+        }
     }
 
     public function rules(): array
@@ -25,7 +31,13 @@ class ActualizarTareaTrabajoSolicitud extends FormRequest
             'fecha_prevista' => ['required', 'date_format:Y-m-d', 'after_or_equal:2000-01-01'],
             // Cambiar el contenedor o el responsable no se hace aquí.
             'mantenimiento_id' => ['prohibited'], 'proyecto_infraestructura_id' => ['prohibited'], 'responsable_id' => ['prohibited'],
+            ...GuardarTareaTrabajoSolicitud::reglasEjecucion(),
         ];
+    }
+
+    public function messages(): array
+    {
+        return GuardarTareaTrabajoSolicitud::mensajesEjecucion();
     }
 
     public function attributes(): array

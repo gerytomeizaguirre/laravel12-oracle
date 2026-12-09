@@ -41,7 +41,7 @@ class ReporteTickets extends ReporteConsulta
 
     public function filtros(): array
     {
-        return ['infraestructura', 'estado', 'tipo'];
+        return ['infraestructura', 'estado', 'tipo', 'activo', 'tipo_activo'];
     }
 
     public function fechas(): array
@@ -85,7 +85,9 @@ class ReporteTickets extends ReporteConsulta
         $consulta = Ticket::query()->visiblePara($actor)
             ->when($filtros->infraestructura, fn (Builder $q) => $q->where('tickets.infraestructura_id', $filtros->infraestructura->id))
             ->when($filtros->estado, fn (Builder $q, string $e) => $q->where('tickets.estado', $e))
-            ->when($filtros->tipo, fn (Builder $q, string $t) => $q->where('tickets.tipo', $t));
+            ->when($filtros->tipo, fn (Builder $q, string $t) => $q->where('tickets.tipo', $t))
+            ->when($filtros->activo, fn (Builder $q, $a) => $q->where('tickets.activo_id', $a->id))
+            ->when($filtros->tipoActivo, fn (Builder $q, $t) => $q->whereHas('activo', fn (Builder $a) => $a->where('tipo_activo_id', $t->id)));
         self::rango($consulta, $filtros->fecha === 'cierre' ? 'tickets.cerrado_at' : 'tickets.created_at', $filtros, true);
 
         return $consulta->orderBy('tickets.created_at')->orderBy('tickets.id');

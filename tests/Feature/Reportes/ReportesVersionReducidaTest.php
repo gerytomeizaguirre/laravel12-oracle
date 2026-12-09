@@ -24,7 +24,7 @@ class ReportesVersionReducidaTest extends TestCase
 {
     use ContextoInfraestructura, LecturaDocumentos, RefreshDatabase;
 
-    private const PERMITIDOS = ['mantenimiento', 'tickets', 'inventario', 'compras', 'tiempo', 'confiabilidad'];
+    private const PERMITIDOS = ['mantenimiento', 'tickets', 'inventario', 'compras', 'tiempo', 'confiabilidad', 'gastos', 'sueldos', 'comparacion'];
 
     private User $admin;
 

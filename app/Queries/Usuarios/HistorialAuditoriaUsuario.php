@@ -32,7 +32,7 @@ class HistorialAuditoriaUsuario
 
     private const CAMPOS = [
         'name' => 'nombre', 'email' => 'correo', 'telefono' => 'teléfono',
-        'cargo' => 'cargo', 'rol' => 'rol', 'activo' => 'estado', 'area_id' => 'área principal',
+        'cargo' => 'cargo', 'tarifa_hora' => 'tarifa por hora', 'rol' => 'rol', 'activo' => 'estado', 'area_id' => 'área principal',
     ];
 
     /** @return Collection<int, object{accion: string, etiqueta: string, detalle: ?string, actor: ?string, fecha: Carbon}> */

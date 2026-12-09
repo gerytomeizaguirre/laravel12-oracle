@@ -6,6 +6,7 @@ use App\Actions\Mantenimientos\GestionAvisosRiesgo;
 use App\Http\Controllers\Controller;
 use App\Models\AvisoRiesgo;
 use App\Models\Mantenimiento;
+use App\Queries\Contabilidad\CostoPreventivoCorrectivo;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -20,9 +21,13 @@ class AvisoRiesgoController extends Controller
     {
         Gate::authorize('viewAny', Mantenimiento::class);
 
-        return view('avisos-riesgo.index', ['avisos' => AvisoRiesgo::query()->visiblePara($request->user())
-            ->with(['activo:id,codigo,nombre,activo,infraestructura_id', 'activo.infraestructura:id,codigo,nombre', 'medidor:id,nombre', 'mantenimiento:id,codigo'])
-            ->orderByRaw("case estado when 'abierto' then 0 else 1 end")->orderBy('fecha_estimada')->paginate(25)]);
+        $avisos = AvisoRiesgo::query()->visiblePara($request->user())
+            ->with(['activo:id,codigo,nombre,activo,infraestructura_id,tipo_activo_id', 'activo.infraestructura:id,codigo,nombre', 'medidor:id,nombre', 'mantenimiento:id,codigo'])
+            ->orderByRaw("case estado when 'abierto' then 0 else 1 end")->orderBy('fecha_estimada')->paginate(25);
+
+        // Plan v4: «actuar ahora vs esperar la falla» con el costo promedio de preventivos y correctivos (quien ve importes).
+        return view('avisos-riesgo.index', ['avisos' => $avisos, 'costos' => app(CostoPreventivoCorrectivo::class)->para($request->user(),
+            $avisos->getCollection()->where('estado', AvisoRiesgo::ABIERTO)->pluck('activo')->filter()->unique('id')->values())]);
     }
 
     public function evaluar(Request $request): RedirectResponse

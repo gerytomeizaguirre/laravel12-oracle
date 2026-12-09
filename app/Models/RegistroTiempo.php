@@ -19,7 +19,7 @@ class RegistroTiempo extends Model
 
     protected function casts(): array
     {
-        return ['inicio' => 'datetime', 'fin' => 'datetime', 'anulado_at' => 'datetime'];
+        return ['inicio' => 'datetime', 'fin' => 'datetime', 'anulado_at' => 'datetime', 'tarifa_hora' => 'decimal:2'];
     }
 
     /** @return BelongsTo<User, $this> */

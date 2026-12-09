@@ -2,10 +2,12 @@
 
 namespace App\Queries\Inventario;
 
+use App\Actions\Inventario\RegistrarMovimientoMaterial;
 use App\Enums\TipoMovimientoMaterial;
 use App\Models\Mantenimiento;
 use App\Models\Material;
 use App\Models\MovimientoMaterial;
+use App\Models\ProyectoInfraestructura;
 use App\Models\User;
 use App\Support\Inventario\Cantidades;
 use Brick\Math\BigDecimal;
@@ -21,9 +23,10 @@ class MaterialesDelTrabajo
      * @return array{usados: Collection<int, array{material: Material, consumido: string, devuelto: string, neto: string, importe: ?string}>,
      *     disponibles: Collection<int, Material>, movimientos: Collection<int, MovimientoMaterial>, verCostos: bool, total: ?string}
      */
-    public function de(Mantenimiento $contexto, User $actor, bool $puedeRegistrar): array
+    public function de(Mantenimiento|ProyectoInfraestructura $contexto, User $actor, bool $puedeRegistrar): array
     {
-        $columna = 'mantenimiento_id';
+        // Plan v4: también los materiales de un proyecto de infraestructura (se consumen con solicitudes, no aquí).
+        $columna = RegistrarMovimientoMaterial::columnaContexto($contexto);
         $movimientos = MovimientoMaterial::query()->where($columna, $contexto->getKey())
             ->with(['material:id,codigo,nombre,unidad,infraestructura_id', 'actor:id,name'])->orderBy('id')->get();
         $verCostos = false;
@@ -49,8 +52,10 @@ class MaterialesDelTrabajo
                 'neto' => Cantidades::restar($consumido, $devuelto), 'importe' => $costos ? $importe : null];
         })->values();
 
-        $contexto->loadMissing('activo');
-        $infraestructuraId = $contexto->infraestructuraId();
+        if ($contexto instanceof Mantenimiento) {
+            $contexto->loadMissing('activo');
+        }
+        $infraestructuraId = $contexto instanceof Mantenimiento ? $contexto->infraestructuraId() : null;
 
         return [
             'usados' => $usados,

@@ -3,6 +3,8 @@
 namespace App\Actions\Mantenimientos;
 
 use App\Actions\Tickets\GestionTickets;
+use App\Enums\DisparadorMantenimiento;
+use App\Enums\EjecucionMantenimiento;
 use App\Enums\EstadoMantenimiento;
 use App\Enums\EstadoTareaTrabajo;
 use App\Enums\PeriodicidadMantenimiento;
@@ -12,9 +14,11 @@ use App\Enums\TipoMantenimiento;
 use App\Models\Activo;
 use App\Models\EventoMantenimiento;
 use App\Models\Mantenimiento;
+use App\Models\Medidor;
 use App\Models\RevisionMantenimiento;
 use App\Models\TareaTrabajo;
 use App\Models\User;
+use App\Support\Mantenimientos\UsoMedidor;
 use App\Support\Organizacion\AlcanceInfraestructura;
 use App\Support\Zona;
 use Carbon\CarbonImmutable;
@@ -44,15 +48,15 @@ class GestionMantenimientos
                 self::exigirFechaFutura($datos['fecha_programada'] ?? null, 'fecha_programada');
             }
             $tipo = TipoMantenimiento::from($datos['tipo']);
-            $periodicidad = $tipo === TipoMantenimiento::Preventivo
-                ? PeriodicidadMantenimiento::from($datos['periodicidad'] ?? 'unica') : PeriodicidadMantenimiento::Unica;
+            $plan = $this->planPreventivo($tipo, $activo, $datos);
+            $periodicidad = $plan['periodicidad'];
 
             $mantenimiento = new Mantenimiento;
             $mantenimiento->forceFill([
                 'activo_id' => $activo->id, 'tipo' => $tipo, 'nombre' => $datos['nombre'], 'descripcion' => $datos['descripcion'] ?? null,
-                'periodicidad' => $periodicidad,
                 'fecha_programada' => $datos['fecha_programada'],
-                'fecha_fin_programacion' => $periodicidad === PeriodicidadMantenimiento::Unica ? null : ($datos['fecha_fin_programacion'] ?? null),
+                'fecha_fin_programacion' => ! $periodicidad->periodica() ? null : ($datos['fecha_fin_programacion'] ?? null),
+                ...$plan,
                 // Ajuste del asesor: lo que programa el Supervisor queda aprobado de una vez; el operador solo ejecuta.
                 'supervisor_id' => $actor->id, 'responsable_id' => $responsable->id, 'estado' => EstadoMantenimiento::Aprobado,
                 'aprobado_at' => now(), 'aprobado_por_id' => $actor->id,
@@ -67,6 +71,53 @@ class GestionMantenimientos
 
             return $mantenimiento;
         });
+    }
+
+    /**
+     * Plan v4: programación de un preventivo. Tiempo: periodicidad (también días concretos de la semana o «Pendiente
+     * información»). Uso: cada N unidades de un medidor de uso acumulado del mismo activo (horas, km, ciclos…), con el
+     * uso actual como referencia. Tiempo o uso: ambos, lo que ocurra primero. Otros tipos: única vez, sin disparador.
+     *
+     * @return array<string, mixed>
+     */
+    private function planPreventivo(TipoMantenimiento $tipo, Activo $activo, array $datos, ?Mantenimiento $actual = null): array
+    {
+        if ($tipo !== TipoMantenimiento::Preventivo) {
+            return ['periodicidad' => PeriodicidadMantenimiento::Unica, 'dias_semana' => null, 'disparador' => DisparadorMantenimiento::Tiempo,
+                'medidor_id' => null, 'intervalo_uso' => null, 'uso_referencia' => null];
+        }
+        $disparador = DisparadorMantenimiento::tryFrom((string) ($datos['disparador'] ?? '')) ?? $actual?->disparador ?? DisparadorMantenimiento::Tiempo;
+        $periodicidad = $disparador === DisparadorMantenimiento::Uso
+            ? PeriodicidadMantenimiento::Unica : PeriodicidadMantenimiento::from($datos['periodicidad'] ?? 'unica');
+        $dias = null;
+        if ($periodicidad === PeriodicidadMantenimiento::DiasSemana) {
+            $lista = array_values(array_unique(array_filter(array_map('intval', (array) ($datos['dias_semana'] ?? [])), fn ($d) => $d >= 1 && $d <= 7)));
+            sort($lista);
+            if ($lista === []) {
+                throw ValidationException::withMessages(['dias_semana' => 'Elige al menos un día de la semana.']);
+            }
+            $dias = implode(',', $lista);
+        }
+        $plan = ['periodicidad' => $periodicidad, 'dias_semana' => $dias, 'disparador' => $disparador, 'medidor_id' => null, 'intervalo_uso' => null, 'uso_referencia' => null];
+        if (array_key_exists('periodo_texto', $datos)) {
+            $plan['periodo_texto'] = is_string($datos['periodo_texto']) && trim($datos['periodo_texto']) !== '' ? trim($datos['periodo_texto']) : null;
+        }
+        if (! $disparador->usaMedidor()) {
+            return $plan;
+        }
+        $medidor = Medidor::query()->with('variable')->whereKey((int) ($datos['medidor_id'] ?? 0))->where('activo_id', $activo->id)
+            ->where('activo', true)->whereNull('retirado_at')->first();
+        if ($medidor === null || ! $medidor->esUso()) {
+            throw ValidationException::withMessages(['medidor_id' => 'Elige un medidor de uso acumulado activo de este mismo activo (horómetro, odómetro u otro).']);
+        }
+        $intervalo = (string) ($datos['intervalo_uso'] ?? '');
+        if (! is_numeric($intervalo) || (float) $intervalo <= 0) {
+            throw ValidationException::withMessages(['intervalo_uso' => 'El intervalo de uso debe ser mayor que cero.']);
+        }
+        $mismoMedidor = $actual !== null && (int) $actual->medidor_id === $medidor->id;
+
+        return ['medidor_id' => $medidor->id, 'intervalo_uso' => number_format((float) $intervalo, 3, '.', ''),
+            'uso_referencia' => $mismoMedidor ? $actual->uso_referencia : (UsoMedidor::acumulado($medidor->id) ?? (string) $medidor->base_acumulado)] + $plan;
     }
 
     /** Prioridad del SLA: solo para correctivos; vacía o de otro tipo, ninguna. */
@@ -104,15 +155,16 @@ class GestionMantenimientos
         return DB::transaction(function () use ($actor, $mantenimiento, $datos) {
             $actual = Mantenimiento::query()->with('activo.infraestructura')->lockForUpdate()->findOrFail($mantenimiento->id);
             Gate::forUser($actor)->authorize('editar', $actual);
-            $periodicidad = $actual->tipo === TipoMantenimiento::Preventivo
-                ? PeriodicidadMantenimiento::from($datos['periodicidad'] ?? $actual->periodicidad->value) : PeriodicidadMantenimiento::Unica;
+            $plan = $this->planPreventivo($actual->tipo, $actual->activo, array_filter($datos, fn ($v) => $v !== null) + ['periodicidad' => $actual->periodicidad->value,
+                'medidor_id' => $actual->medidor_id, 'intervalo_uso' => $actual->intervalo_uso, 'dias_semana' => $actual->diasSemana()], $actual);
+            $periodicidad = $plan['periodicidad'];
             if (($datos['fecha_programada'] ?? null) !== $actual->fecha_programada?->format('Y-m-d')) {
                 self::exigirFechaFutura($datos['fecha_programada'] ?? null, 'fecha_programada');
             }
             $nuevos = [
-                'nombre' => $datos['nombre'], 'descripcion' => $datos['descripcion'] ?? null, 'periodicidad' => $periodicidad,
+                'nombre' => $datos['nombre'], 'descripcion' => $datos['descripcion'] ?? null, ...$plan,
                 'fecha_programada' => $datos['fecha_programada'],
-                'fecha_fin_programacion' => $periodicidad === PeriodicidadMantenimiento::Unica ? null : ($datos['fecha_fin_programacion'] ?? null),
+                'fecha_fin_programacion' => ! $periodicidad->periodica() ? null : ($datos['fecha_fin_programacion'] ?? null),
                 'recursos_utilizados' => $datos['recursos_utilizados'] ?? null,
                 'prioridad' => $this->prioridad($actual->tipo, $datos),
             ];
@@ -227,7 +279,9 @@ class GestionMantenimientos
 
             if ($conforme) {
                 $actual->forceFill(['estado' => EstadoMantenimiento::Finalizado, 'finalizado_at' => now(),
-                    'resultado' => $observaciones ?? 'Revisión de calidad conforme.'])->save();
+                    'resultado' => $observaciones ?? 'Revisión de calidad conforme.',
+                    // Plan v4: quién lo ejecutó (interno, externo o mixto), fijado al cerrar para la comparación de costos.
+                    'ejecucion' => EjecucionMantenimiento::desdeEjecutores($actual->tareas()->pluck('ejecutor'))])->save();
                 EventoMantenimiento::registrar($actor, 'mantenimiento.finalizado', 'Revisión conforme'.($observaciones ? ' — '.$observaciones : ''), ['mantenimiento_id' => $actual->id]);
                 $this->programarSiguiente($actor, $actual);
                 // Correctivo generado desde un ticket: el cierre lo resuelve.
@@ -252,12 +306,13 @@ class GestionMantenimientos
      */
     private function programarSiguiente(User $actor, Mantenimiento $cerrado): ?Mantenimiento
     {
-        if ($cerrado->tipo !== TipoMantenimiento::Preventivo || $cerrado->periodicidad === PeriodicidadMantenimiento::Unica
+        if ($cerrado->tipo !== TipoMantenimiento::Preventivo || ! $cerrado->periodicidad->periodica()
             || Mantenimiento::withTrashed()->where('mantenimiento_origen_id', $cerrado->id)->exists()) {
             return null;
         }
         $base = CarbonImmutable::parse($cerrado->fecha_programada->toDateString());
-        $fecha = $cerrado->periodicidad->fechas($base, $base->addYears(2), 2)[1] ?? null;
+        // La siguiente fecha del plan posterior a la programada (en «días específicos», el próximo día elegido).
+        $fecha = collect($cerrado->periodicidad->fechas($base, $base->addYears(2), 3, $cerrado->diasSemana()))->first(fn ($f) => $f->gt($base));
         if ($fecha === null || ($cerrado->fecha_fin_programacion && $fecha->gt(CarbonImmutable::parse($cerrado->fecha_fin_programacion->toDateString())))) {
             return null;
         }
@@ -265,6 +320,10 @@ class GestionMantenimientos
         $siguiente->forceFill([
             'activo_id' => $cerrado->activo_id, 'tipo' => $cerrado->tipo, 'nombre' => $cerrado->nombre, 'descripcion' => $cerrado->descripcion,
             'periodicidad' => $cerrado->periodicidad,
+            // Plan v4: el plan conserva su período de la matriz, días, disparador y medidor; el uso de referencia es el del cierre.
+            'periodo_texto' => $cerrado->periodo_texto, 'dias_semana' => $cerrado->dias_semana, 'disparador' => $cerrado->disparador,
+            'medidor_id' => $cerrado->medidor_id, 'intervalo_uso' => $cerrado->intervalo_uso,
+            'uso_referencia' => $cerrado->medidor_id ? (UsoMedidor::acumulado((int) $cerrado->medidor_id) ?? $cerrado->uso_referencia) : null,
             'fecha_programada' => $fecha->toDateString(), 'fecha_fin_programacion' => $cerrado->fecha_fin_programacion?->toDateString(),
             // La ocurrencia siguiente continúa el plan ya aprobado por el Supervisor (ajuste del asesor, punto 20).
             'supervisor_id' => $cerrado->supervisor_id, 'responsable_id' => $cerrado->responsable_id, 'estado' => EstadoMantenimiento::Aprobado,
@@ -274,7 +333,9 @@ class GestionMantenimientos
         $siguiente->forceFill(['codigo' => sprintf('MNT-%06d', $siguiente->id)])->save();
         $dias = (int) $base->diffInDays($fecha);
         foreach ($cerrado->tareas()->orderBy('id')->get() as $tarea) {
+            // Plan v4: se conservan quién la ejecuta, la empresa y el período; el monto de contratación es de cada ocurrencia.
             $this->nuevaTarea($actor, $siguiente, ['descripcion' => $tarea->descripcion, 'responsable_id' => $tarea->responsable_id,
+                'ejecutor' => $tarea->ejecutor, 'contratista_id' => $tarea->contratista_id, 'periodo_texto' => $tarea->periodo_texto,
                 'fecha_prevista' => CarbonImmutable::parse($tarea->fecha_prevista->toDateString())->addDays($dias)->toDateString()]);
         }
         EventoMantenimiento::registrar($actor, 'mantenimiento.programado', 'Siguiente ocurrencia de '.$cerrado->codigo.' para el '.$fecha->format('d/m/Y'),
@@ -314,8 +375,12 @@ class GestionMantenimientos
             self::exigirFechaFutura($datos['fecha_prevista'] ?? null, 'fecha_prevista');
         }
         $tarea->forceFill(['mantenimiento_id' => $mantenimiento->id, 'descripcion' => $datos['descripcion'],
-            'responsable_id' => $datos['responsable_id'], 'fecha_prevista' => $datos['fecha_prevista'],
-            'estado' => EstadoTareaTrabajo::Pendiente, 'creado_por_id' => $actor->id])->save();
+            'responsable_id' => $datos['responsable_id'] ?? null, 'fecha_prevista' => $datos['fecha_prevista'],
+            'estado' => EstadoTareaTrabajo::Pendiente, 'creado_por_id' => $actor->id,
+            // Plan v4: personal interno o empresa externa, monto de contratación y período de la matriz.
+            'ejecutor' => ($datos['ejecutor'] ?? 'propio') === 'contratista' ? 'contratista' : 'propio',
+            'contratista_id' => $datos['contratista_id'] ?? null, 'costo_contratacion' => $datos['costo_contratacion'] ?? null,
+            'periodo_texto' => isset($datos['periodo_texto']) && $datos['periodo_texto'] !== '' ? $datos['periodo_texto'] : null])->save();
         EventoMantenimiento::registrar($actor, 'tarea.creada', $tarea->descripcion, ['mantenimiento_id' => $mantenimiento->id, 'tarea_trabajo_id' => $tarea->id]);
 
         return $tarea;

@@ -10,6 +10,12 @@ use App\Models\PresupuestoAnual;
 use App\Models\Proveedor;
 use App\Models\ProyectoInfraestructura;
 use App\Models\User;
+use App\Queries\Contabilidad\CostosOperacion;
+use App\Queries\Contabilidad\DetalleCosto;
+use App\Queries\Contabilidad\FiltrosCosto;
+use App\Queries\Contabilidad\PanelCostos;
+use App\Queries\Inventario\MaterialesDelTrabajo;
+use App\Support\Contabilidad\AlcanceCostos;
 use App\Support\Organizacion\AlcanceInfraestructura;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -59,6 +65,13 @@ class ProyectoInfraestructuraController extends Controller
                 ->filter(fn (User $u) => $proyecto->esNueva() || in_array((int) $proyecto->infraestructura_id, $alcance->deTrabajo($u), true))->values(),
             'esSupervisor' => (int) $proyecto->supervisor_id === $request->user()->id,
             'verImportes' => $request->user()->rolDefinido() !== Rol::Operador,
+            // Plan v4: materiales pedidos y consumidos en las tareas del proyecto.
+            'materiales' => app(MaterialesDelTrabajo::class)->de($proyecto, $request->user(), false),
+            // Plan v4: costo total del proyecto y por día, semana o mes (quien ve importes del proyecto).
+            'costoDetalle' => AlcanceCostos::veProyecto($request->user(), $proyecto)
+                ? DetalleCosto::de(app(CostosOperacion::class)->deProyecto($request->user(), $proyecto)) : null,
+            'panelCostos' => AlcanceCostos::veProyecto($request->user(), $proyecto)
+                ? app(PanelCostos::class)->construir($request->user(), new FiltrosCosto(proyectoId: (int) $proyecto->id), $request, 'dia') : null,
         ]);
     }
 
@@ -72,7 +85,7 @@ class ProyectoInfraestructuraController extends Controller
 
     public function tarea(Request $request, ProyectoInfraestructura $proyecto): RedirectResponse
     {
-        $this->gestion->crearTarea($request->user(), $proyecto, $request->only(['descripcion', 'responsable_id', 'fecha_prevista', 'ejecutor', 'contratista_id']));
+        $this->gestion->crearTarea($request->user(), $proyecto, $request->only(['descripcion', 'responsable_id', 'fecha_prevista', 'ejecutor', 'contratista_id', 'costo_contratacion']));
 
         return back()->with('status', 'Tarea creada.');
     }

@@ -28,6 +28,14 @@ class ConsultarReporteSolicitud extends FormRequest
             'infraestructura' => ['nullable', 'integer', 'min:1'],
             'estado' => ['nullable', 'string', 'regex:/^[a-z_]{1,40}$/'],
             'tipo' => ['nullable', 'string', 'regex:/^[a-z_]{1,40}$/'],
+            // Plan v4: filtros ampliados; los IDs se resuelven contra el alcance en ResolverFiltrosReporte.
+            'activo' => ['nullable', 'integer', 'min:1'],
+            'tipo_activo' => ['nullable', 'integer', 'min:1'],
+            'tipo_mantenimiento' => ['nullable', 'string', 'regex:/^[a-z_]{1,40}$/'],
+            'ejecucion' => ['nullable', 'string', 'regex:/^[a-z_]{1,20}$/'],
+            'persona' => ['nullable', 'integer', 'min:1'],
+            'empresa' => ['nullable', 'integer', 'min:1'],
+            'agrupacion' => ['nullable', 'string', 'regex:/^[a-z]{1,10}$/'],
             'page' => ['nullable', 'integer', 'min:1', 'max:100000'],
         ];
     }

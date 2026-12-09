@@ -20,10 +20,13 @@
                 @csrf
                 <input type="hidden" name="token_envio" value="{{ (string) Str::uuid() }}">
                 <h3 class="text-sm font-semibold">Pedir materiales</h3>
+                @if($tarea->proyecto_infraestructura_id && $materiales->pluck('infraestructura_id')->unique()->count() > 1)
+                    <p class="ayuda">Proyecto de infraestructura nueva: los materiales salen del inventario de una infraestructura de su Supervisor. Pide de un solo inventario por solicitud.</p>
+                @endif
                 @for($i = 0; $i < 3; $i++)
                     <div class="grid gap-2 sm:grid-cols-[1fr_10rem]">
                         <label class="sr-only" for="mat-{{ $i }}">Material {{ $i + 1 }}</label>
-                        <select id="mat-{{ $i }}" name="lineas[{{ $i }}][material_id]" class="campo"><option value="">{{ $i === 0 ? 'Elige un material' : 'Otro material (opcional)' }}</option>@foreach($materiales as $mat)<option value="{{ $mat->id }}" @selected((string) old('lineas.'.$i.'.material_id') === (string) $mat->id)>{{ $mat->codigo }} · {{ $mat->nombre }} ({{ (float) $mat->existencia }} {{ $mat->unidad }})</option>@endforeach</select>
+                        <select id="mat-{{ $i }}" name="lineas[{{ $i }}][material_id]" class="campo"><option value="">{{ $i === 0 ? 'Elige un material' : 'Otro material (opcional)' }}</option>@foreach($materiales as $mat)<option value="{{ $mat->id }}" @selected((string) old('lineas.'.$i.'.material_id') === (string) $mat->id)>{{ $mat->relationLoaded('infraestructura') && $mat->infraestructura ? $mat->infraestructura->codigo.' · ' : '' }}{{ $mat->codigo }} · {{ $mat->nombre }} ({{ (float) $mat->existencia }} {{ $mat->unidad }})</option>@endforeach</select>
                         <label class="sr-only" for="cant-{{ $i }}">Cantidad {{ $i + 1 }}</label>
                         <input id="cant-{{ $i }}" name="lineas[{{ $i }}][cantidad]" value="{{ old('lineas.'.$i.'.cantidad') }}" placeholder="Cantidad" inputmode="decimal" class="campo">
                     </div>

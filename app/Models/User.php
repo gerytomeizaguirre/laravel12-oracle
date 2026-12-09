@@ -53,6 +53,7 @@ class User extends Authenticatable
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
             'activo' => 'boolean',
+            'tarifa_hora' => 'decimal:2',
             'ultimo_acceso_at' => 'datetime',
             'contrasena_pendiente' => 'boolean',
             'invitacion_enviada_at' => 'datetime',

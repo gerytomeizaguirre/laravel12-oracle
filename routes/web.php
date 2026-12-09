@@ -5,6 +5,7 @@ use App\Http\Controllers\Acceso\DesafioDosPasosController;
 use App\Http\Controllers\Acceso\InvitacionController;
 use App\Http\Controllers\Acceso\SesionController;
 use App\Http\Controllers\Activos\ActivoController;
+use App\Http\Controllers\Activos\ImportacionMatrizController;
 use App\Http\Controllers\Activos\TipoActivoController;
 use App\Http\Controllers\Dashboard\DashboardController;
 use App\Http\Controllers\Mantenimientos\ReportePublicoController;
@@ -124,6 +125,15 @@ Route::middleware('cuenta.privada')->group(function () {
                 Route::patch('/{tipo}/desactivar', 'desactivar')->name('desactivar');
             });
 
+        // Plan v4: importar la matriz de activos críticos (.xlsx), solo Administrador (el controlador lo verifica).
+        Route::middleware('can:viewAny,'.Activo::class)->prefix('activos/importar-matriz')->name('activos.importar-matriz.')
+            ->controller(ImportacionMatrizController::class)->group(function () {
+                Route::get('/', 'create')->name('create');
+                Route::post('/', 'previsualizar')->middleware('throttle:seguimiento')->name('previsualizar');
+                Route::post('/confirmar', 'confirmar')->name('confirmar');
+                Route::post('/cancelar', 'cancelar')->name('cancelar');
+            });
+
         Route::middleware('can:viewAny,'.Activo::class)->prefix('activos')->name('activos.')
             ->whereNumber('activo')->controller(ActivoController::class)->group(function () {
                 Route::get('/', 'index')->name('index');
@@ -212,6 +222,7 @@ Route::middleware('cuenta.privada')->group(function () {
         // Versión reducida, etapa 1b: organización por infraestructura.
         require __DIR__.'/organizacion.php';
         require __DIR__.'/finanzas.php';
+        require __DIR__.'/contabilidad.php';
         require __DIR__.'/proyectos-infraestructura.php';
 
         // Inventario de consumo (etapa 1): materiales, existencias, movimientos y consumo desde el trabajo.

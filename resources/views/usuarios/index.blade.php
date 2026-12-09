@@ -96,6 +96,7 @@
                                         <div class="min-w-0">
                                             <a href="{{ route('usuarios.show', $fila) }}" class="font-semibold hover:text-blue-700 hover:underline">{{ $fila->name }}</a>
                                             @if($fila->cargo)<p class="text-xs text-slate-500">{{ $fila->cargo }}</p>@endif
+                                            <p class="text-xs text-slate-500" data-tarifa-usuario>{{ $fila->tarifa_hora !== null ? 'Tarifa: '.App\Support\Contabilidad\Importe::de($fila->tarifa_hora).'/h' : 'Sin tarifa por hora' }}</p>
                                         </div>
                                     </div>
                                 </td>

@@ -13,7 +13,7 @@
             <p class="mt-1 text-sm text-slate-600"><span class="font-medium">Tu alcance:</span> {{ $alcance }}</p>
         </header>
 
-        @foreach(['filtros', 'exportacion', 'desde', 'hasta', 'infraestructura', 'estado', 'tipo', 'fecha', 'reporte', 'page'] as $error)
+        @foreach(['filtros', 'exportacion', 'desde', 'hasta', 'infraestructura', 'estado', 'tipo', 'fecha', 'reporte', 'page', 'activo', 'tipo_activo', 'tipo_mantenimiento', 'ejecucion', 'persona', 'empresa', 'agrupacion'] as $error)
             @error($error)<p role="alert" class="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800">{{ $message }}</p>@enderror
         @endforeach
 
@@ -30,7 +30,7 @@
             if ($sinCategoria !== []) {
                 $categorias['Otros reportes'] = $sinCategoria;
             }
-            $nombresFiltros = ['infraestructura' => 'infraestructura', 'estado' => 'estado', 'tipo' => 'tipo'];
+            $nombresFiltros = ['infraestructura' => 'infraestructura', 'estado' => 'estado', 'tipo' => 'tipo', 'activo' => 'activo', 'tipo_activo' => 'tipo de activo', 'tipo_mantenimiento' => 'tipo de mantenimiento', 'ejecucion' => 'ejecución', 'persona' => 'persona', 'empresa' => 'empresa', 'agrupacion' => 'agrupación'];
             $verMatriz = auth()->user()->can('viewAny', App\Models\Mantenimiento::class);
         @endphp
         <nav aria-labelledby="catalogo-titulo" class="rounded-2xl border border-slate-200 bg-white p-5" data-catalogo-reportes>
@@ -109,6 +109,48 @@
                         <div><label for="tipo" class="mb-1 block text-sm font-medium">Tipo</label>
                             <select id="tipo" name="tipo" class="{{ $campo }}"><option value="">Todos</option>
                                 @foreach($reporte->tipos() as $valor => $texto)<option value="{{ $valor }}" @selected($filtros->tipo === $valor)>{{ $texto }}</option>@endforeach
+                            </select></div>
+                    @endif
+                    @if(in_array('tipo_mantenimiento', $reporte->filtros(), true))
+                        <div><label for="tipo_mantenimiento" class="mb-1 block text-sm font-medium">Tipo de mantenimiento</label>
+                            <select id="tipo_mantenimiento" name="tipo_mantenimiento" class="{{ $campo }}"><option value="">Todos</option>
+                                @foreach(App\Enums\TipoMantenimiento::cases() as $tm)<option value="{{ $tm->value }}" @selected($filtros->tipoMantenimiento === $tm->value)>{{ $tm->etiqueta() }}</option>@endforeach
+                            </select></div>
+                    @endif
+                    @if(in_array('tipo_activo', $reporte->filtros(), true))
+                        <div><label for="tipo_activo" class="mb-1 block text-sm font-medium">Tipo de activo</label>
+                            <select id="tipo_activo" name="tipo_activo" class="{{ $campo }}"><option value="">Todos</option>
+                                @foreach($opcionesFiltros['tipos'] as $o)<option value="{{ $o->id }}" @selected($filtros->tipoActivo?->id === $o->id)>{{ $o->nombre }}</option>@endforeach
+                            </select></div>
+                    @endif
+                    @if(in_array('activo', $reporte->filtros(), true))
+                        <div><label for="activo" class="mb-1 block text-sm font-medium">Activo</label>
+                            <select id="activo" name="activo" class="{{ $campo }}" data-filtro-activo-reporte><option value="">Todos</option>
+                                @foreach($opcionesFiltros['activos'] as $o)<option value="{{ $o->id }}" data-infraestructura="{{ $o->infraestructura_id }}" @selected($filtros->activo?->id === $o->id)>{{ $o->codigo }} · {{ $o->nombre }}</option>@endforeach
+                            </select></div>
+                    @endif
+                    @if(in_array('ejecucion', $reporte->filtros(), true))
+                        <div><label for="ejecucion" class="mb-1 block text-sm font-medium">Ejecución</label>
+                            <select id="ejecucion" name="ejecucion" class="{{ $campo }}"><option value="">Interna y externa</option>
+                                @foreach(App\Support\Reportes\FiltrosReporte::EJECUCIONES as $valor => $texto)<option value="{{ $valor }}" @selected($filtros->ejecucion === $valor)>{{ $texto }}</option>@endforeach
+                            </select></div>
+                    @endif
+                    @if(in_array('persona', $reporte->filtros(), true))
+                        <div><label for="persona" class="mb-1 block text-sm font-medium">Persona</label>
+                            <select id="persona" name="persona" class="{{ $campo }}"><option value="">Todas</option>
+                                @foreach($opcionesFiltros['personas'] as $o)<option value="{{ $o->id }}" @selected($filtros->persona?->id === $o->id)>{{ $o->name }}</option>@endforeach
+                            </select></div>
+                    @endif
+                    @if(in_array('empresa', $reporte->filtros(), true))
+                        <div><label for="empresa" class="mb-1 block text-sm font-medium">Empresa</label>
+                            <select id="empresa" name="empresa" class="{{ $campo }}"><option value="">Todas</option>
+                                @foreach($opcionesFiltros['empresas'] as $o)<option value="{{ $o->id }}" @selected($filtros->empresa?->id === $o->id)>{{ $o->nombre }}</option>@endforeach
+                            </select></div>
+                    @endif
+                    @if(in_array('agrupacion', $reporte->filtros(), true))
+                        <div><label for="agrupacion" class="mb-1 block text-sm font-medium">Agrupar por</label>
+                            <select id="agrupacion" name="agrupacion" class="{{ $campo }}">
+                                @foreach(App\Support\Reportes\FiltrosReporte::AGRUPACIONES as $valor => $texto)<option value="{{ $valor }}" @selected($filtros->agrupacion === $valor)>{{ $texto }}</option>@endforeach
                             </select></div>
                     @endif
                     @php($hoyReporte = \Carbon\CarbonImmutable::now(App\Support\Zona::ZONA))

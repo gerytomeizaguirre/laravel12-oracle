@@ -1,7 +1,7 @@
 @props(['title', 'seccion' => 'Mi cuenta'])
 @php
     // Versión reducida (docs/SIGO_VERSION_REDUCIDA.md §7): Dashboard; Organización; Mantenimiento; Proyectos; Plan de
-    // ejecución; Materiales; Finanzas; Reportes; Seguridad y configuración. Cada enlace aplica el mismo permiso que su
+    // ejecución; Materiales; Contabilidad (antes Finanzas); Reportes; Seguridad y configuración. Cada enlace aplica el mismo permiso que su
     // ruta o su controlador. Los módulos retirados ya no aparecen en el menú.
     $u = auth()->user();
     $verTickets = $u->can('viewAny', \App\Models\Ticket::class);
@@ -24,7 +24,11 @@
         ['grupo' => 'Materiales', 'ruta' => 'traslados-material.index', 'activa' => 'traslados-material.*', 'texto' => 'Transferencias', 'icono' => 'caja', 'visible' => $u->can('viewAny', \App\Models\TrasladoMaterial::class)],
         ['grupo' => 'Materiales', 'ruta' => 'solicitudes-compra.index', 'activa' => ['solicitudes-compra.*', 'ordenes-compra.*', 'cotizaciones-compra.*', 'facturas-compra.*'], 'texto' => 'Compras', 'icono' => 'carrito', 'visible' => $u->can('viewAny', \App\Models\SolicitudCompra::class)],
         ['grupo' => 'Materiales', 'ruta' => 'proveedores.index', 'activa' => 'proveedores.*', 'texto' => 'Proveedores', 'parametros' => ['clase' => 'proveedor'], 'icono' => 'usuarios', 'visible' => $u->can('viewAny', \App\Models\Proveedor::class)],
-        ['grupo' => 'Finanzas', 'ruta' => 'presupuestos-anuales.index', 'activa' => ['presupuestos-anuales.*', 'finanzas.*'], 'texto' => 'Presupuesto', 'icono' => 'presupuesto', 'visible' => $u->can('finanzas.ver')],
+        // Plan v4: «Finanzas» pasa a «Contabilidad» y reúne todo lo monetario (costos, sueldos, comparación y presupuesto).
+        ['grupo' => 'Contabilidad', 'ruta' => 'contabilidad.index', 'activa' => ['contabilidad.index'], 'texto' => 'Resumen de costos', 'icono' => 'reportes', 'visible' => $u->can('finanzas.ver')],
+        ['grupo' => 'Contabilidad', 'ruta' => 'contabilidad.sueldos', 'activa' => ['contabilidad.sueldos'], 'texto' => 'Sueldos', 'icono' => 'usuarios', 'visible' => $u->can('finanzas.ver')],
+        ['grupo' => 'Contabilidad', 'ruta' => 'contabilidad.comparacion', 'activa' => ['contabilidad.comparacion'], 'texto' => 'Interno vs externo', 'icono' => 'tareas', 'visible' => $u->can('finanzas.ver')],
+        ['grupo' => 'Contabilidad', 'ruta' => 'presupuestos-anuales.index', 'activa' => ['presupuestos-anuales.*', 'finanzas.*'], 'texto' => 'Presupuesto', 'icono' => 'presupuesto', 'visible' => $u->can('finanzas.ver')],
         ['grupo' => 'Reportes', 'ruta' => 'reportes.index', 'activa' => ['reportes.*', 'tendencias.*', 'matriz-mantenimiento.*'], 'texto' => 'Reportes', 'icono' => 'reportes', 'visible' => app(\App\Support\Reportes\CatalogoReportes::class)->disponiblesPara($u) !== []],
         ['grupo' => 'Seguridad y configuración', 'ruta' => 'usuarios.index', 'activa' => 'usuarios.*', 'texto' => 'Usuarios', 'icono' => 'usuarios', 'visible' => $u->can('viewAny', \App\Models\User::class)],
         ['grupo' => 'Seguridad y configuración', 'ruta' => 'catalogos-presupuestarios.index', 'activa' => 'catalogos-presupuestarios.*', 'texto' => 'Monedas', 'icono' => 'moneda', 'visible' => $u->can('presupuestos.administrar')],
@@ -38,7 +42,7 @@
     $actual = $menu->firstWhere('actual');
     // Si la vista declara como sección el nombre de su grupo, o el de un grupo del menú anterior («Organización»,
     // «Planificación»…), la ubicación muestra la opción activa en lugar de repetir un grupo que ya no existe.
-    $gruposGenericos = ['Inicio', 'Dashboard', 'Organización', 'Operaciones', 'Planificación', 'Administración', 'Contratación', 'Finanzas', 'Gestión operativa', 'Mantenimiento', 'Materiales', 'Proyectos'];
+    $gruposGenericos = ['Inicio', 'Dashboard', 'Organización', 'Operaciones', 'Planificación', 'Administración', 'Contratación', 'Finanzas', 'Contabilidad', 'Gestión operativa', 'Mantenimiento', 'Materiales', 'Proyectos'];
     $seccionVisible = $actual !== null && ($seccion === $actual['grupo'] || in_array($seccion, $gruposGenericos, true)) ? $actual['texto'] : $seccion;
     $sinLeer = $u->unreadNotifications()->count();
     // Fase 1 (J) / Fase 2 (E): campana con los últimos avisos propios (sin push ni WebSockets).

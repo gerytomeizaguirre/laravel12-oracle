@@ -14,7 +14,7 @@ class ListadoUsuarios
     public function paginar(array $filtros): LengthAwarePaginator
     {
         $consulta = User::query()->select([
-            'id', 'name', 'email', 'cargo', 'rol', 'activo', 'contrasena_pendiente', 'created_at',
+            'id', 'name', 'email', 'cargo', 'tarifa_hora', 'rol', 'activo', 'contrasena_pendiente', 'created_at',
         ])->with('infraestructuras:id,codigo,nombre');
 
         if ($filtros['q'] !== null) {

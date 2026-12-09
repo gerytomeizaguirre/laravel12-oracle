@@ -111,7 +111,8 @@ class DemoSeederTest extends TestCase
         $this->actingAs($operador)->get(route('trabajo-hoy'))->assertOk()->assertSee('Recepción de reporte de trabajos realizados');
         $supervisor = User::query()->where('email', 'supervisor@demo.sigo')->firstOrFail();
         $this->flushSession(); // cada cuenta demo tiene su propio hash de contraseña (auth.session)
-        $this->actingAs($supervisor)->get(route('matriz-mantenimiento.index', ['anio' => 2026]))->assertOk()->assertSee('Preventivo de planta eléctrica de emergencia');
+        // Plan v4: la matriz lista las actividades (tareas) de cada plan, como la planilla de referencia.
+        $this->actingAs($supervisor)->get(route('matriz-mantenimiento.index', ['anio' => 2026]))->assertOk()->assertSee('Recepción de reporte de trabajos realizados');
         // El Administrador pone el presupuesto anual y lo consulta.
         $admin = User::query()->where('email', 'admin@demo.sigo')->firstOrFail();
         $this->flushSession();

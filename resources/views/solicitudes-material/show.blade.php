@@ -4,7 +4,7 @@
             <p class="font-mono text-sm text-slate-500">{{ $solicitud->codigo }}</p>
             <h1 class="titulo-pagina">Solicitud de materiales</h1>
             <p class="mt-1"><span class="etiqueta {{ $solicitud->estado->clase() }}" data-estado-solicitud="{{ $solicitud->estado->value }}">{{ $solicitud->estado->etiqueta() }}</span>
-                · {{ $solicitud->mantenimiento?->codigo }} · {{ $solicitud->tarea?->descripcion }}</p>
+                · {{ $solicitud->mantenimiento?->codigo ?? ($solicitud->proyecto ? 'Proyecto '.$solicitud->proyecto->codigo : '') }} · {{ $solicitud->tarea?->descripcion }}@if($solicitud->infraestructuraOrigen) · inventario de {{ $solicitud->infraestructuraOrigen->codigo }}@endif</p>
         </div>
         <a class="enlace" href="{{ route('solicitudes-material.index') }}">Volver</a>
     </div>

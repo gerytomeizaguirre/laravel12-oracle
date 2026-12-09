@@ -15,18 +15,8 @@
             @error('mantenimiento_id')<p id="mantenimiento_id-error" class="error-campo">{{ $message }}</p>@enderror
         </div>
         <x-campo name="descripcion" label="¿Qué hay que hacer?" maxlength="255" required placeholder="Ej. Revisar el aislamiento del transformador" ayuda="Nombre de la tarea (hasta 255 caracteres). El detalle del trabajo realizado se registra después como avance." />
-        <div class="grid gap-5 sm:grid-cols-2">
-            <div>
-                <label for="responsable_id" class="mb-2 block text-sm font-medium">Responsable</label>
-                <select id="responsable_id" name="responsable_id" class="campo" required @error('responsable_id') aria-invalid="true" aria-describedby="responsable_id-error" @enderror>
-                    <option value="">Selecciona el responsable</option>
-                    @foreach($responsables as $r)<option value="{{ $r->id }}" data-procesos="{{ implode(',', $r->infraestructuras_trabajo ?? []) }}" @selected((string) old('responsable_id') === (string) $r->id)>{{ $r->name }} · {{ $r->rolDefinido()?->etiqueta() }}</option>@endforeach
-                </select>
-                <p class="ayuda">Solo personas que trabajan en la infraestructura del trabajo elegido.</p>
-                @error('responsable_id')<p id="responsable_id-error" class="error-campo">{{ $message }}</p>@enderror
-            </div>
-            <x-campo name="fecha_prevista" type="date" label="Fecha prevista" required />
-        </div>
+        <x-campo name="fecha_prevista" type="date" label="Fecha prevista" required class="max-w-xs" />
+        @include('tareas-trabajo.partials.ejecucion', ['responsables' => $responsables, 'contratistas' => $contratistas])
         <div class="flex flex-wrap gap-3"><button class="boton" type="submit">Guardar tarea</button><a class="boton-secundario" href="{{ route('tareas-trabajo.index') }}">Cancelar</a></div>
     </form>
 </x-layouts.cuenta>

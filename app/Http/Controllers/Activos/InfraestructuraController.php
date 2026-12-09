@@ -10,6 +10,9 @@ use App\Http\Requests\Activos\GuardarInfraestructuraSolicitud;
 use App\Models\InfraestructuraCritica;
 use App\Models\Mantenimiento;
 use App\Models\Ticket;
+use App\Queries\Contabilidad\FiltrosCosto;
+use App\Queries\Contabilidad\PanelCostos;
+use App\Support\Contabilidad\AlcanceCostos;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -68,6 +71,9 @@ class InfraestructuraController extends Controller
                 ->with(['activo:id,codigo,nombre', 'responsable:id,name'])->orderByDesc('fecha_programada')->limit(15)->get(),
             'fallas' => Ticket::query()->where('infraestructura_id', $infraestructura->id)->visiblePara($actor)
                 ->orderByDesc('created_at')->orderByDesc('id')->limit(15)->get(['id', 'codigo', 'titulo', 'estado', 'created_at']),
+            // Plan v4: costos por día, semana o mes y por activo (Administrador y Supervisor de la infraestructura).
+            'panelCostos' => AlcanceCostos::veInfraestructura($actor, (int) $infraestructura->id)
+                ? app(PanelCostos::class)->construir($actor, new FiltrosCosto(infraestructuraId: (int) $infraestructura->id), $request, 'semana', true) : null,
         ]);
     }
 

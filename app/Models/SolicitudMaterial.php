@@ -36,6 +36,24 @@ class SolicitudMaterial extends Model
         return $this->belongsTo(Mantenimiento::class)->withTrashed();
     }
 
+    /** Plan v4: una solicitud pertenece a un mantenimiento o a un proyecto de infraestructura. */
+    public function proyecto(): BelongsTo
+    {
+        return $this->belongsTo(ProyectoInfraestructura::class, 'proyecto_infraestructura_id');
+    }
+
+    /** Inventario de origen elegido en proyectos de infraestructura nueva (una infraestructura que gestiona su Supervisor). */
+    public function infraestructuraOrigen(): BelongsTo
+    {
+        return $this->belongsTo(InfraestructuraCritica::class, 'infraestructura_origen_id');
+    }
+
+    /** Mantenimiento o proyecto al que pertenece la solicitud. */
+    public function contexto(): Mantenimiento|ProyectoInfraestructura|null
+    {
+        return $this->mantenimiento_id !== null ? $this->mantenimiento : $this->proyecto;
+    }
+
     public function solicitadoPor(): BelongsTo
     {
         return $this->belongsTo(User::class, 'solicitado_por_id');
@@ -51,9 +69,10 @@ class SolicitudMaterial extends Model
         return $this->hasMany(LineaSolicitudMaterial::class)->orderBy('id');
     }
 
-    /** Mismo alcance que el mantenimiento al que pertenece. */
+    /** Mismo alcance que el mantenimiento o el proyecto al que pertenece. */
     public function scopeVisiblePara(Builder $consulta, User $actor): Builder
     {
-        return $consulta->whereHas('mantenimiento', fn (Builder $m) => $m->visiblePara($actor));
+        return $consulta->where(fn (Builder $q) => $q->whereHas('mantenimiento', fn (Builder $m) => $m->visiblePara($actor))
+            ->orWhereHas('proyecto', fn (Builder $p) => $p->visiblePara($actor)));
     }
 }

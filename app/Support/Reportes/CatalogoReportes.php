@@ -4,10 +4,13 @@ namespace App\Support\Reportes;
 
 use App\Enums\Rol;
 use App\Models\User;
+use App\Queries\Reportes\ReporteComparacion;
 use App\Queries\Reportes\ReporteCompras;
 use App\Queries\Reportes\ReporteConfiabilidad;
+use App\Queries\Reportes\ReporteGastos;
 use App\Queries\Reportes\ReporteInventario;
 use App\Queries\Reportes\ReporteMantenimiento;
+use App\Queries\Reportes\ReporteSueldos;
 use App\Queries\Reportes\ReporteTickets;
 use App\Queries\Reportes\ReporteTiempo;
 
@@ -37,6 +40,10 @@ class CatalogoReportes
         'compras' => ReporteCompras::class,
         'tiempo' => ReporteTiempo::class,
         'confiabilidad' => ReporteConfiabilidad::class,
+        // Plan v4: reportes de costos (solo quien ve importes).
+        'gastos' => ReporteGastos::class,
+        'sueldos' => ReporteSueldos::class,
+        'comparacion' => ReporteComparacion::class,
     ];
 
     public function obtener(string $clave): ?DefinicionReporte

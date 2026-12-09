@@ -25,7 +25,7 @@ class SolicitudMaterialController extends Controller
 
         return view('solicitudes-material.index', [
             'solicitudes' => SolicitudMaterial::query()->visiblePara($request->user())
-                ->with(['mantenimiento:id,codigo,nombre', 'tarea:id,descripcion', 'solicitadoPor:id,name'])->withCount('lineas')
+                ->with(['mantenimiento:id,codigo,nombre', 'proyecto:id,codigo,nombre', 'tarea:id,descripcion', 'solicitadoPor:id,name'])->withCount('lineas')
                 ->when($f['estado'] ?? null, fn ($q, $e) => $q->where('estado', $e))
                 ->orderByRaw("case estado when 'solicitada' then 0 when 'autorizada' then 1 when 'autorizada_parcial' then 1 when 'entregada' then 2 else 3 end")
                 ->orderByDesc('id')->paginate(20)->withQueryString(),
@@ -38,7 +38,7 @@ class SolicitudMaterialController extends Controller
         Gate::authorize('view', $solicitud);
 
         return view('solicitudes-material.show', ['solicitud' => $solicitud->load(['lineas.material:id,codigo,nombre,unidad',
-            'mantenimiento:id,codigo,nombre', 'tarea:id,descripcion,mantenimiento_id,responsable_id', 'solicitadoPor:id,name', 'decididoPor:id,name'])]);
+            'mantenimiento:id,codigo,nombre', 'proyecto:id,codigo,nombre', 'infraestructuraOrigen:id,codigo', 'tarea:id,descripcion,mantenimiento_id,responsable_id', 'solicitadoPor:id,name', 'decididoPor:id,name'])]);
     }
 
     public function store(Request $request, TareaTrabajo $tarea): RedirectResponse

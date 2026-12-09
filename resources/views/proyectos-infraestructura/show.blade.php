@@ -79,7 +79,7 @@
         <h2 id="tareas-proyecto-titulo" class="text-lg font-semibold">Tareas</h2>
         <ul class="mt-3 divide-y divide-slate-100 text-sm">
             @forelse($proyecto->tareas as $t)
-                <li class="py-2" data-tarea-proyecto="{{ $t->ejecutor }}"><a class="enlace" href="{{ route('tareas-trabajo.show', $t) }}">{{ $t->descripcion }}</a> · {{ $t->ejecutor === 'contratista' ? 'Contratista: '.$t->contratista?->nombre : 'Personal propio: '.$t->responsable?->name }} · {{ $t->fecha_prevista->format('d/m/Y') }} · <x-mantenimientos.estado :estado="$t->estado" /></li>
+                <li class="py-2" data-tarea-proyecto="{{ $t->ejecutor }}"><a class="enlace" href="{{ route('tareas-trabajo.show', $t) }}">{{ $t->descripcion }}</a> · {{ $t->ejecutor === 'contratista' ? 'Contratista: '.$t->contratista?->nombre : 'Personal propio: '.($t->responsable?->name ?? 'sin asignar') }}@if($t->ejecutor === 'contratista' && $t->costo_contratacion !== null && App\Support\Contabilidad\AlcanceCostos::veProyecto(auth()->user(), $proyecto)) · {{ App\Support\Contabilidad\Importe::de($t->costo_contratacion) }}@endif · {{ $t->fecha_prevista->format('d/m/Y') }} · <x-mantenimientos.estado :estado="$t->estado" /></li>
             @empty
                 <li class="py-2 text-slate-600">Sin tareas.</li>
             @endforelse
@@ -92,8 +92,18 @@
                 <div><label for="responsable_id" class="mb-1 block text-sm font-medium">Operador</label><select id="responsable_id" name="responsable_id" class="campo"><option value="">Selecciona un operador</option>@foreach($operadores as $o)<option value="{{ $o->id }}">{{ $o->name }}</option>@endforeach</select></div>
                 <div><label for="contratista-tarea" class="mb-1 block text-sm font-medium">Contratista</label><select id="contratista-tarea" name="contratista_id" class="campo"><option value="">{{ $proyecto->contratistas->isEmpty() ? 'Agrega antes un contratista' : '—' }}</option>@foreach($proyecto->contratistas as $pr)<option value="{{ $pr->id }}">{{ $pr->nombre }}</option>@endforeach</select></div>
                 <div><label for="fecha-tarea" class="mb-1 block text-sm font-medium">Fecha prevista</label><input id="fecha-tarea" type="date" name="fecha_prevista" required class="campo"></div>
-                <div class="flex items-end md:col-span-4 md:justify-end"><button class="boton-secundario" type="submit">Agregar tarea</button></div>
+                <div><label for="costo-tarea" class="mb-1 block text-sm font-medium">Monto contratista (Q)</label><input id="costo-tarea" name="costo_contratacion" inputmode="decimal" maxlength="16" class="campo" placeholder="Opcional"></div>
+                <div class="flex items-end md:col-span-3 md:justify-end"><button class="boton-secundario" type="submit">Agregar tarea</button></div>
             </form>
         @endif
     </section>
+
+    @if($costoDetalle)
+        @include('contabilidad.partials.costo-trabajo', ['detalle' => $costoDetalle, 'titulo' => 'Costo del proyecto'])
+        @include('contabilidad.partials.periodos', ['panel' => $panelCostos, 'accion' => route('proyectos-infraestructura.show', $proyecto), 'titulo' => 'Costos del proyecto por período',
+            'descarga' => route('contabilidad.descargar', ['vista' => 'resumen', 'proyecto' => $proyecto->id, 'agrupacion' => $panelCostos['agrupacion'], 'desde' => $panelCostos['desde'], 'hasta' => $panelCostos['hasta']])])
+    @endif
+
+    {{-- Plan v4: materiales pedidos desde las tareas del proyecto (los entrega su Supervisor del inventario de origen). --}}
+    @include('materiales.partials.usados', ['contexto' => $proyecto, 'ruta' => null, 'puedeRegistrar' => false, 'clase' => 'mt-6'])
 </x-layouts.cuenta>

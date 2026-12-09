@@ -164,10 +164,12 @@ class FlujoInfraestructuraMantenimientoTest extends TestCase
         // presupuesto y consulta proveedores y contratistas.
         $this->assertSame(['Panel de control', 'Notificaciones', 'Infraestructuras críticas', 'Activos', 'Supervisores y operadores',
             'Mantenimientos', 'Tickets', 'Riesgo predictivo', 'Tareas', 'Proyectos de infraestructura', 'Contratistas',
-            'Inventario', 'Solicitudes de materiales', 'Transferencias', 'Compras', 'Proveedores', 'Presupuesto', 'Reportes',
+            'Inventario', 'Solicitudes de materiales', 'Transferencias', 'Compras', 'Proveedores',
+            // Plan v4: «Finanzas» pasa a «Contabilidad» (resumen de costos, sueldos, interno vs externo y presupuesto).
+            'Resumen de costos', 'Sueldos', 'Interno vs externo', 'Presupuesto', 'Reportes',
             'Usuarios', 'Monedas', 'Guía de uso'], array_map('html_entity_decode', $textos[1]));
         preg_match_all('/<p class="menu-grupo">(.*?)<\/p>/', $nav[0], $grupos);
-        $this->assertSame(['Dashboard', 'Organización', 'Mantenimiento', 'Proyectos', 'Materiales', 'Finanzas', 'Reportes', 'Seguridad y configuración'],
+        $this->assertSame(['Dashboard', 'Organización', 'Mantenimiento', 'Proyectos', 'Materiales', 'Contabilidad', 'Reportes', 'Seguridad y configuración'],
             array_map('html_entity_decode', $grupos[1]));
         // «Mi perfil» y «Cerrar sesión» solo están en el menú del usuario del encabezado.
         $this->assertStringNotContainsString('Cerrar sesión', $nav[0]);
@@ -417,7 +419,7 @@ class FlujoInfraestructuraMantenimientoTest extends TestCase
         $antes = $restos();
         $respuesta = $this->actingAs($this->supervisor)->get(route('matriz-mantenimiento.descargar', ['anio' => 2026]))->assertOk();
         $this->assertStringContainsString('spreadsheetml', $respuesta->headers->get('Content-Type'));
-        $this->assertSame('attachment; filename="matriz-mantenimiento-2026.xlsx"', $respuesta->headers->get('Content-Disposition'));
+        $this->assertSame('attachment; filename="matriz-activos-criticos-2026.xlsx"', $respuesta->headers->get('Content-Disposition'));
         $this->assertSame($antes, $restos());
         $archivo = tempnam(sys_get_temp_dir(), 'sigo-matriz-prueba-');
         file_put_contents($archivo, $respuesta->getContent());
@@ -434,20 +436,20 @@ class FlujoInfraestructuraMantenimientoTest extends TestCase
         }
         $reader->close();
         @unlink($archivo);
-        $this->assertSame('INFRAESTRUCTURA CRÍTICA', $filas[2][0]);
-        $this->assertSame('ENERO', $filas[2][5]);
-        $this->assertSame(53, count(MatrizMantenimiento::semanas(2026))); // 2026 tiene 53 semanas ISO
-        $this->assertStringStartsWith('S1', $filas[3][5]);
-        $mant = $filas[4];
-        $this->assertSame('Infraestructura eléctrica', $mant[0]);
-        $this->assertSame('Mensual', $mant[3]);
-        // Semana ISO 10 (2–8 mar) es la columna 5 + 9; abril 2 cae en la semana 14 (5 + 13). Diez ocurrencias (mar–dic): la del
-        // 2 de enero de 2027 cae en la semana ISO 53 de 2026, pero no es del año calendario elegido y no se marca.
-        $this->assertSame('X', $mant[14]);
-        $this->assertSame('X', $mant[18]);
-        $this->assertSame(10, count(array_filter(array_slice($mant, 5), fn ($v) => $v === 'X')));
-        $this->assertStringContainsString('Registro en sistema de mantenimiento', $filas[5][2]);
-        $this->assertSame('X', $filas[5][14]);
+        // Plan v4: misma estructura que la planilla de referencia (12 meses × 4 semanas, actividades por activo).
+        $this->assertSame(MatrizMantenimiento::TITULO, $filas[0][1]);
+        $enc = collect($filas)->search(fn ($f) => ($f[0] ?? null) === 'PROCESOS CRÍTICOS');
+        $this->assertSame(['PROCESOS CRÍTICOS', 'ACTIVOS', 'Actividad', 'PERIODO', 'RESPONSABLE (ASIGNAR)', 'ENERO'], array_slice($filas[$enc], 0, 6));
+        $this->assertSame(['FEBRERO', 'DICIEMBRE', 'COSTO (Q)'], [$filas[$enc][9], $filas[$enc][49], $filas[$enc][53]]);
+        $this->assertSame(['1', '2', '3', '4', '1'], array_slice($filas[$enc + 1], 5, 5));
+        $fila = $filas[$enc + 2];
+        $this->assertSame(['Infraestructura eléctrica', 'Registro en sistema de mantenimiento', 'Mensual', $this->operador->name], [$fila[0], $fila[2], $fila[3], $fila[4]]);
+        // Mensual desde el 2 de marzo: semana 1 de cada mes de marzo a diciembre (diez «P»); marzo semana 1 = columna 5 + 8.
+        $this->assertSame('P', $fila[13]);
+        $this->assertSame('P', $fila[17]);
+        $this->assertSame(10, count(array_filter(array_slice($fila, 5, 48), fn ($v) => $v === 'P')));
+        $this->assertSame(2, MatrizMantenimiento::columnaSemana(CarbonImmutable::create(2026, 1, 15)));
+        $this->assertSame(47, MatrizMantenimiento::columnaSemana(CarbonImmutable::create(2026, 12, 31)));
         // Fuera de alcance: el supervisor ajeno obtiene una matriz sin filas.
         $this->actingAs($this->ajeno)->get(route('matriz-mantenimiento.index', ['anio' => 2026]))->assertOk()->assertSee('Sin mantenimientos preventivos');
     }

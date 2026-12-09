@@ -2,6 +2,8 @@
 
 namespace App\Actions\Mantenimientos;
 
+use App\Enums\DisparadorMantenimiento;
+use App\Enums\EstadoMantenimiento;
 use App\Enums\Rol;
 use App\Models\AvisoRiesgo;
 use App\Models\Mantenimiento;
@@ -30,26 +32,62 @@ class GestionAvisosRiesgo
         if (($resultado['estado'] ?? null) !== 'riesgo') {
             return $resultado;
         }
-        DB::transaction(function () use ($medidor, $resultado) {
-            $aviso = AvisoRiesgo::query()->where('medidor_id', $medidor->id)->where('estado', AvisoRiesgo::ABIERTO)->lockForUpdate()->first()
-                ?? (new AvisoRiesgo)->forceFill(['medidor_id' => $medidor->id, 'activo_id' => $medidor->activo_id, 'estado' => AvisoRiesgo::ABIERTO]);
-            $aviso->forceFill(['umbral' => $resultado['umbral'], 'valor_umbral' => $resultado['valor_umbral'], 'fecha_estimada' => $resultado['fecha_estimada'],
-                'dias_hasta' => $resultado['dias_hasta'], 'error_dias' => $resultado['error_dias'], 'r2' => $resultado['r2'],
-                'confianza' => $resultado['confianza'], 'pendiente' => $resultado['pendiente'], 'observaciones' => $resultado['observaciones']])->save();
-            if ($aviso->codigo === null) {
-                $aviso->forceFill(['codigo' => sprintf('RIE-%06d', $aviso->id)])->save();
-            }
-        });
+        $this->guardarAviso($medidor, $resultado);
 
         return $resultado;
     }
 
-    /** Evalúa todos los medidores activos con umbral. @return int avisos abiertos tras la evaluación */
+    /** Abre o actualiza el único aviso abierto del medidor con el resultado de la predicción. */
+    private function guardarAviso(Medidor $medidor, array $resultado, ?string $nota = null): void
+    {
+        DB::transaction(function () use ($medidor, $resultado, $nota) {
+            $aviso = AvisoRiesgo::query()->where('medidor_id', $medidor->id)->where('estado', AvisoRiesgo::ABIERTO)->lockForUpdate()->first()
+                ?? (new AvisoRiesgo)->forceFill(['medidor_id' => $medidor->id, 'activo_id' => $medidor->activo_id, 'estado' => AvisoRiesgo::ABIERTO]);
+            $aviso->forceFill(['umbral' => $resultado['umbral'], 'valor_umbral' => $resultado['valor_umbral'], 'fecha_estimada' => $resultado['fecha_estimada'],
+                'dias_hasta' => $resultado['dias_hasta'], 'error_dias' => $resultado['error_dias'], 'r2' => $resultado['r2'],
+                'confianza' => $resultado['confianza'], 'pendiente' => $resultado['pendiente'], 'observaciones' => $resultado['observaciones']]
+                + ($nota !== null ? ['motivo' => mb_substr($nota, 0, 500)] : []))->save();
+            if ($aviso->codigo === null) {
+                $aviso->forceFill(['codigo' => sprintf('RIE-%06d', $aviso->id)])->save();
+            }
+        });
+    }
+
+    /**
+     * Plan v4: planes preventivos por uso (o tiempo o uso) de este medidor que aún no se ejecutan. Proyecta cuándo el uso
+     * alcanzará su límite (uso de referencia + intervalo) y, si cae dentro del horizonte, abre o actualiza el aviso del
+     * medidor con ese límite. @return list<array<string, mixed>> resultados por plan
+     */
+    public function evaluarUso(Medidor $medidor): array
+    {
+        $planes = Mantenimiento::query()->where('medidor_id', $medidor->id)
+            ->whereIn('disparador', [DisparadorMantenimiento::Uso->value, DisparadorMantenimiento::TiempoOUso->value])
+            ->whereIn('estado', [EstadoMantenimiento::Programado->value, EstadoMantenimiento::Aprobado->value])
+            ->whereNotNull('intervalo_uso')->orderBy('fecha_programada')->get();
+        $resultados = [];
+        foreach ($planes as $plan) {
+            $limite = (float) $plan->uso_referencia + (float) $plan->intervalo_uso;
+            $resultado = $this->prediccion->evaluar($medidor, 180, $limite) + ['mantenimiento_id' => $plan->id, 'limite' => $limite];
+            $resultados[] = $resultado;
+            if (($resultado['estado'] ?? null) === 'riesgo') {
+                $this->guardarAviso($medidor, ['umbral' => 'uso'] + $resultado,
+                    'Plan '.$plan->codigo.' «'.$plan->nombre.'»: cada '.(float) $plan->intervalo_uso.' desde '.(float) $plan->uso_referencia.'.');
+                break; // un aviso abierto por medidor: el del plan que vence primero
+            }
+        }
+
+        return $resultados;
+    }
+
+    /** Evalúa todos los medidores activos con umbral o con planes por uso. @return int avisos abiertos tras la evaluación */
     public function evaluarTodos(): int
     {
         Medidor::query()->where('activo', true)->whereNull('retirado_at')
             ->where(fn ($q) => $q->whereNotNull('umbral_maximo')->orWhereNotNull('umbral_minimo'))
             ->orderBy('id')->each(fn (Medidor $m) => $this->evaluar($m));
+        Medidor::query()->where('activo', true)->whereNull('retirado_at')
+            ->whereIn('id', Mantenimiento::query()->whereNotNull('medidor_id')->select('medidor_id'))
+            ->orderBy('id')->each(fn (Medidor $m) => $this->evaluarUso($m));
 
         return AvisoRiesgo::query()->where('estado', AvisoRiesgo::ABIERTO)->count();
     }

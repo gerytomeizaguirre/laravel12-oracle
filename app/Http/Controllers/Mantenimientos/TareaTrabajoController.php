@@ -2,7 +2,10 @@
 
 namespace App\Http\Controllers\Mantenimientos;
 
+use App\Actions\Campo\GestionRegistrosTiempo;
+use App\Actions\Inventario\GestionSolicitudesMaterial;
 use App\Actions\Mantenimientos\GestionTareasTrabajo;
+use App\Enums\EstadoProyectoInfraestructura;
 use App\Enums\EstadoTareaTrabajo;
 use App\Enums\Rol;
 use App\Http\Controllers\Controller;
@@ -11,16 +14,21 @@ use App\Http\Requests\Mantenimientos\GuardarTareaTrabajoSolicitud;
 use App\Models\EventoMantenimiento;
 use App\Models\Mantenimiento;
 use App\Models\Material;
+use App\Models\Proveedor;
 use App\Models\SolicitudMaterial;
 use App\Models\TareaTrabajo;
 use App\Models\User;
+use App\Queries\Contabilidad\CostosOperacion;
+use App\Queries\Contabilidad\DetalleCosto;
 use App\Queries\Mantenimientos\OpcionesTareaTrabajo;
 use App\Support\ArchivosPrivados;
+use App\Support\Contabilidad\AlcanceCostos;
 use App\Support\Zona;
 use Closure;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -57,7 +65,7 @@ class TareaTrabajoController extends Controller
             ->when(($filtros['pertenece_a'] ?? null) === 'mantenimiento', fn ($q) => $q->whereNotNull('mantenimiento_id'))
             ->when(($filtros['pertenece_a'] ?? null) === 'proyecto', fn ($q) => $q->whereNotNull('proyecto_infraestructura_id'))
             ->when($filtros['responsable_id'] ?? null, fn ($q, $v) => $q->where('responsable_id', $v))
-            ->with(['responsable:id,name', 'mantenimiento' => fn ($q) => $q->withTrashed()->select('id', 'codigo', 'nombre', 'activo_id', 'estado', 'deleted_at'),
+            ->with(['responsable:id,name', 'contratista:id,razon_social,nombre_comercial', 'mantenimiento' => fn ($q) => $q->withTrashed()->select('id', 'codigo', 'nombre', 'activo_id', 'estado', 'deleted_at'),
                 'mantenimiento.activo:id,codigo,nombre', 'proyectoInfraestructura:id,codigo,nombre,estado,supervisor_id'])
             ->when($filtros['avance'] ?? null, fn ($q, $id) => $q->orderByRaw('case when tareas_trabajo.id = ? then 0 else 1 end', [$id]))
             ->orderByRaw("case estado when 'completada' then 1 else 0 end")->orderBy('fecha_prevista')->paginate(25)->withQueryString();
@@ -78,6 +86,7 @@ class TareaTrabajoController extends Controller
 
         return view('tareas-trabajo.crear', [
             'mantenimientos' => $mantenimientos, 'responsables' => $this->opciones->responsables($infraestructuras),
+            'contratistas' => Proveedor::query()->contratistas()->where('activo', true)->orderBy('razon_social')->get(),
             'preseleccion' => ['pertenece_a' => 'mantenimiento', 'mantenimiento_id' => (int) $request->query('mantenimiento')],
         ]);
     }
@@ -87,7 +96,9 @@ class TareaTrabajoController extends Controller
     {
         $actor = $request->user();
         $v = $request->validated();
-        $datos = ['descripcion' => $v['descripcion'], 'responsable_id' => (int) $v['responsable_id'], 'fecha_prevista' => $v['fecha_prevista']];
+        $datos = ['descripcion' => $v['descripcion'], 'responsable_id' => isset($v['responsable_id']) ? (int) $v['responsable_id'] : null,
+            'fecha_prevista' => $v['fecha_prevista'], 'ejecutor' => $v['ejecutor'] ?? 'propio', 'contratista_id' => $v['contratista_id'] ?? null,
+            'costo_contratacion' => $v['costo_contratacion'] ?? null, 'periodo_texto' => $v['periodo_texto'] ?? null];
         // Un ID ajeno o inexistente no revela nada: se trata como una selección no válida.
         $mantenimiento = Mantenimiento::query()->visiblePara($actor)->find($v['mantenimiento_id']);
         if (! $mantenimiento || $mantenimiento->estado->cerrado() || $actor->cannot('gestionarEn', [TareaTrabajo::class, $mantenimiento])) {
@@ -95,13 +106,15 @@ class TareaTrabajoController extends Controller
         }
         $tarea = $this->gestion->crearEnMantenimiento($actor, $mantenimiento, $datos);
 
-        return redirect()->route('tareas-trabajo.show', $tarea)->with('status', 'Tarea creada y asignada a '.$tarea->responsable->name.'.');
+        $quien = $tarea->ejecutor === 'contratista' ? 'la empresa '.$tarea->contratista?->nombre : ($tarea->responsable?->name ?? null);
+
+        return redirect()->route('tareas-trabajo.show', $tarea)->with('status', $quien ? 'Tarea creada y asignada a '.$quien.'.' : 'Tarea creada sin responsable: asígnalo con «Reasignar».');
     }
 
     public function show(Request $request, TareaTrabajo $tarea): View
     {
         Gate::authorize('view', $tarea);
-        $tarea->load(['responsable:id,name', 'operadores:id,name', 'creadoPor:id,name', 'eliminadoPor:id,name',
+        $tarea->load(['responsable:id,name', 'contratista:id,razon_social,nombre_comercial', 'operadores:id,name', 'creadoPor:id,name', 'eliminadoPor:id,name',
             'mantenimiento' => fn ($q) => $q->withTrashed()->with('activo:id,codigo,nombre,infraestructura_id'), 'proyectoInfraestructura:id,codigo,nombre,estado,supervisor_id']);
         $infraestructura = $this->opciones->infraestructuraDe($tarea);
 
@@ -113,6 +126,9 @@ class TareaTrabajoController extends Controller
             // Versión reducida: solicitudes de materiales de la tarea y, para su operador, el inventario del trabajo.
             'solicitudesMaterial' => SolicitudMaterial::query()->where('tarea_trabajo_id', $tarea->id)->withCount('lineas')->orderByDesc('id')->get(),
             'materialesTrabajo' => $this->materialesDelTrabajo($request->user(), $tarea),
+            // Plan v4: horas × tarifa y contratación de la tarea (los materiales se ven en su mantenimiento o proyecto).
+            'costoDetalle' => AlcanceCostos::veTarea($request->user(), $tarea)
+                ? DetalleCosto::de(app(CostosOperacion::class)->deTarea($request->user(), $tarea)) : null,
         ]);
     }
 
@@ -120,7 +136,8 @@ class TareaTrabajoController extends Controller
     {
         Gate::authorize('update', $tarea);
 
-        return view('tareas-trabajo.editar', ['tarea' => $tarea]);
+        return view('tareas-trabajo.editar', ['tarea' => $tarea,
+            'contratistas' => Proveedor::query()->contratistas()->where('activo', true)->orderBy('razon_social')->get()]);
     }
 
     public function update(ActualizarTareaTrabajoSolicitud $request, TareaTrabajo $tarea): RedirectResponse
@@ -132,14 +149,30 @@ class TareaTrabajoController extends Controller
 
     public function avanzar(Request $request, TareaTrabajo $tarea): RedirectResponse
     {
+        Gate::authorize('avanzar', $tarea);
         $v = $request->validateWithBag('avance'.$tarea->id, [
             'estado' => ['required', Rule::enum(EstadoTareaTrabajo::class)],
             'comentario' => ['nullable', 'string', 'max:1000'],
             'evidencia' => ['nullable', ...ArchivosPrivados::reglas()],
-        ], ArchivosPrivados::mensajes('evidencia'));
-        $this->enBolsa('avance'.$tarea->id, fn () => $this->gestion->avanzar($request->user(), $tarea, $v['estado'], $v['comentario'] ?? null, $request->file('evidencia')));
+            // Plan v4: horas trabajadas sin cronómetro (costo interno = horas × tarifa de quien las registra).
+            'horas' => ['nullable', 'numeric', 'decimal:0,2', 'min:0.25', 'max:24'],
+            'costo_contratacion' => ['nullable', 'string', 'max:20'],
+        ], ArchivosPrivados::mensajes('evidencia') + ['horas.min' => 'Las horas trabajadas van de 0.25 a 24.', 'horas.max' => 'Las horas trabajadas van de 0.25 a 24.']);
+        $horas = isset($v['horas']) && $v['horas'] !== '' ? (string) $v['horas'] : null;
+        $monto = isset($v['costo_contratacion']) && trim($v['costo_contratacion']) !== '' ? $v['costo_contratacion'] : null;
+        $this->enBolsa('avance'.$tarea->id, fn () => DB::transaction(function () use ($request, $tarea, $v, $horas, $monto) {
+            // Plan v4: el Supervisor registra lo que cobró la empresa externa (por ejemplo, con la factura).
+            if ($monto !== null) {
+                $this->gestion->fijarCostoContratacion($request->user(), $tarea, $monto);
+            }
+            // Las horas primero: después del avance la tarea puede quedar completada y su mantenimiento en revisión.
+            if ($horas !== null) {
+                app(GestionRegistrosTiempo::class)->registrarHoras($request->user(), $tarea, $horas);
+            }
+            $this->gestion->avanzar($request->user(), $tarea, $v['estado'], $v['comentario'] ?? null, $request->file('evidencia'));
+        }));
 
-        return back()->with('status', 'Avance registrado.');
+        return back()->with('status', $horas !== null ? 'Avance y horas trabajadas registrados.' : 'Avance registrado.');
     }
 
     /** Operadores adicionales de la tarea (además del responsable). */
@@ -188,12 +221,24 @@ class TareaTrabajoController extends Controller
     /** Materiales que el operador de la tarea puede pedir (inventario de la infraestructura del trabajo). */
     private function materialesDelTrabajo(User $actor, TareaTrabajo $tarea): Collection
     {
+        if ($actor->rolDefinido() !== Rol::Operador || ! $tarea->asignadaA($actor)) {
+            return collect();
+        }
         $m = $tarea->mantenimiento;
-        if ($m === null || $actor->rolDefinido() !== Rol::Operador || ! $tarea->asignadaA($actor) || ! $m->estado->admiteAvance()) {
+        if ($m !== null) {
+            return $m->estado->admiteAvance()
+                ? Material::query()->utilizablesEn($m->infraestructuraId())->orderBy('codigo')->get(['id', 'codigo', 'nombre', 'unidad', 'existencia'])
+                : collect();
+        }
+        // Plan v4: tareas de proyectos en ejecución (inventario de su infraestructura o los del Supervisor si es nueva).
+        $proyecto = $tarea->proyectoInfraestructura;
+        if ($proyecto === null || $proyecto->estado !== EstadoProyectoInfraestructura::EnEjecucion) {
             return collect();
         }
 
-        return Material::query()->utilizablesEn($m->infraestructuraId())->orderBy('codigo')->get(['id', 'codigo', 'nombre', 'unidad', 'existencia']);
+        return Material::query()->where('activo', true)->whereIn('infraestructura_id', GestionSolicitudesMaterial::inventariosDeProyecto($proyecto) ?: [0])
+            ->with('infraestructura:id,codigo')->orderBy('infraestructura_id')->orderBy('codigo')
+            ->get(['id', 'codigo', 'nombre', 'unidad', 'existencia', 'infraestructura_id']);
     }
 
     private function enBolsa(string $bolsa, Closure $accion): mixed

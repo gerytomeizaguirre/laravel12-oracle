@@ -73,6 +73,11 @@
         <div>@include('mantenimientos.partials.tabla', ['mantenimientos' => $mantenimientos])</div>
     </section>
 
+    @if($panelCostos)
+        @include('contabilidad.partials.periodos', ['panel' => $panelCostos, 'accion' => route('infraestructuras.show', $infraestructura), 'titulo' => 'Costos de la infraestructura',
+            'descarga' => route('contabilidad.descargar', ['vista' => 'resumen', 'infraestructura' => $infraestructura->id, 'agrupacion' => $panelCostos['agrupacion'], 'desde' => $panelCostos['desde'], 'hasta' => $panelCostos['hasta']])])
+    @endif
+
     @can('darDeBaja', $infraestructura)
         <x-modal id="modal-baja-infraestructura" titulo="Dar de baja la infraestructura" :abrir="$errors->baja->any() || request('accion') === 'baja'">
             <form method="POST" action="{{ route('infraestructuras.baja', $infraestructura) }}" class="space-y-4" data-envio-unico novalidate>@csrf @method('PATCH')

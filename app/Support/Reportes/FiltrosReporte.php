@@ -2,16 +2,27 @@
 
 namespace App\Support\Reportes;
 
+use App\Enums\TipoMantenimiento;
+use App\Models\Activo;
 use App\Models\InfraestructuraCritica;
+use App\Models\Proveedor;
+use App\Models\TipoActivo;
+use App\Models\User;
 use App\Support\Zona;
 use Carbon\CarbonImmutable;
 
 /**
  * Filtros ya validados y resueltos contra el alcance del usuario (ResolverFiltrosReporte). Las entidades se guardan
  * como modelos visibles, nunca como IDs del navegador; el período es de días civiles en America/Tegucigalpa.
+ * Plan v4: también activo, tipo de activo, tipo de mantenimiento, ejecución (interna o externa), persona, empresa y
+ * agrupación (día, semana o mes); cada reporte declara cuáles admite.
  */
 final readonly class FiltrosReporte
 {
+    public const EJECUCIONES = ['interna' => 'Personal interno', 'externa' => 'Empresa externa'];
+
+    public const AGRUPACIONES = ['dia' => 'Día', 'semana' => 'Semana', 'mes' => 'Mes'];
+
     public function __construct(
         public string $fecha,
         public string $desde,
@@ -19,6 +30,13 @@ final readonly class FiltrosReporte
         public ?InfraestructuraCritica $infraestructura = null,
         public ?string $estado = null,
         public ?string $tipo = null,
+        public ?Activo $activo = null,
+        public ?TipoActivo $tipoActivo = null,
+        public ?string $tipoMantenimiento = null,
+        public ?string $ejecucion = null,
+        public ?User $persona = null,
+        public ?Proveedor $empresa = null,
+        public ?string $agrupacion = null,
     ) {}
 
     /**
@@ -40,7 +58,9 @@ final readonly class FiltrosReporte
         return array_filter([
             'fecha' => $this->fecha, 'desde' => $this->desde, 'hasta' => $this->hasta,
             'infraestructura' => $this->infraestructura?->id, 'estado' => $this->estado,
-            'tipo' => $this->tipo,
+            'tipo' => $this->tipo, 'activo' => $this->activo?->id, 'tipo_activo' => $this->tipoActivo?->id,
+            'tipo_mantenimiento' => $this->tipoMantenimiento, 'ejecucion' => $this->ejecucion, 'persona' => $this->persona?->id,
+            'empresa' => $this->empresa?->id, 'agrupacion' => $this->agrupacion,
         ], fn ($v) => $v !== null);
     }
 
@@ -61,6 +81,27 @@ final readonly class FiltrosReporte
         }
         if ($this->tipo !== null) {
             $lineas[] = 'Tipo: '.$reporte->tipos()[$this->tipo];
+        }
+        if ($this->activo !== null) {
+            $lineas[] = 'Activo: '.$this->activo->codigo.' · '.$this->activo->nombre;
+        }
+        if ($this->tipoActivo !== null) {
+            $lineas[] = 'Tipo de activo: '.$this->tipoActivo->nombre;
+        }
+        if ($this->tipoMantenimiento !== null) {
+            $lineas[] = 'Tipo de mantenimiento: '.(TipoMantenimiento::tryFrom($this->tipoMantenimiento)?->etiqueta() ?? $this->tipoMantenimiento);
+        }
+        if ($this->ejecucion !== null) {
+            $lineas[] = 'Ejecución: '.self::EJECUCIONES[$this->ejecucion];
+        }
+        if ($this->persona !== null) {
+            $lineas[] = 'Persona: '.$this->persona->name;
+        }
+        if ($this->empresa !== null) {
+            $lineas[] = 'Empresa: '.$this->empresa->nombre;
+        }
+        if ($this->agrupacion !== null) {
+            $lineas[] = 'Agrupado por: '.mb_strtolower(self::AGRUPACIONES[$this->agrupacion]);
         }
 
         return $lineas;

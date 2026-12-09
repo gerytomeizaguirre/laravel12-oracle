@@ -7,24 +7,33 @@ use App\Actions\Mantenimientos\GestionTareasTrabajo;
 use App\Actions\Presupuestos\GestionPresupuestoAnual;
 use App\Enums\EstadoMantenimiento;
 use App\Enums\EstadoTareaTrabajo;
+use App\Enums\Rol;
 use App\Enums\TipoMantenimiento;
 use App\Enums\TipoMovimientoPresupuesto;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Mantenimientos\ActualizarMantenimientoSolicitud;
 use App\Http\Requests\Mantenimientos\GuardarMantenimientoSolicitud;
+use App\Http\Requests\Mantenimientos\GuardarTareaTrabajoSolicitud;
 use App\Models\Activo;
 use App\Models\Mantenimiento;
+use App\Models\Medidor;
 use App\Models\PresupuestoAnual;
+use App\Models\Proveedor;
 use App\Models\RegistroTiempo;
 use App\Models\RevisionMantenimiento;
 use App\Models\SolicitudCompra;
 use App\Policies\PresupuestoAnualPolicy;
+use App\Queries\Contabilidad\ComparacionEjecucion;
+use App\Queries\Contabilidad\CostosOperacion;
+use App\Queries\Contabilidad\DetalleCosto;
 use App\Queries\Finanzas\EstadoCuentaInfraestructura;
 use App\Queries\Inventario\MaterialesDelTrabajo;
 use App\Queries\Mantenimientos\OpcionesTareaTrabajo;
+use App\Support\Contabilidad\AlcanceCostos;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
@@ -76,7 +85,8 @@ class MantenimientoController extends Controller
             'tipo' => $tipo,
             'activos' => $activos,
             'preseleccion' => (int) $request->query('activo'),
-            'responsables' => app(OpcionesTareaTrabajo::class)->responsables($activos->pluck('infraestructura_id')->filter()->all(), \App\Enums\Rol::Supervisor),
+            'responsables' => app(OpcionesTareaTrabajo::class)->responsables($activos->pluck('infraestructura_id')->filter()->all(), Rol::Supervisor),
+            'medidores' => self::medidoresDeUso($activos->pluck('id')->all()),
         ]);
     }
 
@@ -92,7 +102,7 @@ class MantenimientoController extends Controller
         Gate::authorize('editar', $mantenimiento);
         $mantenimiento->load(['activo:id,codigo,nombre']);
 
-        return view('mantenimientos.editar', ['mantenimiento' => $mantenimiento]);
+        return view('mantenimientos.editar', ['mantenimiento' => $mantenimiento, 'medidores' => self::medidoresDeUso([(int) $mantenimiento->activo_id])]);
     }
 
     public function update(ActualizarMantenimientoSolicitud $request, Mantenimiento $mantenimiento): RedirectResponse
@@ -109,7 +119,7 @@ class MantenimientoController extends Controller
         $mantenimiento->load(['activo.infraestructura:id,codigo,nombre',
             'supervisor:id,name', 'responsable:id,name', 'eliminadoPor:id,name', 'eventos.usuario:id,name',
             'reportePublico:id,codigo,estado']);
-        $tareas = $mantenimiento->tareas()->withTrashed()->with(['responsable:id,name', 'operadores:id,name'])->orderBy('fecha_prevista')->orderBy('id')->get();
+        $tareas = $mantenimiento->tareas()->withTrashed()->with(['responsable:id,name', 'contratista:id,razon_social,nombre_comercial', 'operadores:id,name'])->orderBy('fecha_prevista')->orderBy('id')->get();
         $tareasActivas = $tareas->reject(fn ($tarea) => $tarea->trashed());
         $totalTareas = $tareasActivas->count();
         $completadas = $tareasActivas->where('estado', EstadoTareaTrabajo::Completada)->count();
@@ -136,9 +146,16 @@ class MantenimientoController extends Controller
             'totalTareas' => $totalTareas,
             'completadas' => $completadas,
             'avanceTareas' => $totalTareas > 0 ? (int) round($completadas * 100 / $totalTareas) : null,
-            'responsables' => app(OpcionesTareaTrabajo::class)->responsables(array_filter([$mantenimiento->activo->infraestructura_id]), \App\Enums\Rol::Supervisor),
+            'responsables' => app(OpcionesTareaTrabajo::class)->responsables(array_filter([$mantenimiento->activo->infraestructura_id]), Rol::Supervisor),
             'operadoresTarea' => app(OpcionesTareaTrabajo::class)->responsables(array_filter([$mantenimiento->activo->infraestructura_id])),
             'verCostos' => $verCostos,
+            // Plan v4: costo del mantenimiento (horas × tarifa, contrataciones, materiales y otros) para quien ve importes.
+            'costoDetalle' => AlcanceCostos::veMantenimiento($actor, $mantenimiento)
+                ? DetalleCosto::de(app(CostosOperacion::class)->deMantenimiento($actor, $mantenimiento)) : null,
+            // Plan v4: comparación interno vs externo del mismo plan en este activo (preventivos con historial).
+            'comparacion' => $mantenimiento->tipo === TipoMantenimiento::Preventivo && AlcanceCostos::veMantenimiento($actor, $mantenimiento)
+                ? app(ComparacionEjecucion::class)->dePlan($actor, $mantenimiento) : null,
+            'contratistas' => $actor->can('update', $mantenimiento) ? Proveedor::query()->contratistas()->where('activo', true)->orderBy('razon_social')->get() : collect(),
             // Inventario de consumo: lo usado en el mantenimiento y, para quien lo ejecuta, lo que puede consumir.
             'puedeRegistrarMateriales' => $puede = $actor->can('ejecutar', $mantenimiento),
             'materiales' => $materiales->de($mantenimiento, $actor, $puede),
@@ -147,7 +164,7 @@ class MantenimientoController extends Controller
             'balance' => $presupuesto && $infraestructuraId && $cuentas->tieneAsignacion($presupuesto, $infraestructuraId)
                 ? $cuentas->calcular($presupuesto, $infraestructuraId) : null,
             'revisiones' => $mantenimiento->revisiones()->with('revisor:id,name')->get(),
-            'proximas' => $mantenimiento->periodicidad->fechas(CarbonImmutable::parse($mantenimiento->fecha_programada), $hasta, 12),
+            'proximas' => $mantenimiento->periodicidad->fechas(CarbonImmutable::parse($mantenimiento->fecha_programada), $hasta, 12, $mantenimiento->diasSemana()),
             'tiposMovimiento' => TipoMovimientoPresupuesto::operativos(),
             // Compras pedidas desde este trabajo (solo las que la cuenta puede ver).
             'comprasTrabajo' => SolicitudCompra::query()->visiblePara($request->user())
@@ -211,9 +228,10 @@ class MantenimientoController extends Controller
     public function tarea(Request $request, Mantenimiento $mantenimiento, GestionTareasTrabajo $tareas): RedirectResponse
     {
         $v = $request->validateWithBag('tarea', [
-            'descripcion' => ['required', 'string', 'max:255'], 'responsable_id' => ['required', 'integer', 'min:1'],
+            'descripcion' => ['required', 'string', 'max:255'], 'responsable_id' => ['nullable', 'integer', 'min:1'],
             'fecha_prevista' => ['required', 'date_format:Y-m-d'],
-        ]);
+            ...GuardarTareaTrabajoSolicitud::reglasEjecucion(),
+        ], GuardarTareaTrabajoSolicitud::mensajesEjecucion());
         $tareas->crearEnMantenimiento($request->user(), $mantenimiento, $v);
 
         return back()->with('status', 'Tarea creada.');
@@ -232,4 +250,11 @@ class MantenimientoController extends Controller
     }
 
     /** Operadores y Supervisores activos con alguno de los procesos indicados. */
+
+    /** Plan v4: medidores de uso acumulado activos de esos activos (disparador por uso). @param list<int> $activos */
+    private static function medidoresDeUso(array $activos): Collection
+    {
+        return Medidor::query()->whereIn('activo_id', $activos ?: [0])->where('activo', true)->whereNull('retirado_at')
+            ->with('variable:id,nombre,unidad,tipo')->orderBy('nombre')->get()->filter(fn (Medidor $m) => $m->esUso())->values();
+    }
 }

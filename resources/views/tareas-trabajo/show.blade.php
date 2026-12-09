@@ -22,7 +22,9 @@
                     Proyecto @can('view', $tarea->proyectoInfraestructura)<a class="enlace" href="{{ route('proyectos-infraestructura.show', $tarea->proyectoInfraestructura) }}">{{ $tarea->proyectoInfraestructura->codigo }}</a>@else{{ $tarea->proyectoInfraestructura->codigo }}@endcan
                     <span class="block text-xs text-slate-500">{{ $tarea->proyectoInfraestructura->nombre }}</span>
                 @endif</dd></div>
-            <div><dt class="text-xs font-semibold uppercase text-slate-500">Responsable</dt><dd class="mt-1">{{ $tarea->responsable?->name }}</dd></div>
+            <div><dt class="text-xs font-semibold uppercase text-slate-500">Ejecuta</dt><dd class="mt-1" data-ejecuta-tarea>{{ $tarea->esExterna() ? 'Empresa externa: '.($tarea->contratista?->nombre ?? '—') : ($tarea->responsable?->name ?? 'Sin asignar') }}
+                @if($tarea->esExterna() && App\Support\Contabilidad\AlcanceCostos::veTarea(auth()->user(), $tarea))<span class="block text-xs text-slate-500" data-monto-contratacion>Monto de contratación: {{ $tarea->costo_contratacion !== null ? App\Support\Contabilidad\Importe::de($tarea->costo_contratacion) : 'sin registrar' }}</span>@endif
+                @if($tarea->periodo_texto)<span class="block text-xs text-slate-500">Período: {{ $tarea->periodo_texto }}</span>@endif</dd></div>
             <div><dt class="text-xs font-semibold uppercase text-slate-500">Fecha prevista</dt><dd class="mt-1 tabular-nums">{{ $tarea->fecha_prevista->format('d/m/Y') }}</dd></div>
             <div><dt class="text-xs font-semibold uppercase text-slate-500">Registrada por</dt><dd class="mt-1">{{ $tarea->creadoPor?->name }}</dd></div>
         </dl>
@@ -33,6 +35,10 @@
         <h2 id="acciones-tarea-titulo" class="text-lg font-semibold">Acciones</h2>
         @include('tareas-trabajo.partials.lista', ['tareas' => collect([$tarea]), 'responsables' => $responsables])
     </section>
+    @if($costoDetalle)
+        @include('contabilidad.partials.costo-trabajo', ['detalle' => $costoDetalle, 'titulo' => 'Costo de esta tarea', 'clase' => 'mb-6',
+            'vacio' => 'Todavía no hay horas ni monto de contratación registrados en esta tarea.'])
+    @endif
     @include('tareas-trabajo.partials.materiales', ['tarea' => $tarea, 'solicitudes' => $solicitudesMaterial, 'materiales' => $materialesTrabajo])
     <section class="panel" aria-labelledby="historial-tarea-titulo">
         <h2 id="historial-tarea-titulo" class="text-lg font-semibold">Historial</h2>

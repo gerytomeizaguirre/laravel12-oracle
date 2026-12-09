@@ -18,6 +18,8 @@
             <x-campo name="email" label="Correo electrónico" type="email" :value="$usuario->email" autocomplete="off" maxlength="255" required />
             <x-campo name="telefono" label="Teléfono de contacto (opcional)" type="tel" :value="$usuario->telefono" autocomplete="off" maxlength="30" />
             <x-campo name="cargo" label="Cargo o puesto (opcional)" :value="$usuario->cargo" autocomplete="off" maxlength="120" />
+            <x-campo name="tarifa_hora" label="Tarifa por hora (Q, opcional)" :value="$usuario->tarifa_hora" inputmode="decimal" autocomplete="off" maxlength="12"
+                ayuda="Costo de una hora de trabajo de esta persona. Con ella se calcula el costo interno de cada tarea y el gasto en sueldos. Los cambios no alteran el tiempo ya registrado." />
         </div>
     </section>
 

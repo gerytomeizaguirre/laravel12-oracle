@@ -4,18 +4,21 @@ namespace App\Actions\Inventario;
 
 use App\Actions\Notificaciones\NotificarEvento;
 use App\Actions\Seguridad\RegistrarAuditoria;
+use App\Enums\EstadoProyectoInfraestructura;
 use App\Enums\TipoMovimientoMaterial;
 use App\Models\ConteoInventario;
 use App\Models\LoteMaterial;
 use App\Models\Mantenimiento;
 use App\Models\Material;
 use App\Models\MovimientoMaterial;
+use App\Models\ProyectoInfraestructura;
 use App\Models\TrasladoMaterial;
 use App\Models\User;
 use App\Support\Inventario\Cantidades;
 use App\Support\Organizacion\AlcanceInfraestructura;
 use App\Support\Presupuestos\Dinero;
 use App\Support\Zona;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -67,16 +70,27 @@ class RegistrarMovimientoMaterial
         return $this->registrar($actor, $material, $tipo, $datos, ['motivo' => $motivo, 'lote' => $tipo->suma() ? $this->lote($datos, false) : null]);
     }
 
-    /** @param  array<string, mixed>  $datos  cantidad, token_envio */
-    public function consumo(User $actor, Material $material, Mantenimiento $contexto, array $datos): MovimientoMaterial
+    /**
+     * Plan v4: el contexto es un mantenimiento o un proyecto de infraestructura. En un proyecto de infraestructura nueva
+     * el material sale del inventario de origen ($infraestructuraOrigen: una infraestructura que gestiona su Supervisor).
+     *
+     * @param  array<string, mixed>  $datos  cantidad, token_envio
+     */
+    public function consumo(User $actor, Material $material, Mantenimiento|ProyectoInfraestructura $contexto, array $datos, ?int $infraestructuraOrigen = null): MovimientoMaterial
     {
-        return $this->registrar($actor, $material, TipoMovimientoMaterial::Consumo, $datos, ['contexto' => $contexto]);
+        return $this->registrar($actor, $material, TipoMovimientoMaterial::Consumo, $datos, ['contexto' => $contexto, 'origen' => $infraestructuraOrigen]);
     }
 
     /** @param  array<string, mixed>  $datos  cantidad, token_envio */
-    public function devolucion(User $actor, Material $material, Mantenimiento $contexto, array $datos): MovimientoMaterial
+    public function devolucion(User $actor, Material $material, Mantenimiento|ProyectoInfraestructura $contexto, array $datos, ?int $infraestructuraOrigen = null): MovimientoMaterial
     {
-        return $this->registrar($actor, $material, TipoMovimientoMaterial::Devolucion, $datos, ['contexto' => $contexto]);
+        return $this->registrar($actor, $material, TipoMovimientoMaterial::Devolucion, $datos, ['contexto' => $contexto, 'origen' => $infraestructuraOrigen]);
+    }
+
+    /** Columna de movimientos_material que guarda el contexto. */
+    public static function columnaContexto(Mantenimiento|ProyectoInfraestructura $contexto): string
+    {
+        return $contexto instanceof Mantenimiento ? 'mantenimiento_id' : 'proyecto_infraestructura_id';
     }
 
     /** Salida del origen al enviar un traslado (dentro de la transacción de GestionTraslados). */
@@ -109,9 +123,9 @@ class RegistrarMovimientoMaterial
     }
 
     /** Cantidad neta usada (consumo − devolución) de un material en un contexto. */
-    public static function netoEnContexto(int $materialId, Mantenimiento $contexto): string
+    public static function netoEnContexto(int $materialId, Mantenimiento|ProyectoInfraestructura $contexto): string
     {
-        $columna = 'mantenimiento_id';
+        $columna = self::columnaContexto($contexto);
         $filas = MovimientoMaterial::query()->where('material_id', $materialId)->where($columna, $contexto->getKey())
             ->whereIn('tipo', [TipoMovimientoMaterial::Consumo->value, TipoMovimientoMaterial::Devolucion->value])
             ->get(['tipo', 'cantidad']);
@@ -125,7 +139,7 @@ class RegistrarMovimientoMaterial
 
     /**
      * @param  array<string, mixed>  $datos
-     * @param  array{costo?: ?string, costoInterno?: bool, motivo?: ?string, contexto?: ?Mantenimiento,
+     * @param  array{costo?: ?string, costoInterno?: bool, motivo?: ?string, contexto?: Mantenimiento|ProyectoInfraestructura|null, origen?: ?int,
      *     traslado?: ?TrasladoMaterial, conteo?: ?ConteoInventario, lote?: ?array{lote: ?string, vence: ?string},
      *     lotes?: ?list<array{lote: string, vence: ?string, cantidad: string}>}  $o
      */
@@ -158,7 +172,7 @@ class RegistrarMovimientoMaterial
                         throw ValidationException::withMessages(['costo_unitario' => 'No tienes acceso a los costos del inventario: registra la entrada sin costo.']);
                     }
                 } else {
-                    $contexto = $this->validarContexto($actor, $material, $contexto);
+                    $contexto = $this->validarContexto($actor, $material, $contexto, $o['origen'] ?? null);
                 }
                 if (! $material->activo) {
                     throw ValidationException::withMessages(['cantidad' => 'El material está inactivo y no admite movimientos.']);
@@ -191,6 +205,7 @@ class RegistrarMovimientoMaterial
                     'material_id' => $material->id, 'tipo' => $tipo, 'cantidad' => $cantidad, 'existencia_resultante' => $resultante,
                     'costo_unitario' => $costoMovimiento, 'costo_promedio_resultante' => $promedio,
                     'mantenimiento_id' => $contexto instanceof Mantenimiento ? $contexto->id : null,
+                    'proyecto_infraestructura_id' => $contexto instanceof ProyectoInfraestructura ? $contexto->id : null,
                     'traslado_material_id' => ($o['traslado'] ?? null)?->id, 'conteo_inventario_id' => ($o['conteo'] ?? null)?->id,
                     'referencia' => $referencia, 'motivo' => $motivo, 'actor_id' => $actor->id, 'token_envio' => $token,
                 ]);
@@ -205,6 +220,7 @@ class RegistrarMovimientoMaterial
                 $this->auditoria->registrarMaterial('material.movimiento', $material, $actor,
                     array_values(array_filter(['movimiento', 'tipo', 'cantidad', $costo !== null ? 'costo_unitario' : null,
                         $contexto instanceof Mantenimiento ? 'mantenimiento_id' : null,
+                        $contexto instanceof ProyectoInfraestructura ? 'proyecto_id' : null,
                         $referencia !== null ? 'referencia' : null, $motivo !== null ? 'motivo' : null, $reparto !== [] ? 'lotes' : null,
                         isset($o['traslado']) ? 'traslado' : null, isset($o['conteo']) ? 'conteo' : null])),
                     array_filter([
@@ -213,6 +229,7 @@ class RegistrarMovimientoMaterial
                         'cantidad' => ['antes' => null, 'despues' => $cantidad],
                         'existencia_resultante' => ['antes' => $existencia, 'despues' => $resultante],
                         'mantenimiento_id' => $contexto instanceof Mantenimiento ? ['antes' => null, 'despues' => $contexto->id] : null,
+                        'proyecto_id' => $contexto instanceof ProyectoInfraestructura ? ['antes' => null, 'despues' => $contexto->id] : null,
                         'traslado_id' => isset($o['traslado']) ? ['antes' => null, 'despues' => $o['traslado']->id] : null,
                         'conteo_id' => isset($o['conteo']) ? ['antes' => null, 'despues' => $o['conteo']->id] : null,
                     ]));
@@ -237,7 +254,7 @@ class RegistrarMovimientoMaterial
      * @param  array<string, mixed>  $o
      * @return list<array{0: LoteMaterial, 1: string}>
      */
-    private function repartoLotes(Material $material, TipoMovimientoMaterial $tipo, string $cantidad, array $o, ?Mantenimiento $contexto): array
+    private function repartoLotes(Material $material, TipoMovimientoMaterial $tipo, string $cantidad, array $o, Mantenimiento|ProyectoInfraestructura|null $contexto): array
     {
         if ($tipo->suma() && $tipo !== TipoMovimientoMaterial::Devolucion) {
             $partes = $o['lotes'] ?? (isset($o['lote']['lote']) ? [['lote' => $o['lote']['lote'], 'vence' => $o['lote']['vence'], 'cantidad' => $cantidad]] : null);
@@ -262,7 +279,7 @@ class RegistrarMovimientoMaterial
 
         if ($tipo === TipoMovimientoMaterial::Devolucion) {
             // Vuelve a los lotes de los que salió lo consumido en este trabajo (neto por lote).
-            $columna = 'mantenimiento_id';
+            $columna = self::columnaContexto($contexto);
             $netos = DB::table('movimiento_lote')->join('movimientos_material', 'movimientos_material.id', '=', 'movimiento_lote.movimiento_material_id')
                 ->where('movimientos_material.material_id', $material->id)->where("movimientos_material.{$columna}", $contexto->getKey())
                 ->whereIn('movimientos_material.tipo', [TipoMovimientoMaterial::Consumo->value, TipoMovimientoMaterial::Devolucion->value])
@@ -335,9 +352,27 @@ class RegistrarMovimientoMaterial
         return ['lote' => $lote, 'vence' => $vence];
     }
 
-    /** Reautoriza el contexto con bloqueo y comprueba que el material le pertenece. */
-    private function validarContexto(User $actor, Material $material, Mantenimiento $contexto): Mantenimiento
+    /**
+     * Reautoriza el contexto con bloqueo y comprueba que el material le pertenece. Proyecto (plan v4): en ejecución, lo
+     * mueve su Supervisor (entrega y devolución de solicitudes); el material es del inventario de su infraestructura o,
+     * si es de infraestructura nueva, del inventario de origen, que debe gestionar el Supervisor del proyecto.
+     */
+    private function validarContexto(User $actor, Material $material, Mantenimiento|ProyectoInfraestructura $contexto, ?int $origen = null): Mantenimiento|ProyectoInfraestructura
     {
+        if ($contexto instanceof ProyectoInfraestructura) {
+            $proyecto = ProyectoInfraestructura::query()->lockForUpdate()->findOrFail($contexto->id);
+            if ($proyecto->estado !== EstadoProyectoInfraestructura::EnEjecucion || ! $actor->puedeAcceder() || (int) $proyecto->supervisor_id !== $actor->id) {
+                throw new AuthorizationException('Solo el Supervisor del proyecto en ejecución mueve sus materiales.');
+            }
+            $infraestructura = $proyecto->infraestructura_id !== null ? (int) $proyecto->infraestructura_id : $origen;
+            $gestiona = $infraestructura !== null && ($proyecto->infraestructura_id !== null
+                || app(AlcanceInfraestructura::class)->gestiona(User::query()->findOrFail($proyecto->supervisor_id), $infraestructura));
+            if (! $gestiona || ! Material::query()->whereKey($material->id)->utilizablesEn($infraestructura)->exists()) {
+                throw ValidationException::withMessages(['material_id' => 'Selecciona un material activo del inventario de origen de este proyecto.']);
+            }
+
+            return $proyecto;
+        }
         $contexto = Mantenimiento::query()->with('activo')->lockForUpdate()->findOrFail($contexto->id);
         Gate::forUser($actor)->authorize('ejecutar', $contexto);
         $pertenece = Material::query()->whereKey($material->id)->utilizablesEn($contexto->infraestructuraId())->exists();

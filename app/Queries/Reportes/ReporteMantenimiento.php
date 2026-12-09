@@ -43,7 +43,7 @@ class ReporteMantenimiento extends DefinicionReporte
 
     public function filtros(): array
     {
-        return ['infraestructura', 'tipo'];
+        return ['infraestructura', 'tipo', 'activo', 'tipo_activo', 'ejecucion', 'persona', 'empresa'];
     }
 
     public function fechas(): array
@@ -104,6 +104,12 @@ class ReporteMantenimiento extends DefinicionReporte
         return Mantenimiento::query()->visiblePara($actor)
             ->when($filtros->infraestructura, fn (Builder $q) => $q->whereHas('activo', fn (Builder $a) => $a->where('infraestructura_id', $filtros->infraestructura->id)))
             ->when($filtros->tipo, fn (Builder $q, string $tipo) => $q->where('tipo', $tipo))
+            // Plan v4: activo, tipo de activo, quién lo ejecuta (tareas internas o de empresa), persona y empresa.
+            ->when($filtros->activo, fn (Builder $q, $a) => $q->where('activo_id', $a->id))
+            ->when($filtros->tipoActivo, fn (Builder $q, $t) => $q->whereHas('activo', fn (Builder $a) => $a->where('tipo_activo_id', $t->id)))
+            ->when($filtros->ejecucion, fn (Builder $q, string $e) => $q->whereHas('tareas', fn (Builder $t) => $t->where('ejecutor', $e === 'externa' ? 'contratista' : 'propio')))
+            ->when($filtros->persona, fn (Builder $q, $u) => $q->where(fn (Builder $w) => $w->where('responsable_id', $u->id)->orWhereHas('tareas', fn (Builder $t) => $t->asignadaA($u->id))))
+            ->when($filtros->empresa, fn (Builder $q, $e) => $q->whereHas('tareas', fn (Builder $t) => $t->where('contratista_id', $e->id)))
             ->whereBetween('fecha_programada', [$filtros->desde, $filtros->hasta]);
     }
 

@@ -39,7 +39,7 @@ class RegistrarAuditoria
         'traslado_material' => ['codigo', 'material_origen_id', 'infraestructura_destino_id', 'material_destino_id', 'cantidad', 'estado', 'motivo', 'movimiento'],
         'conteo_inventario' => ['codigo', 'infraestructura_id', 'almacen_id', 'lineas', 'cantidades', 'estado', 'motivo', 'ajustes', 'version'],
         // Equipos de campo: tramos de tiempo trabajado (la nota y el motivo de anulación no se copian).
-        'registro_tiempo' => ['user_id', 'tarea_trabajo_id', 'mantenimiento_id', 'proyecto_id', 'inicio', 'fin', 'nota', 'estado', 'motivo'],
+        'registro_tiempo' => ['user_id', 'tarea_trabajo_id', 'mantenimiento_id', 'proyecto_id', 'inicio', 'fin', 'nota', 'estado', 'motivo', 'horas', 'tarifa_hora'],
         // Equipos de campo, etapa 2. El tipo de ausencia y su nota no se copian (dato personal).
         'ausencia' => ['user_id', 'tipo', 'desde', 'hasta', 'nota', 'estado', 'motivo'],
         // Plazos de atención (SLA, D-34 provisional).
@@ -49,7 +49,7 @@ class RegistrarAuditoria
         // Encuesta de satisfacción: la calificación sí; el comentario no se copia.
         'encuesta_ticket' => ['ticket_id', 'calificacion', 'comentario'],
         // Inventario de consumo: material y movimientos de su libro (nombres de campo; motivos y referencias nunca se copian).
-        'material' => ['codigo', 'nombre', 'unidad', 'infraestructura_id', 'ubicacion', 'descripcion', 'stock_minimo', 'punto_reorden',
+        'material' => ['proyecto_id', 'codigo', 'nombre', 'unidad', 'infraestructura_id', 'ubicacion', 'descripcion', 'stock_minimo', 'punto_reorden',
             'activo', 'version', 'movimiento', 'tipo', 'cantidad', 'costo_unitario', 'actividad_id', 'mantenimiento_id', 'referencia', 'motivo',
             'almacen_id', 'controla_lotes', 'lotes', 'traslado', 'conteo'],
         'tipo_activo' => ['codigo', 'nombre', 'descripcion', 'activo', 'aplicabilidad'],
@@ -57,7 +57,7 @@ class RegistrarAuditoria
             'descripcion', 'especificaciones', 'estado_tecnico', 'activo', 'fecha_puesta_servicio', 'responsable_id',
             // Fase 5 (D-09): generación, regeneración e invalidación del QR (el identificador nunca se copia).
             'qr'],
-        'usuario' => ['name', 'email', 'telefono', 'cargo', 'rol', 'activo', 'designacion_economica', 'designacion_contractual',
+        'usuario' => ['name', 'email', 'telefono', 'cargo', 'tarifa_hora', 'rol', 'activo', 'designacion_economica', 'designacion_contractual',
             'dos_pasos', 'motivo', 'especialidades'],
         // Fase 4 (D-03/D-08): medición. Nunca observaciones, motivos ni textos libres.
         'medidor' => ['activo_id', 'variable_medicion_id', 'nombre', 'instalado_at', 'umbral_minimo', 'umbral_maximo', 'activo', 'sustitucion'],
@@ -105,7 +105,7 @@ class RegistrarAuditoria
         'documento_activo' => ['activo_id', 'tipo', 'estado'],
         'encuesta_ticket' => ['ticket_id', 'calificacion'],
         // Identificadores, cantidades y existencias; nunca costos (B-23), motivos ni referencias.
-        'material' => ['codigo', 'infraestructura_id', 'activo', 'stock_minimo', 'punto_reorden', 'version', 'movimiento_id', 'tipo',
+        'material' => ['proyecto_id', 'codigo', 'infraestructura_id', 'activo', 'stock_minimo', 'punto_reorden', 'version', 'movimiento_id', 'tipo',
             'cantidad', 'existencia_resultante', 'actividad_id', 'mantenimiento_id', 'almacen_id', 'controla_lotes', 'traslado_id', 'conteo_id'],
         'tipo_activo' => ['codigo', 'activo', 'aplicable'],
         // Ubicación, marca, modelo, serie, descripción y especificaciones son texto libre: solo su nombre de campo.

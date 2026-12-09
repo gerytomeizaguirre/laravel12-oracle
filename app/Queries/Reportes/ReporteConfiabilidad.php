@@ -49,7 +49,7 @@ class ReporteConfiabilidad extends ReporteConsulta
 
     public function filtros(): array
     {
-        return ['infraestructura'];
+        return ['infraestructura', 'activo', 'tipo_activo'];
     }
 
     public function fechas(): array
@@ -91,6 +91,8 @@ class ReporteConfiabilidad extends ReporteConsulta
 
         return Activo::query()->visiblePara($actor)
             ->when($filtros->infraestructura, fn (Builder $q) => $q->where('activos.infraestructura_id', $filtros->infraestructura->id))
+            ->when($filtros->activo, fn (Builder $q, $a) => $q->where('activos.id', $a->id))
+            ->when($filtros->tipoActivo, fn (Builder $q, $t) => $q->where('activos.tipo_activo_id', $t->id))
             ->where(fn (Builder $q) => $q
                 ->whereHas('mantenimientos', fn (Builder $m) => $m->where('tipo', TipoMantenimiento::Correctivo->value)
                     ->where('estado', EstadoMantenimiento::Finalizado->value)->where('finalizado_at', '>=', $inicio)->where('finalizado_at', '<', $fin))

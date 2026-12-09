@@ -19,20 +19,62 @@ enum PeriodicidadMantenimiento: string
     case Cuatrimestral = 'cuatrimestral';
     case Semestral = 'semestral';
     case Anual = 'anual';
+    // Plan v4: días concretos de la semana (p. ej. «Dos veces por semana» = lunes y jueves) y activos sin plan preventivo.
+    case DiasSemana = 'dias_semana';
+    case Pendiente = 'pendiente';
+
+    public const DIAS = [1 => 'Lunes', 2 => 'Martes', 3 => 'Miércoles', 4 => 'Jueves', 5 => 'Viernes', 6 => 'Sábado', 7 => 'Domingo'];
 
     public function etiqueta(): string
     {
         return match ($this) {
             self::Unica => 'Única vez',
+            self::DiasSemana => 'Días específicos de la semana',
+            self::Pendiente => 'Pendiente información',
             default => ucfirst($this->value),
         };
     }
 
-    /** Fechas programadas desde $inicio hasta $hasta (incluidas). */
-    public function fechas(CarbonImmutable $inicio, CarbonImmutable $hasta, int $maximo = 400): array
+    /** Se repite en el calendario (genera una ocurrencia siguiente al cerrar). */
+    public function periodica(): bool
     {
+        return ! in_array($this, [self::Unica, self::Pendiente], true);
+    }
+
+    /** Ocurrencias por año (para estimar ahorros y costos anuales). */
+    public function porAnio(int $diasPorSemana = 0): int
+    {
+        return match ($this) {
+            self::Semanal => 52, self::Quincenal => 26, self::Mensual => 12, self::Bimestral => 6, self::Trimestral => 4,
+            self::Cuatrimestral => 3, self::Semestral => 2, self::Anual => 1, self::DiasSemana => 52 * max(1, $diasPorSemana),
+            default => 0,
+        };
+    }
+
+    /**
+     * Fechas programadas desde $inicio hasta $hasta (incluidas). «Días específicos» recorre los días ISO elegidos
+     * ($dias, 1 = lunes … 7 = domingo; sin días, los del día de inicio); «Pendiente información» no genera fechas.
+     *
+     * @param  list<int>  $dias
+     */
+    public function fechas(CarbonImmutable $inicio, CarbonImmutable $hasta, int $maximo = 400, array $dias = []): array
+    {
+        if ($this === self::Pendiente) {
+            return [];
+        }
         if ($this === self::Unica) {
             return $inicio->lte($hasta) ? [$inicio] : [];
+        }
+        if ($this === self::DiasSemana) {
+            $dias = $dias !== [] ? $dias : [(int) $inicio->isoWeekday()];
+            $fechas = [];
+            for ($dia = $inicio; $dia->lte($hasta) && count($fechas) < $maximo; $dia = $dia->addDay()) {
+                if (in_array((int) $dia->isoWeekday(), $dias, true)) {
+                    $fechas[] = $dia;
+                }
+            }
+
+            return $fechas;
         }
         $fechas = [];
         for ($n = 0; $n < $maximo; $n++) {

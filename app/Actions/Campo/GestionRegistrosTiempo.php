@@ -51,7 +51,7 @@ class GestionRegistrosTiempo
                         : throw ValidationException::withMessages(['token_envio' => 'Este envío ya se utilizó. Actualiza la página.']);
                 }
                 // Serializa los cronómetros de la persona: nunca dos tramos en curso a la vez.
-                User::query()->whereKey($actor->id)->lockForUpdate()->first();
+                $persona = User::query()->whereKey($actor->id)->lockForUpdate()->first();
                 $abierto = RegistroTiempo::query()->where('abierto_user_id', $actor->id)->with(['tarea:id,descripcion', 'mantenimiento:id,codigo'])->first();
                 if ($abierto !== null) {
                     $donde = $abierto->tarea?->descripcion ?? $abierto->mantenimiento?->codigo ?? 'otro trabajo';
@@ -74,6 +74,8 @@ class GestionRegistrosTiempo
                 $registro = (new RegistroTiempo)->forceFill([
                     'user_id' => $actor->id, 'tarea_trabajo_id' => $tarea?->id, 'mantenimiento_id' => $mantenimiento?->id,
                     'inicio' => now(), 'abierto_user_id' => $actor->id, 'token_envio' => $token,
+                    // Plan v4: la tarifa vigente se congela en el tramo; un cambio posterior no altera su costo.
+                    'tarifa_hora' => $persona?->tarifa_hora,
                 ]);
                 $registro->save();
                 $this->auditoria->registrarTiempo('tiempo.iniciado', $registro, $actor, ['user_id', 'tarea_trabajo_id', 'mantenimiento_id', 'inicio', 'estado'],
@@ -104,6 +106,47 @@ class GestionRegistrosTiempo
             $registro->forceFill(['fin' => now(), 'abierto_user_id' => null, 'nota' => $nota])->save();
             $this->auditoria->registrarTiempo('tiempo.pausado', $registro, $actor, array_values(array_filter(['fin', 'estado', $nota ? 'nota' : null])), [
                 'estado' => ['antes' => 'en_curso', 'despues' => 'cerrado'],
+            ]);
+
+            return $registro;
+        });
+    }
+
+    /**
+     * Plan v4: horas trabajadas declaradas al registrar el avance de una tarea (trabajo hecho sin cronómetro). Crea un
+     * tramo cerrado que termina ahora, con la tarifa vigente congelada. Solo Operador o Supervisor que pueden avanzar la
+     * tarea y sin un cronómetro en marcha (nunca dos tramos superpuestos de la misma persona).
+     */
+    public function registrarHoras(User $actor, TareaTrabajo $tarea, string $horas): RegistroTiempo
+    {
+        if (! is_numeric($horas) || (float) $horas < 0.25 || (float) $horas > 24) {
+            throw ValidationException::withMessages(['horas' => 'Las horas trabajadas van de 0.25 a 24.']);
+        }
+        if (! in_array($actor->puedeAcceder() ? $actor->rolDefinido() : null, [Rol::Operador, Rol::Supervisor], true)) {
+            throw ValidationException::withMessages(['horas' => 'Solo el personal que ejecuta el trabajo registra sus horas.']);
+        }
+        $minutos = (int) round((float) $horas * 60);
+
+        return DB::transaction(function () use ($actor, $tarea, $minutos) {
+            $persona = User::query()->whereKey($actor->id)->lockForUpdate()->first();
+            if (RegistroTiempo::query()->where('abierto_user_id', $actor->id)->exists()) {
+                throw ValidationException::withMessages(['horas' => 'Tienes el cronómetro en marcha: páusalo antes de declarar horas.']);
+            }
+            $tarea = TareaTrabajo::query()->with('mantenimiento')->findOrFail($tarea->id);
+            if (! Gate::forUser($actor)->allows('avanzar', $tarea)) {
+                throw ValidationException::withMessages(['horas' => 'No puedes registrar horas en esa tarea.']);
+            }
+            $fin = now();
+            $registro = (new RegistroTiempo)->forceFill([
+                'user_id' => $actor->id, 'tarea_trabajo_id' => $tarea->id, 'mantenimiento_id' => $tarea->mantenimiento_id,
+                'inicio' => $fin->copy()->subMinutes($minutos), 'fin' => $fin, 'abierto_user_id' => null,
+                'token_envio' => (string) Str::uuid(), 'tarifa_hora' => $persona?->tarifa_hora, 'nota' => 'Horas declaradas al registrar el avance.',
+            ]);
+            $registro->save();
+            $this->auditoria->registrarTiempo('tiempo.declarado', $registro, $actor, ['user_id', 'tarea_trabajo_id', 'inicio', 'fin', 'horas', 'estado'], [
+                'user_id' => ['antes' => null, 'despues' => $actor->id],
+                'tarea_trabajo_id' => ['antes' => null, 'despues' => $tarea->id],
+                'estado' => ['antes' => null, 'despues' => 'cerrado'],
             ]);
 
             return $registro;

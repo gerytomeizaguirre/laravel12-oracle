@@ -3,6 +3,7 @@
 namespace App\Actions\Proyectos;
 
 use App\Actions\Mantenimientos\GestionMantenimientos;
+use App\Actions\Mantenimientos\GestionTareasTrabajo;
 use App\Actions\Seguridad\RegistrarAuditoria;
 use App\Enums\Criticidad;
 use App\Enums\EstadoInfraestructura;
@@ -147,7 +148,10 @@ class GestionProyectosInfraestructura
             GestionMantenimientos::exigirFechaFutura($fecha, 'fecha_prevista');
             $tarea = (new TareaTrabajo)->forceFill(['proyecto_infraestructura_id' => $p->id, 'descripcion' => $this->texto($datos['descripcion'] ?? null, 'descripcion', 3, 255),
                 'responsable_id' => $responsable->id, 'fecha_prevista' => $fecha, 'estado' => EstadoTareaTrabajo::Pendiente, 'creado_por_id' => $actor->id,
-                'ejecutor' => $ejecutor, 'contratista_id' => $contratista?->id]);
+                'ejecutor' => $ejecutor, 'contratista_id' => $contratista?->id,
+                // Plan v4: lo que cobra el contratista por la tarea (opcional; se puede registrar después).
+                'costo_contratacion' => $ejecutor === 'contratista' && isset($datos['costo_contratacion']) && trim((string) $datos['costo_contratacion']) !== ''
+                    ? GestionTareasTrabajo::monto((string) $datos['costo_contratacion']) : null]);
             $tarea->save();
             EventoMantenimiento::registrar($actor, 'tarea.creada', $tarea->descripcion.' · '.$p->codigo, ['tarea_trabajo_id' => $tarea->id]);
 

@@ -2,174 +2,281 @@
 
 namespace App\Support\Mantenimientos;
 
+use App\Enums\EstadoMantenimiento;
+use App\Enums\EstadoTareaTrabajo;
 use App\Enums\TipoMantenimiento;
 use App\Models\Mantenimiento;
+use App\Models\TareaTrabajo;
 use App\Models\User;
+use App\Queries\Contabilidad\CostosOperacion;
+use App\Queries\Contabilidad\FiltrosCosto;
+use App\Support\Contabilidad\AlcanceCostos;
 use App\Support\Zona;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Collection;
 use OpenSpout\Common\Entity\Cell\EmptyCell;
+use OpenSpout\Common\Entity\Cell\NumericCell;
 use OpenSpout\Common\Entity\Cell\StringCell;
 use OpenSpout\Common\Entity\Row;
 use OpenSpout\Common\Entity\Style\Border;
 use OpenSpout\Common\Entity\Style\BorderName;
 use OpenSpout\Common\Entity\Style\BorderPart;
 use OpenSpout\Common\Entity\Style\CellAlignment;
+use OpenSpout\Common\Entity\Style\CellVerticalAlignment;
 use OpenSpout\Common\Entity\Style\Style;
+use OpenSpout\Writer\XLSX\Entity\SheetView;
 use OpenSpout\Writer\XLSX\Options;
 use OpenSpout\Writer\XLSX\Properties;
 use OpenSpout\Writer\XLSX\Writer;
 
 /**
- * Matriz anual de mantenimiento preventivo (estructura de la «Ruta de trabajo» de referencia) con semanas reales:
- * - columnas por semana ISO (lunes a domingo) del año elegido; cada semana pertenece al mes en que cae su jueves, de
- *   modo que una semana que cruza dos meses aparece una sola vez y ninguna ocurrencia se duplica;
- * - filas: infraestructura, activo, mantenimiento (con su periodicidad y responsable) y debajo sus tareas;
- * - «X» en la semana de cada ocurrencia programada (mantenimiento) o de la fecha prevista (tarea).
- * Todo el contenido se escribe como texto literal (nunca fórmulas).
+ * Plan v4: «Matriz de activos críticos · mantenimiento preventivo» con la misma estructura que la planilla de referencia
+ * (hoja «Ruta de trabajo»): PROCESOS CRÍTICOS (infraestructura), ACTIVOS, Actividad (cada tarea del plan), PERIODO,
+ * RESPONSABLE (operador interno o «Externo: empresa»), 12 meses × semanas 1–4 (semana = mín(4, ⌈día/7⌉)) y, para quien
+ * ve importes, una columna final de costo. Cada fila de actividad marca todo el año de su plan: «P» programada y «✓»
+ * realizada. Todo se escribe como texto o número literal (nunca fórmulas).
  */
 class MatrizMantenimiento
 {
     public const MESES = ['ENERO', 'FEBRERO', 'MARZO', 'ABRIL', 'MAYO', 'JUNIO', 'JULIO', 'AGOSTO', 'SEPTIEMBRE', 'OCTUBRE', 'NOVIEMBRE', 'DICIEMBRE'];
 
-    /** Semanas ISO cuyo jueves cae en el año. @return list<array{inicio: CarbonImmutable, fin: CarbonImmutable, iso: int, mes: int}> */
-    public static function semanas(int $anio): array
+    public const TITULO = 'MATRIZ DE ACTIVOS CRÍTICOS · MANTENIMIENTO PREVENTIVO';
+
+    public const ENCABEZADOS = ['PROCESOS CRÍTICOS', 'ACTIVOS', 'Actividad', 'PERIODO', 'RESPONSABLE (ASIGNAR)'];
+
+    /** Columna (0–47) de una fecha: mes × 4 + semana del mes (días 22 al 31 en la semana 4). */
+    public static function columnaSemana(CarbonImmutable $fecha): int
     {
-        $lunes = CarbonImmutable::create($anio, 1, 4)->startOfWeek(CarbonImmutable::MONDAY); // la semana 1 contiene el 4 de enero
-        $semanas = [];
-        while ($lunes->addDays(3)->year === $anio) {
-            $semanas[] = ['inicio' => $lunes, 'fin' => $lunes->addDays(6), 'iso' => (int) $lunes->isoWeek(), 'mes' => (int) $lunes->addDays(3)->month];
-            $lunes = $lunes->addWeek();
+        return ($fecha->month - 1) * 4 + min(4, (int) ceil($fecha->day / 7)) - 1;
+    }
+
+    /**
+     * @param  array{infraestructura?: ?int, activo?: ?int, tipo_activo?: ?int, ejecucion?: ?string, persona?: ?int, empresa?: ?int}  $filtros
+     * @return array{anio: int, bloques: list<array{infraestructura: string, activos: list<array{activo: string, filas: list<array<string, mixed>>}>}>,
+     *     total_actividades: int, ver_costo: bool, filtros: array<string, mixed>}
+     */
+    public function datos(User $actor, int $anio, array $filtros = []): array
+    {
+        $inicioAnio = CarbonImmutable::create($anio, 1, 1, 0, 0, 0, Zona::ZONA);
+        $finAnio = $inicioAnio->endOfYear()->startOfDay();
+        $mantenimientos = Mantenimiento::query()->visiblePara($actor)->where('tipo', TipoMantenimiento::Preventivo->value)
+            ->where('estado', '!=', EstadoMantenimiento::Cancelado->value)
+            ->whereHas('activo', fn ($q) => $q->when($filtros['infraestructura'] ?? null, fn ($a, $v) => $a->where('infraestructura_id', $v))
+                ->when($filtros['activo'] ?? null, fn ($a, $v) => $a->whereKey($v))
+                ->when($filtros['tipo_activo'] ?? null, fn ($a, $v) => $a->where('tipo_activo_id', $v)))
+            ->with(['activo:id,codigo,nombre,infraestructura_id,tipo_activo_id', 'activo.infraestructura:id,codigo,nombre',
+                'tareas' => fn ($q) => $q->orderBy('id'), 'tareas.responsable:id,name', 'tareas.contratista:id,razon_social,nombre_comercial'])
+            ->orderBy('id')->get();
+        $verCosto = AlcanceCostos::veAlgo($actor);
+        $costos = $verCosto ? app(CostosOperacion::class)->lineas($actor, new FiltrosCosto($inicioAnio->toDateString(), $finAnio->toDateString(),
+            tipoMantenimiento: TipoMantenimiento::Preventivo->value)) : collect();
+
+        // Un plan es la cadena de ocurrencias de un mismo mantenimiento (activo + nombre); se usa la más reciente como modelo.
+        $planes = $mantenimientos->groupBy(fn (Mantenimiento $m) => $m->activo_id.'|'.$m->nombre);
+        $filasPorActivo = [];
+        foreach ($planes as $ocurrencias) {
+            $filas = $this->filasDelPlan($ocurrencias, $inicioAnio, $finAnio, $costos, $filtros);
+            if ($filas === []) {
+                continue;
+            }
+            $activo = $ocurrencias->first()->activo;
+            $filasPorActivo[$activo->id] ??= ['activo' => $activo, 'filas' => []];
+            array_push($filasPorActivo[$activo->id]['filas'], ...$filas);
         }
 
-        return $semanas;
+        $bloques = collect($filasPorActivo)->sortBy(fn ($a) => [$a['activo']->infraestructura?->codigo ?? 'ZZZ', $a['activo']->codigo])
+            ->groupBy(fn ($a) => $a['activo']->infraestructura_id)
+            ->map(fn (Collection $activos) => ['infraestructura' => $activos->first()['activo']->infraestructura?->nombre ?? 'Sin infraestructura',
+                'activos' => $activos->map(fn ($a) => ['activo' => $a['activo']->nombre, 'codigo' => $a['activo']->codigo, 'filas' => $a['filas']])->values()->all()])
+            ->values()->all();
+
+        return ['anio' => $anio, 'bloques' => $bloques, 'total_actividades' => collect($filasPorActivo)->sum(fn ($a) => count($a['filas'])),
+            'ver_costo' => $verCosto, 'filtros' => $filtros];
     }
 
-    /** Índice de semana (0-based) de una fecha en la matriz del año, o null si cae fuera. */
-    public static function indiceSemana(array $semanas, CarbonImmutable $fecha): ?int
+    /** @return list<array{actividad: string, periodo: string, responsable: string, marcas: array<int, string>, costo: ?int}> */
+    private function filasDelPlan(Collection $ocurrencias, CarbonImmutable $inicioAnio, CarbonImmutable $finAnio, Collection $costos, array $filtros): array
     {
-        $inicio = $semanas[0]['inicio'];
-        $dias = (int) $inicio->diffInDays($fecha->startOfDay(), false);
-        $indice = intdiv($dias, 7);
-
-        return $dias >= 0 && $indice < count($semanas) ? $indice : null;
-    }
-
-    /** @return array{anio:int, semanas:array, filas:list<array>, total_mantenimientos:int} */
-    public function datos(User $actor, int $anio): array
-    {
-        $semanas = self::semanas($anio);
-        $desde = $semanas[0]['inicio'];
-        $hasta = end($semanas)['fin'];
-        $mantenimientos = Mantenimiento::query()->visiblePara($actor)->where('tipo', TipoMantenimiento::Preventivo->value)
-            ->whereDate('fecha_programada', '<=', $hasta->toDateString())
-            ->where(fn ($q) => $q->whereNull('fecha_fin_programacion')->orWhereDate('fecha_fin_programacion', '>=', $desde->toDateString()))
-            ->with(['activo:id,codigo,nombre,infraestructura_id', 'activo.infraestructura:id,codigo,nombre', 'responsable:id,name',
-                'tareas' => fn ($q) => $q->orderBy('fecha_prevista')->orderBy('id'), 'tareas.responsable:id,name'])
-            ->get()
-            ->sortBy(fn ($m) => [$m->activo?->infraestructura?->nombre ?? 'ZZZ', $m->activo?->nombre, $m->nombre])->values();
-
-        $filas = [];
-        foreach ($mantenimientos as $m) {
-            $inicio = CarbonImmutable::parse($m->fecha_programada->toDateString());
-            $fin = $m->fecha_fin_programacion ? CarbonImmutable::parse($m->fecha_fin_programacion->toDateString())->min($hasta) : $hasta;
-            $marcas = [];
-            foreach ($m->periodicidad->fechas($inicio, $fin, 400) as $fecha) {
-                // Solo fechas del año calendario elegido (las semanas ISO 1 y 52/53 pueden incluir días de otro año).
-                $i = $fecha->year === $anio ? self::indiceSemana($semanas, $fecha) : null;
-                if ($i !== null) {
-                    $marcas[$i] = true;
+        $ocurrencias = $ocurrencias->sortBy(fn (Mantenimiento $m) => [$m->fecha_programada->toDateString(), $m->id])->values();
+        $modelo = $ocurrencias->last();
+        $programadas = [];
+        foreach ($ocurrencias as $m) {
+            $fecha = CarbonImmutable::parse($m->fecha_programada->toDateString(), Zona::ZONA);
+            if ($fecha->year === $inicioAnio->year && $m->periodicidad->value !== 'pendiente') {
+                $programadas[self::columnaSemana($fecha)] = true;
+            }
+        }
+        $hasta = $modelo->fecha_fin_programacion ? CarbonImmutable::parse($modelo->fecha_fin_programacion->toDateString(), Zona::ZONA)->min($finAnio) : $finAnio;
+        $desdeModelo = CarbonImmutable::parse($modelo->fecha_programada->toDateString(), Zona::ZONA);
+        if ($modelo->disparador?->usaCalendario() ?? true) {
+            foreach ($modelo->periodicidad->fechas($desdeModelo, $hasta, 400, $modelo->diasSemana()) as $fecha) {
+                if ($fecha->year === $inicioAnio->year) {
+                    $programadas[self::columnaSemana($fecha)] = true;
                 }
             }
-            $filas[] = ['nivel' => 'mantenimiento', 'infraestructura' => $m->activo?->infraestructura?->nombre ?? 'Sin infraestructura',
-                'activo' => trim(($m->activo?->codigo ?? '').' · '.($m->activo?->nombre ?? ''), ' ·'), 'descripcion' => $m->nombre,
-                'periodo' => $m->periodicidad->etiqueta(), 'responsable' => $m->responsable?->name ?? 'Sin asignar', 'marcas' => $marcas];
-            foreach ($m->tareas as $tarea) {
-                $fechaTarea = CarbonImmutable::parse($tarea->fecha_prevista->toDateString());
-                $i = $fechaTarea->year === $anio ? self::indiceSemana($semanas, $fechaTarea) : null;
-                $filas[] = ['nivel' => 'tarea', 'infraestructura' => '', 'activo' => '', 'descripcion' => $tarea->descripcion,
-                    'periodo' => $tarea->estado->etiqueta(), 'responsable' => $tarea->responsable?->name ?? '', 'marcas' => $i === null ? [] : [$i => true]];
+        }
+        $tareasModelo = $modelo->tareas;
+        $actividades = $tareasModelo->isNotEmpty()
+            ? $tareasModelo->unique('descripcion')->values()
+            : collect([null]);
+        $todas = $ocurrencias->flatMap(fn (Mantenimiento $m) => $m->tareas);
+        $materialesYOtros = (int) $costos->whereIn('mantenimiento_id', $ocurrencias->pluck('id'))->whereIn('concepto', ['materiales', 'otros'])->sum('centavos');
+
+        $filas = [];
+        foreach ($actividades as $i => $tarea) {
+            /** @var ?TareaTrabajo $tarea */
+            if ($tarea !== null && ! $this->cumpleFiltrosTarea($tarea, $filtros)) {
+                continue;
             }
+            if ($tarea === null && ($filtros['ejecucion'] ?? $filtros['persona'] ?? $filtros['empresa'] ?? null) !== null) {
+                continue;
+            }
+            $mismas = $tarea === null ? collect() : $todas->where('descripcion', $tarea->descripcion);
+            $marcas = array_map(fn () => 'P', $programadas);
+            foreach ($mismas as $t) {
+                if ($t->estado === EstadoTareaTrabajo::Completada && $t->completada_at !== null) {
+                    $hecha = CarbonImmutable::parse($t->completada_at, 'UTC')->setTimezone(Zona::ZONA);
+                    if ($hecha->year === $inicioAnio->year) {
+                        $marcas[self::columnaSemana($hecha)] = '✓';
+                    }
+                }
+            }
+            ksort($marcas);
+            $costo = (int) $costos->whereIn('tarea_id', $mismas->pluck('id'))->whereIn('concepto', ['mano_obra', 'contratacion'])->sum('centavos')
+                + ($i === 0 ? $materialesYOtros : 0);
+            $filas[] = [
+                'actividad' => $tarea?->descripcion ?? $modelo->nombre,
+                'periodo' => $modelo->periodicidad->value === 'pendiente' ? 'Pendiente información' : ($tarea?->periodo_texto ?: $modelo->periodoVisible()),
+                'responsable' => $tarea?->quienEjecuta() ?? '',
+                'marcas' => $modelo->periodicidad->value === 'pendiente' ? [] : $marcas,
+                'costo' => $costo,
+            ];
         }
 
-        return ['anio' => $anio, 'semanas' => $semanas, 'filas' => $filas, 'total_mantenimientos' => $mantenimientos->count()];
+        return $filas;
     }
 
-    public function generar(array $datos, string $directorio): string
+    private function cumpleFiltrosTarea(TareaTrabajo $t, array $filtros): bool
     {
-        $archivo = $directorio.DIRECTORY_SEPARATOR.'matriz-mantenimiento-'.$datos['anio'].'.xlsx';
-        $semanas = $datos['semanas'];
-        $fijas = 5;
-        $options = new Options(tempFolder: $directorio,
-            properties: new Properties(title: 'Matriz de activos críticos · mantenimiento '.$datos['anio'], subject: null, application: 'SIGO', creator: 'SIGO', lastModifiedBy: 'SIGO'));
-        // Encabezados: columnas fijas combinadas en las filas 3–4; cada mes combinado sobre sus semanas (fila 3).
-        for ($c = 0; $c < $fijas; $c++) {
-            $options->mergeCells($c, 3, $c, 4);
+        return (! ($filtros['ejecucion'] ?? null) || ($filtros['ejecucion'] === 'externa') === $t->esExterna())
+            && (! ($filtros['persona'] ?? null) || (int) $t->responsable_id === (int) $filtros['persona'])
+            && (! ($filtros['empresa'] ?? null) || (int) $t->contratista_id === (int) $filtros['empresa']);
+    }
+
+    /** XLSX con la estructura de la planilla de referencia. Devuelve la ruta del archivo generado en $directorio. */
+    public function generar(array $datos, string $directorio, string $descripcionFiltros = ''): string
+    {
+        $archivo = $directorio.DIRECTORY_SEPARATOR.'matriz-activos-criticos-'.$datos['anio'].'.xlsx';
+        $conCosto = (bool) $datos['ver_costo'];
+        $base = new Style(fontName: 'Calibri', fontSize: 11);
+        $options = new Options(FALLBACK_STYLE: $base, tempFolder: $directorio,
+            properties: new Properties(title: self::TITULO.' '.$datos['anio'], subject: null, application: 'SIGO', creator: 'SIGO', lastModifiedBy: 'SIGO'));
+        // Como en la planilla: título B1:E2, subtítulo B3:E3, encabezados de las filas 5 y 6 y cada mes sobre 4 semanas.
+        $options->mergeCells(1, 1, 4, 2);
+        $options->mergeCells(1, 3, 4, 3);
+        foreach (range(0, 4) as $c) {
+            $options->mergeCells($c, 5, $c, 6);
         }
-        $options->mergeCells(0, 1, $fijas + count($semanas) - 1, 1);
-        $options->mergeCells(0, 2, $fijas + count($semanas) - 1, 2);
-        $col = $fijas;
-        foreach (range(1, 12) as $mes) {
-            $n = count(array_filter($semanas, fn ($s) => $s['mes'] === $mes));
-            if ($n > 1) {
-                $options->mergeCells($col, 3, $col + $n - 1, 3);
+        foreach (range(0, 11) as $mes) {
+            $options->mergeCells(5 + $mes * 4, 5, 8 + $mes * 4, 5);
+        }
+        if ($conCosto) {
+            $options->mergeCells(53, 5, 53, 6);
+        }
+        $fila = 7;
+        foreach ($datos['bloques'] as $bloque) {
+            $inicioBloque = $fila;
+            foreach ($bloque['activos'] as $activo) {
+                $n = count($activo['filas']);
+                if ($n > 1) {
+                    $options->mergeCells(1, $fila, 1, $fila + $n - 1);
+                }
+                $fila += $n;
             }
-            $col += $n;
+            if ($fila - $inicioBloque > 1) {
+                $options->mergeCells(0, $inicioBloque, 0, $fila - 1);
+            }
+        }
+        foreach ([[24, 1], [36, 2], [52, 3], [22, 4], [27, 5]] as [$ancho, $columna]) {
+            $options->setColumnWidth($ancho, $columna);
+        }
+        $options->setColumnWidthForRange(2.64, 6, 53);
+        if ($conCosto) {
+            $options->setColumnWidth(14, 54);
         }
 
         $writer = new Writer($options);
         $writer->openToFile($archivo);
         try {
-            $borde = new Border(new BorderPart(BorderName::TOP, 'CBD5E1'), new BorderPart(BorderName::BOTTOM, 'CBD5E1'),
-                new BorderPart(BorderName::LEFT, 'CBD5E1'), new BorderPart(BorderName::RIGHT, 'CBD5E1'));
-            $titulo = (new Style)->withFontBold(true)->withFontSize(14)->withCellAlignment(CellAlignment::CENTER);
-            $sub = (new Style)->withFontColor('475569')->withCellAlignment(CellAlignment::CENTER);
-            $encabezado = (new Style)->withFontBold(true)->withBackgroundColor('1E3A8A')->withFontColor('FFFFFF')
-                ->withCellAlignment(CellAlignment::CENTER)->withShouldWrapText(true)->withBorder($borde);
-            $semana = (new Style)->withFontBold(true)->withBackgroundColor('DBEAFE')->withCellAlignment(CellAlignment::CENTER)->withFontSize(8)->withBorder($borde);
-            $fila = (new Style)->withShouldWrapText(true)->withBorder($borde);
-            $filaMant = (new Style)->withShouldWrapText(true)->withFontBold(true)->withBackgroundColor('F1F5F9')->withBorder($borde);
-            $marca = (new Style)->withFontBold(true)->withBackgroundColor('22C55E')->withFontColor('FFFFFF')->withCellAlignment(CellAlignment::CENTER)->withBorder($borde);
-            $marcaTarea = (new Style)->withBackgroundColor('BBF7D0')->withCellAlignment(CellAlignment::CENTER)->withBorder($borde);
-            $vacia = (new Style)->withBorder($borde);
-
             $hoja = $writer->getCurrentSheet();
             $hoja->setName('Ruta de trabajo');
-            $hoja->setColumnWidth(28, 1);
-            $hoja->setColumnWidth(30, 2);
-            $hoja->setColumnWidth(46, 3);
-            $hoja->setColumnWidth(16, 4);
-            $hoja->setColumnWidth(24, 5);
-            $hoja->setColumnWidth(6.5, ...range($fijas + 1, $fijas + count($semanas)));
+            $hoja->setSheetView(new SheetView(freezeRow: 7, freezeColumn: 'F'));
+            $borde = new Border(new BorderPart(BorderName::TOP, 'BFBFBF'), new BorderPart(BorderName::BOTTOM, 'BFBFBF'),
+                new BorderPart(BorderName::LEFT, 'BFBFBF'), new BorderPart(BorderName::RIGHT, 'BFBFBF'));
+            $centro = fn (Style $s) => $s->withCellAlignment(CellAlignment::CENTER)->withCellVerticalAlignment(CellVerticalAlignment::CENTER);
+            $titulo = $centro($base->withFontBold(true)->withFontSize(14));
+            $subtitulo = $centro($base->withFontColor('595959'));
+            $encabezado = $centro($base->withFontBold(true)->withFontColor('FFFFFF')->withBackgroundColor('2F5597')->withShouldWrapText(true)->withBorder($borde));
+            $proceso = $centro($base->withFontBold(true)->withBackgroundColor('FFFFFF')->withShouldWrapText(true)->withBorder($borde));
+            $activoEst = $centro($base->withFontBold(true)->withBackgroundColor('F8CBAD')->withShouldWrapText(true)->withBorder($borde));
+            $actividad = $base->withBackgroundColor('F8CBAD')->withCellAlignment(CellAlignment::LEFT)->withCellVerticalAlignment(CellVerticalAlignment::CENTER)
+                ->withShouldWrapText(true)->withBorder($borde);
+            $periodo = $centro($base->withShouldWrapText(true)->withBorder($borde));
+            $responsable = $base->withBackgroundColor('F3F6FA')->withCellVerticalAlignment(CellVerticalAlignment::CENTER)->withShouldWrapText(true)->withBorder($borde);
+            $semana = $centro($base->withBackgroundColor('FFFFFF')->withBorder($borde));
+            $programada = $centro($base->withBackgroundColor('C6EFCE')->withFontColor('006100')->withBorder($borde));
+            $realizada = $centro($base->withFontBold(true)->withBackgroundColor('00B050')->withFontColor('FFFFFF')->withBorder($borde));
+            $costo = $base->withFormat('#,##0.00')->withBorder($borde);
 
-            $writer->addRow(new Row([new StringCell('MATRIZ DE ACTIVOS CRÍTICOS · MANTENIMIENTO PREVENTIVO '.$datos['anio'], $titulo)]));
-            $writer->addRow(new Row([new StringCell('SIGO · semanas ISO reales (lunes a domingo); cada semana se asigna al mes de su jueves · generado '
-                .now(Zona::ZONA)->format('d/m/Y H:i'), $sub)]));
+            $vacias = fn (int $n, ?Style $s = null) => array_map(fn () => new EmptyCell(null, $s), range(1, $n));
+            $writer->addRow(new Row([new EmptyCell(null), new StringCell(self::TITULO, $titulo), ...$vacias(3, $titulo)]));
+            $writer->addRow(new Row([new EmptyCell(null), ...$vacias(4, $titulo)]));
+            $writer->addRow(new Row([new EmptyCell(null), new StringCell('AÑO '.$datos['anio'].' · GENERADO POR SIGO EL '.now(Zona::ZONA)->format('d/m/Y H:i')
+                .($descripcionFiltros !== '' ? ' · '.mb_strtoupper($descripcionFiltros) : ''), $subtitulo), ...$vacias(3, $subtitulo)]));
+            $writer->addRow(new Row([new EmptyCell(null)], 4.5));
             $meses = [];
+            foreach (self::MESES as $mes) {
+                $meses[] = new StringCell($mes, $encabezado);
+                array_push($meses, ...$vacias(3, $encabezado));
+            }
+            $costoEnc = $conCosto ? [new StringCell('COSTO (Q)', $encabezado)] : [];
+            $writer->addRow(new Row([...array_map(fn ($t) => new StringCell($t, $encabezado), self::ENCABEZADOS), ...$meses, ...$costoEnc], 20));
+            $semanas = [];
             foreach (range(1, 12) as $mes) {
-                $n = count(array_filter($semanas, fn ($s) => $s['mes'] === $mes));
-                $meses[] = new StringCell(self::MESES[$mes - 1], $encabezado);
-                for ($k = 1; $k < $n; $k++) {
-                    $meses[] = new EmptyCell(null, $encabezado);
+                foreach (range(1, 4) as $s) {
+                    $semanas[] = new StringCell((string) $s, $encabezado);
                 }
             }
-            $fijasTxt = ['INFRAESTRUCTURA CRÍTICA', 'ACTIVOS', 'DESCRIPCIÓN', 'PERIODO', 'RESPONSABLE'];
-            $writer->addRow(new Row([...array_map(fn ($t) => new StringCell($t, $encabezado), $fijasTxt), ...$meses]));
-            $writer->addRow(new Row([...array_map(fn () => new EmptyCell(null, $encabezado), $fijasTxt),
-                ...array_map(fn ($s) => new StringCell('S'.$s['iso']."\n".$s['inicio']->format('d/m'), $semana), $semanas)]));
+            $writer->addRow(new Row([...$vacias(5, $encabezado), ...$semanas, ...($conCosto ? [new EmptyCell(null, $encabezado)] : [])], 13.5));
 
-            foreach ($datos['filas'] as $f) {
-                $estilo = $f['nivel'] === 'mantenimiento' ? $filaMant : $fila;
-                $celdas = [new StringCell($f['infraestructura'], $estilo), new StringCell($f['activo'], $estilo),
-                    new StringCell(($f['nivel'] === 'tarea' ? '   • ' : '').$f['descripcion'], $estilo), new StringCell($f['periodo'], $estilo),
-                    new StringCell($f['responsable'], $estilo)];
-                foreach (array_keys($semanas) as $i) {
-                    $celdas[] = isset($f['marcas'][$i])
-                        ? new StringCell('X', $f['nivel'] === 'mantenimiento' ? $marca : $marcaTarea) : new EmptyCell(null, $vacia);
+            foreach ($datos['bloques'] as $bloque) {
+                $primeroBloque = true;
+                foreach ($bloque['activos'] as $activo) {
+                    $primeroActivo = true;
+                    foreach ($activo['filas'] as $f) {
+                        $celdas = [
+                            $primeroBloque ? new StringCell($bloque['infraestructura'], $proceso) : new EmptyCell(null, $proceso),
+                            $primeroActivo ? new StringCell($activo['activo'], $activoEst) : new EmptyCell(null, $activoEst),
+                            new StringCell($f['actividad'], $actividad), new StringCell($f['periodo'], $periodo),
+                            $f['responsable'] !== '' ? new StringCell($f['responsable'], $responsable) : new EmptyCell(null, $responsable),
+                        ];
+                        foreach (range(0, 47) as $c) {
+                            $celdas[] = match ($f['marcas'][$c] ?? null) {
+                                'P' => new StringCell('P', $programada),
+                                '✓' => new StringCell('✓', $realizada),
+                                default => new EmptyCell(null, $semana),
+                            };
+                        }
+                        if ($conCosto) {
+                            $celdas[] = new NumericCell($f['costo'] / 100, $costo);
+                        }
+                        $writer->addRow(new Row($celdas));
+                        $primeroBloque = $primeroActivo = false;
+                    }
                 }
-                $writer->addRow(new Row($celdas));
             }
-            if ($datos['filas'] === []) {
-                $writer->addRow(new Row([new StringCell('Sin mantenimientos preventivos programados para el año dentro de tu alcance.')]));
+            if ($datos['bloques'] === []) {
+                $writer->addRow(new Row([new StringCell('Sin mantenimientos preventivos dentro de tu alcance con estos filtros.')]));
             }
         } finally {
             $writer->close();

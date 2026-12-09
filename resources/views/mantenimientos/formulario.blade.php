@@ -41,7 +41,8 @@
                     @error('responsable_id')<p class="mt-2 text-sm text-red-700">{{ $message }}</p>@enderror
                 </div>
                 <x-campo name="fecha_programada" type="date" :label="$tipo === App\Enums\TipoMantenimiento::Preventivo ? 'Primera fecha programada' : 'Fecha programada'" required />
-                @if($tipo === App\Enums\TipoMantenimiento::Preventivo)<x-campo name="fecha_fin_programacion" type="date" label="Fin de la programación (opcional)" />@endif
+                @if($tipo === App\Enums\TipoMantenimiento::Preventivo)<x-campo name="fecha_fin_programacion" type="date" label="Fin de la programación (opcional)" />
+                    @include('mantenimientos.partials.disparador', ['medidores' => $medidores])@endif
                 @if($tipo === App\Enums\TipoMantenimiento::Correctivo)
                 <div><label for="prioridad" class="mb-2 block text-sm font-medium">Prioridad (para los plazos de atención)</label>
                     <select id="prioridad" name="prioridad" class="campo"><option value="">Sin prioridad</option>

@@ -80,7 +80,7 @@ class TrabajoHoyController extends Controller
             ->when($consulta, fn ($q) => $q->visiblePara($actor))
             ->when(! $consulta && $esSupervisor, fn ($q) => $q->whereHas('activo', fn ($a) => $a->whereIn('infraestructura_id', app(AlcanceInfraestructura::class)->gestionadas($actor) ?: [0])))
             ->when(! $consulta && ! $esSupervisor, fn ($q) => $q->where(fn ($q) => $q->where('responsable_id', $actor->id)->orWhereHas('tareas', fn ($t) => $t->asignadaA($actor->id))))
-            ->where('periodicidad', '!=', PeriodicidadMantenimiento::Unica->value)->whereIn('estado', EstadoMantenimiento::pendientes())
+            ->whereNotIn('periodicidad', [PeriodicidadMantenimiento::Unica->value, PeriodicidadMantenimiento::Pendiente->value])->whereIn('estado', EstadoMantenimiento::pendientes())
             ->whereDate('fecha_programada', '<=', $limite)->with('activo:id,codigo,nombre')->get()
             ->flatMap(function (Mantenimiento $m) use ($hoy, $hasta) {
                 $inicio = CarbonImmutable::parse($m->fecha_programada->toDateString());
@@ -88,7 +88,7 @@ class TrabajoHoyController extends Controller
                     $hasta = CarbonImmutable::parse($m->fecha_fin_programacion->toDateString());
                 }
 
-                return collect($m->periodicidad->fechas($inicio, $hasta, 60))->slice(1)
+                return collect($m->periodicidad->fechas($inicio, $hasta, 60, $m->diasSemana()))->slice(1)
                     ->filter(fn (CarbonImmutable $f) => $f->toDateString() > $hoy)->map(fn ($f) => ['mantenimiento' => $m, 'fecha' => $f]);
             })->sortBy(fn ($o) => $o['fecha']->toDateString())->values();
     }

@@ -15,7 +15,7 @@ class ActualizarUsuario
         private ProtegerUltimoAdministrador $ultimoAdministrador,
     ) {}
 
-    /** @param  array{name: string, email: string, telefono: ?string, cargo: ?string, rol: string, activo: bool}  $datos */
+    /** @param  array{name: string, email: string, telefono: ?string, cargo: ?string, tarifa_hora?: ?string, rol: string, activo: bool}  $datos */
     public function ejecutar(User $actor, User $usuario, array $datos): User
     {
         return DB::transaction(function () use ($actor, $usuario, $datos) {
@@ -35,6 +35,8 @@ class ActualizarUsuario
                 'email' => $datos['email'],
                 'telefono' => $datos['telefono'] ?? null,
                 'cargo' => $datos['cargo'] ?? null,
+                // La tarifa solo cambia si el formulario la envía (el importe no se copia a la bitácora: solo el campo).
+                'tarifa_hora' => array_key_exists('tarifa_hora', $datos) ? $datos['tarifa_hora'] : $usuario->tarifa_hora,
                 'rol' => $datos['rol'],
                 'activo' => $datos['activo'],
             ]);

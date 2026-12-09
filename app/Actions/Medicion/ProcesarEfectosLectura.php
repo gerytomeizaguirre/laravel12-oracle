@@ -2,6 +2,7 @@
 
 namespace App\Actions\Medicion;
 
+use App\Actions\Mantenimientos\GestionAvisosRiesgo;
 use App\Enums\EstadoLectura;
 use App\Enums\TipoVariableMedicion;
 use App\Models\LecturaMedidor;
@@ -51,8 +52,21 @@ class ProcesarEfectosLectura
 
             return;
         }
-        // Versión reducida: el uso acumulado alimenta el análisis predictivo (prediccion:avisos); los planes por uso
-        // anteriores se retiraron.
+        // Plan v4: el mantenimiento predictivo reacciona en el momento: con cada lectura válida se reevalúa la tendencia
+        // del medidor (umbral) y el límite de uso de sus planes. Un fallo aquí nunca revierte la lectura.
+        if ($lectura === null) {
+            return;
+        }
+        try {
+            $avisos = app(GestionAvisosRiesgo::class);
+            $medidor = $lectura->medidor;
+            if ($medidor->umbral_maximo !== null || $medidor->umbral_minimo !== null) {
+                $avisos->evaluar($medidor);
+            }
+            $avisos->evaluarUso($medidor);
+        } catch (Throwable $error) {
+            Log::warning('Predicción: no se pudo reevaluar el riesgo tras la lectura.', ['lectura_id' => $lecturaId, 'error' => class_basename($error)]);
+        }
     }
 
     /** Red de seguridad del programador: lecturas válidas cuyos efectos no llegaron a procesarse. */

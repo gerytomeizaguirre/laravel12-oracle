@@ -47,6 +47,12 @@ class MovimientoMaterial extends Model
         return $this->belongsTo(Mantenimiento::class, 'mantenimiento_id');
     }
 
+    /** Proyecto de infraestructura en el que se consumió o devolvió (plan v4: materiales en proyectos). @return BelongsTo<ProyectoInfraestructura, $this> */
+    public function proyecto(): BelongsTo
+    {
+        return $this->belongsTo(ProyectoInfraestructura::class, 'proyecto_infraestructura_id');
+    }
+
     /** @return BelongsTo<TrasladoMaterial, $this> */
     public function traslado(): BelongsTo
     {

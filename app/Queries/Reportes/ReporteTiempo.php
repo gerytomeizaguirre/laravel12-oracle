@@ -39,7 +39,7 @@ class ReporteTiempo extends ReporteConsulta
 
     public function filtros(): array
     {
-        return ['infraestructura'];
+        return ['infraestructura', 'activo', 'tipo_activo', 'tipo_mantenimiento', 'persona'];
     }
 
     public function fechas(): array
@@ -68,6 +68,11 @@ class ReporteTiempo extends ReporteConsulta
             ->when($filtros->infraestructura, fn (Builder $q) => $q->where(fn (Builder $w) => $w
                 ->whereHas('mantenimiento.activo', fn (Builder $a) => $a->where('infraestructura_id', $filtros->infraestructura->id))
                 ->orWhereHas('tarea.proyectoInfraestructura', fn (Builder $p) => $p->where('infraestructura_id', $filtros->infraestructura->id))))
+            // Plan v4: activo, tipo de activo, tipo de mantenimiento y persona.
+            ->when($filtros->activo, fn (Builder $q, $a) => $q->whereHas('mantenimiento', fn (Builder $m) => $m->where('activo_id', $a->id)))
+            ->when($filtros->tipoActivo, fn (Builder $q, $t) => $q->whereHas('mantenimiento.activo', fn (Builder $a) => $a->where('tipo_activo_id', $t->id)))
+            ->when($filtros->tipoMantenimiento, fn (Builder $q, string $t) => $q->whereHas('mantenimiento', fn (Builder $m) => $m->where('tipo', $t)))
+            ->when($filtros->persona, fn (Builder $q, $u) => $q->where('registros_tiempo.user_id', $u->id))
             ->orderBy('registros_tiempo.inicio')->orderBy('registros_tiempo.id');
 
         return self::rango($consulta, 'registros_tiempo.inicio', $filtros, true);
