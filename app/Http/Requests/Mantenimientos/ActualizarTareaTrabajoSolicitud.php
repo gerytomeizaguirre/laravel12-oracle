@@ -22,6 +22,12 @@ class ActualizarTareaTrabajoSolicitud extends FormRequest
         if (is_string($this->input('costo_contratacion'))) {
             $this->merge(['costo_contratacion' => str_replace([',', ' '], '', trim($this->input('costo_contratacion')))]);
         }
+        // En proyectos la empresa no se cambia desde «Editar» (su formulario no la envía): se valida con la que ya tiene,
+        // para poder corregir el monto de una tarea de contratista.
+        $tarea = $this->route('tarea');
+        if ($tarea?->proyecto_infraestructura_id !== null && $tarea->ejecutor === 'contratista' && $this->input('contratista_id') === null) {
+            $this->merge(['contratista_id' => $tarea->contratista_id]);
+        }
     }
 
     public function rules(): array
