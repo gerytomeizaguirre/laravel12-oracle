@@ -108,24 +108,51 @@ class ContabilidadTest extends TestCase
         $this->actingAs($this->supervisor)->get(route('contabilidad.descargar', ['vista' => 'otra']))->assertNotFound();
     }
 
-    /** Un período largo con «Día» no se recorta: pasa a semana (o mes) y avisa; los datos de todo el año siguen contando. */
+    /** Sueldos por día: una sola fecha (sin desde–hasta) con lo que se paga ese día; semana y mes conservan el rango. */
+    public function test_sueldos_por_dia_muestra_lo_que_se_paga_ese_dia(): void
+    {
+        $this->ejecucion('3.5', null);   // lunes 02/03/2026: Juan 3.5 h × Q 120 = Q 420
+
+        $r = $this->actingAs($this->supervisor)->get(route('contabilidad.sueldos', ['agrupacion' => 'dia', 'fecha' => '2026-03-02']))->assertOk()
+            ->assertSee('id="s-fecha" type="date" name="fecha" value="2026-03-02"', false)->assertSee('data-sueldo-dia', false)
+            ->assertSee('Lo que se paga en sueldos este día')->assertSee('Total pagado este día')->assertDontSee('data-aviso-agrupacion', false);
+        $this->assertSame(['agrupacion' => 'dia', 'desde' => '2026-03-02', 'hasta' => '2026-03-02'], $r->viewData('periodo'));
+        $this->assertSame(1, $r->viewData('diasLaborales'));
+        $juan = $r->viewData('resumenSueldos')->firstWhere('nombre', 'Juan Pérez');
+        $this->assertSame([96000, 42000], [$juan['sueldo_periodo'], $juan['costo_aplicado']], 'Jornada de 8 h × Q 120 y las 3.5 h del día.');
+        $html = $r->getContent();
+        $this->assertMatchesRegularExpression('/data-campo-periodo="rango"\s+hidden/', $html, 'Desde y hasta ocultos por día.');
+        $this->assertMatchesRegularExpression('/name="desde"[^>]*disabled/', $html, 'Desde no se envía por día.');
+
+        // Sin fecha: hoy. Un sábado no es laboral: no se paga jornada.
+        $this->assertSame('2026-03-02', $this->get(route('contabilidad.sueldos', ['agrupacion' => 'dia']))->viewData('periodo')['desde']);
+        $sabado = $this->get(route('contabilidad.sueldos', ['agrupacion' => 'dia', 'fecha' => '2026-03-07']))->assertOk()->assertSee('Este día no es laboral');
+        $this->assertSame(0, $sabado->viewData('totalesSueldos')['sueldo_periodo']);
+
+        // El Excel descarga ese mismo día.
+        $hoja = $this->filasXlsx($this->get($r->viewData('descarga'))->assertOk());
+        $this->assertSame('SIGO · Gasto en sueldos del día 2026-03-02', $hoja[0][0]);
+        $fila = collect($hoja)->first(fn ($f) => ($f[0] ?? null) === 'Juan Pérez');
+        $this->assertEquals([960, 420], [$fila[3], $fila[5]], 'Sueldo del día y costo aplicado.');
+
+        // Semana y mes usan desde–hasta; un período largo por semana pasa a mes con aviso.
+        $mes = $this->get(route('contabilidad.sueldos', ['agrupacion' => 'mes', 'desde' => '2026-01-01', 'hasta' => '2026-12-31']))->assertOk()
+            ->assertDontSee('data-aviso-agrupacion', false);
+        $this->assertSame(['agrupacion' => 'mes', 'desde' => '2026-01-01', 'hasta' => '2026-12-31'], $mes->viewData('periodo'));
+        $this->assertSame(42000, $mes->viewData('resumen')['mano_obra']);
+        $this->assertMatchesRegularExpression('/data-campo-periodo="dia"\s+hidden/', $mes->getContent());
+        $this->get(route('contabilidad.sueldos', ['agrupacion' => 'semana', 'desde' => '2024-01-01', 'hasta' => '2026-12-31']))->assertOk()->assertSee('se agrupó por mes');
+    }
+
+    /** Resumen de costos: un período largo con «Día» no se recorta; pasa a semana o mes y avisa. */
     public function test_periodo_largo_con_agrupacion_dia_no_pierde_datos(): void
     {
-        $this->ejecucion('3.5', null);   // 02/03/2026: Juan 3.5 h × Q 120 = Q 420
-        $anio = ['desde' => '2026-01-01', 'hasta' => '2026-12-31'];
-
-        $r = $this->actingAs($this->supervisor)->get(route('contabilidad.sueldos', ['agrupacion' => 'dia'] + $anio))->assertOk()
-            ->assertSee('data-aviso-agrupacion', false)->assertSee('se agrupó por semana');
-        $this->assertSame(['agrupacion' => 'semana'] + $anio, $r->viewData('periodo'));
-        $this->assertSame(42000, $r->viewData('resumen')['mano_obra']);
-
-        // Tres años no caben por semana: se agrupa por mes, también en el resumen.
-        $dos = ['desde' => '2024-01-01', 'hasta' => '2026-12-31'];
-        $r = $this->get(route('contabilidad.index', ['agrupacion' => 'dia'] + $dos))->assertOk()->assertSee('se agrupó por mes');
+        $this->ejecucion('3.5', null);
+        $r = $this->actingAs($this->supervisor)->get(route('contabilidad.index', ['agrupacion' => 'dia', 'desde' => '2026-01-01', 'hasta' => '2026-12-31']))->assertOk()
+            ->assertSee('se agrupó por semana');
+        $this->assertSame(['semana', '2026-01-01'], [$r->viewData('panel')['agrupacion'], $r->viewData('panel')['desde']]);
+        $r = $this->get(route('contabilidad.index', ['agrupacion' => 'dia', 'desde' => '2024-01-01', 'hasta' => '2026-12-31']))->assertOk()->assertSee('se agrupó por mes');
         $this->assertSame(['mes', '2024-01-01'], [$r->viewData('panel')['agrupacion'], $r->viewData('panel')['desde']]);
-
-        // La agrupación que alcanza no muestra aviso.
-        $this->get(route('contabilidad.sueldos', ['agrupacion' => 'mes'] + $anio))->assertOk()->assertDontSee('data-aviso-agrupacion', false);
     }
 
     public function test_comparacion_interno_vs_externo_con_historial(): void

@@ -78,7 +78,7 @@ class ContabilidadController extends Controller
     public function sueldos(Request $request): View
     {
         [$filtros, $opciones] = $this->filtros($request);
-        $p = PanelCostos::periodo($request, 'mes');
+        $p = self::periodoSueldos($request);
         $lineas = $this->costos->lineas($request->user(), $filtros->con(['desde' => $p['desde'], 'hasta' => $p['hasta']]))->where('concepto', 'mano_obra')->values();
 
         $resumen = app(ResumenSueldos::class)->para($request->user(), $filtros->con(['desde' => $p['desde'], 'hasta' => $p['hasta']]));
@@ -166,6 +166,24 @@ class ContabilidadController extends Controller
             'Cache-Control' => 'no-store, private']);
     }
 
+    /**
+     * Período de Sueldos. Por día se elige una sola fecha («fecha»; por defecto, hoy) y se muestra lo que se paga ese día;
+     * por semana o mes se usa el rango «desde»–«hasta» como en el resto de Contabilidad.
+     *
+     * @return array{agrupacion: string, desde: string, hasta: string}
+     */
+    private static function periodoSueldos(Request $request): array
+    {
+        if ($request->query('agrupacion') !== 'dia') {
+            return PanelCostos::periodo($request, 'mes');
+        }
+        $valida = fn ($v) => is_string($v) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $v) === 1
+            && checkdate((int) substr($v, 5, 2), (int) substr($v, 8, 2), (int) substr($v, 0, 4)) ? $v : null;
+        $fecha = $valida($request->query('fecha')) ?? $valida($request->query('desde')) ?? CarbonImmutable::now(Zona::ZONA)->toDateString();
+
+        return ['agrupacion' => 'dia', 'desde' => $fecha, 'hasta' => $fecha];
+    }
+
     /** @return array{desde: string, hasta: string, estado: ?string} */
     private function filtroHorasExtra(Request $request): array
     {
@@ -198,9 +216,10 @@ class ContabilidadController extends Controller
     {
         abort_unless(in_array($vista, ['resumen', 'sueldos', 'comparacion'], true), 404);
         [$filtros] = $this->filtros($request);
-        $p = PanelCostos::periodo($request, 'mes');
+        $p = $vista === 'sueldos' ? self::periodoSueldos($request) : PanelCostos::periodo($request, 'mes');
         $lineas = $this->costos->lineas($request->user(), $filtros->con(['desde' => $p['desde'], 'hasta' => $p['hasta']]));
-        $titulo = [($vista === 'sueldos' ? 'SIGO · Gasto en sueldos' : 'SIGO · Costos de operación').' del '.$p['desde'].' al '.$p['hasta'],
+        $titulo = [($vista === 'sueldos' ? 'SIGO · Gasto en sueldos' : 'SIGO · Costos de operación')
+            .($p['desde'] === $p['hasta'] ? ' del día '.$p['desde'] : ' del '.$p['desde'].' al '.$p['hasta']),
             'Generado el '.now(Zona::ZONA)->format('d/m/Y H:i').' por '.$request->user()->name.'. Importes en '.Dinero::simbolo((string) config('moneda.predeterminada', 'GTQ')).'.'];
 
         if ($vista === 'comparacion') {

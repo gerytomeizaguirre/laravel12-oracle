@@ -9,15 +9,22 @@
     <section class="panel" aria-labelledby="sueldos-titulo">
         <div class="flex flex-wrap items-end justify-between gap-3">
             <div><h2 id="sueldos-titulo" class="text-lg font-semibold">Por persona</h2>
-                <p class="text-sm text-slate-500">Del {{ \Carbon\CarbonImmutable::parse($periodo['desde'])->format('d/m/Y') }} al {{ \Carbon\CarbonImmutable::parse($periodo['hasta'])->format('d/m/Y') }}.</p></div>
-            <form method="GET" action="{{ route('contabilidad.sueldos') }}" class="flex flex-wrap items-end gap-2">
+                @php($porDia = $periodo['agrupacion'] === 'dia')
+                <p class="text-sm text-slate-500">@if($porDia)Día {{ \Carbon\CarbonImmutable::parse($periodo['desde'])->locale('es')->isoFormat('dddd D [de] MMMM [de] YYYY') }}.@else Del {{ \Carbon\CarbonImmutable::parse($periodo['desde'])->format('d/m/Y') }} al {{ \Carbon\CarbonImmutable::parse($periodo['hasta'])->format('d/m/Y') }}.@endif</p></div>
+            {{-- Por día se elige una sola fecha; por semana o mes, el rango desde–hasta. Los campos ocultos se desactivan para no enviarse. --}}
+            <form method="GET" action="{{ route('contabilidad.sueldos') }}" class="flex flex-wrap items-end gap-2" data-periodo-sueldos>
                 @foreach($filtros->consulta() as $k => $valor)@continue(in_array($k, ['desde', 'hasta'], true))<input type="hidden" name="{{ $k }}" value="{{ $valor }}">@endforeach
                 <fieldset class="flex overflow-hidden rounded-lg border border-slate-300 text-sm"><legend class="sr-only">Agrupar por</legend>
                     @foreach(App\Queries\Contabilidad\PanelCostos::AGRUPACIONES as $valor => $etiqueta)
                         <label class="cursor-pointer px-3 py-1.5 has-checked:bg-blue-700 has-checked:text-white"><input type="radio" name="agrupacion" value="{{ $valor }}" class="sr-only" @checked($periodo['agrupacion'] === $valor)>{{ $etiqueta }}</label>
                     @endforeach</fieldset>
-                <div><label for="s-desde" class="block text-xs font-medium text-slate-600">Desde</label><input id="s-desde" type="date" name="desde" value="{{ $periodo['desde'] }}" class="campo py-1.5"></div>
-                <div><label for="s-hasta" class="block text-xs font-medium text-slate-600">Hasta</label><input id="s-hasta" type="date" name="hasta" value="{{ $periodo['hasta'] }}" class="campo py-1.5"></div>
+                @php($mesDelDia = \Carbon\CarbonImmutable::parse($periodo['desde']))
+                <div data-campo-periodo="dia" @if(! $porDia) hidden @endif><label for="s-fecha" class="block text-xs font-medium text-slate-600">Día</label>
+                    <input id="s-fecha" type="date" name="fecha" value="{{ $porDia ? $periodo['desde'] : $periodo['hasta'] }}" class="campo py-1.5" @disabled(! $porDia)></div>
+                <div data-campo-periodo="rango" @if($porDia) hidden @endif><label for="s-desde" class="block text-xs font-medium text-slate-600">Desde</label>
+                    <input id="s-desde" type="date" name="desde" value="{{ $porDia ? $mesDelDia->startOfMonth()->toDateString() : $periodo['desde'] }}" class="campo py-1.5" @disabled($porDia)></div>
+                <div data-campo-periodo="rango" @if($porDia) hidden @endif><label for="s-hasta" class="block text-xs font-medium text-slate-600">Hasta</label>
+                    <input id="s-hasta" type="date" name="hasta" value="{{ $porDia ? $mesDelDia->endOfMonth()->toDateString() : $periodo['hasta'] }}" class="campo py-1.5" @disabled($porDia)></div>
                 <button class="boton-secundario" type="submit">Ver</button>
                 <a class="boton-secundario" href="{{ $descarga }}" data-descargar-sueldos><x-icono nombre="descargar" />XLSX</a>
             </form>
@@ -26,7 +33,13 @@
             <p class="mt-3 rounded-lg bg-amber-50 p-2 text-sm text-amber-800" role="status" data-aviso-agrupacion>{{ $avisoAgrupacion }}</p>
         @endif
         {{-- C-7: sueldo del período (jornada completa) frente al tiempo aplicado; C-8: horas extra aprobadas. --}}
-        <p class="mt-2 text-xs text-slate-500">Jornada de {{ App\Support\Contabilidad\Jornada::horasDiarias() }} h × {{ $diasLaborales }} días laborales. El costo de cada tarea sigue siendo solo sus horas × tarifa.</p>
+        @if($porDia)
+            <p class="mt-2 text-xs text-slate-500" data-sueldo-dia>{{ $diasLaborales > 0
+                ? 'Lo que se paga en sueldos este día: jornada de '.App\Support\Contabilidad\Jornada::horasDiarias().' h × tarifa por hora de cada persona, más las horas extra aprobadas del día.'
+                : 'Este día no es laboral: no se paga jornada; solo cuentan las horas extra aprobadas del día.' }}</p>
+        @else
+            <p class="mt-2 text-xs text-slate-500">Jornada de {{ App\Support\Contabilidad\Jornada::horasDiarias() }} h × {{ $diasLaborales }} días laborales. El costo de cada tarea sigue siendo solo sus horas × tarifa.</p>
+        @endif
         @if($resumenSueldos->isNotEmpty())
             {{-- Personal operativo: su trabajo son las tareas (utilización). Supervisión y administración: sueldo fijo; la parte
                  que no está en tareas es costo de estructura, que el Resumen de costos reparte por infraestructura. --}}
@@ -67,11 +80,11 @@
                         <td class="text-right tabular-nums">{{ $I::formato($tg['costo_extra']) }}</td><td class="text-right tabular-nums">{{ $I::formato($tg['total_pagado']) }}</td></tr></tfoot>
                 </table></div>
             @endforeach
-            <p class="mt-4 rounded-lg bg-slate-50 p-3 text-sm" data-total-pagado>Total pagado en el período (sueldos + horas extra aprobadas): <strong>{{ $I::formato($totalesSueldos['total_pagado']) }}</strong>
+            <p class="mt-4 rounded-lg bg-slate-50 p-3 text-sm" data-total-pagado>Total pagado {{ $porDia ? 'este día' : 'en el período' }} (sueldos + horas extra aprobadas): <strong>{{ $I::formato($totalesSueldos['total_pagado']) }}</strong>
                 · utilización del personal operativo: <strong>{{ $totalesSueldos['utilizacion'] !== null ? number_format($totalesSueldos['utilizacion'], 1).' %' : '—' }}</strong></p>
         @endif
         @if($personas->isEmpty())
-            <p class="mt-4 text-sm text-slate-500">No hay tiempo trabajado registrado en este período.</p>
+            <p class="mt-4 text-sm text-slate-500">No hay tiempo trabajado registrado {{ $porDia ? 'este día' : 'en este período' }}.</p>
         @else
             <h3 class="mt-6 text-sm font-semibold">Detalle del tiempo aplicado por persona</h3>
             <div class="mt-4 overflow-x-auto"><table class="tabla">
@@ -87,6 +100,7 @@
                     <td class="text-right tabular-nums" data-total-sueldos>{{ $I::formato($resumen['mano_obra']) }}</td></tr></tfoot>
             </table></div>
 
+            @unless($porDia)
             <h3 class="mt-6 text-sm font-semibold">Por {{ mb_strtolower(App\Queries\Contabilidad\PanelCostos::AGRUPACIONES[$periodo['agrupacion']]) }}</h3>
             <div class="mt-2 max-h-80 overflow-auto"><table class="tabla">
                 <thead class="text-xs uppercase text-slate-500"><tr><th scope="col" class="py-2">Período</th><th scope="col" class="text-right">Sueldos</th></tr></thead>
@@ -94,6 +108,7 @@
                     <tr><td class="py-1 text-sm">{{ $x['etiqueta'] }}</td><td class="text-right text-sm tabular-nums">{{ $I::formato($x['conceptos']['mano_obra']) }}</td></tr>
                 @endforeach</tbody>
             </table></div>
+            @endunless
         @endif
     </section>
 </x-layouts.cuenta>
