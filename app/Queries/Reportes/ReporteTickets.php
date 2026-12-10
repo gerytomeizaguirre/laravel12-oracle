@@ -7,7 +7,6 @@ use App\Enums\TipoTicket;
 use App\Models\Ticket;
 use App\Models\User;
 use App\Queries\Contabilidad\CostosOperacion;
-use App\Queries\Contabilidad\FiltrosCosto;
 use App\Support\Contabilidad\AlcanceCostos;
 use App\Support\Reportes\Columna;
 use App\Support\Reportes\FiltrosReporte;
@@ -136,22 +135,10 @@ class ReporteTickets extends ReporteConsulta
         ];
     }
 
-    /**
-     * Costo operativo por mantenimiento (centavos) de los correctivos indicados, con el alcance de costos del usuario.
-     *
-     * @param  list<int|string>  $mantenimientos
-     * @return Collection<int, int>
-     */
+    /** @param list<int|string|null> $mantenimientos @return Collection<int, int> */
     private function costos(User $actor, array $mantenimientos): Collection
     {
-        $ids = array_map('intval', $mantenimientos);
-        if ($ids === []) {
-            return collect();
-        }
-
-        return app(CostosOperacion::class)->lineas($actor, new FiltrosCosto)
-            ->filter(fn (array $l) => in_array((int) $l['mantenimiento_id'], $ids, true) && in_array($l['concepto'], FiltrosCosto::OPERATIVOS, true))
-            ->groupBy('mantenimiento_id')->map(fn (Collection $g) => (int) $g->sum('centavos'));
+        return app(CostosOperacion::class)->costoPorMantenimiento($actor, $mantenimientos);
     }
 
     private static function decimal(int $centavos): string

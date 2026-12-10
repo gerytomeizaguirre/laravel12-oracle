@@ -315,6 +315,19 @@ class RecorridoTicketsTest extends TestCase
         $this->como($this->admin)->get(route('mantenimientos.show', $c1))->assertOk()->assertSee('data-costo-trabajo', false)->assertSee('4,500.00')->assertSee('350.00');
         $this->como($this->ana)->get(route('mantenimientos.show', $c1))->assertOk()->assertDontSee('4,500.00')->assertDontSee('data-costo-trabajo', false);
         $this->como($this->ana)->get(route('reportes.index', $gConsulta))->assertForbidden();
+
+        // Lista y ficha de tickets: costo del correctivo vigente para quien ve importes; el operador no lo ve.
+        $lista = $this->como($this->admin)->get(route('tickets.index'))->assertOk()->assertSee('Costo');
+        $costosLista = $lista->viewData('costos');
+        $this->assertSame([$t1->id => 505500, $t2->id => 120000, $t4->id => 8000], $costosLista->sortKeys()->all(), 'T3 (descartado) sin costo.');
+        $lista->assertSee('Q 5,055.00')->assertSee('Q 1,200.00')->assertSee('Q 80.00');
+        $this->assertSame(505500, $this->como($this->sara)->get(route('tickets.index'))->assertOk()->viewData('costos')[$t1->id]);
+        $this->como($this->sara)->get(route('tickets.show', $t1))->assertOk()->assertSee('Costo del correctivo')->assertSee('Q 5,055.00');
+        $this->como($this->admin)->get(route('tickets.show', $t4))->assertOk()->assertSee('Q 80.00');
+        $this->como($this->sara)->get(route('tickets.show', $t3))->assertOk()->assertDontSee('Costo del correctivo');
+        $listaAna = $this->como($this->ana)->get(route('tickets.index'))->assertOk()->assertDontSee('data-costo-ticket', false)->assertDontSee('Q 5,055.00');
+        $this->assertFalse($listaAna->viewData('verCostos'));
+        $this->como($this->ana)->get(route('tickets.show', $t1))->assertOk()->assertDontSee('Costo del correctivo')->assertDontSee('Q 5,055.00');
     }
 
     private static function q(int $centavos): string

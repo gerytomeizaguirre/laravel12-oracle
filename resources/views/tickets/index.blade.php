@@ -18,7 +18,7 @@
     </form>
     <div class="panel overflow-x-auto">
         <table class="tabla min-w-[760px]">
-            <thead><tr class="border-b text-slate-600"><th class="p-3">Código</th><th class="p-3">Título</th><th class="p-3">Activo</th><th class="p-3">Estado</th><th class="p-3">Correctivo</th><th class="p-3">Registrado</th></tr></thead>
+            <thead><tr class="border-b text-slate-600"><th class="p-3">Código</th><th class="p-3">Título</th><th class="p-3">Activo</th><th class="p-3">Estado</th><th class="p-3">Correctivo</th>@if($verCostos)<th class="p-3 text-right">Costo</th>@endif<th class="p-3">Registrado</th></tr></thead>
             <tbody>
                 @forelse($tickets as $t)
                     <tr class="border-b" data-ticket="{{ $t->estado->value }}">
@@ -27,10 +27,11 @@
                         <td class="p-3">{{ $t->activo ? $t->activo->codigo.' · '.$t->activo->nombre : '—' }}@if($t->infraestructura)<span class="block text-xs text-slate-500">{{ $t->infraestructura->codigo }}</span>@endif</td>
                         <td class="p-3"><span class="etiqueta {{ $t->estado->clase() }}">{{ $t->estado->etiqueta() }}</span></td>
                         <td class="p-3">{{ $t->mantenimiento?->codigo ?? '—' }}</td>
+                        @if($verCostos)<td class="p-3 text-right tabular-nums" data-costo-ticket>{{ $costos->has($t->id) ? \App\Support\Contabilidad\Importe::formato($costos[$t->id]) : '—' }}</td>@endif
                         <td class="p-3">{{ $t->creadoPor?->name }}<span class="block text-xs text-slate-500">{{ $t->created_at->timezone(App\Support\Zona::ZONA)->format('d/m/Y H:i') }}</span></td>
                     </tr>
                 @empty
-                    <tr><td colspan="6" class="p-6 text-center text-sm text-slate-600">No hay tickets en tu alcance con esos filtros.</td></tr>
+                    <tr><td colspan="{{ $verCostos ? 7 : 6 }}" class="p-6 text-center text-sm text-slate-600">No hay tickets en tu alcance con esos filtros.</td></tr>
                 @endforelse
             </tbody>
         </table>

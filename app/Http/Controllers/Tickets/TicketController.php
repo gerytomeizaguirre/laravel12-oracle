@@ -10,9 +10,12 @@ use App\Http\Controllers\Controller;
 use App\Models\Activo;
 use App\Models\Ticket;
 use App\Models\User;
+use App\Queries\Contabilidad\CostosOperacion;
+use App\Support\Contabilidad\AlcanceCostos;
 use App\Support\Organizacion\AlcanceInfraestructura;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
@@ -31,7 +34,7 @@ class TicketController extends Controller
         ]);
         $actor = $request->user();
         $consulta = Ticket::query()->visiblePara($actor)
-            ->with(['activo:id,codigo,nombre', 'infraestructura:id,codigo,nombre', 'creadoPor:id,name', 'mantenimiento:id,codigo,estado']);
+            ->with(['activo:id,codigo,nombre', 'infraestructura:id,codigo,nombre', 'creadoPor:id,name', 'mantenimiento:id,codigo,estado,activo_id', 'mantenimiento.activo:id,infraestructura_id']);
         if ($f['q'] ?? null) {
             $q = '%'.addcslashes($f['q'], '%_\\').'%';
             $consulta->where(fn ($b) => $b->where('codigo', 'like', $q)->orWhere('titulo', 'like', $q));
@@ -40,9 +43,11 @@ class TicketController extends Controller
             ->when(($f['vista'] ?? null) === 'mios', fn ($c) => $c->where('creado_por_id', $actor->id))
             ->when(($f['vista'] ?? null) === 'por_decidir', fn ($c) => $c->whereIn('estado', [EstadoTicket::Registrado->value, EstadoTicket::EnEvaluacion->value]));
 
+        $tickets = $consulta->orderByDesc('id')->paginate(20)->withQueryString();
+
         return view('tickets.index', [
-            'tickets' => $consulta->orderByDesc('id')->paginate(20)->withQueryString(),
-            'filtros' => $f, 'estados' => EstadoTicket::cases(),
+            'tickets' => $tickets, 'filtros' => $f, 'estados' => EstadoTicket::cases(),
+            'verCostos' => AlcanceCostos::veAlgo($actor), 'costos' => self::costos($actor, collect($tickets->items())),
         ]);
     }
 
@@ -75,13 +80,32 @@ class TicketController extends Controller
     {
         Gate::authorize('view', $ticket);
         $ticket->load(['activo:id,codigo,nombre,infraestructura_id,activo', 'infraestructura:id,codigo,nombre', 'creadoPor:id,name',
-            'evaluadoPor:id,name', 'mantenimiento:id,codigo,estado,responsable_id']);
+            'evaluadoPor:id,name', 'mantenimiento:id,codigo,estado,responsable_id,activo_id', 'mantenimiento.activo:id,infraestructura_id']);
         $puedeDecidir = $request->user()->can('decidir', $ticket);
 
         return view('tickets.show', [
             'ticket' => $ticket, 'puedeDecidir' => $puedeDecidir, 'prioridades' => Prioridad::cases(),
+            'costo' => self::costos($request->user(), collect([$ticket]))->get($ticket->id),
             'encargados' => $puedeDecidir ? $this->supervisoresDe($ticket, $request->user()) : collect(),
         ]);
+    }
+
+    /**
+     * Costo del correctivo vigente de cada ticket (centavos), solo si el usuario puede ver los importes de ese
+     * mantenimiento (Administrador; Supervisor en su alcance). El operador no recibe importes.
+     *
+     * @param  Collection<int, Ticket>  $tickets
+     * @return Collection<int, int> ticket_id => centavos
+     */
+    private static function costos(User $actor, Collection $tickets): Collection
+    {
+        $visibles = $tickets->filter(fn (Ticket $t) => $t->mantenimiento && AlcanceCostos::veMantenimiento($actor, $t->mantenimiento));
+        if ($visibles->isEmpty()) {
+            return collect();
+        }
+        $porMantenimiento = app(CostosOperacion::class)->costoPorMantenimiento($actor, $visibles->pluck('mantenimiento_id')->all());
+
+        return $visibles->mapWithKeys(fn (Ticket $t) => [$t->id => (int) ($porMantenimiento[(int) $t->mantenimiento_id] ?? 0)]);
     }
 
     public function evaluar(Request $request, Ticket $ticket): RedirectResponse

@@ -68,6 +68,25 @@ class CostosOperacion
             ->filter(fn (array $l) => $l['proyecto_id'] === $proyectoId && in_array($l['concepto'], FiltrosCosto::OPERATIVOS, true))->sum('centavos');
     }
 
+    /**
+     * Costo operativo (centavos) de cada mantenimiento indicado, con el alcance de costos del usuario: mano de obra,
+     * contratistas, materiales y otros costos desde su inicio. Lo usan la lista, la ficha y el reporte de tickets.
+     *
+     * @param  list<int|string|null>  $mantenimientos
+     * @return Collection<int, int> mantenimiento_id => centavos
+     */
+    public function costoPorMantenimiento(User $actor, array $mantenimientos): Collection
+    {
+        $ids = array_values(array_unique(array_map('intval', array_filter($mantenimientos))));
+        if ($ids === []) {
+            return collect();
+        }
+
+        return $this->lineas($actor, new FiltrosCosto)
+            ->filter(fn (array $l) => in_array((int) $l['mantenimiento_id'], $ids, true) && in_array($l['concepto'], FiltrosCosto::OPERATIVOS, true))
+            ->groupBy(fn (array $l) => (int) $l['mantenimiento_id'])->map(fn (Collection $g) => (int) $g->sum('centavos'));
+    }
+
     /** @param Collection<int, array<string, mixed>> $lineas @return array<string, int|float> totales por concepto, operativo y horas */
     public static function resumen(Collection $lineas): array
     {
