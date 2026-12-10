@@ -18,6 +18,7 @@ use App\Models\Proveedor;
 use App\Models\ProyectoInfraestructura;
 use App\Models\TareaTrabajo;
 use App\Models\User;
+use App\Queries\Contabilidad\CostosOperacion;
 use App\Queries\Finanzas\EstadoCuentaInfraestructura;
 use App\Support\Organizacion\AlcanceInfraestructura;
 use App\Support\Presupuestos\Dinero;
@@ -250,8 +251,8 @@ class GestionProyectosInfraestructura
                 $infraestructura->supervisores()->attach($p->supervisor_id, ['asignado_por_id' => $actor->id]);
                 $p->forceFill(['infraestructura_id' => $infraestructura->id]);
             }
-            // El presupuesto no ejecutado vuelve a su origen (institucional o de la infraestructura).
-            $p->forceFill(['estado' => Estado::Cerrado, 'cerrado_por_id' => $actor->id, 'cerrado_at' => now(), 'saldo_devuelto' => $p->presupuesto_monto])->save();
+            // Solo el presupuesto no ejecutado (presupuesto - costo real) vuelve a su origen (institucional o de la infraestructura).
+            $p->forceFill(['estado' => Estado::Cerrado, 'cerrado_por_id' => $actor->id, 'cerrado_at' => now(), 'saldo_devuelto' => self::saldoNoEjecutado($p)])->save();
             app(GestionSolicitudesMaterial::class)->cerrarAlFinalizar($actor, $p); // C-2
 
             return $p;
@@ -266,10 +267,24 @@ class GestionProyectosInfraestructura
                 throw ValidationException::withMessages(['estado' => 'Cancela el proyecto quien lo creó (Administrador o Supervisor de la infraestructura).']);
             }
             $p->forceFill(['estado' => Estado::Cancelado, 'motivo_cancelacion' => $this->texto($motivo, 'motivo_cancelacion', 10, 1000),
-                'cerrado_por_id' => $actor->id, 'cerrado_at' => now(), 'saldo_devuelto' => $p->presupuesto_monto])->save();
+                'cerrado_por_id' => $actor->id, 'cerrado_at' => now(), 'saldo_devuelto' => self::saldoNoEjecutado($p)])->save();
 
             return $p;
         });
+    }
+
+    /**
+     * Saldo que vuelve al presupuesto al cerrar o cancelar: presupuesto menos el costo real ya incurrido, nunca negativo
+     * (un sobrecosto no devuelve nada). Sin presupuesto asignado no hay saldo. Decimal con dos cifras.
+     */
+    private static function saldoNoEjecutado(ProyectoInfraestructura $p): ?string
+    {
+        if ($p->presupuesto_monto === null) {
+            return null;
+        }
+        $saldo = max(0, PresupuestoAnual::centavos($p->presupuesto_monto) - app(CostosOperacion::class)->costoDeProyecto((int) $p->id));
+
+        return number_format($saldo / 100, 2, '.', '');
     }
 
     /** @param list<Estado> $desde */

@@ -54,6 +54,19 @@ class CostosOperacion
         return $lineas->filter(fn (array $l) => $this->enAlcance($actor, $alcance, $l) && $this->cumple($f, $l))->values();
     }
 
+    /**
+     * Costo real acumulado de un proyecto (centavos), sin alcance de usuario: mano de obra, contratistas, materiales y
+     * otros costos de sus tareas desde el inicio. Es el mismo costo del reporte Proyectos; lo usa el cierre del proyecto
+     * para calcular el saldo que vuelve al presupuesto.
+     */
+    public function costoDeProyecto(int $proyectoId): int
+    {
+        $f = new FiltrosCosto(proyectoId: $proyectoId);
+
+        return (int) collect()->concat($this->manoDeObra($f))->concat($this->contrataciones($f))->concat($this->materiales($f))->concat($this->otros($f))
+            ->filter(fn (array $l) => $l['proyecto_id'] === $proyectoId && in_array($l['concepto'], FiltrosCosto::OPERATIVOS, true))->sum('centavos');
+    }
+
     /** @param Collection<int, array<string, mixed>> $lineas @return array<string, int|float> totales por concepto, operativo y horas */
     public static function resumen(Collection $lineas): array
     {

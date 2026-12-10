@@ -155,4 +155,43 @@ class ProyectosInfraestructuraTest extends TestCase
         // Cerrado: su presupuesto ya no queda comprometido en la infraestructura.
         $this->assertSame(20000000, app(EstadoCuentaInfraestructura::class)->calcular($this->presupuesto, $this->dc->id)['disponible']);
     }
+
+    /** Al cerrar o cancelar, solo vuelve lo no ejecutado (presupuesto - costo real); un sobrecosto no devuelve nada. */
+    public function test_saldo_devuelto_descuenta_el_costo_real(): void
+    {
+        $cuentas = app(EstadoCuentaInfraestructura::class);
+        (new AsignacionPresupuestoInfraestructura)->forceFill(['presupuesto_anual_id' => $this->presupuesto->id, 'infraestructura_id' => $this->dc->id,
+            'monto' => '200000.00', 'asignado_por_id' => $this->admin->id])->save();
+        $crear = function (array $datos, User $actor, string $monto, string $costo) {
+            $this->actingAs($actor)->post(route('proyectos-infraestructura.store'), $datos + ['modalidad' => 'hibrida'])->assertRedirect();
+            $p = ProyectoInfraestructura::query()->latest('id')->firstOrFail();
+            $this->actingAs($actor)->post(route('proyectos-infraestructura.presupuesto', $p), ['presupuesto_anual_id' => $this->presupuesto->id, 'monto' => $monto])->assertSessionHasNoErrors();
+            $this->estado($p->supervisor_id === $actor->id ? $actor : User::query()->findOrFail($p->supervisor_id), $p, 'planificar')->assertSessionHasNoErrors();
+            $supervisor = User::query()->findOrFail($p->supervisor_id);
+            $this->actingAs($supervisor)->post(route('proyectos-infraestructura.contratistas.store', $p), ['contratista_id' => $this->contratista->id, 'contrato' => 'CT-9'])->assertSessionHasNoErrors();
+            $this->actingAs($supervisor)->post(route('proyectos-infraestructura.tareas.store', $p), ['descripcion' => 'Obra civil', 'ejecutor' => 'contratista',
+                'contratista_id' => $this->contratista->id, 'fecha_prevista' => '2026-03-05'])->assertSessionHasNoErrors();
+            $p->tareas()->sole()->forceFill(['costo_contratacion' => $costo])->save();
+
+            return [$p, $supervisor];
+        };
+
+        // Existente: presupuesto Q 80,000, costo Q 30,000 -> vuelven Q 50,000; la infraestructura queda con 200,000 - 30,000.
+        [$p, $sup] = $crear(['alcance' => 'existente', 'nombre' => 'Ampliación del cuarto de UPS', 'infraestructura_id' => $this->dc->id], $this->supervisor, '80000', '30000.00');
+        $this->assertSame(12000000, $cuentas->calcular($this->presupuesto, $this->dc->id)['disponible']);
+        $this->estado($sup, $p, 'iniciar')->assertSessionHasNoErrors();
+        $this->completarTareas($p, $sup);
+        $this->estado($sup, $p, 'recepcion')->assertSessionHasNoErrors();
+        $this->estado($sup, $p, 'recibir')->assertSessionHasNoErrors();
+        $this->assertSame('50000.00', (string) $p->fresh()->saldo_devuelto);
+        $this->assertSame(17000000, $cuentas->calcular($this->presupuesto, $this->dc->id)['disponible']);
+        $this->actingAs($sup)->get(route('proyectos-infraestructura.show', $p))->assertOk()->assertSee('saldo devuelto');
+
+        // Nueva y cancelada con sobrecosto: presupuesto Q 300,000, costo Q 320,000 -> no vuelve nada y el institucional pierde 300,000.
+        [$n] = $crear(['alcance' => 'nueva', 'nombre' => 'Nueva subestación sur', 'supervisor_id' => $this->designado->id, 'nueva_codigo' => 'SUB-S',
+            'nueva_nombre' => 'Subestación sur', 'nueva_criticidad' => 'alta'], $this->admin, '300000', '320000.00');
+        $this->estado($this->admin, $n, 'cancelar', ['motivo' => 'Se suspende la obra por falta de permisos.'])->assertSessionHasNoErrors();
+        $this->assertSame(['cancelado', '0.00'], [$n->fresh()->estado->value, (string) $n->fresh()->saldo_devuelto]);
+        $this->assertSame(100000000 - 20000000 - 30000000, $cuentas->sinDistribuir($this->presupuesto));
+    }
 }

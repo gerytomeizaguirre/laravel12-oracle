@@ -38,7 +38,9 @@ class EstadoCuentaInfraestructura
         $comprometido += ProyectoInfraestructura::query()->where('presupuesto_anual_id', $presupuesto->id)->where('infraestructura_id', $infraestructuraId)
             ->where('alcance', ProyectoInfraestructura::EXISTENTE)->whereNotIn('estado', ['cerrado', 'cancelado'])->get()
             ->sum(fn ($p) => PresupuestoAnual::centavos($p->presupuesto_monto ?? 0));
-        $ejecutado = $suma(TipoMovimientoPresupuesto::Gasto);
+        // Un proyecto cerrado o cancelado consume lo que costó (presupuesto - saldo devuelto); el saldo vuelve a estar disponible.
+        $ejecutado = $suma(TipoMovimientoPresupuesto::Gasto) + self::consumidoPorProyectos(ProyectoInfraestructura::query()
+            ->where('presupuesto_anual_id', $presupuesto->id)->where('infraestructura_id', $infraestructuraId)->where('alcance', ProyectoInfraestructura::EXISTENTE));
         $ingresos = $suma(TipoMovimientoPresupuesto::Ingreso);
 
         return ['asignado' => $asignado, 'reasignado' => $reasignado, 'comprometido' => $comprometido, 'ejecutado' => $ejecutado,
@@ -64,6 +66,15 @@ class EstadoCuentaInfraestructura
             ->where('presupuesto_anual_id', $presupuesto->id)->get()->sum(fn ($a) => PresupuestoAnual::centavos($a->monto))
             // Etapa 7: el presupuesto de los proyectos de infraestructura nueva abiertos sale del institucional.
             - ProyectoInfraestructura::query()->where('presupuesto_anual_id', $presupuesto->id)->where('alcance', ProyectoInfraestructura::NUEVA)
-                ->whereNotIn('estado', ['cerrado', 'cancelado'])->get()->sum(fn ($p) => PresupuestoAnual::centavos($p->presupuesto_monto ?? 0));
+                ->whereNotIn('estado', ['cerrado', 'cancelado'])->get()->sum(fn ($p) => PresupuestoAnual::centavos($p->presupuesto_monto ?? 0))
+            // y lo que costaron los ya cerrados o cancelados no vuelve.
+            - self::consumidoPorProyectos(ProyectoInfraestructura::query()->where('presupuesto_anual_id', $presupuesto->id)->where('alcance', ProyectoInfraestructura::NUEVA));
+    }
+
+    /** Presupuesto consumido por los proyectos cerrados o cancelados de la consulta: presupuesto - saldo devuelto (centavos). */
+    private static function consumidoPorProyectos($consulta): int
+    {
+        return (int) $consulta->whereIn('estado', ['cerrado', 'cancelado'])->whereNotNull('presupuesto_monto')->whereNotNull('saldo_devuelto')->get()
+            ->sum(fn (ProyectoInfraestructura $p) => max(0, PresupuestoAnual::centavos($p->presupuesto_monto) - PresupuestoAnual::centavos($p->saldo_devuelto)));
     }
 }
