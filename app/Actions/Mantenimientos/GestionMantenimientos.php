@@ -159,6 +159,17 @@ class GestionMantenimientos
             $plan = $this->planPreventivo($actual->tipo, $actual->activo, array_filter($datos, fn ($v) => $v !== null) + ['periodicidad' => $actual->periodicidad->value,
                 'medidor_id' => $actual->medidor_id, 'intervalo_uso' => $actual->intervalo_uso, 'dias_semana' => $actual->diasSemana()], $actual);
             $periodicidad = $plan['periodicidad'];
+            // Si cambia la periodicidad (o los días, el disparador o el intervalo de uso) y el texto de la matriz no se
+            // cambió a mano, ese texto ya no es cierto: se quita del mantenimiento y de sus tareas que lo copiaban, para que
+            // la matriz, los reportes y las pantallas muestren la periodicidad nueva.
+            $textoAnterior = $actual->periodo_texto;
+            $etiquetaAnterior = $actual->periodicidad->etiqueta();
+            $planCambio = $plan['periodicidad'] !== $actual->periodicidad || $plan['dias_semana'] !== $actual->dias_semana
+                || $plan['disparador'] !== $actual->disparador || (string) $plan['intervalo_uso'] !== (string) $actual->intervalo_uso;
+            $textoQuitado = $planCambio && ($plan['periodo_texto'] ?? $textoAnterior) === $textoAnterior;
+            if ($textoQuitado) {
+                $plan['periodo_texto'] = null;
+            }
             if (($datos['fecha_programada'] ?? null) !== $actual->fecha_programada?->format('Y-m-d')) {
                 self::exigirFechaFutura($datos['fecha_programada'] ?? null, 'fecha_programada');
             }
@@ -178,7 +189,10 @@ class GestionMantenimientos
                 return $actual;
             }
             $actual->save();
-            $etiquetas = ['nombre' => 'nombre', 'descripcion' => 'descripción', 'periodicidad' => 'periodicidad', 'fecha_programada' => 'fecha programada',
+            if ($textoQuitado) {
+                $actual->tareas()->whereIn('periodo_texto', array_values(array_filter([$textoAnterior, $etiquetaAnterior])))->update(['periodo_texto' => null]);
+            }
+            $etiquetas = ['nombre' => 'nombre', 'descripcion' => 'descripción', 'periodicidad' => 'periodicidad', 'periodo_texto' => 'período de la matriz', 'fecha_programada' => 'fecha programada',
                 'fecha_fin_programacion' => 'fin de la programación', 'recursos_utilizados' => 'recursos previstos', 'prioridad' => 'prioridad', 'prioridad_fijada_at' => null];
             EventoMantenimiento::registrar($actor, 'mantenimiento.actualizado',
                 'Cambios: '.implode(', ', array_filter(array_map(fn ($c) => array_key_exists($c, $etiquetas) ? $etiquetas[$c] : $c, $cambiados))).' · '.$actual->periodicidad->etiqueta()

@@ -140,15 +140,44 @@ class GestionTareasTrabajo
         });
     }
 
-    public function reasignar(User $actor, TareaTrabajo $tarea, int $responsableId): TareaTrabajo
+    /**
+     * Cambia el operador responsable. En una tarea de mantenimiento, si se elige «Personal interno» ($comoPersonalInterno)
+     * deja de ser de empresa externa. En proyectos la modalidad fija quién ejecuta y solo cambia el responsable.
+     */
+    public function reasignar(User $actor, TareaTrabajo $tarea, int $responsableId, bool $comoPersonalInterno = false): TareaTrabajo
     {
         Gate::forUser($actor)->authorize('gestionar', $tarea);
 
-        return DB::transaction(function () use ($actor, $tarea, $responsableId) {
+        return DB::transaction(function () use ($actor, $tarea, $responsableId, $comoPersonalInterno) {
             $actual = TareaTrabajo::query()->lockForUpdate()->findOrFail($tarea->id);
             $responsable = $this->apto($actual, $responsableId);
-            $actual->forceFill(['responsable_id' => $responsable->id])->save();
+            $cambios = ['responsable_id' => $responsable->id];
+            if ($comoPersonalInterno && $actual->mantenimiento_id !== null) {
+                $cambios += ['ejecutor' => 'propio', 'contratista_id' => null, 'costo_contratacion' => null];
+            }
+            $actual->forceFill($cambios)->save();
             EventoMantenimiento::registrar($actor, 'tarea.reasignada', $actual->descripcion.' → '.$responsable->name, $this->contexto($actual));
+
+            return $actual;
+        });
+    }
+
+    /**
+     * Asigna una tarea de mantenimiento a una empresa externa (contratista activo) con su monto opcional. Deja de tener
+     * operador responsable y operadores adicionales: la ejecuta la empresa. Sirve también para las tareas importadas.
+     */
+    public function asignarEmpresa(User $actor, TareaTrabajo $tarea, array $datos): TareaTrabajo
+    {
+        Gate::forUser($actor)->authorize('gestionar', $tarea);
+
+        return DB::transaction(function () use ($actor, $tarea, $datos) {
+            $actual = TareaTrabajo::query()->lockForUpdate()->findOrFail($tarea->id);
+            if ($actual->mantenimiento_id === null) {
+                throw ValidationException::withMessages(['ejecutor' => 'En un proyecto, quién ejecuta la tarea lo fija la modalidad del proyecto.']);
+            }
+            $actual->forceFill($this->ejecucion(['ejecutor' => 'contratista'] + $datos, $actual) + ['responsable_id' => null])->save();
+            $actual->operadores()->detach();
+            EventoMantenimiento::registrar($actor, 'tarea.reasignada', $actual->descripcion.' → '.$actual->load('contratista')->quienEjecuta(), $this->contexto($actual));
 
             return $actual;
         });

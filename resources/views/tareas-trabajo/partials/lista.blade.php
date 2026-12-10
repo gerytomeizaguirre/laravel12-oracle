@@ -1,4 +1,6 @@
-{{-- Tareas de un mantenimiento o proyecto con acciones cortas en modales. Requiere $tareas y $responsables. --}}
+{{-- Tareas de un mantenimiento o proyecto con acciones cortas en modales. Requiere $tareas y $responsables; opcional
+     $contratistas: en mantenimientos, «Reasignar» permite elegir personal interno o empresa externa. --}}
+@php($contratistas ??= collect())
 <div class="tabla-contenedor md:overflow-x-auto">
 <table class="tabla-apilable mt-4 w-full text-left text-sm md:min-w-[760px]" data-lista-tareas>
     <thead class="text-xs uppercase text-slate-500"><tr><th class="py-2">Tarea</th><th>Responsable</th><th>Fecha prevista</th><th>Estado</th><th>Comentario / evidencia</th><th class="text-right">Acciones</th></tr></thead>
@@ -67,11 +69,36 @@
     @can('gestionar', $t)
         @php($bagR = $errors->getBag('reasignar'.$t->id))
         <x-modal :id="'reasignar-'.$t->id" titulo="Reasignar tarea" :abrir="$bagR->any()">
-            <form method="POST" action="{{ route('tareas-trabajo.responsable', $t) }}" class="space-y-4">
+            <form method="POST" action="{{ route('tareas-trabajo.responsable', $t) }}" class="space-y-4" data-reasignar-tarea>
                 @csrf @method('PATCH')
+                @if($t->mantenimiento_id !== null)
+                    {{-- Mantenimientos (también las tareas importadas de la matriz): personal interno o empresa externa. --}}
+                    @php($ejecutorR = old('ejecutor', $t->ejecutor === 'contratista' ? 'contratista' : 'propio'))
+                    <fieldset class="space-y-3" data-ejecucion-tarea>
+                        <legend class="mb-2 text-sm font-medium">¿Quién la ejecuta?</legend>
+                        <div class="flex flex-wrap gap-4">
+                            <label class="flex items-center gap-2 text-sm"><input type="radio" name="ejecutor" value="propio" @checked($ejecutorR !== 'contratista') class="h-4 w-4 accent-blue-700" data-ejecutor-opcion> Personal interno</label>
+                            <label class="flex items-center gap-2 text-sm"><input type="radio" name="ejecutor" value="contratista" @checked($ejecutorR === 'contratista') class="h-4 w-4 accent-blue-700" data-ejecutor-opcion> Empresa externa</label>
+                        </div>
+                        <div data-segun-ejecutor="propio"><label for="reasignar-responsable-{{ $t->id }}" class="mb-2 block text-sm font-medium">Operador que la ejecuta</label>
+                            <select id="reasignar-responsable-{{ $t->id }}" name="responsable_id" class="campo">
+                                <option value="">Selecciona el operador</option>
+                                @foreach($responsables as $r)<option value="{{ $r->id }}" @selected($t->responsable_id === $r->id)>{{ $r->name }}</option>@endforeach
+                            </select></div>
+                        <div class="grid gap-3 sm:grid-cols-2" data-segun-ejecutor="contratista">
+                            <div><label for="reasignar-contratista-{{ $t->id }}" class="mb-2 block text-sm font-medium">Empresa externa</label>
+                                <select id="reasignar-contratista-{{ $t->id }}" name="contratista_id" class="campo"><option value="">Selecciona la empresa</option>
+                                    @foreach($contratistas as $c)<option value="{{ $c->id }}" @selected((int) $t->contratista_id === $c->id)>{{ $c->nombre }}</option>@endforeach</select>
+                                @if($contratistas->isEmpty())<p class="ayuda">No hay contratistas activos (menú Proyectos → Contratistas).</p>@endif</div>
+                            <div><label for="reasignar-costo-{{ $t->id }}" class="mb-2 block text-sm font-medium">Monto de contratación (Q, opcional)</label>
+                                <input id="reasignar-costo-{{ $t->id }}" name="costo_contratacion" inputmode="decimal" maxlength="16" value="{{ $t->costo_contratacion }}" class="campo"></div>
+                        </div>
+                    </fieldset>
+                @else
                 <select name="responsable_id" class="campo" aria-label="Nuevo responsable">
                     @foreach($responsables as $r)<option value="{{ $r->id }}" @selected($t->responsable_id === $r->id)>{{ $r->name }}</option>@endforeach
                 </select>
+                @endif
                 @foreach($bagR->all() as $error)<p class="text-sm text-red-700">{{ $error }}</p>@endforeach
                 <div class="flex justify-end gap-3"><button type="button" class="enlace" data-cerrar-modal>Cancelar</button><button class="boton" type="submit">Reasignar</button></div>
             </form>

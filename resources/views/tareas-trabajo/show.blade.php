@@ -33,7 +33,7 @@
     </section>
     <section class="panel mb-6" aria-labelledby="acciones-tarea-titulo">
         <h2 id="acciones-tarea-titulo" class="text-lg font-semibold">Acciones</h2>
-        @include('tareas-trabajo.partials.lista', ['tareas' => collect([$tarea]), 'responsables' => $responsables, 'materialesAvance' => $materialesTrabajo])
+        @include('tareas-trabajo.partials.lista', ['tareas' => collect([$tarea]), 'responsables' => $responsables, 'contratistas' => $contratistas, 'materialesAvance' => $materialesTrabajo])
     </section>
     @if($costoDetalle)
         @include('contabilidad.partials.costo-trabajo', ['detalle' => $costoDetalle, 'titulo' => 'Costo de esta tarea', 'clase' => 'mb-6',

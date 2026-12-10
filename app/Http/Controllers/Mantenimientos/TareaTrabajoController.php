@@ -124,6 +124,9 @@ class TareaTrabajoController extends Controller
         return view('tareas-trabajo.show', [
             'tarea' => $tarea,
             'responsables' => $request->user()->can('gestionar', $tarea) ? $this->opciones->responsables($infraestructura ? [$infraestructura] : []) : collect(),
+            // Reasignar una tarea de mantenimiento a una empresa externa.
+            'contratistas' => $tarea->mantenimiento_id !== null && $request->user()->can('gestionar', $tarea)
+                ? Proveedor::query()->contratistas()->where('activo', true)->orderBy('razon_social')->get() : collect(),
             'eventos' => EventoMantenimiento::query()->where('tarea_trabajo_id', $tarea->id)->with('usuario:id,name')
                 ->orderByDesc('created_at')->orderByDesc('id')->limit(30)->get(),
             // Versión reducida: solicitudes de materiales de la tarea y, para su operador, el inventario del trabajo.
@@ -200,8 +203,16 @@ class TareaTrabajoController extends Controller
 
     public function reasignar(Request $request, TareaTrabajo $tarea): RedirectResponse
     {
-        $v = $request->validateWithBag('reasignar'.$tarea->id, ['responsable_id' => ['required', 'integer', 'min:1']]);
-        $this->enBolsa('reasignar'.$tarea->id, fn () => $this->gestion->reasignar($request->user(), $tarea, (int) $v['responsable_id']));
+        // Personal interno (operador) o, en mantenimientos, empresa externa con su monto opcional.
+        $v = $request->validateWithBag('reasignar'.$tarea->id, [
+            'ejecutor' => ['nullable', Rule::in(['propio', 'contratista'])],
+            'responsable_id' => ['exclude_if:ejecutor,contratista', 'required', 'integer', 'min:1'],
+            'contratista_id' => ['exclude_unless:ejecutor,contratista', 'required', 'integer', 'min:1'],
+            'costo_contratacion' => ['exclude_unless:ejecutor,contratista', 'nullable', 'string', 'max:16'],
+        ], ['responsable_id.required' => 'Elige el operador que la ejecuta.', 'contratista_id.required' => 'Elige la empresa externa.']);
+        $this->enBolsa('reasignar'.$tarea->id, fn () => ($v['ejecutor'] ?? null) === 'contratista'
+            ? $this->gestion->asignarEmpresa($request->user(), $tarea, $v)
+            : $this->gestion->reasignar($request->user(), $tarea, (int) $v['responsable_id'], ($v['ejecutor'] ?? null) === 'propio'));
 
         return back()->with('status', 'Tarea reasignada.');
     }
