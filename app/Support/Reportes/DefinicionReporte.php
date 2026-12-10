@@ -13,7 +13,8 @@ abstract class DefinicionReporte
 {
     /** Filtros admitidos por el sistema de reportes (lista permitida). */
     // Plan v4: filtros ampliados (activo, tipo de activo, tipo de mantenimiento, ejecución, persona, empresa y agrupación).
-    public const FILTROS = ['infraestructura', 'estado', 'tipo', 'activo', 'tipo_activo', 'tipo_mantenimiento', 'ejecucion', 'persona', 'empresa', 'agrupacion'];
+    // También proyecto (Gastos, Sueldos y Tiempo).
+    public const FILTROS = ['infraestructura', 'estado', 'tipo', 'activo', 'tipo_activo', 'tipo_mantenimiento', 'ejecucion', 'persona', 'empresa', 'agrupacion', 'proyecto'];
 
     abstract public function clave(): string;
 

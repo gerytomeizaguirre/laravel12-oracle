@@ -40,7 +40,7 @@ class ReporteGastos extends ReporteCostos
 
     public function filtros(): array
     {
-        return ['infraestructura', 'activo', 'tipo_activo', 'tipo_mantenimiento', 'ejecucion', 'persona', 'empresa', 'agrupacion'];
+        return ['infraestructura', 'proyecto', 'activo', 'tipo_activo', 'tipo_mantenimiento', 'ejecucion', 'persona', 'empresa', 'agrupacion'];
     }
 
     public function fechas(): array

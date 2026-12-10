@@ -7,6 +7,7 @@ use App\Enums\TipoMantenimiento;
 use App\Models\Activo;
 use App\Models\InfraestructuraCritica;
 use App\Models\Proveedor;
+use App\Models\ProyectoInfraestructura;
 use App\Models\TipoActivo;
 use App\Models\User;
 use App\Support\Organizacion\AlcanceInfraestructura;
@@ -97,8 +98,14 @@ class ResolverFiltrosReporte
             throw self::error($reporte, 'La agrupación debe ser por día, semana o mes.');
         }
 
+        // El proyecto se busca dentro de los que la cuenta puede ver; uno ajeno se rechaza sin revelar nada.
+        $proyecto = isset($datos['proyecto']) ? ProyectoInfraestructura::query()->visiblePara($actor)->find($datos['proyecto']) : null;
+        if (isset($datos['proyecto']) && ! $proyecto) {
+            throw self::error($reporte, 'El proyecto no está disponible para tu cuenta.');
+        }
+
         return new FiltrosReporte($fecha, $desde, $hasta, $infraestructura, $estado, $tipo, $activo, $tipoActivo, $tipoMantenimiento,
-            $ejecucion, $persona, $empresa, $agrupacion);
+            $ejecucion, $persona, $empresa, $agrupacion, $proyecto);
     }
 
     /**

@@ -6,6 +6,7 @@ use App\Enums\TipoMantenimiento;
 use App\Models\Activo;
 use App\Models\InfraestructuraCritica;
 use App\Models\Proveedor;
+use App\Models\ProyectoInfraestructura;
 use App\Models\TipoActivo;
 use App\Models\User;
 use App\Support\Zona;
@@ -37,6 +38,7 @@ final readonly class FiltrosReporte
         public ?User $persona = null,
         public ?Proveedor $empresa = null,
         public ?string $agrupacion = null,
+        public ?ProyectoInfraestructura $proyecto = null,
     ) {}
 
     /**
@@ -60,7 +62,7 @@ final readonly class FiltrosReporte
             'infraestructura' => $this->infraestructura?->id, 'estado' => $this->estado,
             'tipo' => $this->tipo, 'activo' => $this->activo?->id, 'tipo_activo' => $this->tipoActivo?->id,
             'tipo_mantenimiento' => $this->tipoMantenimiento, 'ejecucion' => $this->ejecucion, 'persona' => $this->persona?->id,
-            'empresa' => $this->empresa?->id, 'agrupacion' => $this->agrupacion,
+            'empresa' => $this->empresa?->id, 'agrupacion' => $this->agrupacion, 'proyecto' => $this->proyecto?->id,
         ], fn ($v) => $v !== null);
     }
 
@@ -99,6 +101,9 @@ final readonly class FiltrosReporte
         }
         if ($this->empresa !== null) {
             $lineas[] = 'Empresa: '.$this->empresa->nombre;
+        }
+        if ($this->proyecto !== null) {
+            $lineas[] = 'Proyecto: '.trim($this->proyecto->codigo.' · '.$this->proyecto->nombre, ' ·');
         }
         if ($this->agrupacion !== null) {
             $lineas[] = 'Agrupado por: '.mb_strtolower(self::AGRUPACIONES[$this->agrupacion]);

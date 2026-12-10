@@ -58,7 +58,8 @@ class ContabilidadController extends Controller
         $lineas = $this->costos->lineas($actor, $filtros->con(['desde' => $panel['desde'], 'hasta' => $panel['hasta']]));
         $porInfraestructura = $this->nombrar(CostosOperacion::agrupar($lineas, 'infraestructura_id'), $opciones['infraestructuras']->keyBy('id'), fn ($i) => $i->codigo.' · '.$i->nombre);
         // Costos de estructura (solo Administrador): supervisión repartida por infraestructura y administración general.
-        $estructura = app(CostoEstructura::class)->para($actor, $panel['desde'], $panel['hasta'], $filtros->infraestructuraId);
+        // No se suman a los costos de un proyecto: son de toda la organización o de la infraestructura.
+        $estructura = $filtros->proyectoId !== null ? null : app(CostoEstructura::class)->para($actor, $panel['desde'], $panel['hasta'], $filtros->infraestructuraId);
 
         return view('contabilidad.index', [
             'panel' => $panel, 'opciones' => $opciones, 'filtros' => $filtros,
@@ -225,6 +226,9 @@ class ContabilidadController extends Controller
         $titulo = [($vista === 'sueldos' ? 'SIGO · Gasto en sueldos' : 'SIGO · Costos de operación')
             .($p['desde'] === $p['hasta'] ? ' del día '.$p['desde'] : ' del '.$p['desde'].' al '.$p['hasta']),
             'Generado el '.now(Zona::ZONA)->format('d/m/Y H:i').' por '.$request->user()->name.'. Importes en '.Dinero::simbolo((string) config('moneda.predeterminada', 'GTQ')).'.'];
+        if ($filtros->proyectoId !== null && ($proyecto = ProyectoInfraestructura::query()->find($filtros->proyectoId, ['id', 'codigo', 'nombre']))) {
+            $titulo[0] .= ' · Proyecto '.trim($proyecto->codigo.' '.$proyecto->nombre);
+        }
 
         if ($vista === 'comparacion') {
             $grupos = app(ComparacionEjecucion::class)->porTipoActivo($request->user(), $filtros);
@@ -273,7 +277,8 @@ class ContabilidadController extends Controller
             $x['conceptos']['otros'], $x['operativo'], $x['conceptos']['compras']], $periodos);
         $r = CostosOperacion::resumen($lineas);
         $filas[] = ['Total', $r['mano_obra'], $r['contratacion'], $r['materiales'], $r['otros'], $r['operativo'], $r['compras']];
-        if ($estructura = app(CostoEstructura::class)->para($request->user(), $p['desde'], $p['hasta'], $filtros->infraestructuraId)) {
+        // Los costos de estructura no se añaden al Excel de un proyecto (son de toda la organización o de la infraestructura).
+        if ($filtros->proyectoId === null && ($estructura = app(CostoEstructura::class)->para($request->user(), $p['desde'], $p['hasta'], $filtros->infraestructuraId))) {
             $filas[] = ['', null, null, null, null, null, null];
             $filas[] = ['Costos de estructura (indirectos)', null, null, null, null, null, null];
             foreach ($estructura['infraestructuras'] as $e) {

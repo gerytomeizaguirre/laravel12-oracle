@@ -117,6 +117,12 @@
                                 @foreach(App\Enums\TipoMantenimiento::cases() as $tm)<option value="{{ $tm->value }}" @selected($filtros->tipoMantenimiento === $tm->value)>{{ $tm->etiqueta() }}</option>@endforeach
                             </select></div>
                     @endif
+                    @if(in_array('proyecto', $reporte->filtros(), true))
+                        <div><label for="proyecto" class="mb-1 block text-sm font-medium">Proyecto</label>
+                            <select id="proyecto" name="proyecto" class="{{ $campo }}" data-filtro-proyecto><option value="">Todos (mantenimientos y proyectos)</option>
+                                @foreach($opcionesFiltros['proyectos'] as $o)<option value="{{ $o->id }}" @selected($filtros->proyecto?->id === $o->id)>{{ trim($o->codigo.' · '.$o->nombre, ' ·') }}</option>@endforeach
+                            </select></div>
+                    @endif
                     @if(in_array('tipo_activo', $reporte->filtros(), true))
                         <div><label for="tipo_activo" class="mb-1 block text-sm font-medium">Tipo de activo</label>
                             <select id="tipo_activo" name="tipo_activo" class="{{ $campo }}"><option value="">Todos</option>

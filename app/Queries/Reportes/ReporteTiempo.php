@@ -39,7 +39,7 @@ class ReporteTiempo extends ReporteConsulta
 
     public function filtros(): array
     {
-        return ['infraestructura', 'activo', 'tipo_activo', 'tipo_mantenimiento', 'persona'];
+        return ['infraestructura', 'proyecto', 'activo', 'tipo_activo', 'tipo_mantenimiento', 'persona'];
     }
 
     public function fechas(): array
@@ -73,6 +73,7 @@ class ReporteTiempo extends ReporteConsulta
             ->when($filtros->tipoActivo, fn (Builder $q, $t) => $q->whereHas('mantenimiento.activo', fn (Builder $a) => $a->where('tipo_activo_id', $t->id)))
             ->when($filtros->tipoMantenimiento, fn (Builder $q, string $t) => $q->whereHas('mantenimiento', fn (Builder $m) => $m->where('tipo', $t)))
             ->when($filtros->persona, fn (Builder $q, $u) => $q->where('registros_tiempo.user_id', $u->id))
+            ->when($filtros->proyecto, fn (Builder $q, $p) => $q->whereHas('tarea', fn (Builder $t) => $t->where('proyecto_infraestructura_id', $p->id)))
             ->orderBy('registros_tiempo.inicio')->orderBy('registros_tiempo.id');
 
         return self::rango($consulta, 'registros_tiempo.inicio', $filtros, true);

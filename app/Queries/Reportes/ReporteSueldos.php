@@ -32,7 +32,7 @@ class ReporteSueldos extends ReporteCostos
 
     public function filtros(): array
     {
-        return ['infraestructura', 'activo', 'tipo_mantenimiento', 'persona', 'agrupacion'];
+        return ['infraestructura', 'proyecto', 'activo', 'tipo_mantenimiento', 'persona', 'agrupacion'];
     }
 
     public function fechas(): array

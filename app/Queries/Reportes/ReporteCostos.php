@@ -47,7 +47,7 @@ abstract class ReporteCostos extends DefinicionReporte
     protected static function filtrosCosto(FiltrosReporte $f): FiltrosCosto
     {
         return new FiltrosCosto($f->desde, $f->hasta, $f->infraestructura?->id, $f->activo?->id, $f->tipoActivo?->id, $f->tipoMantenimiento,
-            $f->ejecucion, $f->persona?->id, $f->empresa?->id);
+            $f->ejecucion, $f->persona?->id, $f->empresa?->id, proyectoId: $f->proyecto?->id);
     }
 
     /** Centavos → texto decimal exacto de 2 decimales (columna «moneda»). */

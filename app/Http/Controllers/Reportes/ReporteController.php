@@ -8,6 +8,7 @@ use App\Http\Requests\Reportes\ConsultarReporteSolicitud;
 use App\Models\Activo;
 use App\Models\InfraestructuraCritica;
 use App\Models\Proveedor;
+use App\Models\ProyectoInfraestructura;
 use App\Models\TipoActivo;
 use App\Models\User;
 use App\Support\Concurrencia\LecturaConsistente;
@@ -68,6 +69,7 @@ class ReporteController extends Controller
                 'tipos' => in_array('tipo_activo', $reporte->filtros(), true) ? TipoActivo::query()->orderBy('nombre')->get(['id', 'nombre']) : collect(),
                 'personas' => in_array('persona', $reporte->filtros(), true) ? ResolverFiltrosReporte::personasVisibles($actor) : collect(),
                 'empresas' => in_array('empresa', $reporte->filtros(), true) ? Proveedor::query()->orderBy('razon_social')->get(['id', 'razon_social', 'nombre_comercial', 'clase']) : collect(),
+                'proyectos' => in_array('proyecto', $reporte->filtros(), true) ? ProyectoInfraestructura::query()->visiblePara($actor)->orderByDesc('id')->limit(1000)->get(['id', 'codigo', 'nombre']) : collect(),
             ],
         ]);
     }

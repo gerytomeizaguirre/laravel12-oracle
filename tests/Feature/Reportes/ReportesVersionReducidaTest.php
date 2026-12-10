@@ -24,7 +24,7 @@ class ReportesVersionReducidaTest extends TestCase
 {
     use ContextoInfraestructura, LecturaDocumentos, RefreshDatabase;
 
-    private const PERMITIDOS = ['mantenimiento', 'tickets', 'inventario', 'compras', 'tiempo', 'confiabilidad', 'gastos', 'sueldos', 'comparacion'];
+    private const PERMITIDOS = ['mantenimiento', 'tickets', 'inventario', 'compras', 'tiempo', 'confiabilidad', 'gastos', 'sueldos', 'comparacion', 'proyectos'];
 
     private User $admin;
 
@@ -97,7 +97,8 @@ class ReportesVersionReducidaTest extends TestCase
 
     public function test_reportes_retirados_formatos_y_claves_manipuladas_no_existen(): void
     {
-        foreach (['operaciones', 'actividades', 'proyectos', 'reservas', 'economico', 'inexistente'] as $clave) {
+        // «proyectos» ya no está retirado: es el reporte de presupuesto y costo de proyectos de infraestructura.
+        foreach (['operaciones', 'actividades', 'reservas', 'economico', 'inexistente'] as $clave) {
             $this->actingAs($this->admin)->get(route('reportes.index', ['reporte' => $clave]))->assertNotFound();
             $this->actingAs($this->admin)->get('/reportes/'.$clave.'/exportar/pdf')->assertNotFound();
         }

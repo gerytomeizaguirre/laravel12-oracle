@@ -49,7 +49,7 @@ class ReporteComparacion extends ReporteCostos
         return [
             new Columna('grupo', 'Tipo de activo / plan', 'texto', 24), new Columna('internas', 'Ejecuciones internas', 'entero', 10),
             new Columna('externas', 'Ejecuciones externas', 'entero', 10), new Columna('prom_interno', 'Costo prom. interno', 'moneda', 14),
-            new Columna('prom_externo', 'Costo prom. externo', 'moneda', 14), new Columna('diferencia', 'Diferencia (ext. − int.)', 'moneda', 14),
+            new Columna('prom_externo', 'Costo prom. externo', 'moneda', 14), new Columna('diferencia', 'Diferencia (ext. - int.)', 'moneda', 14),
             new Columna('dias_interno', 'Días prom. interno', 'cantidad', 10), new Columna('dias_externo', 'Días prom. externo', 'cantidad', 10),
             new Columna('correctivos', 'Correctivos 90 d (int./ext.)', 'texto', 12), new Columna('ahorro', 'Ahorro anual estimado', 'moneda', 14),
             new Columna('conclusion', 'Conclusión', 'texto', 50),

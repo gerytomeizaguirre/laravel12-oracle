@@ -36,6 +36,7 @@ class ConsultarReporteSolicitud extends FormRequest
             'persona' => ['nullable', 'integer', 'min:1'],
             'empresa' => ['nullable', 'integer', 'min:1'],
             'agrupacion' => ['nullable', 'string', 'regex:/^[a-z]{1,10}$/'],
+            'proyecto' => ['nullable', 'integer', 'min:1'],
             'page' => ['nullable', 'integer', 'min:1', 'max:100000'],
         ];
     }
