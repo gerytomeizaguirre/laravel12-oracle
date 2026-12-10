@@ -28,7 +28,8 @@ use Illuminate\Support\Collection;
  * - Mano de obra interna: tramos de tiempo vigentes y cerrados × tarifa congelada (si el tramo es anterior a las
  *   tarifas, la tarifa actual de la persona, marcada como tal).
  * - Contratación externa: monto de las tareas de empresa externa (fecha: completada o, si no, prevista).
- * - Materiales: consumos menos devoluciones en mantenimientos y proyectos, al costo de cada movimiento.
+ * - Materiales: consumos menos devoluciones en mantenimientos y proyectos, al costo de cada movimiento. Cuentan como
+ *   ejecución interna en el filtro de ejecución.
  * - Otros costos: gastos del presupuesto registrados en un mantenimiento.
  * - Compras pagadas: gastos de órdenes de compra, aparte (lo comprado se cuenta al consumirse como material).
  *
@@ -276,7 +277,7 @@ class CostosOperacion
                 'fecha' => CarbonImmutable::parse($m->created_at, 'UTC')->setTimezone(Zona::ZONA)->toDateString(),
                 'concepto' => 'materiales', 'user_id' => null, 'proveedor_id' => null, 'horas' => null, 'tarifa' => null, 'tarifa_actual' => false, 'horas_extra' => 0, 'centavos_extra' => 0,
                 'centavos' => $m->tipo === TipoMovimientoMaterial::Devolucion ? -$importe : $importe,
-                'ejecucion' => null, 'referencia' => $m->material?->codigo,
+                'ejecucion' => 'interna', 'referencia' => $m->material?->codigo, // los materiales cuentan como gasto interno
             ];
         });
     }

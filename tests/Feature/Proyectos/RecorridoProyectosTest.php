@@ -265,7 +265,7 @@ class RecorridoProyectosTest extends TestCase
         // ---- Gastos, sueldos y tiempo con el filtro de proyecto.
         $g1 = $this->totales('gastos', ['proyecto' => $p1->id]);
         $this->assertSame(['350.00', '44500.50', '140.00', '44990.50'], [$g1['Mano de obra interna'], $g1['Contratación externa'], $g1['Materiales'], $g1['Costo de operación']]);
-        $this->assertSame('350.00', $this->totales('gastos', ['proyecto' => $p1->id, 'ejecucion' => 'interna'])['Costo de operación'], 'Interno = mano de obra (los materiales no son ni internos ni externos).');
+        $this->assertSame('490.00', $this->totales('gastos', ['proyecto' => $p1->id, 'ejecucion' => 'interna'])['Costo de operación'], 'Interno = mano de obra + materiales.');
         $this->assertSame('44500.50', $this->totales('gastos', ['proyecto' => $p1->id, 'ejecucion' => 'externa'])['Costo de operación']);
         $this->assertSame('87000.00', $this->totales('gastos', ['empresa' => $this->norte->id])['Costo de operación'], 'Norte: 32,000 en P1 + 55,000 en P2.');
         $this->assertSame('12500.50', $this->totales('gastos', ['empresa' => $this->sur->id])['Costo de operación']);
