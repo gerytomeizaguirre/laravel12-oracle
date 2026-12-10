@@ -259,6 +259,23 @@ class RecorridoTicketsTest extends TestCase
         $consulta = ['reporte' => 'tickets', 'desde' => '2026-03-01', 'hasta' => '2026-03-31'];
         $this->assertCount(4, $this->datosXlsx($this->leerXlsx($this->como($this->admin)->get(route('reportes.exportar', ['formato' => 'xlsx'] + $consulta))->assertOk()->getContent())));
         $this->assertStringContainsString($t4->codigo, $this->textoPdf($this->como($this->admin)->get(route('reportes.exportar', ['formato' => 'pdf'] + $consulta))->assertOk()->getContent()));
+        // Costo del correctivo por ticket (el vigente: en T4 no cuenta el cancelado) y su total; mismo dato en XLSX y PDF.
+        $this->assertSame(['5055.00', '1200.00', null, '80.00'], [$filas[$t1->codigo]['costo'], $filas[$t2->codigo]['costo'], $filas[$t3->codigo]['costo'], $filas[$t4->codigo]['costo']]);
+        $this->assertSame('6335.00', $t['Costo de los correctivos']);
+        $this->assertSame('6255.00', $this->totales('tickets', ['estado' => 'resuelto'])['Costo de los correctivos']);
+        $this->assertSame('5135.00', $this->totales('tickets', ['activo' => $this->ups->id])['Costo de los correctivos']);
+        $this->assertSame('0.00', $this->totales('tickets', ['infraestructura' => $this->planta->id])['Costo de los correctivos']);
+        $this->assertSame('6335.00', $this->totales('tickets', [], $this->sara)['Costo de los correctivos'], 'La Supervisora ve los importes de su alcance.');
+        $hojasT = $this->leerXlsx($this->como($this->admin)->get(route('reportes.exportar', ['formato' => 'xlsx'] + $consulta))->assertOk()->getContent());
+        $colCosto = array_search('Costo del correctivo', $this->encabezadosXlsx($hojasT), true);
+        $this->assertNotFalse($colCosto);
+        $this->assertEqualsWithDelta(6335.0, array_sum(array_map(fn ($f) => (float) $f[$colCosto], $this->datosXlsx($hojasT))), 0.001);
+        $this->assertStringContainsString('Costo del correctivo', $this->textoPdf($this->como($this->admin)->get(route('reportes.exportar', ['formato' => 'pdf'] + $consulta))->assertOk()->getContent()));
+        // El operador consulta sus tickets sin importes.
+        $ana = $this->como($this->ana)->get(route('reportes.index', $consulta))->assertOk();
+        $this->assertArrayNotHasKey('Costo de los correctivos', collect($ana->viewData('totales'))->keyBy('etiqueta')->all());
+        $this->assertArrayNotHasKey('costo', $this->filas('tickets', [], $this->ana)[0]);
+        $ana->assertDontSee('Costo de los correctivos')->assertDontSee('>Costo del correctivo<', false);
         // Alcance: el supervisor ajeno no ve ninguno; cada operador ve los de sus infraestructuras.
         $this->assertSame([], $this->filas('tickets', [], $this->ajeno));
         $this->assertNotContains($t3->codigo, array_column($this->filas('tickets', [], $this->ana), 'codigo'));

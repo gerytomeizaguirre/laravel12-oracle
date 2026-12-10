@@ -6,6 +6,9 @@ use App\Enums\EstadoTicket;
 use App\Enums\TipoTicket;
 use App\Models\Ticket;
 use App\Models\User;
+use App\Queries\Contabilidad\CostosOperacion;
+use App\Queries\Contabilidad\FiltrosCosto;
+use App\Support\Contabilidad\AlcanceCostos;
 use App\Support\Reportes\Columna;
 use App\Support\Reportes\FiltrosReporte;
 use App\Support\Reportes\Formato;
@@ -16,6 +19,7 @@ use Illuminate\Support\Collection;
 /**
  * R4 (RF-094): tickets visibles (alcance de M7). No incluye descripción, seguimientos ni evidencias, ni una columna de
  * incumplimiento de SLA: no existe SLA aprobado (D-03). La orden derivada solo se identifica si el usuario puede verla.
+ * Quien ve importes (Administrador y Supervisor) tiene además el costo del correctivo de cada ticket y su total.
  */
 class ReporteTickets extends ReporteConsulta
 {
@@ -69,6 +73,7 @@ class ReporteTickets extends ReporteConsulta
             new Columna('prioridad', 'Prioridad', 'texto', 12), new Columna('estado', 'Estado', 'texto', 20), new Columna('infraestructura', 'Infraestructura', 'texto', 18),
             new Columna('responsable', 'Responsable', 'texto', 20), new Columna('recibido', 'Recibido', 'fecha_hora', 16),
             new Columna('cerrado', 'Cerrado', 'fecha_hora', 16), new Columna('orden', 'Mantenimiento correctivo', 'codigo', 18),
+            ...(AlcanceCostos::veAlgo($actor) ? [new Columna('costo', 'Costo del correctivo', 'moneda', 14)] : []),
         ];
     }
 
@@ -77,6 +82,7 @@ class ReporteTickets extends ReporteConsulta
         return [
             'No se calcula incumplimiento de SLA: SIGO no tiene un SLA aprobado (D-03). La prioridad es la asignada al clasificar.',
             'La descripción, los seguimientos y las evidencias no se exportan. Una orden derivada fuera de tu alcance figura como «Fuera de tu alcance».',
+            'Importes (solo Administrador y Supervisor): el costo de cada ticket es la mano de obra (horas × tarifa) + empresas externas + materiales + otros gastos registrados en el mantenimiento correctivo vigente del ticket, desde su inicio. Un ticket sin correctivo no tiene costo.',
         ];
     }
 
@@ -95,10 +101,15 @@ class ReporteTickets extends ReporteConsulta
 
     protected function transformar(User $actor, Collection $modelos): array
     {
-        $modelos->load(['infraestructura:id,codigo,nombre', 'responsable:id,name', 'mantenimiento:id,codigo']);
+        $modelos->load(['infraestructura:id,codigo,nombre', 'responsable:id,name', 'mantenimiento' => fn ($q) => $q->withTrashed()->with('activo:id,infraestructura_id')]);
+        $conCosto = AlcanceCostos::veAlgo($actor);
+        $costos = $conCosto ? $this->costos($actor, $modelos->pluck('mantenimiento_id')->filter()->all()) : collect();
 
-        return $modelos->map(function (Ticket $t) {
-            return [
+        return $modelos->map(function (Ticket $t) use ($actor, $conCosto, $costos) {
+            $costo = $conCosto && $t->mantenimiento && AlcanceCostos::veMantenimiento($actor, $t->mantenimiento)
+                ? self::decimal((int) ($costos[$t->mantenimiento_id] ?? 0)) : null;
+
+            return ($conCosto ? ['costo' => $costo] : []) + [
                 'codigo' => $t->codigo, 'titulo' => $t->titulo, 'tipo' => $t->tipo->etiqueta(),
                 'prioridad' => $t->prioridad?->etiqueta() ?? 'Sin clasificar', 'estado' => $t->estado->etiqueta(),
                 'infraestructura' => $t->infraestructura?->nombre, 'responsable' => $t->responsable?->name ?? 'Sin asignar',
@@ -119,6 +130,32 @@ class ReporteTickets extends ReporteConsulta
             ...$this->totalesPorEstado($consulta, $this->estados(), 'tickets.estado'),
             self::total('Abiertos (sin resolver ni descartar)', (clone $consulta)->reorder()->whereNotIn('tickets.estado', [EstadoTicket::Resuelto->value, EstadoTicket::Descartado->value])->count()),
             self::total('Con mantenimiento correctivo', (clone $consulta)->reorder()->whereNotNull('tickets.mantenimiento_id')->count()),
+            ...(AlcanceCostos::veAlgo($actor) ? [self::total('Costo de los correctivos', self::decimal((int) $this->costos($actor,
+                (clone $consulta)->reorder()->whereNotNull('tickets.mantenimiento_id')->pluck('tickets.mantenimiento_id')->all())->sum()), 'moneda',
+                (string) config('moneda.predeterminada', 'GTQ'))] : []),
         ];
+    }
+
+    /**
+     * Costo operativo por mantenimiento (centavos) de los correctivos indicados, con el alcance de costos del usuario.
+     *
+     * @param  list<int|string>  $mantenimientos
+     * @return Collection<int, int>
+     */
+    private function costos(User $actor, array $mantenimientos): Collection
+    {
+        $ids = array_map('intval', $mantenimientos);
+        if ($ids === []) {
+            return collect();
+        }
+
+        return app(CostosOperacion::class)->lineas($actor, new FiltrosCosto)
+            ->filter(fn (array $l) => in_array((int) $l['mantenimiento_id'], $ids, true) && in_array($l['concepto'], FiltrosCosto::OPERATIVOS, true))
+            ->groupBy('mantenimiento_id')->map(fn (Collection $g) => (int) $g->sum('centavos'));
+    }
+
+    private static function decimal(int $centavos): string
+    {
+        return number_format($centavos / 100, 2, '.', '');
     }
 }
