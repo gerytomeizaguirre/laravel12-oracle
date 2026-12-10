@@ -260,20 +260,6 @@ document.querySelectorAll('form[data-aplicacion]').forEach((form) => {
     aplicar();
 });
 
-// Sueldos: por día se muestra una sola fecha; por semana o mes, el rango desde–hasta (los campos ocultos no se envían).
-document.querySelectorAll('form[data-periodo-sueldos]').forEach((form) => {
-    const aplicar = () => {
-        const tipo = form.querySelector('input[name="agrupacion"]:checked')?.value === 'dia' ? 'dia' : 'rango';
-        form.querySelectorAll('[data-campo-periodo]').forEach((bloque) => {
-            const visible = bloque.dataset.campoPeriodo === tipo;
-            bloque.hidden = !visible;
-            bloque.querySelectorAll('input').forEach((campo) => { campo.disabled = !visible; });
-        });
-    };
-    form.querySelectorAll('input[name="agrupacion"]').forEach((radio) => radio.addEventListener('change', aplicar));
-    aplicar();
-});
-
 // Plantilla: secciones de periodicidad según el tipo, detalle de evidencia y filas de criterios.
 // El servidor anula los campos que no corresponden al tipo elegido.
 document.querySelectorAll('[data-periodicidad]').forEach((grupo) => {

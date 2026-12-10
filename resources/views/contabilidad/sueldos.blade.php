@@ -10,28 +10,25 @@
         <div class="flex flex-wrap items-end justify-between gap-3">
             <div><h2 id="sueldos-titulo" class="text-lg font-semibold">Por persona</h2>
                 @php($porDia = $periodo['agrupacion'] === 'dia')
-                <p class="text-sm text-slate-500">@if($porDia)Día {{ \Carbon\CarbonImmutable::parse($periodo['desde'])->locale('es')->isoFormat('dddd D [de] MMMM [de] YYYY') }}.@else Del {{ \Carbon\CarbonImmutable::parse($periodo['desde'])->format('d/m/Y') }} al {{ \Carbon\CarbonImmutable::parse($periodo['hasta'])->format('d/m/Y') }}.@endif</p></div>
-            {{-- Por día se elige una sola fecha; por semana o mes, el rango desde–hasta. Los campos ocultos se desactivan para no enviarse. --}}
+                @php($inicio = \Carbon\CarbonImmutable::parse($periodo['desde'])->locale('es'))
+                @php($fin = \Carbon\CarbonImmutable::parse($periodo['hasta'])->locale('es'))
+                <p class="text-sm text-slate-500" data-periodo-actual>{{ match ($periodo['agrupacion']) {
+                    'dia' => 'Hoy, '.$inicio->isoFormat('dddd D [de] MMMM [de] YYYY').'.',
+                    'semana' => 'Esta semana: del lunes '.$inicio->isoFormat('D [de] MMMM').' al domingo '.$fin->isoFormat('D [de] MMMM [de] YYYY').'.',
+                    default => 'Este mes: '.$inicio->isoFormat('MMMM [de] YYYY').' (del '.$inicio->format('d/m').' al '.$fin->format('d/m').').',
+                } }}</p></div>
+            {{-- Solo Día (hoy), Semana (esta semana) o Mes (este mes): cada botón calcula al pulsarlo; no se eligen fechas. --}}
             <form method="GET" action="{{ route('contabilidad.sueldos') }}" class="flex flex-wrap items-end gap-2" data-periodo-sueldos>
-                @foreach($filtros->consulta() as $k => $valor)@continue(in_array($k, ['desde', 'hasta'], true))<input type="hidden" name="{{ $k }}" value="{{ $valor }}">@endforeach
-                <fieldset class="flex overflow-hidden rounded-lg border border-slate-300 text-sm"><legend class="sr-only">Agrupar por</legend>
+                @foreach($filtros->consulta() as $k => $valor)<input type="hidden" name="{{ $k }}" value="{{ $valor }}">@endforeach
+                <div class="flex overflow-hidden rounded-lg border border-slate-300 text-sm" role="group" aria-label="Período">
                     @foreach(App\Queries\Contabilidad\PanelCostos::AGRUPACIONES as $valor => $etiqueta)
-                        <label class="cursor-pointer px-3 py-1.5 has-checked:bg-blue-700 has-checked:text-white"><input type="radio" name="agrupacion" value="{{ $valor }}" class="sr-only" @checked($periodo['agrupacion'] === $valor)>{{ $etiqueta }}</label>
-                    @endforeach</fieldset>
-                @php($mesDelDia = \Carbon\CarbonImmutable::parse($periodo['desde']))
-                <div data-campo-periodo="dia" @if(! $porDia) hidden @endif><label for="s-fecha" class="block text-xs font-medium text-slate-600">Día</label>
-                    <input id="s-fecha" type="date" name="fecha" value="{{ $porDia ? $periodo['desde'] : $periodo['hasta'] }}" class="campo py-1.5" @disabled(! $porDia)></div>
-                <div data-campo-periodo="rango" @if($porDia) hidden @endif><label for="s-desde" class="block text-xs font-medium text-slate-600">Desde</label>
-                    <input id="s-desde" type="date" name="desde" value="{{ $porDia ? $mesDelDia->startOfMonth()->toDateString() : $periodo['desde'] }}" class="campo py-1.5" @disabled($porDia)></div>
-                <div data-campo-periodo="rango" @if($porDia) hidden @endif><label for="s-hasta" class="block text-xs font-medium text-slate-600">Hasta</label>
-                    <input id="s-hasta" type="date" name="hasta" value="{{ $porDia ? $mesDelDia->endOfMonth()->toDateString() : $periodo['hasta'] }}" class="campo py-1.5" @disabled($porDia)></div>
-                <button class="boton-secundario" type="submit">Ver</button>
+                        <button type="submit" name="agrupacion" value="{{ $valor }}" aria-pressed="{{ $periodo['agrupacion'] === $valor ? 'true' : 'false' }}"
+                            class="px-3 py-1.5 {{ $periodo['agrupacion'] === $valor ? 'bg-blue-700 text-white' : 'hover:bg-slate-100' }}">{{ $etiqueta }}</button>
+                    @endforeach
+                </div>
                 <a class="boton-secundario" href="{{ $descarga }}" data-descargar-sueldos><x-icono nombre="descargar" />XLSX</a>
             </form>
         </div>
-        @if($avisoAgrupacion = App\Queries\Contabilidad\PanelCostos::avisoAgrupacion(request(), $periodo))
-            <p class="mt-3 rounded-lg bg-amber-50 p-2 text-sm text-amber-800" role="status" data-aviso-agrupacion>{{ $avisoAgrupacion }}</p>
-        @endif
         {{-- C-7: sueldo del período (jornada completa) frente al tiempo aplicado; C-8: horas extra aprobadas. --}}
         @if($porDia)
             <p class="mt-2 text-xs text-slate-500" data-sueldo-dia>{{ $diasLaborales > 0
@@ -101,7 +98,7 @@
             </table></div>
 
             @unless($porDia)
-            <h3 class="mt-6 text-sm font-semibold">Por {{ mb_strtolower(App\Queries\Contabilidad\PanelCostos::AGRUPACIONES[$periodo['agrupacion']]) }}</h3>
+            <h3 class="mt-6 text-sm font-semibold">Por día</h3>
             <div class="mt-2 max-h-80 overflow-auto"><table class="tabla">
                 <thead class="text-xs uppercase text-slate-500"><tr><th scope="col" class="py-2">Período</th><th scope="col" class="text-right">Sueldos</th></tr></thead>
                 <tbody>@foreach($periodos as $x)@continue($x['conceptos']['mano_obra'] === 0)

@@ -89,7 +89,8 @@ class ContabilidadController extends Controller
             // C-7: sueldo del período, tiempo aplicado, no asignado, utilización y horas extra por persona.
             'resumenSueldos' => $resumen, 'totalesSueldos' => ResumenSueldos::totales($resumen), 'totalesGrupo' => ResumenSueldos::totalesPorGrupo($resumen),
             'diasLaborales' => Jornada::diasLaborales($p['desde'], $p['hasta']),
-            'periodos' => CostosOperacion::porPeriodo($lineas, $p['agrupacion'], $p['desde'], $p['hasta']),
+            // Desglose por día dentro de la semana o el mes (por día no hace falta).
+            'periodos' => CostosOperacion::porPeriodo($lineas, 'dia', $p['desde'], $p['hasta']),
             'resumen' => CostosOperacion::resumen($lineas),
             'descarga' => route('contabilidad.descargar', ['vista' => 'sueldos'] + $filtros->consulta() + $p),
         ]);
@@ -167,21 +168,22 @@ class ContabilidadController extends Controller
     }
 
     /**
-     * Período de Sueldos. Por día se elige una sola fecha («fecha»; por defecto, hoy) y se muestra lo que se paga ese día;
-     * por semana o mes se usa el rango «desde»–«hasta» como en el resto de Contabilidad.
+     * Período de Sueldos: solo Día (hoy), Semana (lunes a domingo de esta semana) o Mes (el mes en curso). No se eligen
+     * fechas: el cálculo es siempre el del período actual.
      *
      * @return array{agrupacion: string, desde: string, hasta: string}
      */
     private static function periodoSueldos(Request $request): array
     {
-        if ($request->query('agrupacion') !== 'dia') {
-            return PanelCostos::periodo($request, 'mes');
-        }
-        $valida = fn ($v) => is_string($v) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $v) === 1
-            && checkdate((int) substr($v, 5, 2), (int) substr($v, 8, 2), (int) substr($v, 0, 4)) ? $v : null;
-        $fecha = $valida($request->query('fecha')) ?? $valida($request->query('desde')) ?? CarbonImmutable::now(Zona::ZONA)->toDateString();
+        $agrupacion = array_key_exists((string) $request->query('agrupacion'), PanelCostos::AGRUPACIONES) ? (string) $request->query('agrupacion') : 'mes';
+        $hoy = CarbonImmutable::now(Zona::ZONA);
+        [$desde, $hasta] = match ($agrupacion) {
+            'dia' => [$hoy, $hoy],
+            'semana' => [$hoy->startOfWeek(CarbonImmutable::MONDAY), $hoy->endOfWeek(CarbonImmutable::SUNDAY)],
+            default => [$hoy->startOfMonth(), $hoy->endOfMonth()],
+        };
 
-        return ['agrupacion' => 'dia', 'desde' => $fecha, 'hasta' => $fecha];
+        return ['agrupacion' => $agrupacion, 'desde' => $desde->toDateString(), 'hasta' => $hasta->toDateString()];
     }
 
     /** @return array{desde: string, hasta: string, estado: ?string} */
