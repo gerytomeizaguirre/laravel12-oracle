@@ -14,4 +14,6 @@ Route::middleware('can:finanzas.ver')->controller(ContabilidadController::class)
     Route::get('/horas-extra/descargar/{formato}', 'descargarHorasExtra')->whereIn('formato', ['xlsx', 'pdf'])->name('horas-extra.descargar');
     Route::patch('/horas-extra/{horas}', 'decidirHorasExtra')->whereNumber('horas')->name('horas-extra.decidir');
     Route::get('/descargar/{vista}', 'descargar')->whereIn('vista', ['resumen', 'sueldos', 'comparacion'])->name('descargar');
+    // Sueldos también en PDF (mismas filas que el XLSX).
+    Route::get('/descargar/sueldos/pdf', 'descargarSueldosPdf')->name('descargar-sueldos-pdf');
 });

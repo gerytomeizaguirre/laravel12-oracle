@@ -94,6 +94,7 @@ class ContabilidadController extends Controller
             'periodos' => CostosOperacion::porPeriodo($lineas, $p['agrupacion'] === 'anio' ? 'mes' : 'dia', $p['desde'], $p['hasta']),
             'resumen' => CostosOperacion::resumen($lineas),
             'descarga' => route('contabilidad.descargar', ['vista' => 'sueldos'] + $filtros->consulta() + $p),
+            'descargaPdf' => route('contabilidad.descargar-sueldos-pdf', $filtros->consulta() + ['agrupacion' => $p['agrupacion']]),
         ]);
     }
 
@@ -148,13 +149,20 @@ class ContabilidadController extends Controller
         if ($formato === 'xlsx') {
             return HojaXlsx::descargar($nombre.'.xlsx', $titulo, $columnas, [...$filas->all(), $total]);
         }
-        $contenido = DirectorioTemporal::usar(function (string $directorio) use ($titulo, $columnas, $filas, $total) {
+
+        return self::pdf($nombre.'.pdf', $titulo[0], view('contabilidad.horas-extra-pdf', ['titulo' => $titulo, 'columnas' => $columnas, 'filas' => $filas, 'total' => $total])->render());
+    }
+
+    /** PDF horizontal A4 (DejaVu Sans, sin recursos remotos ni scripts) generado en un directorio temporal que se borra siempre. */
+    private static function pdf(string $archivo, string $titulo, string $html): Response
+    {
+        $contenido = DirectorioTemporal::usar(function (string $directorio) use ($titulo, $html) {
             $opciones = (new Options)->setIsRemoteEnabled(false)->setIsJavascriptEnabled(false)->setIsPhpEnabled(false)
                 ->setDefaultFont('DejaVu Sans')->setTempDir($directorio)->setFontCache($directorio);
             $pdf = new Dompdf($opciones);
-            $pdf->loadHtml(view('contabilidad.horas-extra-pdf', ['titulo' => $titulo, 'columnas' => $columnas, 'filas' => $filas, 'total' => $total])->render(), 'UTF-8');
+            $pdf->loadHtml($html, 'UTF-8');
             $pdf->setPaper('A4', 'landscape');
-            $pdf->addInfo('Title', $titulo[0]);
+            $pdf->addInfo('Title', $titulo);
             $pdf->addInfo('Creator', 'SIGO');
             $pdf->render();
             $lienzo = $pdf->getCanvas();
@@ -164,7 +172,7 @@ class ContabilidadController extends Controller
             return (string) $pdf->output();
         });
 
-        return response($contenido, 200, ['Content-Type' => 'application/pdf', 'Content-Disposition' => 'attachment; filename="'.$nombre.'.pdf"',
+        return response($contenido, 200, ['Content-Type' => 'application/pdf', 'Content-Disposition' => 'attachment; filename="'.$archivo.'"',
             'Cache-Control' => 'no-store, private']);
     }
 
@@ -223,12 +231,7 @@ class ContabilidadController extends Controller
         [$filtros] = $this->filtros($request);
         $p = $vista === 'sueldos' ? self::periodoSueldos($request) : PanelCostos::periodo($request, 'mes');
         $lineas = $this->costos->lineas($request->user(), $filtros->con(['desde' => $p['desde'], 'hasta' => $p['hasta']]));
-        $titulo = [($vista === 'sueldos' ? 'SIGO · Gasto en sueldos' : 'SIGO · Costos de operación')
-            .($p['desde'] === $p['hasta'] ? ' del día '.$p['desde'] : ' del '.$p['desde'].' al '.$p['hasta']),
-            'Generado el '.now(Zona::ZONA)->format('d/m/Y H:i').' por '.$request->user()->name.'. Importes en '.Dinero::simbolo((string) config('moneda.predeterminada', 'GTQ')).'.'];
-        if ($filtros->proyectoId !== null && ($proyecto = ProyectoInfraestructura::query()->find($filtros->proyectoId, ['id', 'codigo', 'nombre']))) {
-            $titulo[0] .= ' · Proyecto '.trim($proyecto->codigo.' '.$proyecto->nombre);
-        }
+        $titulo = self::tituloDescarga($request, $vista, $p, $filtros);
 
         if ($vista === 'comparacion') {
             $grupos = app(ComparacionEjecucion::class)->porTipoActivo($request->user(), $filtros);
@@ -244,33 +247,9 @@ class ContabilidadController extends Controller
                     $c['interna']['correctivos'] ?? null, $c['externa']['correctivos'] ?? null, $c['ahorro_anual'], $c['conclusion']])->values()->all());
         }
         if ($vista === 'sueldos') {
-            $resumen = app(ResumenSueldos::class)->para($request->user(), $filtros->con(['desde' => $p['desde'], 'hasta' => $p['hasta']]));
-            $t = ResumenSueldos::totales($resumen);
-            $fila = fn (array $f) => [$f['nombre'], $f['rol'], $f['tarifa'] !== null ? Importe::de($f['tarifa']).'/h' : 'Sin tarifa', $f['sueldo_periodo'],
-                $f['horas_aplicadas'], $f['costo_aplicado'], $f['grupo'] === ResumenSueldos::OPERATIVO ? $f['horas_no_asignadas'] : null,
-                $f['grupo'] === ResumenSueldos::OPERATIVO ? $f['costo_no_asignado'] : null, $f['utilizacion'], $f['costo_estructura'] ?: null, $f['horas_extra'],
-                $f['costo_extra'], $f['total_pagado']];
-            $filas = [];
-            foreach (ResumenSueldos::totalesPorGrupo($resumen) as $grupo => $tg) {
-                $delGrupo = $resumen->where('grupo', $grupo);
-                if ($delGrupo->isEmpty()) {
-                    continue;
-                }
-                $filas[] = [ResumenSueldos::GRUPOS[$grupo], '', '', null, null, null, null, null, null, null, null, null, null];
-                foreach ($delGrupo as $f) {
-                    $filas[] = $fila($f);
-                }
-                $filas[] = ['Subtotal '.mb_strtolower(ResumenSueldos::GRUPOS[$grupo]), '', '', $tg['sueldo_periodo'], $tg['horas_aplicadas'], $tg['costo_aplicado'],
-                    $grupo === ResumenSueldos::OPERATIVO ? $tg['horas_no_asignadas'] : null, $grupo === ResumenSueldos::OPERATIVO ? $tg['costo_no_asignado'] : null,
-                    $tg['utilizacion'], $tg['costo_estructura'] ?: null, $tg['horas_extra'], $tg['costo_extra'], $tg['total_pagado']];
-            }
-            $filas[] = ['Total', '', '', $t['sueldo_periodo'], $t['horas_aplicadas'], $t['costo_aplicado'], $t['horas_no_asignadas'], $t['costo_no_asignado'],
-                $t['utilizacion'], $t['costo_estructura'] ?: null, $t['horas_extra'], $t['costo_extra'], $t['total_pagado']];
+            [$columnas, $filas] = $this->tablaSueldos($request, $filtros, $p);
 
-            return HojaXlsx::descargar('sueldos-'.$p['desde'].'-'.$p['hasta'].'.xlsx', $titulo,
-                [['Persona', 'texto'], ['Rol', 'texto'], ['Tarifa por hora', 'texto'], ['Sueldo del período', 'moneda'], ['Horas aplicadas', 'horas'],
-                    ['Costo aplicado', 'moneda'], ['Horas no asignadas', 'horas'], ['Costo no asignado', 'moneda'], ['Utilización (%)', 'porcentaje'],
-                    ['Costo de estructura (indirecto)', 'moneda'], ['Horas extra aprobadas', 'horas'], ['Costo horas extra', 'moneda'], ['Total pagado', 'moneda']], $filas);
+            return HojaXlsx::descargar('sueldos-'.$p['desde'].'-'.$p['hasta'].'.xlsx', $titulo, $columnas, $filas);
         }
         $periodos = CostosOperacion::porPeriodo($lineas, $p['agrupacion'], $p['desde'], $p['hasta']);
         $filas = array_map(fn ($x) => [$x['etiqueta'], $x['conceptos']['mano_obra'], $x['conceptos']['contratacion'], $x['conceptos']['materiales'],
@@ -293,6 +272,69 @@ class ContabilidadController extends Controller
         return HojaXlsx::descargar('costos-'.$p['desde'].'-'.$p['hasta'].'.xlsx', $titulo,
             [['Período', 'texto'], ['Mano de obra interna', 'moneda'], ['Contratación externa', 'moneda'], ['Materiales', 'moneda'],
                 ['Otros costos', 'moneda'], ['Costo de operación', 'moneda'], ['Compras pagadas', 'moneda']], $filas);
+    }
+
+    /** Sueldos en PDF: mismo período (botón Día, Semana, Mes o Año), filtros, alcance y filas que el XLSX. */
+    public function descargarSueldosPdf(Request $request): Response
+    {
+        [$filtros] = $this->filtros($request);
+        $p = self::periodoSueldos($request);
+        $titulo = self::tituloDescarga($request, 'sueldos', $p, $filtros);
+        $titulo[] = 'Jornada de '.Jornada::horasDiarias().' h × '.Jornada::diasLaborales($p['desde'], $p['hasta']).' días laborales. Sueldo del período = jornada × tarifa por hora; total pagado = sueldo + horas extra aprobadas.';
+        [$columnas, $filas] = $this->tablaSueldos($request, $filtros, $p);
+
+        return self::pdf('sueldos-'.$p['desde'].'-'.$p['hasta'].'.pdf', $titulo[0], view('contabilidad.tabla-pdf', ['titulo' => $titulo, 'columnas' => $columnas,
+            'filas' => $filas, 'vacio' => 'No hay personal con tarifa ni tiempo registrado en este período.'])->render());
+    }
+
+    /** @return list<string> título (con período y proyecto, si lo hay) y línea de generación */
+    private static function tituloDescarga(Request $request, string $vista, array $p, FiltrosCosto $filtros): array
+    {
+        $titulo = [($vista === 'sueldos' ? 'SIGO · Gasto en sueldos' : 'SIGO · Costos de operación')
+            .($p['desde'] === $p['hasta'] ? ' del día '.$p['desde'] : ' del '.$p['desde'].' al '.$p['hasta']),
+            'Generado el '.now(Zona::ZONA)->format('d/m/Y H:i').' por '.$request->user()->name.'. Importes en '.Dinero::simbolo((string) config('moneda.predeterminada', 'GTQ')).'.'];
+        if ($filtros->proyectoId !== null && ($proyecto = ProyectoInfraestructura::query()->find($filtros->proyectoId, ['id', 'codigo', 'nombre']))) {
+            $titulo[0] .= ' · Proyecto '.trim($proyecto->codigo.' '.$proyecto->nombre);
+        }
+
+        return $titulo;
+    }
+
+    /**
+     * Tabla de Sueldos (XLSX y PDF): por grupo, cada persona, subtotal del grupo y total. Importes en centavos.
+     *
+     * @return array{0: list<array{0: string, 1: string}>, 1: list<list<mixed>>}
+     */
+    private function tablaSueldos(Request $request, FiltrosCosto $filtros, array $p): array
+    {
+        $resumen = app(ResumenSueldos::class)->para($request->user(), $filtros->con(['desde' => $p['desde'], 'hasta' => $p['hasta']]));
+        $t = ResumenSueldos::totales($resumen);
+        $fila = fn (array $f) => [$f['nombre'], $f['rol'], $f['tarifa'] !== null ? Importe::de($f['tarifa']).'/h' : 'Sin tarifa', $f['sueldo_periodo'],
+            $f['horas_aplicadas'], $f['costo_aplicado'], $f['grupo'] === ResumenSueldos::OPERATIVO ? $f['horas_no_asignadas'] : null,
+            $f['grupo'] === ResumenSueldos::OPERATIVO ? $f['costo_no_asignado'] : null, $f['utilizacion'], $f['costo_estructura'] ?: null, $f['horas_extra'],
+            $f['costo_extra'], $f['total_pagado']];
+        $filas = [];
+        foreach (ResumenSueldos::totalesPorGrupo($resumen) as $grupo => $tg) {
+            $delGrupo = $resumen->where('grupo', $grupo);
+            if ($delGrupo->isEmpty()) {
+                continue;
+            }
+            $filas[] = [ResumenSueldos::GRUPOS[$grupo], '', '', null, null, null, null, null, null, null, null, null, null];
+            foreach ($delGrupo as $f) {
+                $filas[] = $fila($f);
+            }
+            $filas[] = ['Subtotal '.mb_strtolower(ResumenSueldos::GRUPOS[$grupo]), '', '', $tg['sueldo_periodo'], $tg['horas_aplicadas'], $tg['costo_aplicado'],
+                $grupo === ResumenSueldos::OPERATIVO ? $tg['horas_no_asignadas'] : null, $grupo === ResumenSueldos::OPERATIVO ? $tg['costo_no_asignado'] : null,
+                $tg['utilizacion'], $tg['costo_estructura'] ?: null, $tg['horas_extra'], $tg['costo_extra'], $tg['total_pagado']];
+        }
+        if ($filas !== []) {
+            $filas[] = ['Total', '', '', $t['sueldo_periodo'], $t['horas_aplicadas'], $t['costo_aplicado'], $t['horas_no_asignadas'], $t['costo_no_asignado'],
+                $t['utilizacion'], $t['costo_estructura'] ?: null, $t['horas_extra'], $t['costo_extra'], $t['total_pagado']];
+        }
+
+        return [[['Persona', 'texto'], ['Rol', 'texto'], ['Tarifa por hora', 'texto'], ['Sueldo del período', 'moneda'], ['Horas aplicadas', 'horas'],
+            ['Costo aplicado', 'moneda'], ['Horas no asignadas', 'horas'], ['Costo no asignado', 'moneda'], ['Utilización (%)', 'porcentaje'],
+            ['Costo de estructura (indirecto)', 'moneda'], ['Horas extra aprobadas', 'horas'], ['Costo horas extra', 'moneda'], ['Total pagado', 'moneda']], $filas];
     }
 
     /**

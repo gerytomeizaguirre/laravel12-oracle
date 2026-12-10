@@ -28,6 +28,7 @@
                     @endforeach
                 </div>
                 <a class="boton-secundario" href="{{ $descarga }}" data-descargar-sueldos><x-icono nombre="descargar" />XLSX</a>
+                <a class="boton-secundario" href="{{ $descargaPdf }}" data-descargar-sueldos-pdf><x-icono nombre="descargar" />PDF</a>
             </form>
         </div>
         {{-- C-7: sueldo del período (jornada completa) frente al tiempo aplicado; C-8: horas extra aprobadas. --}}

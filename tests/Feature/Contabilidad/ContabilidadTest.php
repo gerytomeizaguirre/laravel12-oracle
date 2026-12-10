@@ -143,6 +143,28 @@ class ContabilidadTest extends TestCase
         $this->assertSame(0, $sabado->viewData('totalesSueldos')['sueldo_periodo']);
     }
 
+    /** Sueldos en PDF: mismo período del botón, mismo alcance y filas que el XLSX; el Operador no lo descarga. */
+    public function test_sueldos_en_pdf_con_el_periodo_del_boton(): void
+    {
+        $this->ejecucion('3.5', null);
+        $r = $this->actingAs($this->supervisor)->get(route('contabilidad.sueldos', ['agrupacion' => 'semana']))->assertOk()->assertSee('data-descargar-sueldos-pdf', false);
+        $this->assertStringContainsString('agrupacion=semana', $r->viewData('descargaPdf'));
+
+        $pdf = $this->get($r->viewData('descargaPdf'))->assertOk()->assertHeader('Content-Type', 'application/pdf');
+        $this->assertStringStartsWith('%PDF', $pdf->getContent());
+        $this->assertStringContainsString('sueldos-2026-03-02-2026-03-08.pdf', (string) $pdf->headers->get('Content-Disposition'));
+        $this->assertStringNotContainsString('/JavaScript', $pdf->getContent());
+
+        // El HTML del PDF lleva las mismas filas que el XLSX (grupo, persona, subtotal y total).
+        $html = view('contabilidad.tabla-pdf', ['titulo' => ['T', 'G'], 'columnas' => [['Persona', 'texto'], ['Total pagado', 'moneda']],
+            'filas' => [['Personal operativo', null], ['Juan Pérez', 96000], ['Total', 96000]]])->render();
+        $this->assertStringContainsString('<tr class="grupo"><td colspan="2">Personal operativo</td></tr>', $html);
+        $this->assertStringContainsString('Q 960.00', $html);
+        $this->assertStringContainsString('class="total"', $html);
+
+        $this->actingAs($this->juan)->get(route('contabilidad.descargar-sueldos-pdf'))->assertForbidden();
+    }
+
     /** Resumen de costos: un período largo con «Día» no se recorta; pasa a semana o mes y avisa. */
     public function test_periodo_largo_con_agrupacion_dia_no_pierde_datos(): void
     {
