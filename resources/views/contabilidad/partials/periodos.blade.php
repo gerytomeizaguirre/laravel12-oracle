@@ -24,6 +24,9 @@
             @isset($descarga)<a class="boton-secundario" href="{{ $descarga }}" data-descargar-costos><x-icono nombre="descargar" />XLSX</a>@endisset
         </form>
     </div>
+    @if($avisoAgrupacion = App\Queries\Contabilidad\PanelCostos::avisoAgrupacion(request(), $panel))
+        <p class="mt-3 rounded-lg bg-amber-50 p-2 text-sm text-amber-800" role="status" data-aviso-agrupacion>{{ $avisoAgrupacion }}</p>
+    @endif
 
     <dl class="mt-4 grid gap-3 sm:grid-cols-3 lg:grid-cols-6">
         @foreach(['mano_obra', 'contratacion', 'materiales', 'otros'] as $c)

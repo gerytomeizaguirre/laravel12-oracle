@@ -37,11 +37,34 @@ class PanelCostos
         if ($hasta->lt($desde)) {
             [$desde, $hasta] = [$hasta, $desde];
         }
+        // Un período largo no se recorta: se pasa a la agrupación más pequeña que lo abarque completo (día → semana → mes).
+        // Solo si ni por mes cabe (más de 10 años) se acorta el inicio.
+        foreach (array_keys(self::AGRUPACIONES) as $mayor) {
+            if ($desde->diffInDays($hasta) <= self::LIMITE_DIAS[$agrupacion]) {
+                break;
+            }
+            if (self::LIMITE_DIAS[$mayor] > self::LIMITE_DIAS[$agrupacion]) {
+                $agrupacion = $mayor;
+            }
+        }
         if ($desde->diffInDays($hasta) > self::LIMITE_DIAS[$agrupacion]) {
             $desde = $hasta->subDays(self::LIMITE_DIAS[$agrupacion]);
         }
 
         return ['agrupacion' => $agrupacion, 'desde' => $desde->toDateString(), 'hasta' => $hasta->toDateString()];
+    }
+
+    /** Aviso cuando la agrupación pedida no alcanza para el período elegido y se usó una mayor (null si no cambió). */
+    public static function avisoAgrupacion(Request $request, array $periodo): ?string
+    {
+        $pedida = (string) $request->query('agrupacion');
+        if (! array_key_exists($pedida, self::AGRUPACIONES) || $pedida === $periodo['agrupacion']) {
+            return null;
+        }
+
+        return 'La agrupación por '.mb_strtolower(self::AGRUPACIONES[$pedida]).' admite hasta '.(self::LIMITE_DIAS[$pedida] + 1)
+            .' días; para mostrar el período completo se agrupó por '
+            .mb_strtolower(self::AGRUPACIONES[$periodo['agrupacion']]).'.';
     }
 
     /**

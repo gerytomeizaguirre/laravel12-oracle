@@ -22,6 +22,9 @@
                 <a class="boton-secundario" href="{{ $descarga }}" data-descargar-sueldos><x-icono nombre="descargar" />XLSX</a>
             </form>
         </div>
+        @if($avisoAgrupacion = App\Queries\Contabilidad\PanelCostos::avisoAgrupacion(request(), $periodo))
+            <p class="mt-3 rounded-lg bg-amber-50 p-2 text-sm text-amber-800" role="status" data-aviso-agrupacion>{{ $avisoAgrupacion }}</p>
+        @endif
         {{-- C-7: sueldo del período (jornada completa) frente al tiempo aplicado; C-8: horas extra aprobadas. --}}
         <p class="mt-2 text-xs text-slate-500">Jornada de {{ App\Support\Contabilidad\Jornada::horasDiarias() }} h × {{ $diasLaborales }} días laborales. El costo de cada tarea sigue siendo solo sus horas × tarifa.</p>
         @if($resumenSueldos->isNotEmpty())

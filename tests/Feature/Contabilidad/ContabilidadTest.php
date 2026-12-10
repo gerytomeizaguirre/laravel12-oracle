@@ -108,6 +108,26 @@ class ContabilidadTest extends TestCase
         $this->actingAs($this->supervisor)->get(route('contabilidad.descargar', ['vista' => 'otra']))->assertNotFound();
     }
 
+    /** Un período largo con «Día» no se recorta: pasa a semana (o mes) y avisa; los datos de todo el año siguen contando. */
+    public function test_periodo_largo_con_agrupacion_dia_no_pierde_datos(): void
+    {
+        $this->ejecucion('3.5', null);   // 02/03/2026: Juan 3.5 h × Q 120 = Q 420
+        $anio = ['desde' => '2026-01-01', 'hasta' => '2026-12-31'];
+
+        $r = $this->actingAs($this->supervisor)->get(route('contabilidad.sueldos', ['agrupacion' => 'dia'] + $anio))->assertOk()
+            ->assertSee('data-aviso-agrupacion', false)->assertSee('se agrupó por semana');
+        $this->assertSame(['agrupacion' => 'semana'] + $anio, $r->viewData('periodo'));
+        $this->assertSame(42000, $r->viewData('resumen')['mano_obra']);
+
+        // Tres años no caben por semana: se agrupa por mes, también en el resumen.
+        $dos = ['desde' => '2024-01-01', 'hasta' => '2026-12-31'];
+        $r = $this->get(route('contabilidad.index', ['agrupacion' => 'dia'] + $dos))->assertOk()->assertSee('se agrupó por mes');
+        $this->assertSame(['mes', '2024-01-01'], [$r->viewData('panel')['agrupacion'], $r->viewData('panel')['desde']]);
+
+        // La agrupación que alcanza no muestra aviso.
+        $this->get(route('contabilidad.sueldos', ['agrupacion' => 'mes'] + $anio))->assertOk()->assertDontSee('data-aviso-agrupacion', false);
+    }
+
     public function test_comparacion_interno_vs_externo_con_historial(): void
     {
         // Interno: 2 h y 3 h de Juan (Q 240 y Q 360, promedio Q 300). Externo: Q 1,000 y Q 800 (promedio Q 900).
