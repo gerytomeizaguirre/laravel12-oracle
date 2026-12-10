@@ -8,7 +8,7 @@
     <div class="flex flex-wrap items-end justify-between gap-3">
         <div>
             <h2 id="costos-periodo-titulo" class="text-lg font-semibold">{{ $titulo ?? 'Costos' }}</h2>
-            <p class="text-sm text-slate-500">Mano de obra interna, contratación externa, materiales y otros costos. Las compras pagadas se muestran aparte.</p>
+            <p class="text-sm text-slate-500">Mano de obra interna, contratación externa, materiales y otros costos. Las compras recibidas (se registran al recibir la mercadería, estén o no pagadas) se muestran aparte.</p>
         </div>
         <form method="GET" action="{{ $accion }}#costos-periodo-titulo" class="flex flex-wrap items-end gap-2" data-filtro-costos>
             <fieldset class="flex overflow-hidden rounded-lg border border-slate-300 text-sm">
@@ -33,7 +33,7 @@
             <div class="rounded-lg bg-slate-50 p-3"><dt class="text-xs text-slate-500">{{ $conceptos[$c] }}</dt><dd class="font-semibold tabular-nums">{{ $I::formato($panel['resumen'][$c]) }}</dd></div>
         @endforeach
         <div class="rounded-lg bg-blue-50 p-3"><dt class="text-xs text-blue-800">Costo de operación</dt><dd class="font-bold tabular-nums text-blue-900" data-total-periodo>{{ $I::formato($panel['resumen']['operativo']) }}</dd></div>
-        <div class="rounded-lg bg-slate-50 p-3"><dt class="text-xs text-slate-500">Compras pagadas</dt><dd class="font-semibold tabular-nums">{{ $I::formato($panel['resumen']['compras']) }}</dd></div>
+        <div class="rounded-lg bg-slate-50 p-3"><dt class="text-xs text-slate-500">Compras recibidas</dt><dd class="font-semibold tabular-nums">{{ $I::formato($panel['resumen']['compras']) }}</dd></div>
     </dl>
 
     @if($panel['resumen']['operativo'] === 0 && $panel['resumen']['compras'] === 0)

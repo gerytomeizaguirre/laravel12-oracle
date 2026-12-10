@@ -271,7 +271,7 @@ class ContabilidadController extends Controller
 
         return HojaXlsx::descargar('costos-'.$p['desde'].'-'.$p['hasta'].'.xlsx', $titulo,
             [['Período', 'texto'], ['Mano de obra interna', 'moneda'], ['Contratación externa', 'moneda'], ['Materiales', 'moneda'],
-                ['Otros costos', 'moneda'], ['Costo de operación', 'moneda'], ['Compras pagadas', 'moneda']], $filas);
+                ['Otros costos', 'moneda'], ['Costo de operación', 'moneda'], ['Compras recibidas', 'moneda']], $filas);
     }
 
     /** Sueldos en PDF: mismo período (botón Día, Semana, Mes o Año), filtros, alcance y filas que el XLSX. */

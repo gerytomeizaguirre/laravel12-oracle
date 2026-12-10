@@ -58,7 +58,7 @@
             <section class="panel" aria-label="Empresas externas">
                 <h2 class="text-lg font-semibold">Empresas externas y proveedores</h2>
                 <div class="mt-3 overflow-x-auto"><table class="tabla">
-                    <thead class="text-xs uppercase text-slate-500"><tr><th scope="col" class="py-2">Empresa</th><th scope="col" class="text-right">Contrataciones</th><th scope="col" class="text-right">Compras pagadas</th></tr></thead>
+                    <thead class="text-xs uppercase text-slate-500"><tr><th scope="col" class="py-2">Empresa</th><th scope="col" class="text-right">Contrataciones</th><th scope="col" class="text-right">Compras recibidas</th></tr></thead>
                     <tbody>@foreach($porEmpresa as $f)
                         <tr data-costo-empresa><td class="py-1.5 text-sm">{{ $f['nombre'] }}</td>
                             <td class="text-right text-sm tabular-nums">{{ $I::formato($f['conceptos']['contratacion']) }}</td>

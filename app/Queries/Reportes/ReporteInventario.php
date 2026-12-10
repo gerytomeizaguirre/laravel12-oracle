@@ -8,6 +8,7 @@ use App\Models\Material;
 use App\Models\MovimientoMaterial;
 use App\Models\User;
 use App\Support\Inventario\Cantidades;
+use App\Support\Presupuestos\Dinero;
 use App\Support\Reportes\Columna;
 use App\Support\Reportes\FiltrosReporte;
 use App\Support\Reportes\Formato;
@@ -17,8 +18,8 @@ use Illuminate\Support\Collection;
 
 /**
  * Inventario (etapa 2): libro de movimientos de los materiales visibles (Material::visiblePara) registrados en el
- * período. Costos e importes solo para quien ve costos del inventario (Supervisor y Auditor; nunca Administrador ni
- * Operador, B-23). No suma importes entre monedas: cada fila lleva la moneda de su material.
+ * período. Costos, importes y totales de dinero solo para Supervisor y Administrador; nunca para el Operador. No suma
+ * importes entre monedas: cada fila lleva la moneda de su material y los totales se separan por moneda.
  */
 class ReporteInventario extends ReporteConsulta
 {
@@ -81,6 +82,7 @@ class ReporteInventario extends ReporteConsulta
         return [
             'El libro es inmutable: los errores se corrigen con ajustes o devoluciones, que aparecen como filas propias.',
             'Los importes (cantidad × costo unitario) están en la moneda de cada material y no se suman entre monedas.',
+            'El valor actual en existencia es la existencia de hoy × el costo promedio de cada material (no depende del período elegido).',
         ];
     }
 
@@ -130,6 +132,39 @@ class ReporteInventario extends ReporteConsulta
             self::total('Total de movimientos', (clone $consulta)->reorder()->count()),
             ...collect($this->tipos())->map(fn ($etiqueta, $valor) => self::total($etiqueta, (int) ($porTipo[$valor] ?? 0)))->values()->all(),
             self::total('Materiales distintos', (int) (clone $consulta)->reorder()->toBase()->distinct()->count('movimientos_material.material_id')),
+            ...(self::costos($actor) ? $this->totalesDeDinero($actor, $consulta, $filtros) : []),
         ];
+    }
+
+    /**
+     * Importe de lo que entró y salió en los movimientos filtrados (cantidad × costo unitario) y valor actual en
+     * existencia (existencia × costo promedio) de los materiales visibles de la infraestructura filtrada. Uno por moneda.
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function totalesDeDinero(User $actor, Builder $consulta, FiltrosReporte $filtros): array
+    {
+        $predeterminada = (string) config('moneda.predeterminada', 'GTQ');
+        $movimientos = (clone $consulta)->reorder()->with('material:id,moneda_id', 'material.moneda:id,codigo')->get();
+        $materiales = Material::query()->visiblePara($actor)->with('moneda:id,codigo')
+            ->when($filtros->infraestructura, fn (Builder $q) => $q->where('infraestructura_id', $filtros->infraestructura->id))->get();
+        $monedas = $movimientos->map(fn ($m) => $m->material?->moneda?->codigo ?? $predeterminada)
+            ->merge($materiales->map(fn ($m) => $m->moneda?->codigo ?? $predeterminada))->unique()->values();
+        if ($monedas->isEmpty()) {
+            $monedas = collect([$predeterminada]);
+        }
+        $totales = [];
+        foreach ($monedas as $moneda) {
+            $sufijo = $monedas->count() > 1 ? ' · '.$moneda : '';
+            $deMoneda = $movimientos->filter(fn ($m) => ($m->material?->moneda?->codigo ?? $predeterminada) === $moneda);
+            $suma = fn (Collection $lista) => Dinero::sumar($lista->map(fn (MovimientoMaterial $m) => $m->importe() ?? '0'));
+            $valor = Dinero::sumar($materiales->filter(fn ($m) => ($m->moneda?->codigo ?? $predeterminada) === $moneda && $m->costo_promedio !== null)
+                ->map(fn (Material $m) => Cantidades::importe($m->existencia, $m->costo_promedio) ?? '0'));
+            $totales[] = self::total('Importe de entradas'.$sufijo, $suma($deMoneda->filter(fn ($m) => $m->tipo->suma())), 'moneda', $moneda);
+            $totales[] = self::total('Importe de salidas'.$sufijo, $suma($deMoneda->reject(fn ($m) => $m->tipo->suma())), 'moneda', $moneda);
+            $totales[] = self::total('Valor actual en existencia'.$sufijo, $valor, 'moneda', $moneda);
+        }
+
+        return $totales;
     }
 }

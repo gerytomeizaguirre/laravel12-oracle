@@ -31,7 +31,7 @@ use Illuminate\Support\Collection;
  * - Materiales: consumos menos devoluciones en mantenimientos y proyectos, al costo de cada movimiento. Cuentan como
  *   ejecución interna en el filtro de ejecución.
  * - Otros costos: gastos del presupuesto registrados en un mantenimiento.
- * - Compras pagadas: gastos de órdenes de compra, aparte (lo comprado se cuenta al consumirse como material).
+ * - Compras recibidas: gastos de órdenes de compra, aparte (lo comprado se cuenta al consumirse como material).
  *
  * El alcance se aplica siempre (AlcanceCostos): el Administrador ve todo; el Supervisor, sus infraestructuras y los
  * proyectos que supervisa; nadie más ve importes.

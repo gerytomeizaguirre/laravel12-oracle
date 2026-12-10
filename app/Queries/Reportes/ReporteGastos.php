@@ -19,7 +19,7 @@ use Carbon\CarbonImmutable;
 /**
  * Plan v4: gastos de operación por período, infraestructura, activo y trabajo (mantenimiento o proyecto), con mano de
  * obra interna, contratación externa, materiales y otros costos. Responde a «cuánto se gastó en aires» con los filtros
- * de tipo de activo o activo. Las compras pagadas no se suman (lo comprado se cuenta al consumirse como material).
+ * de tipo de activo o activo. Las compras recibidas no se suman (lo comprado se cuenta al consumirse como material).
  */
 class ReporteGastos extends ReporteCostos
 {
@@ -67,7 +67,7 @@ class ReporteGastos extends ReporteCostos
 
     public function notas(): array
     {
-        return ['Mano de obra = horas registradas × tarifa por hora congelada al registrar el tiempo. Las compras pagadas se informan en Contabilidad y no se suman aquí.'];
+        return ['Mano de obra = horas registradas × tarifa por hora congelada al registrar el tiempo. Las compras recibidas se informan en Contabilidad y no se suman aquí.'];
     }
 
     protected function calcular(User $actor, FiltrosReporte $filtros): array

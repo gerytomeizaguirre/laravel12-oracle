@@ -71,7 +71,7 @@ class ReporteProyectos extends ReporteCostos
 
     public function notas(): array
     {
-        return ['Costo real = mano de obra (horas × tarifa) + contratistas + materiales + otros costos registrados en las tareas del proyecto, desde su inicio. Las compras pagadas no se suman (lo comprado cuenta al consumirse como material).',
+        return ['Costo real = mano de obra (horas × tarifa) + contratistas + materiales + otros costos registrados en las tareas del proyecto, desde su inicio. Las compras recibidas no se suman (lo comprado cuenta al consumirse como material).',
             'Saldo = presupuesto - costo real; un saldo negativo indica que el proyecto superó su presupuesto.'];
     }
 

@@ -13,7 +13,7 @@ use Carbon\CarbonImmutable;
 final readonly class FiltrosCosto
 {
     public const CONCEPTOS = ['mano_obra' => 'Mano de obra interna', 'contratacion' => 'Contratación externa',
-        'materiales' => 'Materiales', 'otros' => 'Otros costos', 'compras' => 'Compras pagadas'];
+        'materiales' => 'Materiales', 'otros' => 'Otros costos', 'compras' => 'Compras recibidas'];
 
     /** Conceptos que forman el costo de operación (las compras van aparte: lo comprado entra al inventario y se cuenta al consumirse). */
     public const OPERATIVOS = ['mano_obra', 'contratacion', 'materiales', 'otros'];

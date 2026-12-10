@@ -17,8 +17,8 @@ use Illuminate\Support\Collection;
 
 /**
  * Adquisiciones (etapa 2): órdenes de compra visibles (OrdenCompra::visiblePara) emitidas en el período, con lo
- * recibido, facturado y pagado. Importes solo para Supervisor y Auditor, cuyo alcance de consulta coincide con quien ve
- * costos de la compra; nunca para Administrador (B-23) ni Operador. Los importes están en la moneda del presupuesto anual.
+ * recibido, facturado y pagado. Importes (columnas y totales) solo para Supervisor y Administrador; nunca para el Operador.
+ * Los importes están en la moneda del presupuesto anual; los totales se separan por moneda si hubiera más de una.
  */
 class ReporteCompras extends ReporteConsulta
 {
@@ -131,6 +131,36 @@ class ReporteCompras extends ReporteConsulta
         return [
             self::total('Total de órdenes', (clone $consulta)->reorder()->count()),
             ...collect($this->estados())->map(fn ($etiqueta, $valor) => self::total($etiqueta, (int) ($porEstado[$valor] ?? 0)))->values()->all(),
+            ...(self::costos($actor) ? $this->totalesDeDinero($consulta) : []),
         ];
+    }
+
+    /**
+     * Totales de dinero de todas las órdenes filtradas (no solo de la página): total de las órdenes vigentes (sin anuladas),
+     * recibido (gasto), facturado y pagado (sin facturas anuladas) y por pagar. Uno por moneda.
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function totalesDeDinero(Builder $consulta): array
+    {
+        $ordenes = (clone $consulta)->reorder()->with(['moneda:id,codigo', 'recepciones:id,orden_compra_id,importe', 'facturas.pagos'])->get();
+        $porMoneda = $ordenes->groupBy(fn (OrdenCompra $o) => $o->moneda?->codigo ?? (string) config('moneda.predeterminada', 'GTQ'));
+        if ($porMoneda->isEmpty()) {
+            $porMoneda = collect([(string) config('moneda.predeterminada', 'GTQ') => collect()]);
+        }
+        $totales = [];
+        foreach ($porMoneda as $moneda => $grupo) {
+            $sufijo = $porMoneda->count() > 1 ? ' · '.$moneda : '';
+            $facturas = $grupo->flatMap(fn (OrdenCompra $o) => $o->facturas->where('estado', '!=', EstadoFacturaCompra::Anulada));
+            $facturado = Dinero::sumar($facturas->map(fn ($f) => (string) $f->importe));
+            $pagado = Dinero::sumar($facturas->map(fn ($f) => $f->pagado()));
+            $totales[] = self::total('Total de las órdenes (sin anuladas)'.$sufijo, Dinero::sumar($grupo->where('estado', '!=', EstadoOrdenCompra::Anulada)->map(fn ($o) => (string) $o->total)), 'moneda', $moneda);
+            $totales[] = self::total('Recibido (gasto)'.$sufijo, Dinero::sumar($grupo->flatMap->recepciones->map(fn ($r) => (string) $r->importe)), 'moneda', $moneda);
+            $totales[] = self::total('Facturado'.$sufijo, $facturado, 'moneda', $moneda);
+            $totales[] = self::total('Pagado'.$sufijo, $pagado, 'moneda', $moneda);
+            $totales[] = self::total('Por pagar'.$sufijo, Dinero::restar($facturado, $pagado), 'moneda', $moneda);
+        }
+
+        return $totales;
     }
 }

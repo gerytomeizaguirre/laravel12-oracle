@@ -297,6 +297,16 @@ class RecorridoInventarioComprasTest extends TestCase
         $this->assertSame([], $this->filas('compras', ['infraestructura' => $this->planta->id]));
         $this->assertSame([], $this->filas('compras', [], $this->ajeno), 'El supervisor ajeno no ve compras del centro de datos.');
         $this->assertCount(3, $this->filas('compras', [], $this->sara));
+        // Totales de dinero de todas las órdenes filtradas; el operador no los ve.
+        $this->assertSame(['5060.00', '4580.00', '4580.00', '4360.00', '220.00'], [$c['Total de las órdenes (sin anuladas)'], $c['Recibido (gasto)'], $c['Facturado'], $c['Pagado'], $c['Por pagar']]);
+        $cf = $this->totales('compras', ['empresa' => $ferreteria->id]);
+        $this->assertSame(['800.00', '320.00', '320.00', '100.00', '220.00'], [$cf['Total de las órdenes (sin anuladas)'], $cf['Recibido (gasto)'], $cf['Facturado'], $cf['Pagado'], $cf['Por pagar']]);
+        $this->assertSame('0.00', $this->totales('compras', ['estado' => 'anulada'])['Total de las órdenes (sin anuladas)']);
+        $this->assertSame('4360.00', $this->totales('compras', [], $this->sara)['Pagado']);
+        $this->assertSame('0.00', $this->totales('compras', [], $this->ajeno)['Recibido (gasto)']);
+        $cAna = $this->totales('compras', [], $this->ana);
+        $this->assertArrayNotHasKey('Pagado', $cAna);
+        $this->assertArrayNotHasKey('Total de las órdenes (sin anuladas)', $cAna);
         $consultaC = ['reporte' => 'compras', 'desde' => '2026-03-01', 'hasta' => '2026-03-31'];
         $hojas = $this->leerXlsx($this->como($this->admin)->get(route('reportes.exportar', ['formato' => 'xlsx'] + $consultaC))->assertOk()->getContent());
         $enc = $this->encabezadosXlsx($hojas);
@@ -321,6 +331,18 @@ class RecorridoInventarioComprasTest extends TestCase
         $deAna = $this->filas('inventario', [], $this->ana);
         $this->assertNotEmpty($deAna);
         $this->assertArrayNotHasKey('importe', $deAna[0], 'El operador no ve importes.');
+        // Totales de dinero: importe de entradas y salidas del período y valor actual en existencia; cuadran con las filas.
+        $this->assertSame(['3260.33', '890.33', '2370.00'], [$i['Importe de entradas'], $i['Importe de salidas'], $i['Valor actual en existencia']],
+            'Entradas: cable 400 + 260 + 22, filtros 900 + 600 + 320, traslados 455 + 303.33; salidas: 110 + 22 + 455 + 303.33; existencia: 550 + 1,365 + 455.');
+        $todas = collect($this->filas('inventario'));
+        $sumaFilas = fn (bool $entra) => number_format($todas->filter(fn ($f) => isset($f['entrada']) === $entra)->sum(fn ($f) => (float) $f['importe']), 2, '.', '');
+        $this->assertSame([$i['Importe de entradas'], $i['Importe de salidas']], [$sumaFilas(true), $sumaFilas(false)]);
+        $ip = $this->totales('inventario', ['infraestructura' => $this->planta->id]);
+        $this->assertSame(['455.00', '0.00', '455.00'], [$ip['Importe de entradas'], $ip['Importe de salidas'], $ip['Valor actual en existencia']]);
+        $this->assertSame('110.00', $this->totales('inventario', ['tipo' => 'consumo'])['Importe de salidas']);
+        $this->assertSame('455.00', $this->totales('inventario', [], $this->marco)['Valor actual en existencia']);
+        $this->assertSame('0.00', $this->totales('inventario', [], $this->ajeno)['Valor actual en existencia']);
+        $this->assertArrayNotHasKey('Valor actual en existencia', $this->totales('inventario', [], $this->ana));
         $consultaI = ['reporte' => 'inventario', 'desde' => '2026-03-01', 'hasta' => '2026-03-31'];
         $this->assertCount(count($this->filas('inventario')), $this->datosXlsx($this->leerXlsx($this->como($this->admin)->get(route('reportes.exportar', ['formato' => 'xlsx'] + $consultaI))->assertOk()->getContent())));
         $this->assertStringContainsString('CAB-01', $this->textoPdf($this->como($this->admin)->get(route('reportes.exportar', ['formato' => 'pdf'] + $consultaI))->assertOk()->getContent()));
@@ -330,6 +352,8 @@ class RecorridoInventarioComprasTest extends TestCase
         $porInfra = collect($porInfra)->keyBy('id');
         $this->assertSame(458000, $porInfra[$this->dc->id]['conceptos']['compras']);
         $this->assertSame(8800, $porInfra[$this->dc->id]['conceptos']['materiales']);
+        $this->como($this->admin)->get(route('contabilidad.index', ['desde' => '2026-03-01', 'hasta' => '2026-03-31']))->assertSee('Compras recibidas')
+            ->assertSee('estén o no pagadas')->assertDontSee('Compras pagadas');
         $g = $this->totales('gastos');
         $this->assertSame(['88.00', '50.00', '138.00'], [$g['Materiales'], $g['Mano de obra interna'], $g['Costo de operación']], 'Gastos no suma compras: lo comprado cuenta al consumirse.');
         $this->assertSame('88.00', $this->totales('gastos', ['ejecucion' => 'interna'])['Materiales']);
