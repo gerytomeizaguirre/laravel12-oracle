@@ -11,6 +11,7 @@ use App\Models\Mantenimiento;
 use App\Models\TareaTrabajo;
 use App\Models\TipoActivo;
 use App\Models\User;
+use App\Support\Activos\PlantillaMatriz;
 use App\Support\Mantenimientos\MatrizMantenimiento;
 use App\Support\Zona;
 use Carbon\CarbonImmutable;
@@ -172,5 +173,55 @@ class ImportarMatrizActivosTest extends TestCase
         // El supervisor sin infraestructuras a cargo no ve costos ni totales.
         $supervisor = $this->crearSupervisor();
         $this->actingAs($supervisor)->get(route('matriz-mantenimiento.index'))->assertOk()->assertDontSee('data-total-general', false);
+    }
+
+    /** La plantilla descargable se importa sin errores ni advertencias (misma estructura que lee la importación). */
+    public function test_plantilla_descargable_se_importa_sin_problemas(): void
+    {
+        $this->actingAs($this->admin)->get(route('activos.importar-matriz.create'))->assertOk()
+            ->assertSee(route('activos.importar-matriz.plantilla'), false)->assertSee('Descargar plantilla (.xlsx)');
+        $respuesta = $this->get(route('activos.importar-matriz.plantilla'))->assertOk()
+            ->assertHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+        $this->assertStringContainsString('plantilla-matriz-activos-criticos.xlsx', (string) $respuesta->headers->get('Content-Disposition'));
+        $ruta = tempnam(sys_get_temp_dir(), 'plantilla').'.xlsx';
+        file_put_contents($ruta, $respuesta->getContent());
+
+        // Hojas: «Ruta de trabajo» primero (la que se importa) e «Instrucciones» con los períodos válidos.
+        $lector = new Reader;
+        $lector->open($ruta);
+        $hojas = [];
+        foreach ($lector->getSheetIterator() as $hoja) {
+            $hojas[$hoja->getName()] = array_map(fn ($f) => $f->toArray(), iterator_to_array($hoja->getRowIterator(), false));
+        }
+        $lector->close();
+        $this->assertSame(['Ruta de trabajo', 'Instrucciones'], array_keys($hojas));
+        $this->assertSame(['PROCESOS CRÍTICOS', 'ACTIVOS', 'Actividad', 'PERIODO', 'RESPONSABLE (ASIGNAR)', 'ENERO'], array_slice($hojas['Ruta de trabajo'][2], 0, 6));
+        $this->assertStringContainsString('Períodos que reconoce SIGO', implode(' ', array_map(fn ($f) => (string) ($f[0] ?? ''), $hojas['Instrucciones'])));
+
+        // Se lee sin advertencias, con todos los períodos del ejemplo reconocidos.
+        $vista = app(ImportarMatrizActivos::class)->leer($ruta);
+        $this->assertSame(['infraestructuras' => 2, 'activos' => 4, 'planes' => 5, 'tareas' => 33, 'pendientes' => 1], $vista['conteos']);
+        $this->assertSame([], $vista['advertencias']);
+        // Cada período de la hoja «Instrucciones» se reconoce (solo «Pendiente información» queda pendiente).
+        foreach (PlantillaMatriz::PERIODOS as [$ejemplo]) {
+            $texto = str_replace(' (o vacío)', '', $ejemplo);
+            $esperaPendiente = str_starts_with($texto, 'Pendiente');
+            $this->assertSame($esperaPendiente, ImportarMatrizActivos::periodo($texto)['periodicidad'] === PeriodicidadMantenimiento::Pendiente, $texto);
+        }
+
+        // Y el flujo completo de la pantalla: vista previa y confirmación.
+        $this->post(route('activos.importar-matriz.previsualizar'), [
+            'archivo' => new UploadedFile($ruta, 'plantilla-matriz-activos-criticos.xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', null, true),
+        ])->assertOk()->assertSee('data-vista-previa-matriz', false)->assertDontSee('Advertencias');
+        $this->post(route('activos.importar-matriz.confirmar'), ['token' => session('importacion_matriz')])->assertRedirect(route('infraestructuras.index'));
+        $this->assertSame(2, InfraestructuraCritica::query()->count());
+        $this->assertSame(4, Activo::query()->count());
+        $camion = Mantenimiento::query()->whereHas('activo', fn ($q) => $q->where('nombre', 'Camión de carga'))->sole();
+        $this->assertSame([DisparadorMantenimiento::TiempoOUso, 5000.0], [$camion->disparador, (float) $camion->intervalo_uso]);
+        @unlink($ruta);
+
+        // Solo el Administrador descarga la plantilla (como la importación).
+        $operador = $this->crearOperador(InfraestructuraCritica::query()->firstOrFail());
+        $this->actingAs($operador)->get(route('activos.importar-matriz.plantilla'))->assertForbidden();
     }
 }

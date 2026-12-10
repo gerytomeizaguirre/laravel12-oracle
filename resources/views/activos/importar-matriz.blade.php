@@ -5,8 +5,14 @@
     <x-avisos />
 
     @if($vista === null)
+        <section class="panel mb-4 max-w-2xl" aria-labelledby="plantilla-titulo" data-plantilla-matriz>
+            <h2 id="plantilla-titulo" class="text-base font-semibold">1. Descarga la plantilla</h2>
+            <p class="mt-1 text-sm text-slate-600">Tiene la estructura exacta que SIGO lee, filas de ejemplo y una hoja de instrucciones con los períodos válidos. Llénala y súbela abajo: así se evitan problemas de formato.</p>
+            <a class="boton-secundario mt-3" href="{{ route('activos.importar-matriz.plantilla') }}" data-descargar-plantilla><x-icono nombre="descargar" />Descargar plantilla (.xlsx)</a>
+        </section>
         <form method="POST" action="{{ route('activos.importar-matriz.previsualizar') }}" enctype="multipart/form-data" class="panel max-w-2xl space-y-4" data-envio-unico>
             @csrf
+            <h2 class="text-base font-semibold">2. Sube la planilla llena</h2>
             <div><label for="archivo" class="mb-2 block text-sm font-medium">Planilla de la matriz (.xlsx, hasta 5 MB)</label>
                 <input id="archivo" name="archivo" type="file" accept=".xlsx" required class="text-sm" @error('archivo') aria-invalid="true" aria-describedby="archivo-error" @enderror>
                 @error('archivo')<p id="archivo-error" class="error-campo">{{ $message }}</p>@enderror</div>

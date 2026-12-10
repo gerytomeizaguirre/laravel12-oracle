@@ -5,12 +5,15 @@ namespace App\Http\Controllers\Activos;
 use App\Actions\Activos\ImportarMatrizActivos;
 use App\Enums\Rol;
 use App\Http\Controllers\Controller;
+use App\Support\Activos\PlantillaMatriz;
 use App\Support\ArchivosPrivados;
+use App\Support\Reportes\DirectorioTemporal;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\View\View;
+use Symfony\Component\HttpFoundation\Response;
 
 /**
  * Plan v4: importar la matriz de activos críticos (.xlsx) en tres pasos: subir, revisar la vista previa y confirmar.
@@ -26,6 +29,19 @@ class ImportacionMatrizController extends Controller
         $this->autorizar($request);
 
         return view('activos.importar-matriz', ['vista' => null]);
+    }
+
+    /** Plantilla .xlsx con la estructura que lee la importación, filas de ejemplo e instrucciones. */
+    public function plantilla(Request $request): Response
+    {
+        $this->autorizar($request);
+        $contenido = DirectorioTemporal::usar(fn (string $directorio) => (string) file_get_contents(PlantillaMatriz::generar($directorio)));
+
+        return response($contenido, 200, [
+            'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            'Content-Disposition' => 'attachment; filename="'.PlantillaMatriz::ARCHIVO.'"',
+            'Cache-Control' => 'no-store, private',
+        ]);
     }
 
     public function previsualizar(Request $request, ImportarMatrizActivos $importar): View

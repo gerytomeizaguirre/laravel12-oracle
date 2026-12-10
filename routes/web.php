@@ -129,6 +129,7 @@ Route::middleware('cuenta.privada')->group(function () {
         Route::middleware('can:viewAny,'.Activo::class)->prefix('activos/importar-matriz')->name('activos.importar-matriz.')
             ->controller(ImportacionMatrizController::class)->group(function () {
                 Route::get('/', 'create')->name('create');
+                Route::get('/plantilla', 'plantilla')->name('plantilla');
                 Route::post('/', 'previsualizar')->middleware('throttle:seguimiento')->name('previsualizar');
                 Route::post('/confirmar', 'confirmar')->name('confirmar');
                 Route::post('/cancelar', 'cancelar')->name('cancelar');
