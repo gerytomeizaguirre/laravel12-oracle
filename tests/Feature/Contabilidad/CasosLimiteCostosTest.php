@@ -224,7 +224,8 @@ class CasosLimiteCostosTest extends TestCase
         $this->assertSame('280.00', $this->totales('sueldos')['Gasto en sueldos']);
         $this->assertSame('880.00', $this->totales('tickets')['Costo de los correctivos']);
         $this->assertSame(88000, $this->como($this->admin)->get(route('contabilidad.index', ['desde' => '2026-03-01', 'hasta' => '2026-03-31']))->assertOk()->viewData('directoTotal'));
-        $this->assertSame(0, app(EstadoCuentaInfraestructura::class)->calcular($this->presupuesto->fresh(), $this->dc->id)['ejecutado'], 'Sin gastos de presupuesto registrados.');
+        $this->assertSame(60000, app(EstadoCuentaInfraestructura::class)->calcular($this->presupuesto->fresh(), $this->dc->id)['ejecutado'],
+            'Solo descuenta del presupuesto la empresa externa que completó su tarea (Sur, Q 600); los sueldos no.');
     }
 
     public function test_correctivo_cancelado_con_gasto_y_horas_y_ticket_resuelto_con_otro(): void
@@ -253,7 +254,8 @@ class CasosLimiteCostosTest extends TestCase
         $g = $this->totales('gastos', ['activo' => $this->ups->id]);
         $this->assertSame(['50.00', '500.00', '200.00', '750.00'], [$g['Mano de obra interna'], $g['Contratación externa'], $g['Otros costos'], $g['Costo de operación']]);
         $this->assertSame(75000, $this->como($this->admin)->get(route('contabilidad.index', ['desde' => '2026-03-01', 'hasta' => '2026-03-31']))->viewData('directoTotal'));
-        $this->assertSame(20000, app(EstadoCuentaInfraestructura::class)->calcular($this->presupuesto->fresh(), $this->dc->id)['ejecutado']);
+        $this->assertSame(70000, app(EstadoCuentaInfraestructura::class)->calcular($this->presupuesto->fresh(), $this->dc->id)['ejecutado'],
+            'El gasto de Q 200 del cancelado y los Q 500 de la empresa externa del vigente.');
         $m = $this->totales('mantenimiento', ['tipo' => 'correctivo']);
         $this->assertSame([2, 1, 1], [$m['Total de registros'], $m['Mantenimiento · Cerrado'], $m['Mantenimiento · Cancelado']]);
     }

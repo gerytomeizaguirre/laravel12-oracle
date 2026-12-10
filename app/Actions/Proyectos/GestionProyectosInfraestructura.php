@@ -274,7 +274,8 @@ class GestionProyectosInfraestructura
     }
 
     /**
-     * Saldo que vuelve al presupuesto al cerrar o cancelar: presupuesto menos el costo real ya incurrido, nunca negativo
+     * Saldo que vuelve al presupuesto al cerrar o cancelar: presupuesto menos lo consumido (costo real sin los materiales
+     * del inventario, que ya se descontaron al comprarlos), nunca negativo
      * (un sobrecosto no devuelve nada). Sin presupuesto asignado no hay saldo. Decimal con dos cifras.
      */
     private static function saldoNoEjecutado(ProyectoInfraestructura $p): ?string
@@ -282,7 +283,7 @@ class GestionProyectosInfraestructura
         if ($p->presupuesto_monto === null) {
             return null;
         }
-        $saldo = max(0, PresupuestoAnual::centavos($p->presupuesto_monto) - app(CostosOperacion::class)->costoDeProyecto((int) $p->id));
+        $saldo = max(0, PresupuestoAnual::centavos($p->presupuesto_monto) - app(CostosOperacion::class)->consumoPresupuestarioDeProyecto((int) $p->id));
 
         return number_format($saldo / 100, 2, '.', '');
     }

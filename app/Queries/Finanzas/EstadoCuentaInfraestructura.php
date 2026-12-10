@@ -12,7 +12,8 @@ use App\Models\ReasignacionPresupuesto;
 
 /**
  * Estado de cuenta de una infraestructura en un ejercicio, en centavos: asignado por el Administrador,
- * reasignaciones ejecutadas (entradas menos salidas), compromisos pendientes y gastos de sus mantenimientos y compras,
+ * reasignaciones ejecutadas (entradas menos salidas), compromisos pendientes y gastos de sus mantenimientos (manuales y
+ * de las empresas externas al completar su tarea), compras y proyectos cerrados,
  * ingresos reales y disponible. Un gasto o una liberación que cierra un compromiso lo sustituye: no se descuenta dos
  * veces.
  */

@@ -200,12 +200,14 @@ class RecorridoProyectosTest extends TestCase
             $this->assertSame((int) $centavos, (int) $lineas->where('concepto', $concepto)->sum('centavos'), "P1 · {$concepto}");
         }
 
-        // Recepción: la recibe su Supervisora; vuelve 80,000 - 44,990.50 = 35,009.50 y lo gastado queda ejecutado.
+        // Recepción: la recibe su Supervisora. Los 7 materiales del inventario (Q 140) ya se descontaron al comprarlos: el
+        // proyecto consume 44,990.50 - 140 = 44,850.50 y vuelven 80,000 - 44,850.50 = 35,149.50.
+        $p1Consumo = $p1Total - (int) $p1Costos['materiales'];
         $this->estado($this->sara, $p1, 'recepcion')->assertSessionHasNoErrors();
         $this->estado($this->admin, $p1, 'recibir')->assertSessionHasErrors('estado');
         $this->estado($this->sara, $p1, 'recibir')->assertSessionHasNoErrors();
-        $this->assertSame(['cerrado', '35009.50'], [$p1->fresh()->estado->value, (string) $p1->fresh()->saldo_devuelto]);
-        $this->assertSame(20000000 - $p1Total, $cuentas->calcular($this->presupuesto, $this->dc->id)['disponible']);
+        $this->assertSame(['cerrado', '35149.50'], [$p1->fresh()->estado->value, (string) $p1->fresh()->saldo_devuelto]);
+        $this->assertSame(20000000 - $p1Consumo, $cuentas->calcular($this->presupuesto, $this->dc->id)['disponible']);
 
         // ---- P2: infraestructura nueva, externo, Q 50,000 institucionales; dos contratos que suman Q 55,000.
         $p2 = $this->crear($this->admin, ['alcance' => 'nueva', 'modalidad' => 'externa', 'nombre' => 'Subestación de respaldo', 'supervisor_id' => $this->diego->id,
@@ -240,7 +242,7 @@ class RecorridoProyectosTest extends TestCase
         $this->horas($this->beto, $rack, '1', 'en_progreso');
         $this->estado($this->sara, $p3, 'cancelar', ['motivo' => 'Se pospone por falta de espacio.'])->assertSessionHasNoErrors();
         $this->assertSame(['cancelado', '9920.00'], [$p3->fresh()->estado->value, (string) $p3->fresh()->saldo_devuelto]);
-        $this->assertSame(20000000 - $p1Total - 8000, $cuentas->calcular($this->presupuesto->fresh(), $this->dc->id)['disponible']);
+        $this->assertSame(20000000 - $p1Consumo - 8000, $cuentas->calcular($this->presupuesto->fresh(), $this->dc->id)['disponible']);
 
         // ---- Reporte «Proyectos»: presupuesto, costo, saldo, % y avance de cada uno; totales; XLSX y PDF iguales.
         $filas = collect($this->filas('proyectos'))->keyBy('codigo');
@@ -289,7 +291,7 @@ class RecorridoProyectosTest extends TestCase
         $this->assertStringContainsString('Proyecto: '.$p1->codigo, $this->textoPdf($this->como($this->admin)->get(route('reportes.exportar', ['formato' => 'pdf'] + $gConsulta))->getContent()));
 
         // ---- Ficha del proyecto, su Excel de Contabilidad y la página del presupuesto.
-        $ficha = $this->como($this->sara)->get(route('proyectos-infraestructura.show', $p1))->assertOk()->assertSee('44,990.50')->assertSee('35,009.50')->assertSee('CAB-01');
+        $ficha = $this->como($this->sara)->get(route('proyectos-infraestructura.show', $p1))->assertOk()->assertSee('44,990.50')->assertSee('35,149.50')->assertSee('CAB-01');
         preg_match('/href="([^"]+)" data-descargar-costos/', $ficha->getContent(), $enlace);
         $hojasExcel = $this->leerXlsx($this->como($this->sara)->get(html_entity_decode($enlace[1]))->assertOk()->getContent());
         $excel = reset($hojasExcel)['filas'];
@@ -297,9 +299,9 @@ class RecorridoProyectosTest extends TestCase
         $this->assertEquals([350, 44500.5, 140, 44990.5], [$totalExcel[1], $totalExcel[2], $totalExcel[3], $totalExcel[5]]);
         $this->assertNotContains('Costos de estructura (indirectos)', array_map(fn ($f) => (string) $f[0], $excel));
         $this->como($this->admin)->get(route('presupuestos-anuales.show', $this->presupuesto))->assertOk()
-            ->assertSee($p1->codigo)->assertSee('35,009.50')->assertSee($p3->codigo)->assertSee('9,920.00');
+            ->assertSee($p1->codigo)->assertSee('35,149.50')->assertSee($p3->codigo)->assertSee('9,920.00');
         // El Operador ve el proyecto en el que trabajó, sin importes; otro Supervisor no lo ve.
-        $this->como($this->ana)->get(route('proyectos-infraestructura.show', $p1))->assertOk()->assertDontSee('44,990.50')->assertDontSee('35,009.50');
+        $this->como($this->ana)->get(route('proyectos-infraestructura.show', $p1))->assertOk()->assertDontSee('44,990.50')->assertDontSee('35,149.50');
         $this->como($this->diego)->get(route('proyectos-infraestructura.show', $p1))->assertForbidden();
     }
 }

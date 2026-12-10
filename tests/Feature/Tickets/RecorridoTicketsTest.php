@@ -308,7 +308,8 @@ class RecorridoTicketsTest extends TestCase
         $this->assertSame([4, 2, 1, 1], [$m['Total de registros'], $m['Mantenimiento · Cerrado'], $m['Mantenimiento · Cancelado'], $m['Mantenimiento · En ejecución']]);
 
         // ---- Presupuesto y fichas.
-        $this->assertSame(35000, app(EstadoCuentaInfraestructura::class)->calcular($this->presupuesto->fresh(), $this->dc->id)['ejecutado'], 'El gasto de fusibles.');
+        $this->assertSame(605000, app(EstadoCuentaInfraestructura::class)->calcular($this->presupuesto->fresh(), $this->dc->id)['ejecutado'],
+            'El gasto de fusibles (Q 350) y las empresas externas de las tareas completadas (Q 5,700).');
         $this->como($this->sara)->get(route('tickets.show', $t1))->assertOk()->assertSee('Resuelto')->assertSee($c1->codigo);
         $this->como($this->ana)->get(route('tickets.show', $t4))->assertOk()->assertSee('Con mantenimiento')->assertSee($c4->codigo);
         $this->como($this->beto)->get(route('tickets.show', $t3))->assertOk()->assertSee('Se atenderá en el plan anual de pintura');

@@ -329,7 +329,7 @@ class RecorridoMatrizImportadaTest extends TestCase
         $resumen = $this->como($this->admin)->get(route('contabilidad.index', ['agrupacion' => 'mes', 'desde' => '2026-12-01', 'hasta' => '2026-12-31']))->assertOk();
         $this->assertStringContainsString(number_format($operativo / 100, 2), (string) $resumen->getContent());
         $cuenta = app(EstadoCuentaInfraestructura::class)->calcular($this->presupuesto->fresh(), $infraMensual);
-        $this->assertSame(125040, $cuenta['ejecutado']);
+        $this->assertSame(125040 + 150075, $cuenta['ejecutado'], 'El gasto adicional y la empresa externa de la tarea completada (Q 1,500.75).');
         // El Operador no ve importes en la ficha del mantenimiento ni accede al reporte de gastos.
         $this->como($this->ana)->get(route('mantenimientos.show', $this->planes['mensual']))->assertOk()->assertDontSee('1,250.40');
         $this->como($this->ana)->get(route('reportes.index', $consulta))->assertForbidden();

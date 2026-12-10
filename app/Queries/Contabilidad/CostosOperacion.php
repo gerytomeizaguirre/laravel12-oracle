@@ -30,7 +30,8 @@ use Illuminate\Support\Collection;
  * - Contratación externa: monto de las tareas de empresa externa (fecha: completada o, si no, prevista).
  * - Materiales: consumos menos devoluciones en mantenimientos y proyectos, al costo de cada movimiento. Cuentan como
  *   ejecución interna en el filtro de ejecución.
- * - Otros costos: gastos del presupuesto registrados en un mantenimiento.
+ * - Otros costos: gastos del presupuesto registrados a mano en un mantenimiento (los de tareas de empresa externa ya
+ *   están en «Contratación externa»).
  * - Compras recibidas: gastos de órdenes de compra, aparte (lo comprado se cuenta al consumirse como material).
  *
  * El alcance se aplica siempre (AlcanceCostos): el Administrador ve todo; el Supervisor, sus infraestructuras y los
@@ -57,8 +58,7 @@ class CostosOperacion
 
     /**
      * Costo real acumulado de un proyecto (centavos), sin alcance de usuario: mano de obra, contratistas, materiales y
-     * otros costos de sus tareas desde el inicio. Es el mismo costo del reporte Proyectos; lo usa el cierre del proyecto
-     * para calcular el saldo que vuelve al presupuesto.
+     * otros costos de sus tareas desde el inicio. Es el mismo costo del reporte Proyectos.
      */
     public function costoDeProyecto(int $proyectoId): int
     {
@@ -66,6 +66,18 @@ class CostosOperacion
 
         return (int) collect()->concat($this->manoDeObra($f))->concat($this->contrataciones($f))->concat($this->materiales($f))->concat($this->otros($f))
             ->filter(fn (array $l) => $l['proyecto_id'] === $proyectoId && in_array($l['concepto'], FiltrosCosto::OPERATIVOS, true))->sum('centavos');
+    }
+
+    /**
+     * Lo que un proyecto consume de su presupuesto al cerrarse (centavos): su costo real sin los materiales del
+     * inventario, que ya se descontaron del presupuesto al comprarlos (no se cuentan dos veces).
+     */
+    public function consumoPresupuestarioDeProyecto(int $proyectoId): int
+    {
+        $f = new FiltrosCosto(proyectoId: $proyectoId);
+
+        return (int) collect()->concat($this->manoDeObra($f))->concat($this->contrataciones($f))->concat($this->otros($f))
+            ->filter(fn (array $l) => $l['proyecto_id'] === $proyectoId && in_array($l['concepto'], ['mano_obra', 'contratacion', 'otros'], true))->sum('centavos');
     }
 
     /**
@@ -306,8 +318,9 @@ class CostosOperacion
         if ($f->tareaId || $f->proyectoId) {
             return collect();
         }
+        // Sin los gastos generados por tareas de empresa externa: ya se cuentan como «Contratación externa».
         $consulta = MovimientoPresupuesto::query()->where('tipo', TipoMovimientoPresupuesto::Gasto->value)->whereNotNull('mantenimiento_id')
-            ->whereNull('orden_compra_id')
+            ->whereNull('orden_compra_id')->whereNull('tarea_trabajo_id')
             ->with(['mantenimiento' => fn ($q) => $q->withTrashed()->select('id', 'activo_id', 'tipo'), 'mantenimiento.activo:id,infraestructura_id,tipo_activo_id'])
             ->when($f->desde, fn ($q, $v) => $q->whereDate('fecha', '>=', $v))
             ->when($f->hasta, fn ($q, $v) => $q->whereDate('fecha', '<=', $v))

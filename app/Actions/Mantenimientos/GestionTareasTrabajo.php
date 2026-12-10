@@ -2,6 +2,7 @@
 
 namespace App\Actions\Mantenimientos;
 
+use App\Actions\Presupuestos\GastoContratacionMantenimiento;
 use App\Enums\EstadoTareaTrabajo;
 use App\Enums\Rol;
 use App\Models\EventoMantenimiento;
@@ -23,7 +24,8 @@ use Illuminate\Validation\ValidationException;
  */
 class GestionTareasTrabajo
 {
-    public function __construct(private GestionMantenimientos $mantenimientos, private AlcanceInfraestructura $alcance) {}
+    public function __construct(private GestionMantenimientos $mantenimientos, private AlcanceInfraestructura $alcance,
+        private GastoContratacionMantenimiento $gastoContratacion) {}
 
     public function crearEnMantenimiento(User $actor, Mantenimiento $mantenimiento, array $datos): TareaTrabajo
     {
@@ -89,6 +91,8 @@ class GestionTareasTrabajo
                 $actual->forceFill($cambios)->save();
                 EventoMantenimiento::registrar($actor, 'tarea.'.$nuevo->value, trim($actual->descripcion.($comentario ? ' — '.$comentario : '')),
                     $this->contexto($actual));
+                // Empresa externa en un mantenimiento: al completarse, su monto se registra como gasto del presupuesto.
+                $this->gastoContratacion->sincronizar($actor, $actual);
 
                 return $actual;
             });
@@ -135,6 +139,7 @@ class GestionTareasTrabajo
             $actual->forceFill($cambios)->save();
             EventoMantenimiento::registrar($actor, 'tarea.actualizada', $antes.' → '.$actual->descripcion.' ('.$actual->fecha_prevista->format('d/m/Y').')',
                 $this->contexto($actual));
+            $this->gastoContratacion->sincronizar($actor, $actual);
 
             return $actual;
         });
@@ -157,6 +162,8 @@ class GestionTareasTrabajo
             }
             $actual->forceFill($cambios)->save();
             EventoMantenimiento::registrar($actor, 'tarea.reasignada', $actual->descripcion.' → '.$responsable->name, $this->contexto($actual));
+            // Si deja de ser de empresa externa, su gasto en el presupuesto se revierte.
+            $this->gastoContratacion->sincronizar($actor, $actual);
 
             return $actual;
         });
@@ -178,6 +185,7 @@ class GestionTareasTrabajo
             $actual->forceFill($this->ejecucion(['ejecutor' => 'contratista'] + $datos, $actual) + ['responsable_id' => null])->save();
             $actual->operadores()->detach();
             EventoMantenimiento::registrar($actor, 'tarea.reasignada', $actual->descripcion.' → '.$actual->load('contratista')->quienEjecuta(), $this->contexto($actual));
+            $this->gastoContratacion->sincronizar($actor, $actual);
 
             return $actual;
         });
@@ -260,6 +268,8 @@ class GestionTareasTrabajo
             if ($actual->costo_contratacion !== $valor) {
                 $actual->forceFill(['costo_contratacion' => $valor])->save();
                 EventoMantenimiento::registrar($actor, 'tarea.contratacion', $actual->descripcion, $this->contexto($actual));
+                // Si ya estaba completada, el presupuesto recibe la diferencia.
+                $this->gastoContratacion->sincronizar($actor, $actual);
             }
 
             return $actual;

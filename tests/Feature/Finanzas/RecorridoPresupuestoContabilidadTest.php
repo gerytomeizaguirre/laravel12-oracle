@@ -254,7 +254,7 @@ class RecorridoPresupuestoContabilidadTest extends TestCase
         $this->como($this->sara)->patch(route('tareas-trabajo.avance', $obra), ['estado' => 'completada', 'comentario' => 'Recibida'])->assertSessionHasNoErrors();
         $this->estado($this->sara, $p1, 'recepcion');
         $this->estado($this->sara, $p1, 'recibir');
-        $this->assertSame(['cerrado', '29700.00'], [$p1->fresh()->estado->value, (string) $p1->fresh()->saldo_devuelto], 'Costo real 20,300.');
+        $this->assertSame(['cerrado', '29900.00'], [$p1->fresh()->estado->value, (string) $p1->fresh()->saldo_devuelto], 'Costo real 20,300; consume 20,100 porque el cable (Q 200) ya se descontó al comprarlo.');
 
         // ---- P2 (infraestructura nueva, fondos del institucional): presupuesto Q 100,000; Técnica del Sur Q 70,000.
         $p2 = $this->proyecto($this->admin, ['alcance' => 'nueva', 'modalidad' => 'externa', 'nombre' => 'Subestación de respaldo', 'supervisor_id' => $this->diego->id,
@@ -280,22 +280,23 @@ class RecorridoPresupuestoContabilidadTest extends TestCase
         $this->como($this->admin)->post(route('finanzas.ejecutar', $r))->assertSessionHasNoErrors();
 
         // ================= Estado de cuenta =================
-        // DC: 300,000 − 25,000 + 1,000 − 500 (compromiso) − ejecutado (500 compra + 1,500 + 3,000 + 20,300 del proyecto) = 250,200.
+        // DC: 300,000 − 25,000 + 1,000 − 500 (compromiso) − ejecutado (500 compra + 1,500 + 3,000 + 4,000 de Norte en el correctivo
+        // + 20,100 del proyecto, sin el cable ya comprado) = 246,400.
         $d = $this->cuenta($this->dc);
-        $this->assertSame(['asignado' => 30000000, 'reasignado' => -2500000, 'comprometido' => 50000, 'ejecutado' => 2530000, 'ingresos' => 100000, 'disponible' => 25020000], $d);
+        $this->assertSame(['asignado' => 30000000, 'reasignado' => -2500000, 'comprometido' => 50000, 'ejecutado' => 2910000, 'ingresos' => 100000, 'disponible' => 24640000], $d);
         $p = $this->cuenta($this->pl);
         $this->assertSame([20000000, 2500000, 0, 0, 22500000], [$p['asignado'], $p['reasignado'], $p['comprometido'], $p['ejecutado'], $p['disponible']]);
 
         // Finanzas y Presupuesto muestran lo mismo; cada Supervisor solo lo suyo; el Operador no entra.
         $fin = $this->como($this->admin)->get(route('finanzas.index'))->assertOk();
-        $this->assertSame([25020000, 22500000, 43000000], [$fin->viewData('cuentas')[$this->dc->id]['disponible'], $fin->viewData('cuentas')[$this->pl->id]['disponible'], $fin->viewData('sinDistribuir')]);
-        $fin->assertSee('Q 250,200.00')->assertSee('Q 225,000.00')->assertSee('Q 430,000.00');
+        $this->assertSame([24640000, 22500000, 43000000], [$fin->viewData('cuentas')[$this->dc->id]['disponible'], $fin->viewData('cuentas')[$this->pl->id]['disponible'], $fin->viewData('sinDistribuir')]);
+        $fin->assertSee('Q 246,400.00')->assertSee('Q 225,000.00')->assertSee('Q 430,000.00');
         $this->como($this->pablo)->get(route('finanzas.index'))->assertOk()->assertSee('data-cuenta="PL-1"', false)->assertDontSee('data-cuenta="DC-1"', false);
         $this->como($this->ana)->get(route('finanzas.index'))->assertForbidden();
         $show = $this->como($this->admin)->get(route('presupuestos-anuales.show', $this->presupuesto))->assertOk();
         $this->assertSame(43000000, $show->viewData('noDistribuido'));
-        $this->assertSame([25020000, 22500000], $show->viewData('balances')->map(fn ($b) => $b['disponible'])->all());
-        $this->assertSame([$correctivo->codigo.' · '.$correctivo->nombre, 450000], [$show->viewData('mayoresMantenimientos')[0]['etiqueta'], $show->viewData('mayoresMantenimientos')[0]['valor']]);
+        $this->assertSame([24640000, 22500000], $show->viewData('balances')->map(fn ($b) => $b['disponible'])->all());
+        $this->assertSame([$correctivo->codigo.' · '.$correctivo->nombre, 850000], [$show->viewData('mayoresMantenimientos')[0]['etiqueta'], $show->viewData('mayoresMantenimientos')[0]['valor']]);
         $show->assertSee($p1->codigo)->assertSee($p2->codigo);
         $this->como($this->pablo)->get(route('presupuestos-anuales.show', $this->presupuesto))->assertOk()->assertDontSee($p1->codigo);
 
@@ -344,7 +345,7 @@ class RecorridoPresupuestoContabilidadTest extends TestCase
         $this->como($this->admin)->post(route('finanzas.cierre', $this->presupuesto))->assertSessionHasNoErrors();
         $this->assertSame('cerrado', $this->presupuesto->fresh()->estado);
         $devuelto = AsignacionPresupuestoInfraestructura::query()->pluck('saldo_devuelto', 'infraestructura_id');
-        $this->assertSame(['250200.00', '225000.00'], [(string) $devuelto[$this->dc->id], (string) $devuelto[$this->pl->id]], 'Cada infraestructura devuelve su disponible.');
+        $this->assertSame(['246400.00', '225000.00'], [(string) $devuelto[$this->dc->id], (string) $devuelto[$this->pl->id]], 'Cada infraestructura devuelve su disponible.');
         $this->como($this->admin)->get(route('finanzas.index'))->assertOk()->assertSee('data-ejercicio="cerrado"', false);
     }
 }
