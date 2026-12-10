@@ -15,13 +15,14 @@
                 <p class="text-sm text-slate-500" data-periodo-actual>{{ match ($periodo['agrupacion']) {
                     'dia' => 'Hoy, '.$inicio->isoFormat('dddd D [de] MMMM [de] YYYY').'.',
                     'semana' => 'Esta semana: del lunes '.$inicio->isoFormat('D [de] MMMM').' al domingo '.$fin->isoFormat('D [de] MMMM [de] YYYY').'.',
+                    'anio' => 'Este año: '.$inicio->year.' (del 01/01 al 31/12).',
                     default => 'Este mes: '.$inicio->isoFormat('MMMM [de] YYYY').' (del '.$inicio->format('d/m').' al '.$fin->format('d/m').').',
                 } }}</p></div>
             {{-- Solo Día (hoy), Semana (esta semana) o Mes (este mes): cada botón calcula al pulsarlo; no se eligen fechas. --}}
             <form method="GET" action="{{ route('contabilidad.sueldos') }}" class="flex flex-wrap items-end gap-2" data-periodo-sueldos>
                 @foreach($filtros->consulta() as $k => $valor)<input type="hidden" name="{{ $k }}" value="{{ $valor }}">@endforeach
                 <div class="flex overflow-hidden rounded-lg border border-slate-300 text-sm" role="group" aria-label="Período">
-                    @foreach(App\Queries\Contabilidad\PanelCostos::AGRUPACIONES as $valor => $etiqueta)
+                    @foreach(App\Queries\Contabilidad\ResumenSueldos::PERIODOS as $valor => $etiqueta)
                         <button type="submit" name="agrupacion" value="{{ $valor }}" aria-pressed="{{ $periodo['agrupacion'] === $valor ? 'true' : 'false' }}"
                             class="px-3 py-1.5 {{ $periodo['agrupacion'] === $valor ? 'bg-blue-700 text-white' : 'hover:bg-slate-100' }}">{{ $etiqueta }}</button>
                     @endforeach
@@ -98,7 +99,7 @@
             </table></div>
 
             @unless($porDia)
-            <h3 class="mt-6 text-sm font-semibold">Por día</h3>
+            <h3 class="mt-6 text-sm font-semibold">{{ $periodo['agrupacion'] === 'anio' ? 'Por mes' : 'Por día' }}</h3>
             <div class="mt-2 max-h-80 overflow-auto"><table class="tabla">
                 <thead class="text-xs uppercase text-slate-500"><tr><th scope="col" class="py-2">Período</th><th scope="col" class="text-right">Sueldos</th></tr></thead>
                 <tbody>@foreach($periodos as $x)@continue($x['conceptos']['mano_obra'] === 0)

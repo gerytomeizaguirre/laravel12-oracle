@@ -32,6 +32,9 @@ class ResumenSueldos
 
     public const GRUPOS = [self::OPERATIVO => 'Personal operativo', self::ESTRUCTURA => 'Supervisión y administración'];
 
+    /** Botones de período de la pantalla Sueldos: siempre el período en curso (hoy, esta semana, este mes o este año). */
+    public const PERIODOS = ['dia' => 'Día', 'semana' => 'Semana', 'mes' => 'Mes', 'anio' => 'Año'];
+
     public function __construct(private CostosOperacion $costos) {}
 
     /** @return Collection<int, array<string, mixed>> */

@@ -110,7 +110,7 @@ class ContabilidadTest extends TestCase
         $this->actingAs($this->supervisor)->get(route('contabilidad.descargar', ['vista' => 'otra']))->assertNotFound();
     }
 
-    /** Sueldos: solo botones Día (hoy), Semana (esta semana) y Mes (este mes); sin campos de fecha. */
+    /** Sueldos: solo botones Día (hoy), Semana (esta semana), Mes (este mes) y Año (este año); sin campos de fecha. */
     public function test_sueldos_solo_con_botones_dia_semana_mes(): void
     {
         $this->ejecucion('3.5', null);   // hoy, lunes 02/03/2026: Juan 3.5 h × Q 120 = Q 420
@@ -119,6 +119,7 @@ class ContabilidadTest extends TestCase
             'dia' => ['2026-03-02', '2026-03-02', 1, 'Hoy, lunes 2 de marzo de 2026.'],
             'semana' => ['2026-03-02', '2026-03-08', 5, 'Esta semana: del lunes 2 de marzo al domingo 8 de marzo de 2026.'],
             'mes' => ['2026-03-01', '2026-03-31', 22, 'Este mes: marzo de 2026 (del 01/03 al 31/03).'],
+            'anio' => ['2026-01-01', '2026-12-31', 261, 'Este año: 2026 (del 01/01 al 31/12).'],
         ];
         foreach ($casos as $agrupacion => [$desde, $hasta, $dias, $texto]) {
             // Fechas en la URL se ignoran: siempre el período actual.
@@ -133,6 +134,8 @@ class ContabilidadTest extends TestCase
             $hoja = $this->filasXlsx($this->get($r->viewData('descarga'))->assertOk());
             $this->assertStringContainsString($desde === $hasta ? 'del día '.$desde : 'del '.$desde.' al '.$hasta, $hoja[0][0]);
         }
+        // Con Año, el desglose es por mes.
+        $this->get(route('contabilidad.sueldos', ['agrupacion' => 'anio']))->assertOk()->assertSee('Por mes')->assertSee('Mar 2026');
         // Sin botón elegido: el mes. Un fin de semana, «Día» avisa que no se paga jornada.
         $this->assertSame('mes', $this->get(route('contabilidad.sueldos'))->viewData('periodo')['agrupacion']);
         $this->travelTo(CarbonImmutable::create(2026, 3, 7, 10, 0, 0, Zona::ZONA));

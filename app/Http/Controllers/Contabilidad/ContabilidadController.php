@@ -89,8 +89,8 @@ class ContabilidadController extends Controller
             // C-7: sueldo del período, tiempo aplicado, no asignado, utilización y horas extra por persona.
             'resumenSueldos' => $resumen, 'totalesSueldos' => ResumenSueldos::totales($resumen), 'totalesGrupo' => ResumenSueldos::totalesPorGrupo($resumen),
             'diasLaborales' => Jornada::diasLaborales($p['desde'], $p['hasta']),
-            // Desglose por día dentro de la semana o el mes (por día no hace falta).
-            'periodos' => CostosOperacion::porPeriodo($lineas, 'dia', $p['desde'], $p['hasta']),
+            // Desglose por día dentro de la semana o el mes, y por mes dentro del año (por día no hace falta).
+            'periodos' => CostosOperacion::porPeriodo($lineas, $p['agrupacion'] === 'anio' ? 'mes' : 'dia', $p['desde'], $p['hasta']),
             'resumen' => CostosOperacion::resumen($lineas),
             'descarga' => route('contabilidad.descargar', ['vista' => 'sueldos'] + $filtros->consulta() + $p),
         ]);
@@ -168,18 +168,20 @@ class ContabilidadController extends Controller
     }
 
     /**
-     * Período de Sueldos: solo Día (hoy), Semana (lunes a domingo de esta semana) o Mes (el mes en curso). No se eligen
+     * Período de Sueldos: solo Día (hoy), Semana (lunes a domingo de esta semana), Mes (el mes en curso) o Año (el año en
+     * curso). No se eligen
      * fechas: el cálculo es siempre el del período actual.
      *
      * @return array{agrupacion: string, desde: string, hasta: string}
      */
     private static function periodoSueldos(Request $request): array
     {
-        $agrupacion = array_key_exists((string) $request->query('agrupacion'), PanelCostos::AGRUPACIONES) ? (string) $request->query('agrupacion') : 'mes';
+        $agrupacion = array_key_exists((string) $request->query('agrupacion'), ResumenSueldos::PERIODOS) ? (string) $request->query('agrupacion') : 'mes';
         $hoy = CarbonImmutable::now(Zona::ZONA);
         [$desde, $hasta] = match ($agrupacion) {
             'dia' => [$hoy, $hoy],
             'semana' => [$hoy->startOfWeek(CarbonImmutable::MONDAY), $hoy->endOfWeek(CarbonImmutable::SUNDAY)],
+            'anio' => [$hoy->startOfYear(), $hoy->endOfYear()],
             default => [$hoy->startOfMonth(), $hoy->endOfMonth()],
         };
 
